@@ -14,12 +14,19 @@ class MobileProfileController
         /** @var User $user */
         $user = $request->user();
 
+        $workspace = $user->currentWorkspace;
+        $mfa = $user->hasEnabledTwoFactorAuthentication();
+        // Assistant interactions are bound to a verified browser work session.
+        $assistant = config('assistant.enabled') === true && $mfa && $workspace !== null && $user->can('view', $workspace)
+            ? $workspace->legalEntities()->oldest('id')->value('public_id') : null;
+
         return response()->json(['data' => [
             'name' => $user->name,
             'email' => $user->email,
-            'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
+            'two_factor_enabled' => $mfa,
+            'assistant_web_entity' => $assistant,
             'has_passkey' => $user->passkeys()->exists(),
-            'current_workspace_public_id' => $user->currentWorkspace?->public_id,
+            'current_workspace_public_id' => $workspace?->public_id,
             'workspaces' => $user->workspaces()->wherePivot('is_active', true)->orderBy('name')->get()
                 ->map(fn (Workspace $workspace): array => [
                     'public_id' => $workspace->public_id,

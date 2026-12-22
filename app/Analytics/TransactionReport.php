@@ -88,12 +88,14 @@ class TransactionReport
     /** @param array<string, mixed> $filters
      * @return array{count: int, rows: list<array<string, string|int|float|null>>}
      */
-    public function preview(LegalEntity $company, array $filters): array
+    public function preview(LegalEntity $company, array $filters, bool $minorUnits = false): array
     {
         $query = $this->query($company, $filters);
 
         return ['count' => $query->count(), 'rows' => array_values($this->documents($query)->limit(10)->get()
-            ->map(fn (FiscalDocument $document): array => $this->row($document))->all())];
+            ->map(fn (FiscalDocument $document): array => $minorUnits
+                ? array_intersect_key($this->row($document, true), array_flip($filters['columns']))
+                : $this->row($document))->all())];
     }
 
     /** @param Builder<FiscalDocument> $query
@@ -124,11 +126,12 @@ class TransactionReport
     }
 
     /** @return array<string, string|int|float|null> */
-    public function row(FiscalDocument $document): array
+    public function row(FiscalDocument $document, bool $minorUnits = false): array
     {
         $type = $document->document_type;
         $billable = in_array($type->value, BillingDefinition::billableTypes(), true);
         $sign = $type === FiscalDocumentType::CreditNote ? -1 : ($billable ? 1 : 0);
+        $money = static fn (int $amount): int|float => $minorUnits ? $amount : $amount / 100;
         $received = $type->isPaidOnIssue() || $type === FiscalDocumentType::Receipt ? (int) $document->payment_amount_minor : 0;
 
         return [
@@ -141,12 +144,12 @@ class TransactionReport
             'establishment' => $document->establishment->name,
             'currency_code' => $document->currency_code,
             'due_date' => $document->due_date?->toDateString(),
-            'net' => $document->net_total_minor / 100, 'discount' => $document->settlement_total_minor / 100,
-            'tax' => $document->tax_payable_minor / 100, 'gross' => $document->gross_total_minor / 100,
-            'billing' => $sign * $document->gross_total_minor / 100, 'received' => $received / 100,
-            'paid' => $billable ? $this->receivables->paidMinor($document) / 100 : null,
-            'credited' => $billable ? (int) $document->getAttribute('credited_minor') / 100 : null,
-            'outstanding' => $billable ? $this->receivables->outstandingMinor($document) / 100 : null,
+            'net' => $money($document->net_total_minor), 'discount' => $money($document->settlement_total_minor),
+            'tax' => $money($document->tax_payable_minor), 'gross' => $money($document->gross_total_minor),
+            'billing' => $money($sign * $document->gross_total_minor), 'received' => $money($received),
+            'paid' => $billable ? $money($this->receivables->paidMinor($document)) : null,
+            'credited' => $billable ? $money((int) $document->getAttribute('credited_minor')) : null,
+            'outstanding' => $billable ? $money($this->receivables->outstandingMinor($document)) : null,
             'payment_method' => $document->payment_method?->label(),
             'payment_date' => $document->payment_date?->toDateString(),
             'reference' => $document->references_document_no, 'notes' => $document->notes,

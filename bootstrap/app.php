@@ -46,7 +46,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // by the page: encrypting it would defeat the httpOnly:false it is set
         // with, and leave the browser unable to see its own answer.
         $middleware->encryptCookies(except: ['cookie_consent']);
-        $middleware->trimStrings(except: [fn (Request $request): bool => ReadOperationAudit::isMasterPath($request) || ExternalCommandBoundary::matches($request)]);
+        $middleware->trimStrings(except: [
+            fn (Request $request): bool => $request->is('api/mobile/v1/account/password')
+                || ReadOperationAudit::isMasterPath($request) || ExternalCommandBoundary::matches($request),
+        ]);
         $middleware->prepend(ReadApiResponse::class);
         $middleware->prepend(ExternalIntegrationBoundary::class);
         $middleware->prepend(ExternalCommandBoundary::class);

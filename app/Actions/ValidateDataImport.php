@@ -28,17 +28,12 @@ class ValidateDataImport
      */
     public function execute(DataImport $dataImport, array $mapping): DataImport
     {
-        if (! in_array($dataImport->status, [
-            DataImportStatus::AwaitingMapping,
-            DataImportStatus::Ready,
-            DataImportStatus::HasErrors,
-        ], true)) {
-            throw new DomainException('Esta importação já não pode ser novamente validada.');
-        }
-
-        $this->assertMappingIsSafe($dataImport, $mapping);
-
         return DB::transaction(function () use ($dataImport, $mapping): DataImport {
+            $dataImport = DataImport::query()->lockForUpdate()->findOrFail($dataImport->id);
+            if (! in_array($dataImport->status, [DataImportStatus::AwaitingMapping, DataImportStatus::Ready, DataImportStatus::HasErrors], true)) {
+                throw new DomainException('Esta importação já não pode ser novamente validada.');
+            }
+            $this->assertMappingIsSafe($dataImport, $mapping);
             $validRows = 0;
             $invalidRows = 0;
             $seenIdentifiers = [];

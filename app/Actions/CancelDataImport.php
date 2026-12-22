@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Storage;
 
 class CancelDataImport
 {
-    public function execute(DataImport $dataImport, User $user): DataImport
+    /** @param (\Closure(DataImport): void)|null $beforeChange Check the mobile preview while the import is locked. */
+    public function execute(DataImport $dataImport, User $user, ?\Closure $beforeChange = null): DataImport
     {
         $path = null;
         $disk = null;
@@ -19,6 +20,7 @@ class CancelDataImport
         $cancelledImport = DB::transaction(function () use (
             $dataImport,
             $user,
+            $beforeChange,
             &$path,
             &$disk,
         ): DataImport {
@@ -26,6 +28,7 @@ class CancelDataImport
                 ->whereKey($dataImport->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $beforeChange?->__invoke($lockedImport);
 
             if (! in_array($lockedImport->status, [
                 DataImportStatus::AwaitingMapping,

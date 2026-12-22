@@ -84,7 +84,9 @@ class TransactionReportController extends Controller
                 throw $exception;
             }
 
-            return response()->json($export->refresh()->summary(), 202)->header('Cache-Control', 'private, no-store');
+            $summary = $export->refresh()->summary();
+
+            return response()->json($request->routeIs('mobile.v1.analytics.download') ? ['data' => $summary] : $summary, 202)->header('Cache-Control', 'private, no-store');
         }
         $path = tempnam(sys_get_temp_dir(), 'facturac-export-');
         abort_if($path === false, 500);
@@ -110,7 +112,9 @@ class TransactionReportController extends Controller
 
     public function history(ExportTransactionsRequest $request): JsonResponse
     {
-        return response()->json($this->recentExports($request))->header('Cache-Control', 'private, no-store');
+        $exports = $this->recentExports($request);
+
+        return response()->json($request->routeIs('mobile.v1.analytics.history') ? ['data' => $exports] : $exports)->header('Cache-Control', 'private, no-store');
     }
 
     public function file(ExportTransactionsRequest $request, TransactionExport $transactionExport): StreamedResponse

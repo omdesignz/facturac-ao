@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api\Mobile;
 
 use App\Actions\ConfirmMobileIssuer;
 use App\Actions\GenerateRecurringInvoices;
+use App\Actions\MobileRecurringEditor;
 use App\Actions\RecurringRunRefused;
 use App\Billing\SubscriptionAccess;
 use App\Fiscal\Documents\MobileDocumentReceipt;
 use App\Fiscal\Documents\MobileRecurringPresenter;
 use App\Fiscal\IssuingVerification;
+use App\Http\Requests\SaveMobileRecurringRequest;
 use App\Models\Customer;
 use App\Models\LegalEntity;
 use App\Models\RecurringInvoice;
@@ -46,6 +48,35 @@ class MobileRecurringController
         return response()->json(['data' => array_values($profiles
             ->map(fn (RecurringInvoice $profile): array => $this->presenter->row($profile))
             ->all())]);
+    }
+
+    public function setup(Request $request, MobileRecurringEditor $editor): JsonResponse
+    {
+        Gate::authorize('viewAny', Customer::class);
+        $id = $request->validate(['profile' => ['nullable', 'ulid']])['profile'] ?? null;
+        $profile = $id === null ? null : $this->profile($request, $id);
+
+        return response()->json(['data' => $editor->setup($this->legalEntity($request), $this->user($request), $profile, $this->actingRefusal($request) === null)]);
+    }
+
+    public function save(SaveMobileRecurringRequest $request, MobileRecurringEditor $editor, ConfirmMobileIssuer $issuer, ?string $profilePublicId = null): JsonResponse
+    {
+        if ($refusal = $this->actingRefusal($request)) {
+            return $refusal;
+        }
+        $user = $this->user($request);
+        $entity = $this->legalEntity($request);
+        if ($request->boolean('auto_issue') && $request->boolean('is_active')) {
+            if (! IssuingVerification::satisfiedBy($user, $entity->workspace_id)) {
+                return $this->refusal('TWO_FACTOR_REQUIRED_TO_ISSUE', 'Active a autenticação em dois passos em Mais para autorizar a emissão automática.', 403);
+            }
+            if ($unconfirmed = $issuer->refusal($user, $request->validated())) {
+                return response()->json(['error' => $unconfirmed], 422);
+            }
+        }
+        $saved = $editor->save($entity, $user, $request, $profilePublicId);
+
+        return $this->answer($request, $this->profile($request, $saved));
     }
 
     public function show(Request $request, string $profilePublicId): JsonResponse

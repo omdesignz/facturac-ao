@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\ApproveRecurringInvoice;
 use App\Actions\GenerateRecurringInvoices;
-use App\AgtEnvironment;
+use App\Actions\SaveRecurringProfile;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\SupportedTaxTreatment;
@@ -17,7 +16,6 @@ use App\Models\LegalEntity;
 use App\Models\RecurringInvoice;
 use App\Models\Workspace;
 use App\RecurrenceFrequency;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -81,9 +79,7 @@ class RecurringInvoiceController extends Controller
 
         $profile = new RecurringInvoice;
         DB::transaction(function () use ($profile, $legalEntity, $request): void {
-            $this->fill($profile, $legalEntity, $request);
-            $profile->save();
-            $this->renewApproval($profile, $request);
+            app(SaveRecurringProfile::class)->execute($profile, $legalEntity, $request);
         });
 
         return back()->with('success', "Avença “{$profile->name}” criada.");
@@ -100,9 +96,7 @@ class RecurringInvoiceController extends Controller
 
         DB::transaction(function () use ($recurringInvoice, $legalEntity, $request): void {
             $profile = RecurringInvoice::query()->lockForUpdate()->findOrFail($recurringInvoice->id);
-            $this->fill($profile, $legalEntity, $request);
-            $profile->save();
-            $this->renewApproval($profile, $request);
+            app(SaveRecurringProfile::class)->execute($profile, $legalEntity, $request);
         });
 
         return back()->with('success', 'Avença actualizada.');
@@ -139,54 +133,6 @@ class RecurringInvoiceController extends Controller
                 ? 'Nenhuma avença estava por gerar.'
                 : ($result['generated'] === 1 ? '1 documento gerado.' : "{$result['generated']} documentos gerados."),
         );
-    }
-
-    private function renewApproval(RecurringInvoice $profile, StoreRecurringInvoiceRequest $request): void
-    {
-        if ($profile->auto_issue && $profile->is_active) {
-            app(ApproveRecurringInvoice::class)->execute($profile, $request->user(), AgtEnvironment::Homologation, CarbonImmutable::now()->addDays(30));
-        }
-    }
-
-    private function fill(
-        RecurringInvoice $profile,
-        LegalEntity $legalEntity,
-        StoreRecurringInvoiceRequest $request,
-    ): void {
-        $customer = Customer::query()
-            ->where('legal_entity_id', $legalEntity->id)
-            ->where('public_id', (string) $request->validated('customer_public_id'))
-            ->firstOrFail();
-
-        $establishment = Establishment::query()
-            ->where('legal_entity_id', $legalEntity->id)
-            ->where('public_id', (string) $request->validated('establishment_public_id'))
-            ->firstOrFail();
-
-        $startsOn = CarbonImmutable::parse((string) $request->validated('starts_on'));
-
-        $profile->fill([
-            'workspace_id' => $legalEntity->workspace_id,
-            'legal_entity_id' => $legalEntity->id,
-            'establishment_id' => $establishment->id,
-            'customer_id' => $customer->id,
-            'created_by_user_id' => $profile->created_by_user_id ?? $request->user()->id,
-            'name' => (string) $request->validated('name'),
-            'document_type' => (string) $request->validated('document_type'),
-            'frequency' => (string) $request->validated('frequency'),
-            'is_active' => (bool) $request->validated('is_active'),
-            'auto_issue' => (bool) $request->validated('auto_issue'),
-            'starts_on' => $startsOn->toDateString(),
-            'ends_on' => $request->validated('ends_on'),
-            'lines' => $request->lines(),
-            'notes' => $request->validated('notes'),
-        ]);
-
-        // A new profile runs first on its start date; an existing one keeps the
-        // schedule it is already on so editing the price does not re-bill.
-        if (! $profile->exists) {
-            $profile->next_run_on = $startsOn;
-        }
     }
 
     /**

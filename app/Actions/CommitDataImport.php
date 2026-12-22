@@ -22,19 +22,22 @@ class CommitDataImport
         private readonly ImportValueNormalizer $normalizer,
     ) {}
 
-    public function execute(DataImport $dataImport, User $user): DataImport
+    /** @param (\Closure(DataImport): void)|null $beforeChange Check the mobile preview while the import is locked. */
+    public function execute(DataImport $dataImport, User $user, ?\Closure $beforeChange = null): DataImport
     {
         $completedNow = false;
 
         $committedImport = DB::transaction(function () use (
             $dataImport,
             $user,
+            $beforeChange,
             &$completedNow,
         ): DataImport {
             $lockedImport = DataImport::query()
                 ->whereKey($dataImport->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $beforeChange?->__invoke($lockedImport);
 
             if ($lockedImport->status === DataImportStatus::Completed) {
                 return $lockedImport;

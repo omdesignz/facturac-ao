@@ -34,7 +34,7 @@ final class EnsureSubscriptionFeature
             $request->routeIs('stock.movements.store') => SubscriptionFeature::Inventory,
             $request->routeIs('recurring.store', 'recurring.update', 'recurring.run') => SubscriptionFeature::Recurring,
             $request->routeIs('transport-documents.create', 'transport-documents.store', 'transport-documents.update', 'transport-documents.issue') => SubscriptionFeature::Transport,
-            $request->routeIs('transaction-reports.preview', 'transaction-reports.download') => SubscriptionFeature::Reports,
+            $request->routeIs('transaction-reports.preview', 'transaction-reports.download', 'mobile.v1.analytics.preview', 'mobile.v1.analytics.download') => SubscriptionFeature::Reports,
             $request->routeIs('invoices.create', 'invoices.store', 'invoices.update', 'invoices.issue', 'quotes.create', 'quotes.store', 'quotes.update', 'quotes.convert') => SubscriptionFeature::Invoicing,
             default => null,
         };

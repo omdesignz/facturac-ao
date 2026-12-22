@@ -44,6 +44,13 @@ class AnalyticsPeriod
         ];
     }
 
+    public static function custom(CarbonImmutable $start, CarbonImmutable $end): self
+    {
+        $days = 1 + (int) $start->startOfDay()->diffInDays($end->startOfDay());
+
+        return new self('custom', 'Período escolhido', 'Período anterior', $start->startOfDay(), $end->endOfDay(), $start->subDays($days)->startOfDay(), $start->subDay()->endOfDay(), 'day');
+    }
+
     public static function fromKey(string $key): self
     {
         $now = CarbonImmutable::now('Africa/Luanda');
@@ -145,7 +152,7 @@ class AnalyticsPeriod
 
         while ($cursor->lessThanOrEqualTo($this->end)) {
             $buckets[$this->bucketKey($cursor)] = $this->granularity === 'day'
-                ? $cursor->format('j')
+                ? $cursor->format($this->key === 'custom' ? 'd/m' : 'j')
                 : $cursor->translatedFormat('M');
 
             $cursor = $this->granularity === 'day'

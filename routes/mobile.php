@@ -1,7 +1,12 @@
 <?php
 
+use App\Http\Controllers\Api\Mobile\MobileAccountController;
+use App\Http\Controllers\Api\Mobile\MobileAccountSessionController;
+use App\Http\Controllers\Api\Mobile\MobileAgtController;
+use App\Http\Controllers\Api\Mobile\MobileAnalyticsController;
 use App\Http\Controllers\Api\Mobile\MobileBusinessPdfController;
 use App\Http\Controllers\Api\Mobile\MobileCollectionsController;
+use App\Http\Controllers\Api\Mobile\MobileCompanySettingsController;
 use App\Http\Controllers\Api\Mobile\MobileCompanySetupController;
 use App\Http\Controllers\Api\Mobile\MobileCreditNoteController;
 use App\Http\Controllers\Api\Mobile\MobileCurrentCompanyController;
@@ -11,7 +16,9 @@ use App\Http\Controllers\Api\Mobile\MobileCustomerFollowUpController;
 use App\Http\Controllers\Api\Mobile\MobileCustomerProfileController;
 use App\Http\Controllers\Api\Mobile\MobileCustomerTaxIdentificationController;
 use App\Http\Controllers\Api\Mobile\MobileCustomerUpdateController;
+use App\Http\Controllers\Api\Mobile\MobileDataImportController;
 use App\Http\Controllers\Api\Mobile\MobileDocumentController;
+use App\Http\Controllers\Api\Mobile\MobileEstablishmentController;
 use App\Http\Controllers\Api\Mobile\MobileInvoiceController;
 use App\Http\Controllers\Api\Mobile\MobileItemController;
 use App\Http\Controllers\Api\Mobile\MobileItemCreateController;
@@ -22,6 +29,7 @@ use App\Http\Controllers\Api\Mobile\MobileNotificationController;
 use App\Http\Controllers\Api\Mobile\MobileNotificationPreferenceController;
 use App\Http\Controllers\Api\Mobile\MobilePasskeyController;
 use App\Http\Controllers\Api\Mobile\MobilePaymentController;
+use App\Http\Controllers\Api\Mobile\MobilePriceListController;
 use App\Http\Controllers\Api\Mobile\MobileProfileController;
 use App\Http\Controllers\Api\Mobile\MobilePushDeviceController;
 use App\Http\Controllers\Api\Mobile\MobileQuoteController;
@@ -29,13 +37,19 @@ use App\Http\Controllers\Api\Mobile\MobileReceiptController;
 use App\Http\Controllers\Api\Mobile\MobileRecurringController;
 use App\Http\Controllers\Api\Mobile\MobileRegistrationController;
 use App\Http\Controllers\Api\Mobile\MobileReminderController;
+use App\Http\Controllers\Api\Mobile\MobileSaftController;
 use App\Http\Controllers\Api\Mobile\MobileSessionController;
 use App\Http\Controllers\Api\Mobile\MobileStockController;
 use App\Http\Controllers\Api\Mobile\MobileStockCountController;
+use App\Http\Controllers\Api\Mobile\MobileSubscriptionController;
 use App\Http\Controllers\Api\Mobile\MobileTillController;
 use App\Http\Controllers\Api\Mobile\MobileTodayController;
 use App\Http\Controllers\Api\Mobile\MobileTransportDocumentController;
+use App\Http\Controllers\TransactionReportController;
+use App\Http\Middleware\ConfirmMobileAction;
 use App\Http\Middleware\EnsureMobileCompany;
+use App\Http\Middleware\RequireMobileTwoFactor;
+use App\Http\Middleware\RequireMobileWorkspace;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 
@@ -60,6 +74,24 @@ Route::name('mobile.v1.')->group(function (): void {
         ->name('sessions.passkey');
 
     Route::middleware(['auth:sanctum', 'abilities:mobile', 'verified', 'throttle:120,1'])->group(function (): void {
+        Route::prefix('account')->name('account.')->group(function (): void {
+            Route::get('/', [MobileAccountController::class, 'show'])->name('show');
+            Route::post('two-factor/confirm', [MobileAccountController::class, 'twoFactor'])
+                ->middleware('throttle:5,1,mobile-factor-confirm')->name('two-factor.confirm');
+            Route::middleware(['throttle:8,1,mobile-verify-action', ConfirmMobileAction::class])->group(function (): void {
+                Route::put('profile', [MobileAccountController::class, 'profile'])->name('profile');
+                Route::put('password', [MobileAccountController::class, 'password'])->name('password');
+                Route::post('two-factor/setup', [MobileAccountController::class, 'twoFactor'])->name('two-factor.setup');
+                Route::delete('two-factor', [MobileAccountController::class, 'twoFactor'])->name('two-factor.disable');
+                Route::post('two-factor/recovery-codes', [MobileAccountController::class, 'twoFactor'])->name('two-factor.codes');
+                Route::post('two-factor/recovery-codes/regenerate', [MobileAccountController::class, 'twoFactor'])->name('two-factor.regenerate');
+                Route::post('sessions/read', [MobileAccountSessionController::class, 'index'])->name('sessions.index');
+                Route::delete('sessions/others', [MobileAccountSessionController::class, 'others'])->name('sessions.others');
+                Route::delete('sessions/{kind}/{id}', [MobileAccountSessionController::class, 'destroy'])
+                    ->whereIn('kind', ['web', 'mobile'])->where('id', '[0-9a-f]{1,64}')->name('sessions.destroy');
+            });
+        });
+
         Route::get('me', MobileProfileController::class)->name('me');
         Route::put('current-company', MobileCurrentCompanyController::class)
             ->middleware('throttle:20,1,mobile-company')
@@ -83,6 +115,49 @@ Route::name('mobile.v1.')->group(function (): void {
         Route::post('passkeys/confirmation', [MobilePasskeyController::class, 'confirmationOptions'])
             ->middleware('throttle:30,1,mobile-passkey-confirm')
             ->name('passkeys.confirmation');
+
+        Route::middleware(['workspace', RequireMobileWorkspace::class])->group(function (): void {
+            Route::get('company/settings', [MobileCompanySettingsController::class, 'show'])->name('company.settings');
+            Route::middleware(['throttle:8,1,mobile-verify-action', ConfirmMobileAction::class])->group(function (): void {
+                Route::put('company/profile', [MobileCompanySettingsController::class, 'profile'])->name('company.profile');
+                Route::put('company/bank', [MobileCompanySettingsController::class, 'bank'])->name('company.bank');
+            });
+        });
+
+        Route::middleware(['workspace', RequireMobileWorkspace::class, EnsureMobileCompany::class])
+            ->prefix('company/agt')->name('company.agt.')->group(function (): void {
+                Route::get('/', [MobileAgtController::class, 'show'])->name('show');
+                Route::get('series', [MobileAgtController::class, 'series'])->name('series');
+                Route::get('series/recovery/{key}', [MobileAgtController::class, 'recover'])->whereUuid('key')
+                    ->middleware(RequireMobileTwoFactor::class)->name('recover');
+                Route::middleware([RequireMobileTwoFactor::class, 'throttle:8,1,mobile-verify-action', ConfirmMobileAction::class])->group(function (): void {
+                    Route::post('association', [MobileAgtController::class, 'associate'])->middleware('throttle:3,1,mobile-agt-associate')->name('associate');
+                    Route::post('verify', [MobileAgtController::class, 'operate'])->middleware('throttle:3,1,mobile-agt-verify')->name('verify');
+                    Route::post('sync', [MobileAgtController::class, 'operate'])->middleware('throttle:3,1,mobile-agt-sync')->name('sync');
+                    Route::post('series', [MobileAgtController::class, 'requestSeries'])->middleware('throttle:1,1,mobile-agt-series')->name('request');
+                });
+            });
+
+        Route::middleware(['workspace', RequireMobileWorkspace::class, EnsureMobileCompany::class])
+            ->prefix('company/establishments')->name('company.establishments.')->group(function (): void {
+                Route::get('/', [MobileEstablishmentController::class, 'index'])->name('index');
+                Route::get('recovery/{key}', [MobileEstablishmentController::class, 'recover'])->whereUuid('key')->name('recover');
+                Route::get('{id}', [MobileEstablishmentController::class, 'show'])->whereUlid('id')->name('show');
+                Route::middleware(['throttle:8,1,mobile-verify-action', ConfirmMobileAction::class])->group(function (): void {
+                    Route::post('/', [MobileEstablishmentController::class, 'save'])->name('store');
+                    Route::put('{id}', [MobileEstablishmentController::class, 'save'])->whereUlid('id')->name('update');
+                    Route::delete('{id}', [MobileEstablishmentController::class, 'destroy'])->whereUlid('id')->name('destroy');
+                });
+            });
+
+        Route::middleware(['workspace', RequireMobileWorkspace::class])->group(function (): void {
+            Route::get('company/subscription', [MobileSubscriptionController::class, 'show'])->name('company.subscription');
+            Route::get('company/subscription/charges', [MobileSubscriptionController::class, 'charges'])->name('company.subscription.charges');
+            Route::middleware(EnsureMobileCompany::class)->group(function (): void {
+                Route::get('company/saft', [MobileSaftController::class, 'show'])->name('company.saft');
+                Route::get('company/saft/file', [MobileSaftController::class, 'file'])->middleware('throttle:10,5,mobile-saft')->name('company.saft.file');
+            });
+        });
 
         Route::get('company/setup', MobileCompanySetupController::class)
             ->middleware('workspace')->name('company.setup');
@@ -161,7 +236,49 @@ Route::name('mobile.v1.')->group(function (): void {
             Route::post('quotes/{quotePublicId}/invoice/issue', [MobileQuoteController::class, 'issue'])
                 ->middleware('throttle:10,1,mobile-quote-issue')
                 ->name('quotes.issue');
+            Route::prefix('company/imports')->name('company.imports.')->controller(MobileDataImportController::class)->middleware(RequireMobileWorkspace::class)->group(function (): void {
+                Route::get('/', 'index')->name('index');
+                Route::get('setup', 'setup')->name('setup');
+                Route::get('recovery/{key}', 'recover')->whereUuid('key')->name('recover');
+                Route::get('{id}', 'show')->whereUlid('id')->name('show');
+                Route::get('{id}/rows', 'rows')->whereUlid('id')->name('rows');
+                Route::post('/', 'store')->middleware('throttle:10,1,mobile-import')->name('store');
+                Route::put('{dataImport}/mapping', 'mapping')->whereUlid('dataImport')->middleware([SubstituteBindings::class, 'throttle:20,1,mobile-map'])->name('mapping');
+                Route::middleware([RequireMobileTwoFactor::class, 'throttle:6,1,mobile-import-confirm', ConfirmMobileAction::class])->group(function (): void {
+                    Route::post('{id}/commit', 'confirm')->whereUlid('id')->name('commit');
+                    Route::post('{id}/cancel', 'confirm')->whereUlid('id')->name('cancel');
+                });
+            });
+
+            Route::prefix('analytics')->name('analytics.')->middleware([RequireMobileWorkspace::class, 'subscription'])->group(function (): void {
+                Route::get('/', [MobileAnalyticsController::class, 'show'])->middleware('throttle:30,1,mobile-analytics')->name('show');
+                Route::get('exports/setup', [MobileAnalyticsController::class, 'setup'])->name('setup');
+                Route::post('exports/preview', [MobileAnalyticsController::class, 'preview'])->middleware('throttle:60,1,mobile-preview')->name('preview');
+                Route::get('exports', [TransactionReportController::class, 'history'])->middleware('throttle:60,1,mobile-reports')->name('history');
+                Route::post('exports', [TransactionReportController::class, 'download'])->middleware('throttle:6,1,mobile-workbook')->name('download');
+                Route::get('exports/{transactionExport}/file', [TransactionReportController::class, 'file'])->middleware([SubstituteBindings::class, 'throttle:30,1,mobile-workbooks'])->name('file');
+            });
+
+            Route::prefix('price-lists')->name('price-lists.')->controller(MobilePriceListController::class)->middleware(RequireMobileWorkspace::class)->group(function (): void {
+                Route::get('/', 'index')->name('index');
+                Route::get('setup', 'setup')->name('setup');
+                Route::get('recovery/{key}', 'recover')->whereUuid('key')->name('recover');
+                Route::get('{id}', 'show')->whereUlid('id')->name('show');
+                Route::get('{id}/items', 'items')->whereUlid('id')->name('items');
+                Route::get('{id}/customers', 'customers')->whereUlid('id')->name('customers');
+                Route::middleware('throttle:30,1,mobile-price-lists')->group(function (): void {
+                    Route::post('/', 'save')->name('store');
+                    Route::put('{id}', 'save')->whereUlid('id')->name('update');
+                    Route::put('{id}/prices', 'prices')->whereUlid('id')->name('prices');
+                    Route::put('{id}/customers/{customer}', 'assign')->whereUlid(['id', 'customer'])->name('assign');
+                    Route::delete('{id}', 'destroy')->whereUlid('id')->name('destroy');
+                });
+            });
+
             Route::get('recurring', [MobileRecurringController::class, 'index'])->name('recurring.index');
+            Route::get('recurring/setup', [MobileRecurringController::class, 'setup'])->middleware(RequireMobileWorkspace::class)->name('recurring.setup');
+            Route::post('recurring', [MobileRecurringController::class, 'save'])->middleware([RequireMobileWorkspace::class, 'throttle:8,1,mobile-verify-action'])->name('recurring.store');
+            Route::put('recurring/{profilePublicId}', [MobileRecurringController::class, 'save'])->whereUlid('profilePublicId')->middleware([RequireMobileWorkspace::class, 'throttle:8,1,mobile-verify-action'])->name('recurring.update');
             Route::get('recurring/{profilePublicId}', [MobileRecurringController::class, 'show'])->name('recurring.show');
             Route::post('recurring/{profilePublicId}/skip', [MobileRecurringController::class, 'skip'])
                 ->middleware('throttle:20,1,mobile-recurring-skip')

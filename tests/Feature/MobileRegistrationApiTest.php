@@ -191,7 +191,8 @@ test('only the current confirmation travels through the encrypted database queue
         expect($job)->not->toContain($email)->not->toContain($challenge);
     }
 
-    $this->artisan('queue:work database --queue=default --sleep=0 --stop-when-empty --tries=1')->assertSuccessful();
+    // The test worker shares the whole Pest process, including any earlier spreadsheet fixtures.
+    $this->artisan('queue:work database --queue=default --sleep=0 --stop-when-empty --tries=1 --memory=512')->assertSuccessful();
     expect(DB::table('failed_jobs')->count())->toBe(0);
     $message = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
     expect($message->getTo()[0]->getAddress())->toBe($email);
