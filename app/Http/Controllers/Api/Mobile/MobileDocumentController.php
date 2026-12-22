@@ -51,6 +51,7 @@ class MobileDocumentController
         return response()->json(['data' => [
             ...$this->row($selected),
             'type_label' => $selected['document_type_label'],
+            'environment' => $document->document_no === null ? null : $document->environment,
             'customer_public_id' => $selected['customer_public_id'],
             'customer_tax_identification_number' => $document->customer->tax_identification_number ?? $selected['customer_tax_identification_number'],
             'is_returned' => $selected['workflow_status'] === 'invalid',

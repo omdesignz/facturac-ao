@@ -37,9 +37,12 @@ final readonly class MobileDocumentReceipt
             'customer_name' => $document->customer_name,
             'gross_total_minor' => $document->gross_total_minor,
             'currency_code' => $document->currency_code,
+            'environment' => $document->document_no === null ? null : $document->environment,
             'status_label' => $selected['workflow_label'],
+            'workflow_status' => $selected['workflow_status'],
+            'is_returned' => $selected['workflow_status'] === 'invalid',
             'is_issued' => $document->document_no !== null,
-            'share_url' => $document->document_no === null ? null : $this->presenter->signedUrl($document),
+            'share_url' => $selected['can_print'] && $selected['workflow_status'] !== 'invalid' ? $this->presenter->signedUrl($document) : null,
             'replayed' => $replayed,
         ];
     }

@@ -7,6 +7,7 @@ use App\Actions\SignInMobileDevice;
 use App\Analytics\AgingQuery;
 use App\Analytics\ReceivablesQuery;
 use App\Exceptions\BillingActionRefused;
+use App\Fiscal\Documents\MobileDocumentReceipt;
 use App\FiscalDocumentType;
 use App\Models\Customer;
 use App\Models\FiscalDocument;
@@ -150,6 +151,16 @@ test('the statement lists it without adding it to the balance', function () {
     expect($rows->firstWhere('public_id', $returned->public_id)['movement_minor'])->toBe(0)
         ->and($rows->firstWhere('public_id', $accepted->public_id)['movement_minor'])->toBe(22_800)
         ->and($rows->last()['balance_minor'])->toBe(22_800);
+});
+
+test('a recovered receipt cannot offer the share link of an invalid document', function () {
+    $company = returnedCompany();
+    $document = returnedInvoice($company);
+    $receipt = app(MobileDocumentReceipt::class)->forDocument($document, true, $company['legalEntity']);
+    expect($receipt['is_returned'])->toBeTrue()
+        ->and($receipt['workflow_status'])->toBe('invalid')
+        ->and($receipt['environment'])->toBe($document->environment)
+        ->and($receipt['share_url'])->toBeNull();
 });
 
 test('the phone is told it was returned and has nothing to remind about', function () {

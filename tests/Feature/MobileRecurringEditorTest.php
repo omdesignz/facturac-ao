@@ -31,12 +31,14 @@ beforeEach(function () {
 });
 
 test('the mobile schedule carries exact fractions and never re-bills when edited or retried', function () {
+    $this->getJson(route('mobile.v1.recurring.index'))->assertOk()->assertJsonPath('meta.can_create', true);
     $this->getJson(route('mobile.v1.recurring.setup'))->assertOk()
+        ->assertJsonPath('data.customer_search', false)
         ->assertJsonPath('data.can_manage', true)->assertJsonPath('data.customers.0.value', $this->client->public_id)
         ->assertJsonPath('data.establishments.0.value', $this->company['establishment']->public_id)
         ->assertJsonPath('data.configuration', null);
     $id = $this->postJson($this->createUrl, $this->newProfile)->assertOk()
-        ->assertJsonPath('data.estimated_total_minor', 17100)->json('data.public_id');
+        ->assertJsonPath('data.estimated_total_minor', 17100)->assertJsonPath('data.can_edit', true)->json('data.public_id');
     $this->postJson($this->createUrl, $this->newProfile)->assertOk()->assertJsonPath('data.public_id', $id);
     $this->postJson($this->createUrl, ['name' => 'Outra'] + $this->newProfile)->assertJsonValidationErrors('client_key');
     $config = $this->getJson(route('mobile.v1.recurring.setup', ['profile' => $id]))->assertOk()->json('data.configuration');
@@ -47,6 +49,25 @@ test('the mobile schedule carries exact fractions and never re-bills when edited
     $this->putJson($url, ['change_key' => (string) Str::uuid(), 'name' => 'Outra'] + $edit)->assertConflict()->assertJsonPath('error.code', 'RECURRING_CONFIGURATION_CHANGED');
     expect(RecurringInvoice::sole()->next_run_on->toDateString())->toBe($this->newProfile['starts_on']);
     expect(FiscalDocument::count())->toBe(0);
+});
+
+test('large companies retain the active selection and can search without transferring the full directory', function () {
+    $entity = $this->company['legalEntity'];
+    $attributes = ['workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id, 'is_active' => true];
+    $this->client->update(['name' => 'Zed']);
+    $id = $this->postJson($this->createUrl, $this->newProfile)->assertOk()->json('data.public_id');
+    Customer::factory()->count(29)->create(['name' => 'Acme'] + $attributes);
+    Customer::factory()->create(['name' => 'Zed inactivo', 'is_active' => false] + $attributes);
+    $this->getJson(route('mobile.v1.recurring.setup'))->assertOk()
+        ->assertJsonCount(25, 'data.customers')->assertJsonPath('data.customer_search', true);
+    $this->getJson(route('mobile.v1.recurring.setup', ['profile' => $id]))->assertOk()
+        ->assertJsonPath('data.customers.25.value', $this->client->public_id);
+    $this->getJson(route('mobile.v1.customers.index', ['q' => 'Zed', 'only_active' => 1]))->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.public_id', $this->client->public_id);
+
+    Sanctum::actingAs(posMember($this->company, WorkspaceRole::Viewer), [SignInMobileDevice::TOKEN_ABILITY]);
+    $this->getJson(route('mobile.v1.recurring.index'))->assertOk()->assertJsonPath('meta.can_create', false);
+    $this->getJson(route('mobile.v1.recurring.show', $id))->assertOk()->assertJsonPath('data.can_edit', false);
 });
 
 test('a standing approval requires identity and a replay does not extend it', function () {

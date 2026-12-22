@@ -147,6 +147,7 @@ class MobileInvoiceController
                 'notes' => $request->notes(),
                 'expected_total_minor' => (int) $request->validated('expected_total_minor'),
                 'issue' => $issue,
+                'expected_environment' => $request->validated('expected_environment'),
             ]);
         } catch (FiscalFinalizationBlocked|BillingActionRefused $exception) {
             return $this->refusal('INVOICE_BLOCKED', $exception->getMessage(), Response::HTTP_CONFLICT);

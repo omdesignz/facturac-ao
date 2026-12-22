@@ -25,6 +25,14 @@ final readonly class MobileRecurringEditor
     {
         $profile?->loadMissing(['customer', 'establishment']);
         $available = $canManage && ($profile === null || $this->supported($profile));
+        $candidates = $available ? $entity->customers()->where('workspace_id', $entity->workspace_id)
+            ->where('is_active', true)->orderBy('name')->orderBy('id')->limit(26)->get(['public_id', 'name'])->all() : [];
+        $customers = array_slice($candidates, 0, 25);
+        $selected = $profile?->customer;
+        if (count($candidates) > 25 && $selected?->is_active && $selected->legal_entity_id === $entity->id
+            && $selected->workspace_id === $entity->workspace_id && ! in_array($selected->public_id, array_column($customers, 'public_id'), true)) {
+            $customers[] = $selected;
+        }
 
         return [
             'can_manage' => $available,
@@ -34,9 +42,8 @@ final readonly class MobileRecurringEditor
             'establishments' => $available ? $entity->establishments()->where('workspace_id', $entity->workspace_id)
                 ->where('is_active', true)->orderByDesc('is_head_office')->orderBy('name')
                 ->get(['public_id', 'name'])->map(fn (Establishment $site): array => ['value' => $site->public_id, 'label' => $site->name])->all() : [],
-            'customers' => $available ? $entity->customers()->where('workspace_id', $entity->workspace_id)
-                ->where('is_active', true)->orderBy('name')->get(['public_id', 'name'])
-                ->map(fn (Customer $customer): array => ['value' => $customer->public_id, 'label' => $customer->name])->all() : [],
+            'customers' => array_map(fn (Customer $customer): array => ['value' => $customer->public_id, 'label' => $customer->name], $customers),
+            'customer_search' => count($candidates) > 25,
             'frequencies' => RecurrenceFrequency::options(),
             'document_types' => array_map(fn (FiscalDocumentType $type): array => ['value' => $type->value, 'label' => $type->label()], [FiscalDocumentType::Invoice, FiscalDocumentType::InvoiceReceipt]),
             'tax_treatments' => SupportedTaxTreatment::options(),
@@ -44,7 +51,7 @@ final readonly class MobileRecurringEditor
         ];
     }
 
-    private function supported(RecurringInvoice $profile): bool
+    public function supported(RecurringInvoice $profile): bool
     {
         foreach ($profile->lines as $line) {
             if (($line['discount_rate_basis_points'] ?? 0) !== 0 || ($line['operation_type'] ?? 'SG') !== 'SG') {

@@ -52,7 +52,7 @@ final readonly class CreateMobileInvoice
      * What the invoice would come to, without writing anything.
      *
      * @param  Lines  $lines
-     * @return array{customer_name: string, customer_tax_identification_number: string|null, due_date: string|null, lines: list<array{description: string, quantity: string, unit_of_measure: string, tax_percentage: string, discount_percentage: string, gross_minor: int}>, net_total_minor: int, tax_total_minor: int, gross_total_minor: int, currency_code: string}
+     * @return array{issuing_environment: string|null, customer_name: string, customer_tax_identification_number: string|null, due_date: string|null, lines: list<array{description: string, quantity: string, unit_of_measure: string, tax_percentage: string, discount_percentage: string, gross_minor: int}>, net_total_minor: int, tax_total_minor: int, gross_total_minor: int, currency_code: string}
      */
     public function preview(LegalEntity $legalEntity, string $customerPublicId, array $lines): array
     {
@@ -60,7 +60,10 @@ final readonly class CreateMobileInvoice
         $requested = $this->lines($legalEntity, $customer, $lines);
         $calculation = $this->calculator->calculate($requested, FiscalDocumentType::Invoice);
 
+        $site = $this->establishment($legalEntity);
+
         return [
+            'issuing_environment' => $site === null ? null : $this->series->forEstablishment($legalEntity, $site, FiscalDocumentType::Invoice)?->environment,
             'customer_name' => $customer->name,
             'customer_tax_identification_number' => $customer->tax_identification_number,
             'due_date' => $this->dueDate($customer),
@@ -100,7 +103,7 @@ final readonly class CreateMobileInvoice
     }
 
     /**
-     * @param  array{client_key: string, customer_public_id: string, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool}  $invoice
+     * @param  array{client_key: string, customer_public_id: string, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool, expected_environment?: string|null}  $invoice
      *
      * @throws FiscalFinalizationBlocked
      * @throws ValidationException
@@ -119,7 +122,7 @@ final readonly class CreateMobileInvoice
     }
 
     /**
-     * @param  array{client_key: string, customer_public_id: string, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool}  $invoice
+     * @param  array{client_key: string, customer_public_id: string, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool, expected_environment?: string|null}  $invoice
      */
     private function create(LegalEntity $legalEntity, User $user, array $invoice): MobileInvoice
     {
@@ -136,7 +139,7 @@ final readonly class CreateMobileInvoice
         $draft = $this->draft($legalEntity, $user, $establishment, FiscalDocumentType::Invoice, $customer, $invoice);
 
         if ($invoice['issue']) {
-            $this->issue($legalEntity, $establishment, $draft, $user, FiscalDocumentType::Invoice);
+            $this->issue($legalEntity, $establishment, $draft, $user, FiscalDocumentType::Invoice, expectedEnvironment: $invoice['expected_environment'] ?? null);
         }
 
         return MobileInvoice::query()->create([
@@ -302,10 +305,15 @@ final readonly class CreateMobileInvoice
         return 'AV-'.strtoupper(substr(sha1($normalised), 0, 8));
     }
 
-    private function issue(LegalEntity $legalEntity, Establishment $establishment, FiscalDocument $draft, User $user, FiscalDocumentType $type, ?string $environment = null): void
+    private function issue(LegalEntity $legalEntity, Establishment $establishment, FiscalDocument $draft, User $user, FiscalDocumentType $type, ?string $environment = null, ?string $expectedEnvironment = null): void
     {
         $series = $this->series->forEstablishment($legalEntity, $establishment, $type, $environment)
             ?? throw FiscalFinalizationBlocked::because('Não há série de '.$type->label().' disponível. Peça uma série à AGT em facturac.ao.');
+
+        // A phone can confirm the environment it reviewed but cannot select a different series.
+        if ($expectedEnvironment !== null && $series->environment !== $expectedEnvironment) {
+            throw FiscalFinalizationBlocked::because('O ambiente de emissão mudou. Reveja a factura antes de confirmar.');
+        }
 
         $this->issue->execute($draft, $user, $series->public_id, $draft->revision);
     }

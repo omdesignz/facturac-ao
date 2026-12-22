@@ -178,6 +178,30 @@ test('a price agreed with the customer is the one that counts', function () {
         ->assertJsonPath('data.gross_total_minor', 11_400);
 });
 
+test('an environment change since review rolls back the entire invoice and cannot switch series', function () {
+    $company = phoneInvoiceCompany();
+    $environment = $company['invoiceSeries']->fresh()->environment;
+    $payload = phoneInvoicePayload($company);
+    $this->withToken($company['token'])->postJson(route('mobile.v1.invoices.preview'), [
+        'customer_public_id' => $payload['customer_public_id'],
+        'lines' => $payload['lines'],
+    ])->assertOk()->assertJsonPath('data.issuing_environment', $environment);
+
+    $this->withToken($company['token'])->postJson(route('mobile.v1.invoices.store'), [
+        ...$payload, 'expected_environment' => 'unknown',
+    ])->assertJsonValidationErrors('expected_environment');
+    $this->withToken($company['token'])->postJson(route('mobile.v1.invoices.store'), [
+        ...$payload, 'expected_environment' => $environment === 'production' ? 'homologation' : 'production',
+    ])->assertConflict()->assertJsonPath('error.code', 'INVOICE_BLOCKED');
+    expect(FiscalDocument::count())->toBe(0)->and($company['invoiceSeries']->fresh()->next_number)->toBe(1);
+    Queue::assertNothingPushed();
+
+    $this->withToken($company['token'])->postJson(route('mobile.v1.invoices.store'), [
+        ...$payload, 'expected_environment' => $environment,
+    ])->assertCreated()->assertJsonPath('data.environment', $environment)->assertJsonPath('data.is_returned', false);
+    expect(FiscalDocument::count())->toBe(1);
+});
+
 test('confirming with the password issues one numbered invoice and queues it for the AGT', function () {
     $company = phoneInvoiceCompany();
 

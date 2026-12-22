@@ -21,13 +21,14 @@ class MobileCustomerController
         $search = $request->search();
 
         $customers = $legalEntity->customers()
+            ->when($request->boolean('only_active'), fn (Builder $query) => $query->where('is_active', true)->where('workspace_id', $legalEntity->workspace_id))
             ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $matching) use ($search): void {
                 $matching
                     ->whereSearchLike('name', "%{$search}%")
                     ->orWhereSearchLike('tax_identification_number', "%{$search}%")
                     ->orWhereSearchLike('email', "%{$search}%");
             }))
-            ->orderBy('name')
+            ->orderBy('name')->orderBy('id')
             ->paginate(25);
 
         $owed = $receivables->outstandingByCustomer($legalEntity, array_values($customers->getCollection()->pluck('id')->all()));

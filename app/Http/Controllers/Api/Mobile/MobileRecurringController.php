@@ -25,11 +25,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Avenças from the phone: read them, and on the eve of a run skip it this once
- * or raise it now, as the web's "Gerar agora" does. Setting them up and
- * changing them stays on the web.
- */
+/** Recurring schedules use the same permissions and issuance rules as the web. */
 class MobileRecurringController
 {
     public function __construct(private readonly MobileRecurringPresenter $presenter) {}
@@ -47,7 +43,7 @@ class MobileRecurringController
 
         return response()->json(['data' => array_values($profiles
             ->map(fn (RecurringInvoice $profile): array => $this->presenter->row($profile))
-            ->all())]);
+            ->all()), 'meta' => ['can_create' => $this->actingRefusal($request) === null]]);
     }
 
     public function setup(Request $request, MobileRecurringEditor $editor): JsonResponse
@@ -182,7 +178,12 @@ class MobileRecurringController
     {
         $profile->loadMissing(['customer', 'legalEntity']);
 
-        return response()->json(['data' => $this->presenter->detail($profile, $this->canAct($request))]);
+        $manager = $this->actingRefusal($request) === null;
+
+        return response()->json(['data' => [
+            ...$this->presenter->detail($profile, $manager),
+            'can_edit' => $manager && app(MobileRecurringEditor::class)->supported($profile),
+        ]]);
     }
 
     private function profile(Request $request, string $publicId): RecurringInvoice
