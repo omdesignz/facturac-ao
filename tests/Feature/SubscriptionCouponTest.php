@@ -14,6 +14,7 @@ use App\SubscriptionChargeStatus;
 use App\SubscriptionCouponDiscountType;
 use App\SubscriptionInterval;
 use App\WorkspaceSubscriptionStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -25,6 +26,18 @@ require_once __DIR__.'/../HostedBillingFixtures.php';
 beforeEach(function (): void {
     configureHostedBilling();
     fakeHostedProvider();
+});
+
+test('coupon expiry keeps its instant across time zones and can be removed', function () {
+    $cutoff = CarbonImmutable::parse('2030-01-02T23:59:59+01:00');
+    $coupon = SubscriptionCoupon::factory()->create(['expires_at' => $cutoff])->refresh();
+
+    expect($coupon->expires_at->timestamp)->toBe($cutoff->timestamp)
+        ->and($coupon->hasExpired($cutoff->utc()->subSecond()))->toBeFalse()
+        ->and($coupon->hasExpired($cutoff->utc()))->toBeTrue();
+
+    $coupon->update(['expires_at' => null]);
+    expect($coupon->refresh()->hasExpired($cutoff->addYear()))->toBeFalse();
 });
 
 test('a coupon redemption fixture belongs to the charge workspace', function () {

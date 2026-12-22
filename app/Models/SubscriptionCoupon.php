@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\SubscriptionCouponFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -92,6 +93,19 @@ class SubscriptionCoupon extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    /**
+     * Keep the offset on the timestamp with time zone. Otherwise a UTC
+     * PostgreSQL session reads the last second of a Luanda day an hour late.
+     *
+     * @return Attribute<CarbonImmutable|null, mixed>
+     */
+    protected function expiresAt(): Attribute
+    {
+        return Attribute::set(fn (mixed $value): ?string => $value === null
+            ? null
+            : $this->asDateTime($value)->format('Y-m-d H:i:sP'));
     }
 
     public function hasExpired(?CarbonImmutable $at = null): bool
