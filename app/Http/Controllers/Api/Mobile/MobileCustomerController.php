@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\Mobile;
 
-use App\Analytics\AgingQuery;
+use App\Analytics\ReceivablesQuery;
 use App\Http\Requests\MobileListRequest;
 use App\Models\Customer;
 use App\Models\LegalEntity;
@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Gate;
 
 class MobileCustomerController
 {
-    public function __invoke(MobileListRequest $request, AgingQuery $aging): JsonResponse
+    public function __invoke(MobileListRequest $request, ReceivablesQuery $receivables): JsonResponse
     {
         Gate::authorize('viewAny', Customer::class);
 
@@ -30,10 +30,10 @@ class MobileCustomerController
             ->orderBy('name')
             ->paginate(25);
 
-        $owed = array_column($aging->byCustomer($legalEntity), 'outstanding_minor', 'customer_public_id');
+        $owed = $receivables->outstandingByCustomer($legalEntity, array_values($customers->getCollection()->pluck('id')->all()));
 
         return $request->pageOf($customers, array_values($customers->getCollection()
-            ->map(fn (Customer $customer): array => self::present($customer, $legalEntity, $owed[$customer->public_id] ?? 0))
+            ->map(fn (Customer $customer): array => self::present($customer, $legalEntity, $owed[$customer->id] ?? 0))
             ->all()));
     }
 

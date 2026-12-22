@@ -198,6 +198,72 @@ final class FiscalDocumentRegister
     }
 
     /**
+     * The phone's list has no balances, email addresses or delivery controls.
+     * Load just the printed fields and the evidence needed for the AGT label.
+     *
+     * @return Builder<FiscalDocument>
+     */
+    public function mobileRows(LegalEntity $legalEntity, string $search = ''): Builder
+    {
+        $query = FiscalDocument::query()
+            ->where('workspace_id', $legalEntity->workspace_id)
+            ->where('legal_entity_id', $legalEntity->id)
+            ->select([
+                'id', 'public_id', 'status', 'document_no', 'document_date',
+                'customer_name', 'gross_total_minor', 'currency_code', 'first_opened_by_customer_at',
+            ])
+            ->with('submissions:id,fiscal_document_id,status,qualified_projection,reducer_version')
+            ->latest('document_date')
+            ->latest('id');
+
+        $this->applySearch($query, $search);
+
+        return $query;
+    }
+
+    /** @return array<string, mixed> */
+    public function mobileRow(FiscalDocument $document): array
+    {
+        $status = CurrentAgtState::status($document);
+
+        return [
+            'public_id' => $document->public_id,
+            'document_no' => $document->document_no,
+            'customer_name' => $document->customer_name,
+            'document_date' => $document->document_date->toDateString(),
+            'gross_total_minor' => $document->gross_total_minor,
+            'currency_code' => $document->currency_code,
+            'status_label' => $status->label(),
+            'tone' => self::mobileTone($status->value),
+            'opened_by_customer' => $document->first_opened_by_customer_at !== null,
+        ];
+    }
+
+    public static function mobileTone(string $status): string
+    {
+        return match (true) {
+            $status === 'valid' => 'positive',
+            in_array($status, CurrentAgtState::ATTENTION, true) => 'critical',
+            default => 'neutral',
+        };
+    }
+
+    /** @param  Builder<FiscalDocument>  $query */
+    private function applySearch(Builder $query, string $term): void
+    {
+        if ($term !== '') {
+            $search = "%{$term}%";
+
+            $query->where(function (Builder $matching) use ($search): void {
+                $matching
+                    ->whereSearchLike('document_no', $search)
+                    ->orWhereSearchLike('customer_name', $search)
+                    ->orWhereSearchLike('customer_tax_identification_number', $search);
+            });
+        }
+    }
+
+    /**
      * One page of the register, newest first, matching the filters.
      *
      * @param  array{
@@ -274,16 +340,7 @@ final class FiscalDocumentRegister
         LegalEntity $legalEntity,
         array $filters,
     ): void {
-        if ($filters['q'] !== '') {
-            $search = "%{$filters['q']}%";
-
-            $query->where(function (Builder $matching) use ($search): void {
-                $matching
-                    ->whereSearchLike('document_no', $search)
-                    ->orWhereSearchLike('customer_name', $search)
-                    ->orWhereSearchLike('customer_tax_identification_number', $search);
-            });
-        }
+        $this->applySearch($query, $filters['q']);
 
         if ($filters['type'] !== '') {
             $query->where('document_type', $filters['type']);

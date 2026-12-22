@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\Mobile;
 
 use App\Actions\CreateMobileCreditNote;
 use App\Actions\PrepareRepeatInvoice;
-use App\Fiscal\Documents\CurrentAgtState;
 use App\Fiscal\Documents\DocumentLiveActivities;
 use App\Fiscal\Documents\FiscalDocumentPresenter;
 use App\Fiscal\Documents\FiscalDocumentRegister;
@@ -29,18 +28,10 @@ class MobileDocumentController
         /** @var LegalEntity $legalEntity */
         $legalEntity = $request->attributes->get('currentLegalEntity');
 
-        $documents = $this->register->paginate($legalEntity, [
-            'q' => $request->search(),
-            'status' => 'all',
-            'family' => 'all',
-            'type' => '',
-            'establishment' => '',
-            'from' => '',
-            'to' => '',
-        ]);
+        $documents = $this->register->mobileRows($legalEntity, $request->search())->paginate(25);
 
         return $request->pageOf($documents, array_values($documents->getCollection()
-            ->map(fn (FiscalDocument $document): array => $this->row($this->register->present($document, false)))
+            ->map($this->register->mobileRow(...))
             ->all()));
     }
 
@@ -99,11 +90,7 @@ class MobileDocumentController
             'gross_total_minor' => $document['gross_total_minor'],
             'currency_code' => $document['currency_code'],
             'status_label' => $document['workflow_label'],
-            'tone' => match (true) {
-                $document['workflow_status'] === 'valid' => 'positive',
-                in_array($document['workflow_status'], CurrentAgtState::ATTENTION, true) => 'critical',
-                default => 'neutral',
-            },
+            'tone' => FiscalDocumentRegister::mobileTone($document['workflow_status']),
             'opened_by_customer' => $document['opened_at'] !== null,
         ];
     }

@@ -58,6 +58,9 @@ Route::name('mobile.v1.')->group(function (): void {
         Route::delete('sessions/current', [MobileSessionController::class, 'destroyCurrent'])->name('sessions.destroy-current');
         Route::delete('sessions/{tokenId}', [MobileSessionController::class, 'destroy'])->whereNumber('tokenId')->name('sessions.destroy');
         Route::put('push-device', [MobilePushDeviceController::class, 'update'])->name('push-device.update');
+        Route::post('push-device/test', [MobilePushDeviceController::class, 'sendTest'])
+            ->middleware('throttle:2,1,mobile-push-test')
+            ->name('push-device.test');
         Route::get('notification-preferences', [MobileNotificationPreferenceController::class, 'show'])->name('notification-preferences.show');
         Route::put('notification-preferences', [MobileNotificationPreferenceController::class, 'update'])->name('notification-preferences.update');
         Route::get('passkeys', [MobilePasskeyController::class, 'index'])->name('passkeys.index');

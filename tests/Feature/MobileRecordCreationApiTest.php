@@ -119,6 +119,8 @@ it('keeps the web\'s rules for the NIF and the e-mail', function (array $overrid
     'bad e-mail' => [['email' => 'não-é-email'], 'email'],
     'no name' => [['name' => ''], 'name'],
     'no key' => [['client_key' => ''], 'client_key'],
+    'malformed key' => [['client_key' => 'incompleto'], 'client_key'],
+    'non-text key' => [['client_key' => ['a']], 'client_key'],
 ]);
 
 it('ignores anything the phone is not asked for', function (): void {
@@ -233,6 +235,9 @@ it('keeps the web\'s rules for the price and the tax treatment', function (array
     'no price' => [['unit_price' => ''], 'unit_price'],
     'price too large to store' => [['unit_price' => '999999999999999999'], 'unit_price'],
     'unknown treatment' => [['tax_treatment' => 'IVA_5'], 'tax_treatment'],
+    'missing key' => [['client_key' => null], 'client_key'],
+    'malformed key' => [['client_key' => 'incompleto'], 'client_key'],
+    'non-text key' => [['client_key' => ['a']], 'client_key'],
     'unknown type' => [['type' => 'gift'], 'type'],
 ]);
 

@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Fiscal\CustomerCreateInput;
 use App\Models\LegalEntity;
 use App\Models\MobileCreatedRecord;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -20,10 +21,15 @@ class StoreMobileCustomerRequest extends StoreCustomerRequest
     {
         /** @var LegalEntity $legalEntity */
         $legalEntity = $this->attributes->get('currentLegalEntity');
-        $alreadyMade = MobileCreatedRecord::query()
-            ->where('legal_entity_id', $legalEntity->id)
-            ->where('client_key', (string) $this->input('client_key'))
-            ->value('customer_id');
+        // Rules run before validation. Only a UUID can be compared to the
+        // PostgreSQL column, even when deciding which record to ignore.
+        $key = $this->input('client_key');
+        $alreadyMade = Str::isUuid($key)
+            ? MobileCreatedRecord::query()
+                ->where('legal_entity_id', $legalEntity->id)
+                ->where('client_key', $key)
+                ->value('customer_id')
+            : null;
 
         return [
             ...array_intersect_key(parent::rules(), array_flip([

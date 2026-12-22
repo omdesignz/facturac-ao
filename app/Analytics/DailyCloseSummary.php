@@ -40,6 +40,6 @@ class DailyCloseSummary
     /** Money in on the day: invoice-receipts and tickets when issued, receipts by payment date. */
     public function receivedOn(LegalEntity $legalEntity, CarbonImmutable $day): int
     {
-        return $this->receivables->dailyPaid($this->receivables->forLegalEntity($legalEntity))[$day->toDateString()] ?? 0;
+        return $this->receivables->dailyPaid($this->receivables->forLegalEntity($legalEntity), $day)[$day->toDateString()] ?? 0;
     }
 }

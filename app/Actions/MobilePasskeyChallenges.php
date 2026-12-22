@@ -89,10 +89,13 @@ final readonly class MobilePasskeyChallenges
      */
     private function take(string $purpose, string $challengeId, ?User $user): string
     {
-        /** @var array{user_id: int|null, options: string}|null $kept */
-        $kept = Cache::pull($this->key($purpose, $challengeId));
+        $key = $this->key($purpose, $challengeId);
+        // The cache driver may implement pull as a read followed by a delete.
+        // Only one worker may consume this challenge, even during a retry.
+        /** @var array{user_id: int|null, options: string}|null|false $kept */
+        $kept = Cache::lock($key.':consume', 10)->get(fn () => Cache::pull($key));
 
-        if ($kept === null || $kept['user_id'] !== $user?->getKey()) {
+        if (! is_array($kept) || $kept['user_id'] !== $user?->getKey()) {
             throw InvalidPasskeyException::make('O pedido da chave de acesso expirou. Tente outra vez.');
         }
 

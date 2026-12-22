@@ -41,13 +41,14 @@ class DashboardQuery
     {
         $all = $this->receivables->forLegalEntity($legalEntity);
         $today = $this->onDay($all, $now);
+        $sales = $this->receivables->sales($today);
 
         $overall = $this->receivables->summarise($all->clone());
 
         return [
-            'billed_today_minor' => $this->receivables->summarise($today->clone())['billed_minor'],
-            'billed_last_week_minor' => $this->receivables->summarise($this->onDay($all, $now->subWeek()))['billed_minor'],
-            'issued_today' => $today->clone()->count(),
+            'billed_today_minor' => $sales['billed_minor'],
+            'billed_last_week_minor' => $this->receivables->sales($this->onDay($all, $now->subWeek()))['billed_minor'],
+            'issued_today' => $sales['issued_count'],
             'credit_notes_today' => $today->clone()
                 ->where('document_type', FiscalDocumentType::CreditNote)
                 ->count(),
@@ -62,11 +63,31 @@ class DashboardQuery
     }
 
     /**
+     * Hoje already needs the grouped ledger to show debtors. Use the same
+     * snapshot for the three balances and omit web-only AGT counters.
+     *
+     * @param  array{outstanding_minor: int, overdue_minor: int, overdue_count: int}  $collections
+     * @return array{billed_today_minor: int, issued_today: int, outstanding_minor: int, overdue_minor: int, overdue_count: int}
+     */
+    public function mobileKpis(LegalEntity $legalEntity, CarbonImmutable $now, array $collections): array
+    {
+        $sales = $this->receivables->sales($this->onDay($this->receivables->forLegalEntity($legalEntity), $now));
+
+        return [
+            'billed_today_minor' => $sales['billed_minor'],
+            'issued_today' => $sales['issued_count'],
+            'outstanding_minor' => $this->receivables->netOutstanding($legalEntity, $collections['outstanding_minor']),
+            'overdue_minor' => $collections['overdue_minor'],
+            'overdue_count' => $collections['overdue_count'],
+        ];
+    }
+
+    /**
      * The one document the page leads with, or null before anything is issued.
      *
      * @return array<string, mixed>|null
      */
-    public function focus(LegalEntity $legalEntity, CarbonImmutable $now): ?array
+    public function focus(LegalEntity $legalEntity, CarbonImmutable $now, bool $fiscalOnly = false): ?array
     {
         $issued = $this->receivables->forLegalEntity($legalEntity);
 
@@ -87,6 +108,10 @@ class DashboardQuery
         ];
 
         foreach ($candidates as $reason => $find) {
+            if ($fiscalOnly && ! in_array($reason, ['invalid', 'contingency'], true)) {
+                continue;
+            }
+
             $document = $find();
 
             if ($document instanceof FiscalDocument) {
@@ -174,15 +199,16 @@ class DashboardQuery
     /**
      * Who owes the most for the longest, and the age of all debt together.
      *
-     * @return array{customers: list<array{customer_public_id: string|null, name: string, outstanding_minor: int, overdue_minor: int, document_count: int, oldest_days_past_due: int, buckets: array<string, int>, recently_reminded: bool}>, customer_count: int, totals: list<array{key: string, label: string, total_minor: int}>, outstanding_minor: int}
+     * @return array{customers: list<array{customer_public_id: string|null, name: string, outstanding_minor: int, overdue_minor: int, document_count: int, oldest_days_past_due: int, buckets: array<string, int>, recently_reminded: bool}>, customer_count: int, totals: list<array{key: string, label: string, total_minor: int}>, outstanding_minor: int, overdue_minor: int, overdue_count: int}
      */
     public function collections(LegalEntity $legalEntity, int $limit = 4): array
     {
-        $rows = $this->aging->byCustomer($legalEntity);
-        $shown = array_slice($rows, 0, $limit);
+        $overview = $this->aging->overview($legalEntity, $limit);
+        $shown = $overview['customers'];
         $recentlyReminded = $this->reminders->recentlyReminded($shown);
 
         return [
+            ...$overview,
             'customers' => array_map(
                 fn (array $row): array => [
                     'customer_public_id' => $row['customer_public_id'],
@@ -196,9 +222,6 @@ class DashboardQuery
                 ],
                 $shown,
             ),
-            'customer_count' => count($rows),
-            'totals' => $this->aging->totals($rows),
-            'outstanding_minor' => array_sum(array_column($rows, 'outstanding_minor')),
         ];
     }
 

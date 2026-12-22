@@ -74,6 +74,39 @@ test('different Firebase token case remains different even with a case insensiti
     expect(PushDevice::query()->count())->toBe(2);
 });
 
+test('only Firebase can register the dedicated signed Android beta package', function () {
+    $account = User::factory()->withWorkspace()->create();
+    $token = androidPhone($account);
+    $path = route('mobile.v1.push-device.update');
+    $beta = 'ao.facturac.app.beta';
+    $this->withToken($token)->putJson($path, androidRegistration(['bundle_id' => $beta]))->assertNoContent();
+    $this->withToken($token)->putJson($path, [
+        'environment' => 'production', 'token' => str_repeat('ac', 32), 'bundle_id' => $beta,
+    ])->assertUnprocessable()->assertJsonValidationErrors('bundle_id');
+    $device = PushDevice::query()->sole();
+    expect($device->provider)->toBe('fcm')->and($device->bundle_id)->toBe($beta);
+});
+
+test('a test notification stays bound to the Android beta even when delivery fails', function () {
+    androidFirebase();
+    $user = User::factory()->withWorkspace()->create();
+    $beta = 'ao.facturac.app.beta';
+    $this->withToken(androidPhone($user))->putJson(route('mobile.v1.push-device.update'), androidRegistration(['bundle_id' => $beta]))->assertNoContent();
+    Http::fake([
+        'oauth2.googleapis.com/token' => Http::response(['access_token' => 'test-access', 'expires_in' => 3600]),
+        'fcm.googleapis.com/*' => Http::sequence()->pushStatus(503)->push(['name' => 'projects/facturac-test/messages/ok']),
+    ]);
+
+    $this->postJson(route('mobile.v1.push-device.test'))->assertServiceUnavailable()
+        ->assertJsonPath('error.code', 'PUSH_DELIVERY_FAILED');
+    $this->postJson(route('mobile.v1.push-device.test'))->assertAccepted()->assertJsonPath('data.accepted', true);
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'fcm.googleapis.com')
+        && $request['message']['android']['restricted_package_name'] === $beta
+        && $request['message']['data']['binding'] === androidRegistration()['binding']
+        && json_decode($request['message']['data']['payload'], true)['device_test'] === true);
+    Http::assertSentCount(3);
+});
+
 test('Android registration rejects malformed input without saving', function (array $overrides) {
     $this->withToken(androidPhone(User::factory()->withWorkspace()->create()))
         ->putJson(route('mobile.v1.push-device.update'), androidRegistration($overrides))->assertUnprocessable();
@@ -82,6 +115,8 @@ test('Android registration rejects malformed input without saving', function (ar
     'missing binding' => [['binding' => null]],
     'unknown provider' => [['provider' => 'unknown']],
     'foreign bundle' => [['bundle_id' => 'com.other.app']],
+    'missing package' => [['bundle_id' => null]],
+    'Apple sandbox' => [['environment' => 'sandbox']],
     'newline token' => [['token' => "bad\n".str_repeat('a', 30)]],
     'long token' => [['token' => str_repeat('a', 4097)]],
     'array token' => [['token' => ['bad']]],
@@ -137,6 +172,7 @@ test('Firebase signs OAuth requests and sends only data bound to the account', f
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'fcm.googleapis.com')
         && $request->hasHeader('Authorization', 'Bearer test-access')
         && $request['message']['token'] === $device->token
+        && $request['message']['android']['restricted_package_name'] === $device->bundle_id
         && $request['message']['data']['binding'] === $device->binding
         && ! isset($request['message']['notification'])
         && json_decode($request['message']['data']['payload'], true)['target']['public_id'] === 'document-test');

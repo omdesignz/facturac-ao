@@ -1,10 +1,12 @@
 <?php
 
+use App\Actions\MobilePasskeyChallenges;
 use App\Actions\SignInMobileDevice;
 use App\FiscalDocumentType;
 use App\Models\Customer;
 use App\Models\FiscalDocument;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -127,6 +129,20 @@ test('the phone signs in with a passkey and gets its own token', function () {
 
     expect($challenges)->toBe([$options['options']['challenge']])
         ->and($user->tokens()->sole()->can(SignInMobileDevice::TOKEN_ABILITY))->toBeTrue();
+});
+
+test('a concurrent request cannot consume the same passkey challenge', function () {
+    $challenges = app(MobilePasskeyChallenges::class);
+    $purpose = MobilePasskeyChallenges::SIGN_IN;
+    $id = $challenges->verification($purpose)['challenge_id'];
+    $lock = Cache::lock("mobile-passkey:{$purpose}:".hash('sha256', $id).':consume', 10);
+    $lock->get(function () use ($challenges, $purpose, $id): void {
+        expect(fn () => $challenges->takeVerification($purpose, $id))
+            ->toThrow(InvalidPasskeyException::class);
+    });
+
+    expect($challenges->takeVerification($purpose, $id))->toBeInstanceOf(PublicKeyCredentialRequestOptions::class)
+        ->and(fn () => $challenges->takeVerification($purpose, $id))->toThrow(InvalidPasskeyException::class);
 });
 
 test('a sign-in challenge answers once', function () {

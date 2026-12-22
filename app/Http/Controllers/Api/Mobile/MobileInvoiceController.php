@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api\Mobile;
 
 use App\Actions\ConfirmMobileIssuer;
 use App\Actions\CreateMobileInvoice;
+use App\Actions\MobileHomeContext;
 use App\Actions\PrepareRepeatInvoice;
-use App\Analytics\AgingQuery;
-use App\Billing\SubscriptionAccess;
+use App\Analytics\ReceivablesQuery;
 use App\Exceptions\BillingActionRefused;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Exceptions\SubscriptionRequired;
@@ -21,7 +21,6 @@ use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
 use App\Models\MobileInvoice;
 use App\Models\User;
-use App\SubscriptionFeature;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -45,25 +44,14 @@ class MobileInvoiceController
     /**
      * What this person can do here, so the app can say so before they start.
      */
-    public function setup(Request $request, SubscriptionAccess $subscription): JsonResponse
+    public function setup(Request $request, MobileHomeContext $context): JsonResponse
     {
         $legalEntity = $this->legalEntity($request);
         $user = $this->user($request);
-        $canCreate = Gate::allows('create', FiscalDocument::class);
-
-        $reason = match (true) {
-            ! $canCreate => 'A sua função nesta empresa não permite criar facturas.',
-            ! $subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Invoicing) => 'O plano actual não inclui facturação. Veja a assinatura em facturac.ao.',
-            ! IssuingVerification::satisfiedBy($user, $legalEntity->workspace_id) => 'Para emitir, active a autenticação em dois passos em facturac.ao. Pode guardar rascunhos.',
-            ! $this->invoices->canBeNumbered($legalEntity) => 'Não há série de Factura disponível. Pode guardar rascunhos.',
-            default => null,
-        };
 
         return response()->json(['data' => [
             'recovery_scope' => implode(':', [$user->id, $legalEntity->workspace_id, $legalEntity->public_id]),
-            'can_create' => $canCreate && $subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Invoicing),
-            'can_issue' => $reason === null,
-            'reason' => $reason,
+            ...$context->invoice($legalEntity, $user),
             'can_create_customers' => Gate::allows('create', Customer::class),
             'can_create_items' => Gate::allows('create', CatalogueItem::class),
             'tax_treatments' => array_map(
@@ -73,18 +61,18 @@ class MobileInvoiceController
         ]]);
     }
 
-    public function repeat(Request $request, string $documentPublicId, PrepareRepeatInvoice $repeat, AgingQuery $aging): JsonResponse
+    public function repeat(Request $request, string $documentPublicId, PrepareRepeatInvoice $repeat, ReceivablesQuery $receivables): JsonResponse
     {
         $entity = $this->legalEntity($request);
         $decimalQuantities = $request->query('quantity_format') === 'decimal';
         $seed = $repeat->execute($entity, $documentPublicId, wholeQuantities: ! $decimalQuantities, combineItems: $decimalQuantities);
-        $owed = array_column($aging->byCustomer($entity), 'outstanding_minor', 'customer_public_id');
+        $owed = $receivables->outstandingByCustomer($entity, [$seed['customer']->id]);
         $items = $seed['items']->keyBy('public_id');
 
         return response()->json(['data' => [
             'source_public_id' => $seed['source']->public_id,
             'source_document_no' => $seed['source']->document_no,
-            'customer' => MobileCustomerController::present($seed['customer'], $entity, $owed[$seed['customer']->public_id] ?? 0),
+            'customer' => MobileCustomerController::present($seed['customer'], $entity, $owed[$seed['customer']->id] ?? 0),
             'lines' => array_map(fn (array $line): array => [
                 'item' => MobileItemController::present($items->get($line['catalogue_item_public_id'])),
                 'quantity' => $decimalQuantities ? $line['quantity'] : (int) $line['quantity'],

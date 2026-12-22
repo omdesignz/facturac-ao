@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Api\Mobile;
 
+use App\Actions\MobileHomeContext;
 use App\Analytics\DailyCloseSummary;
 use App\Analytics\DashboardQuery;
 use App\Analytics\TodayDecisions;
 use App\Models\CatalogueItem;
 use App\Models\LegalEntity;
+use App\Models\User;
+use App\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,17 +23,17 @@ class MobileTodayController
         private readonly DailyCloseSummary $close,
     ) {}
 
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, MobileHomeContext $context): JsonResponse
     {
         /** @var LegalEntity $legalEntity */
         $legalEntity = $request->attributes->get('currentLegalEntity');
         $now = CarbonImmutable::now();
 
-        $kpis = $this->dashboard->kpis($legalEntity, $now);
         $collections = $this->dashboard->collections($legalEntity);
+        $kpis = $this->dashboard->mobileKpis($legalEntity, $now, $collections);
         $lowStock = Gate::allows('viewAny', CatalogueItem::class) ? $this->dashboard->lowStock($legalEntity) : null;
 
-        return response()->json(['data' => [
+        $data = [
             'now' => $now->toIso8601String(),
             'currency_code' => $legalEntity->currency_code,
             'receivables' => [
@@ -50,7 +53,18 @@ class MobileTodayController
                 'name' => $customer['name'],
                 'outstanding_minor' => $customer['outstanding_minor'],
             ], $collections['customers']),
-            'decisions' => $this->decisions->for($this->dashboard->focus($legalEntity, $now), $collections, $lowStock),
-        ]]);
+            'decisions' => $this->decisions->for($this->dashboard->focus($legalEntity, $now, fiscalOnly: true), $collections, $lowStock),
+        ];
+
+        if ($request->query('include') !== 'home') {
+            return response()->json(['data' => $data]);
+        }
+
+        /** @var Workspace $workspace */
+        $workspace = $request->attributes->get('currentWorkspace');
+        /** @var User $user */
+        $user = $request->user();
+
+        return response()->json(['data' => $data, ...$context->overview($workspace, $legalEntity, $user)]);
     }
 }

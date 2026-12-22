@@ -5,7 +5,11 @@ namespace App\Http\Controllers\Api\Mobile;
 use App\Http\Requests\UpdateMobilePushDeviceRequest;
 use App\Models\PushDevice;
 use App\Models\User;
+use App\Notifications\PushChannel;
+use App\Notifications\PushDelivery;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
@@ -17,6 +21,32 @@ use Illuminate\Support\Facades\DB;
  */
 class MobilePushDeviceController
 {
+    public function sendTest(Request $request, PushChannel $push): JsonResponse
+    {
+        // The caller can supply neither a destination nor message contents.
+        abort_if($request->all() !== [], 422);
+        /** @var User $user */
+        $user = $request->user();
+        $device = $user->pushDevices()->signedIn()
+            ->where('personal_access_token_id', $user->currentAccessToken()->getKey())
+            ->whereNotNull('binding')
+            ->first();
+
+        $delivery = $device === null ? PushDelivery::DeviceGone : $push->testDevice($device);
+
+        return match ($delivery) {
+            PushDelivery::Delivered => response()->json(['data' => ['accepted' => true]], 202),
+            PushDelivery::DeviceGone => response()->json(['error' => [
+                'code' => 'PUSH_DEVICE_UNAVAILABLE',
+                'message' => 'Volte a registar este dispositivo para receber notificações.',
+            ]], 409),
+            PushDelivery::Failed => response()->json(['error' => [
+                'code' => 'PUSH_DELIVERY_FAILED',
+                'message' => 'Não foi possível enviar o aviso de teste. Tente novamente mais tarde.',
+            ]], 503),
+        };
+    }
+
     public function update(UpdateMobilePushDeviceRequest $request): Response
     {
         /** @var User $user */

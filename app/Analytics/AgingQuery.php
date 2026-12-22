@@ -5,7 +5,12 @@ namespace App\Analytics;
 use App\Models\Customer;
 use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * How old the money owed is, per customer.
@@ -14,6 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
  * from March", which is the only version anyone can act on. Buckets are counted
  * from the due date, not the issue date: a 90-day invoice issued in January is
  * not late in February.
+ *
+ * @phpstan-type CustomerAging array{customer_public_id: string|null, name: string, credit_limit_minor: int|null, payment_terms_days: int, outstanding_minor: int, overdue_minor: int, document_count: int, overdue_count: int, oldest_days_past_due: int, last_opened_by_customer_at: string|null, buckets: array<string, int>, over_limit: bool}
  */
 class AgingQuery
 {
@@ -38,66 +45,130 @@ class AgingQuery
     /**
      * Every customer with money outstanding, oldest debt first.
      *
-     * @return list<array{customer_public_id: string|null, name: string, credit_limit_minor: int|null, payment_terms_days: int, outstanding_minor: int, overdue_minor: int, document_count: int, oldest_days_past_due: int, last_opened_by_customer_at: string|null, buckets: array<string, int>, over_limit: bool}>
+     * @return list<CustomerAging>
      */
     public function byCustomer(LegalEntity $legalEntity): array
     {
-        $documents = $this->receivables
-            ->withBalances($this->receivables->forLegalEntity($legalEntity))
-            ->whereIn('document_type', ReceivablesQuery::owableTypes())
-            ->with('customer:id,public_id,name,credit_limit_minor,payment_terms_days')
-            ->get();
+        $today = CarbonImmutable::now('Africa/Luanda')->startOfDay();
 
-        $rows = [];
+        return $this->present($this->balances($legalEntity, $today), $today);
+    }
 
-        foreach ($documents as $document) {
-            $outstanding = $this->receivables->outstandingMinor($document);
+    /**
+     * Only the first few debtors are displayed on Hoje. Compute the company
+     * totals before limiting the rows so they still cover every open invoice.
+     *
+     * @return array{customers: list<CustomerAging>, customer_count: int, totals: list<array{key: string, label: string, total_minor: int}>, outstanding_minor: int, overdue_minor: int, overdue_count: int}
+     */
+    public function overview(LegalEntity $legalEntity, int $limit): array
+    {
+        $today = CarbonImmutable::now('Africa/Luanda')->startOfDay();
+        $balances = $this->balances($legalEntity, $today, max(1, $limit));
+        $company = $balances->first();
+        $buckets = [
+            'current' => (int) ($company->all_current ?? 0),
+            'd1_30' => (int) ($company->all_1_30 ?? 0),
+            'd31_60' => (int) ($company->all_31_60 ?? 0),
+            'd61_90' => (int) ($company->all_61_90 ?? 0),
+            'd90_plus' => (int) ($company->all_90_plus ?? 0),
+        ];
+        $outstanding = array_sum($buckets);
 
-            if ($outstanding <= 0) {
-                continue;
-            }
+        return [
+            'customers' => $limit > 0 ? $this->present($balances, $today) : [],
+            'customer_count' => (int) ($company->customer_count ?? 0),
+            'totals' => $this->totals([['buckets' => $buckets]]),
+            'outstanding_minor' => $outstanding,
+            'overdue_minor' => $outstanding - $buckets['current'],
+            'overdue_count' => (int) ($company->all_overdue_count ?? 0),
+        ];
+    }
 
-            $key = $document->customer_id ?? 0;
+    /** @return Collection<int, stdClass> */
+    private function balances(LegalEntity $legalEntity, CarbonImmutable $today, ?int $limit = null): Collection
+    {
+        $date = $today->toDateString();
+        $month = $today->subDays(30)->toDateString();
+        $twoMonths = $today->subDays(60)->toDateString();
+        $threeMonths = $today->subDays(90)->toDateString();
 
-            $rows[$key] ??= [
-                'customer_public_id' => $document->customer?->public_id,
-                'name' => $document->customer_name,
-                'credit_limit_minor' => $document->customer?->credit_limit_minor,
-                'payment_terms_days' => $document->customer->payment_terms_days ?? 0,
-                'outstanding_minor' => 0,
-                'overdue_minor' => 0,
-                'document_count' => 0,
-                'oldest_days_past_due' => 0,
-                'last_opened_by_customer_at' => null,
-                'buckets' => array_fill_keys(
-                    array_column(self::buckets(), 'key'),
-                    0,
-                ),
-            ];
+        // Rank only unpaid documents. The customer may have been renamed
+        // since the name was printed on the first invoice still outstanding.
+        $open = DB::query()->fromSub($this->receivables->agingBalances($legalEntity), 'b')
+            ->where('b.outstanding_minor', '>', 0)
+            ->select('b.*')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY b.customer_id ORDER BY b.id) AS position');
 
-            $daysPastDue = $this->daysPastDue($document);
-            $bucket = $this->bucketFor($daysPastDue);
+        $totals = DB::query()->fromSub($open, 'o')
+            ->groupBy('o.customer_id')
+            ->select('o.customer_id')
+            ->selectRaw('MAX(CASE WHEN position = 1 THEN customer_name END) AS customer_name')
+            ->selectRaw('MIN(due_date) AS oldest_due, MAX(last_opened_by_customer_at) AS last_opened')
+            ->selectRaw('COUNT(*) AS document_count')
+            ->selectRaw('SUM(CASE WHEN due_date < ? THEN 1 ELSE 0 END) AS overdue_count', [$date])
+            ->selectRaw('SUM(CASE WHEN due_date IS NULL OR due_date >= ? THEN outstanding_minor ELSE 0 END) AS not_due', [$date])
+            ->selectRaw('SUM(CASE WHEN due_date >= ? AND due_date < ? THEN outstanding_minor ELSE 0 END) AS d1_30', [$month, $date])
+            ->selectRaw('SUM(CASE WHEN due_date >= ? AND due_date < ? THEN outstanding_minor ELSE 0 END) AS d31_60', [$twoMonths, $month])
+            ->selectRaw('SUM(CASE WHEN due_date >= ? AND due_date < ? THEN outstanding_minor ELSE 0 END) AS d61_90', [$threeMonths, $twoMonths])
+            ->selectRaw('SUM(CASE WHEN due_date < ? THEN outstanding_minor ELSE 0 END) AS d90_plus', [$threeMonths]);
 
-            $rows[$key]['outstanding_minor'] += $outstanding;
-            $rows[$key]['buckets'][$bucket] += $outstanding;
-            $rows[$key]['document_count']++;
-            $rows[$key]['last_opened_by_customer_at'] = max(
-                $rows[$key]['last_opened_by_customer_at'],
-                $document->last_opened_by_customer_at?->toIso8601String(),
-            );
-
-            if ($daysPastDue > 0) {
-                $rows[$key]['overdue_minor'] += $outstanding;
-                $rows[$key]['oldest_days_past_due'] = max(
-                    $rows[$key]['oldest_days_past_due'],
-                    $daysPastDue,
-                );
-            }
+        if ($limit !== null) {
+            $totals = DB::query()->fromSub($totals, 'g')
+                ->select('g.*')
+                ->selectRaw('COUNT(*) OVER () AS customer_count, SUM(overdue_count) OVER () AS all_overdue_count')
+                ->selectRaw('SUM(not_due) OVER () AS all_current, SUM(d1_30) OVER () AS all_1_30')
+                ->selectRaw('SUM(d31_60) OVER () AS all_31_60, SUM(d61_90) OVER () AS all_61_90, SUM(d90_plus) OVER () AS all_90_plus')
+                ->orderByRaw('CASE WHEN oldest_due < ? THEN oldest_due ELSE ? END', [$date, $date])
+                ->orderByRaw('(not_due + d1_30 + d31_60 + d61_90 + d90_plus) DESC')
+                ->orderBy('customer_id')
+                ->limit($limit);
         }
 
-        foreach ($rows as $key => $row) {
-            $rows[$key]['over_limit'] = $row['credit_limit_minor'] !== null
-                && $row['outstanding_minor'] > $row['credit_limit_minor'];
+        return DB::query()->fromSub($totals, 't')
+            ->leftJoin('customers as c', function (JoinClause $join) use ($legalEntity): void {
+                $join->on('c.id', '=', 't.customer_id')
+                    ->where('c.workspace_id', $legalEntity->workspace_id)
+                    ->where('c.legal_entity_id', $legalEntity->id);
+            })
+            ->orderBy('t.customer_id')
+            ->get(['t.*', 'c.public_id', 'c.credit_limit_minor', 'c.payment_terms_days']);
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $balances
+     * @return list<CustomerAging>
+     */
+    private function present(Collection $balances, CarbonImmutable $today): array
+    {
+        $rows = [];
+        foreach ($balances as $balance) {
+            $buckets = [
+                'current' => (int) $balance->not_due,
+                'd1_30' => (int) $balance->d1_30,
+                'd31_60' => (int) $balance->d31_60,
+                'd61_90' => (int) $balance->d61_90,
+                'd90_plus' => (int) $balance->d90_plus,
+            ];
+            $outstanding = array_sum($buckets);
+            $limit = $balance->credit_limit_minor === null ? null : (int) $balance->credit_limit_minor;
+            $oldest = $balance->oldest_due === null ? $today : CarbonImmutable::parse($balance->oldest_due, 'Africa/Luanda')->startOfDay();
+
+            $rows[] = [
+                'customer_public_id' => $balance->public_id,
+                'name' => (string) $balance->customer_name,
+                'credit_limit_minor' => $limit,
+                'payment_terms_days' => (int) $balance->payment_terms_days,
+                'outstanding_minor' => $outstanding,
+                'overdue_minor' => $outstanding - $buckets['current'],
+                'document_count' => (int) $balance->document_count,
+                'overdue_count' => (int) $balance->overdue_count,
+                'oldest_days_past_due' => max(0, (int) $oldest->diffInDays($today, false)),
+                'last_opened_by_customer_at' => $balance->last_opened === null
+                    ? null
+                    : CarbonImmutable::parse($balance->last_opened)->toIso8601String(),
+                'buckets' => $buckets,
+                'over_limit' => $limit !== null && $outstanding > $limit,
+            ];
         }
 
         // Oldest debt first: that is the order anyone chasing money works in.
@@ -201,18 +272,6 @@ class AgingQuery
             now('Africa/Luanda')->startOfDay(),
             false,
         );
-    }
-
-    private function bucketFor(int $daysPastDue): string
-    {
-        foreach (self::buckets() as $bucket) {
-            if ($daysPastDue >= $bucket['from']
-                && ($bucket['to'] === null || $daysPastDue <= $bucket['to'])) {
-                return $bucket['key'];
-            }
-        }
-
-        return 'current';
     }
 
     /** @return Builder<FiscalDocument> */

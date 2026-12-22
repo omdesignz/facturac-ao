@@ -20,10 +20,13 @@ class StoreMobileCatalogueItemRequest extends StoreCatalogueItemRequest
      */
     public function rules(): array
     {
-        $alreadyMade = MobileCreatedRecord::query()
-            ->where('legal_entity_id', $this->legalEntity()->id)
-            ->where('client_key', (string) $this->input('client_key'))
-            ->value('catalogue_item_id');
+        $key = $this->input('client_key');
+        $alreadyMade = Str::isUuid($key)
+            ? MobileCreatedRecord::query()
+                ->where('legal_entity_id', $this->legalEntity()->id)
+                ->where('client_key', $key)
+                ->value('catalogue_item_id')
+            : null;
 
         return [
             ...array_intersect_key(parent::rules(), array_flip([

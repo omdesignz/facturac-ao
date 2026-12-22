@@ -118,6 +118,99 @@ class ReceivablesQuery
     }
 
     /**
+     * Balances for a page of customers, or a single repeat invoice. Scope the
+     * ledger before computing settlements, credit notes and AGT returns.
+     *
+     * @param  list<int>  $customerIds
+     * @return array<int, int>
+     */
+    public function outstandingByCustomer(LegalEntity $legalEntity, array $customerIds): array
+    {
+        if ($customerIds === []) {
+            return [];
+        }
+
+        return $this->customerBalances($legalEntity, $customerIds)
+            ->groupBy('d.customer_id')
+            ->select('d.customer_id')
+            ->selectRaw("SUM({$this->outstandingExpression()}) AS outstanding_minor", self::owableTypes())
+            ->get()
+            ->mapWithKeys(fn (object $row): array => [(int) $row->customer_id => (int) $row->outstanding_minor])
+            ->all();
+    }
+
+    /**
+     * Project only the columns needed to age the ledger. Downstream grouping
+     * shares the same balance calculation as the dashboard and statements.
+     */
+    public function agingBalances(LegalEntity $legalEntity): QueryBuilder
+    {
+        return $this->customerBalances($legalEntity)
+            ->select(['d.id', 'd.customer_id', 'd.customer_name', 'd.due_date', 'd.last_opened_by_customer_at'])
+            ->selectRaw($this->outstandingExpression().' AS outstanding_minor', self::owableTypes());
+    }
+
+    /** @param  list<int>|null  $customerIds */
+    private function customerBalances(LegalEntity $legalEntity, ?array $customerIds = null): QueryBuilder
+    {
+        $documents = $this->forLegalEntity($legalEntity)
+            ->whereIn('document_type', self::owableTypes())
+            ->select(['id', 'document_type', 'gross_total_minor', 'customer_id']);
+
+        if ($customerIds === null) {
+            $documents->addSelect(['customer_name', 'due_date', 'last_opened_by_customer_at']);
+        } else {
+            $documents->whereIn('customer_id', $customerIds);
+        }
+
+        // Keep this projection separate on PostgreSQL. Otherwise its planner
+        // can repeat the settlement and credit subqueries for every reference
+        // in both the open-balance filter and the amount being summed.
+        if (DB::getDriverName() === 'pgsql') {
+            $documents->offset(0);
+        }
+
+        return $this->aggregateOver($documents);
+    }
+
+    /**
+     * Sales need only the face value and count of issued documents.
+     *
+     * @param  Builder<FiscalDocument>  $query
+     * @return array{billed_minor: int, issued_count: int}
+     */
+    public function sales(Builder $query): array
+    {
+        $billing = BillingDefinition::sum('gross_total_minor', self::billableTypes());
+        $row = DB::query()->fromSub($query->clone()->reorder()->select(['document_type', 'gross_total_minor']), 'd')
+            ->selectRaw($billing['sql'].' AS billed_minor, COUNT(*) AS issued_count', $billing['bindings'])
+            ->first();
+
+        return [
+            'billed_minor' => (int) ($row->billed_minor ?? 0),
+            'issued_count' => (int) ($row->issued_count ?? 0),
+        ];
+    }
+
+    /**
+     * By-customer aging has already netted credit notes applied to invoices.
+     * The company total also deducts standalone credits, once, as in summarise().
+     */
+    public function netOutstanding(LegalEntity $legalEntity, int $openMinor): int
+    {
+        if ($openMinor <= 0) {
+            return 0;
+        }
+
+        $unapplied = $this->forLegalEntity($legalEntity)
+            ->where('document_type', FiscalDocumentType::CreditNote)
+            ->whereNull('references_document_id')
+            ->sum('gross_total_minor');
+
+        return max(0, $openMinor - (int) $unapplied);
+    }
+
+    /**
      * Every figure a summary card shows, in one grouped query.
      *
      * @param  Builder<FiscalDocument>  $query
@@ -269,11 +362,13 @@ class ReceivablesQuery
      * @param  Builder<FiscalDocument>  $query
      * @return array<string, int>
      */
-    public function dailyPaid(Builder $query): array
+    public function dailyPaid(Builder $query, ?CarbonImmutable $paidOn = null): array
     {
         $paid = [];
         $onIssue = $query->clone()
             ->whereIn('document_type', [FiscalDocumentType::InvoiceReceipt, FiscalDocumentType::SalesTicket])
+            ->when($paidOn, fn (Builder $paid, CarbonImmutable $day) => $paid
+                ->whereBetween('document_date', [$day->toDateString(), $day->endOfDay()]))
             ->reorder()
             ->toBase()
             ->groupBy('document_date')
@@ -282,6 +377,11 @@ class ReceivablesQuery
         $settled = DB::table('fiscal_document_settlements')
             ->join('fiscal_documents as receipts', 'receipts.id', '=', 'fiscal_document_settlements.fiscal_document_id')
             ->whereNot('receipts.status', FiscalDocumentStatus::Draft->value)
+            // A receipt today can settle an invoice from any earlier date.
+            ->when($paidOn, fn (QueryBuilder $receipts, CarbonImmutable $day) => $receipts->whereRaw(
+                'COALESCE(receipts.payment_date, receipts.document_date) BETWEEN ? AND ?',
+                [$day->toDateString(), $day->endOfDay()],
+            ))
             ->whereIn('fiscal_document_settlements.settled_document_id', $query->clone()
                 ->reorder()
                 ->whereIn('document_type', self::owableTypes())

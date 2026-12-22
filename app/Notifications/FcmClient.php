@@ -23,7 +23,9 @@ class FcmClient
     /** @param array<string, mixed> $payload */
     public function send(PushDevice $device, array $payload, ?string $collapseId = null): PushDelivery
     {
-        if (! self::isConfigured() || $device->binding === null) {
+        if (! self::isConfigured() || $device->binding === null || $device->provider !== 'fcm'
+            || $device->environment !== 'production'
+            || ! in_array($device->bundle_id, config('services.fcm.allowed_package_ids'), true)) {
             return PushDelivery::Failed;
         }
 
@@ -42,7 +44,11 @@ class FcmClient
                     'message' => [
                         'token' => $device->token,
                         'data' => $data,
-                        'android' => ['priority' => 'high', 'ttl' => '86400s'],
+                        'android' => [
+                            'restricted_package_name' => $device->bundle_id,
+                            'priority' => 'high',
+                            'ttl' => '86400s',
+                        ],
                     ],
                 ]);
         } catch (Throwable) {

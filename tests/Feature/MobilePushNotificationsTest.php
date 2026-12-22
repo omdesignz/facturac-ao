@@ -81,6 +81,43 @@ function base64UrlDecode(string $value): string
 
 // ------------------------------------------------------------------ the phone
 
+test('a push check targets only this sign-in and never shares an invoice or company name', function () {
+    configureApns();
+    Http::fake(['api.push.apple.com/*' => Http::response([], 200)]);
+    $user = User::factory()->withWorkspace()->create();
+    $phone = signedInPhone($user);
+    $token = str_repeat('ac', 32);
+    $binding = str_repeat('e', 64);
+    PushDevice::factory()->for($user)->create();
+    $this->withToken($phone['plain'])->putJson(route('mobile.v1.push-device.update'), [
+        'token' => $token, 'environment' => 'production', 'binding' => $binding,
+    ])->assertNoContent();
+
+    $path = route('mobile.v1.push-device.test');
+    $this->postJson($path)->assertAccepted()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertExactJson(['data' => ['accepted' => true]]);
+    Http::assertSent(fn (Request $request): bool => $request->url() === "https://api.push.apple.com/3/device/{$token}"
+        && $request['binding'] === $binding && $request['device_test'] === true
+        && ! isset($request['target']) && ! isset($request['workspace'])
+        && $request['aps']['alert']['title'] === 'facturac.ao');
+    Http::assertSentCount(1);
+    $this->postJson($path)->assertAccepted();
+    $this->postJson($path)->assertTooManyRequests();
+    Http::assertSentCount(2);
+});
+
+test('a push check rejects arbitrary content and cannot use a second signed-in phone', function () {
+    configureApns();
+    Http::fake();
+    $user = User::factory()->withWorkspace()->create();
+    PushDevice::factory()->for($user)->create(['binding' => str_repeat('d', 64)]);
+    $path = route('mobile.v1.push-device.test');
+    $this->postJson($path)->assertUnauthorized();
+    $this->withToken(signedInPhone($user)['plain'])->postJson($path, ['token' => 'another-device', 'body' => 'other'])->assertUnprocessable();
+    $this->postJson($path)->assertConflict()->assertJsonPath('error.code', 'PUSH_DEVICE_UNAVAILABLE');
+    Http::assertNothingSent();
+});
+
 test('a phone gives its token for the sign-in it comes from', function () {
     $user = User::factory()->withWorkspace()->create();
     $phone = signedInPhone($user);
