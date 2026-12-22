@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
 import { Eye, EyeOff, LoaderCircle } from '@lucide/vue';
-import { onMounted, ref } from 'vue';
+import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
 import GoogleMark from '@/components/GoogleMark.vue';
@@ -15,33 +15,46 @@ defineProps<{
     googleEnabled: boolean;
 }>();
 
-const nameInput = ref<HTMLInputElement | null>(null);
-
-/** One switch for both fields: the pair is only useful read side by side. */
+const passwordInput = ref<HTMLInputElement | null>(null);
+const confirmationInput = ref<HTMLInputElement | null>(null);
+const confirmationError = ref<string>();
 const passwordsShown = ref(false);
 
-/**
- * Focus the first field on arrival only where there is a keyboard to answer
- * it; on a phone it would open the on-screen keyboard over the form.
- */
-onMounted(() => {
-    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-        nameInput.value?.focus();
+// Compare the actual fields, including autofill. Only the error is reactive.
+function checkConfirmation(report = false): void {
+    const password = passwordInput.value;
+    const confirmation = confirmationInput.value;
+
+    if (!password || !confirmation) {
+        return;
     }
-});
+
+    const message =
+        password.value &&
+        confirmation.value &&
+        password.value !== confirmation.value
+            ? 'As palavras-passe não coincidem.'
+            : '';
+
+    confirmation.setCustomValidity(message);
+
+    if (report || !message) {
+        confirmationError.value = message || undefined;
+    }
+}
 </script>
 
 <template>
     <AuthLayout
         title="Crie a sua conta"
-        description="Comece pelo nome do negócio. O NIF, o regime de IVA e a morada ficam para o passo seguinte."
+        description="Indique os seus dados e o nome do negócio. O NIF e a morada ficam para depois."
     >
         <Head title="Criar conta" />
 
         <Form
             v-bind="registerStore.form()"
             :reset-on-success="['password', 'password_confirmation']"
-            class="space-y-5"
+            class="flex flex-col gap-4 sm:gap-5"
             @error="focusFirstInvalid()"
             #default="{ errors, processing }"
         >
@@ -52,10 +65,11 @@ onMounted(() => {
                 error-id="name-error"
                 ><input
                     id="name"
-                    ref="nameInput"
                     name="name"
                     type="text"
                     autocomplete="name"
+                    data-auth-autofocus
+                    enterkeyhint="next"
                     required
                     :aria-invalid="errors.name ? 'true' : undefined"
                     :aria-describedby="errors.name ? 'name-error' : undefined"
@@ -72,6 +86,7 @@ onMounted(() => {
                     name="workspace_name"
                     type="text"
                     autocomplete="organization"
+                    enterkeyhint="next"
                     required
                     :aria-invalid="errors.workspace_name ? 'true' : undefined"
                     :aria-describedby="
@@ -94,6 +109,7 @@ onMounted(() => {
                     type="email"
                     inputmode="email"
                     autocomplete="username"
+                    enterkeyhint="next"
                     autocapitalize="none"
                     spellcheck="false"
                     required
@@ -103,40 +119,38 @@ onMounted(() => {
                     placeholder="nome@empresa.ao"
             /></FormField>
 
-            <div>
-                <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <FormField
-                        for="password"
-                        label="Palavra-passe"
-                        :error="errors.password"
-                        error-id="password-error"
-                        ><input
-                            id="password"
-                            name="password"
-                            :type="passwordsShown ? 'text' : 'password'"
-                            autocomplete="new-password"
-                            required
-                            :aria-invalid="errors.password ? 'true' : undefined"
-                            :aria-describedby="
-                                errors.password
-                                    ? 'password-error password-hint'
-                                    : 'password-hint'
-                            "
-                            class="block form-input"
-                    /></FormField>
-                    <FormField for="password-confirmation" label="Confirmar"
-                        ><input
-                            id="password-confirmation"
-                            name="password_confirmation"
-                            :type="passwordsShown ? 'text' : 'password'"
-                            autocomplete="new-password"
-                            required
-                            class="block form-input"
-                    /></FormField>
-                </div>
+            <div
+                class="grid items-start gap-3 sm:grid-cols-2 sm:gap-x-5 sm:gap-y-2"
+            >
+                <FormField
+                    for="password"
+                    label="Palavra-passe"
+                    :error="errors.password"
+                    error-id="password-error"
+                    ><input
+                        id="password"
+                        ref="passwordInput"
+                        name="password"
+                        :type="passwordsShown ? 'text' : 'password'"
+                        autocomplete="new-password"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
+                        enterkeyhint="next"
+                        required
+                        :aria-invalid="errors.password ? 'true' : undefined"
+                        :aria-describedby="
+                            errors.password
+                                ? 'password-error password-hint'
+                                : 'password-hint'
+                        "
+                        class="block form-input"
+                        @input="checkConfirmation()"
+                        @change="checkConfirmation(true)"
+                /></FormField>
 
                 <div
-                    class="mt-2 flex items-start justify-between gap-3 text-xs/5 text-[var(--ui-ink-3)]"
+                    class="flex items-start justify-between gap-3 text-xs/5 text-[var(--ui-ink-3)] sm:col-span-full sm:row-start-2"
                 >
                     <p id="password-hint">
                         Pelo menos 12 caracteres, com maiúsculas, minúsculas,
@@ -144,19 +158,58 @@ onMounted(() => {
                     </p>
                     <button
                         type="button"
-                        class="inline-flex shrink-0 items-center gap-1.5 rounded font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
+                        class="inline-flex shrink-0 items-center gap-1.5 rounded font-medium text-[var(--ui-ink-2)] focus-ring active:opacity-70 pointer-coarse:min-h-11 pointer-fine:hover:text-[var(--ui-ink)]"
+                        aria-controls="password password-confirmation"
                         :aria-pressed="passwordsShown"
+                        :aria-label="
+                            passwordsShown
+                                ? 'Ocultar as palavras-passe'
+                                : 'Mostrar as palavras-passe'
+                        "
                         @click="passwordsShown = !passwordsShown"
                     >
                         <EyeOff
                             v-if="passwordsShown"
-                            class="size-3.5"
+                            class="size-[1.2em] shrink-0"
                             aria-hidden="true"
                         />
-                        <Eye v-else class="size-3.5" aria-hidden="true" />
+                        <Eye
+                            v-else
+                            class="size-[1.2em] shrink-0"
+                            aria-hidden="true"
+                        />
                         {{ passwordsShown ? 'Ocultar' : 'Mostrar' }}
                     </button>
                 </div>
+
+                <FormField
+                    for="password-confirmation"
+                    label="Confirmar"
+                    :error="confirmationError"
+                    error-id="password-confirmation-error"
+                    ><input
+                        id="password-confirmation"
+                        ref="confirmationInput"
+                        name="password_confirmation"
+                        :type="passwordsShown ? 'text' : 'password'"
+                        autocomplete="new-password"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
+                        enterkeyhint="done"
+                        required
+                        :aria-invalid="confirmationError ? 'true' : undefined"
+                        :aria-describedby="
+                            confirmationError
+                                ? 'password-confirmation-error'
+                                : undefined
+                        "
+                        class="block form-input"
+                        @input="checkConfirmation()"
+                        @change="checkConfirmation(true)"
+                        @blur="checkConfirmation(true)"
+                        @invalid="checkConfirmation(true)"
+                /></FormField>
             </div>
 
             <div>
@@ -205,7 +258,7 @@ onMounted(() => {
                 Já tem conta?
                 <Link
                     :href="login.url()"
-                    class="rounded font-semibold text-[var(--ui-ink)] focus-ring hover:underline hover:underline-offset-2"
+                    class="tap-target rounded font-semibold text-[var(--ui-ink)] focus-ring active:opacity-70 pointer-fine:hover:underline pointer-fine:hover:underline-offset-2"
                     >Entrar</Link
                 >
             </p>

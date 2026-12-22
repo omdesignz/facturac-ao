@@ -53,7 +53,7 @@ onMounted(() => {
 
 <template>
     <div
-        class="flex min-h-svh gap-4 bg-[var(--surface-page)] p-4 text-[var(--ui-ink)]"
+        class="flex min-h-svh bg-[var(--surface-page)] p-4 text-[var(--ui-ink)] lg:gap-4"
     >
         <ConnectionNotice />
         <a
@@ -68,11 +68,11 @@ onMounted(() => {
         <main
             id="conteudo"
             tabindex="-1"
-            class="relative flex min-h-[calc(100svh-2rem)] min-w-0 flex-[0.75_1_24rem] justify-center px-5 py-6 focus:outline-hidden sm:px-8 sm:py-7"
+            class="relative flex min-h-[calc(100svh-2rem)] min-w-0 flex-1 justify-center px-1 py-3 focus:outline-hidden sm:px-8 sm:py-7 lg:flex-[0.75_1_24rem]"
         >
             <button
                 type="button"
-                class="absolute inset-e-2 inset-bs-2 grid size-9 place-items-center rounded-lg text-[var(--ui-ink-3)] focus-ring transition-colors hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] pointer-coarse:size-11"
+                class="absolute inset-e-0 inset-bs-0 grid size-9 place-items-center rounded-lg text-[var(--ui-ink-3)] focus-ring transition-colors hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] active:bg-[var(--ui-wash)] sm:inset-e-2 sm:inset-bs-2 pointer-coarse:size-11"
                 :aria-label="isDark ? 'Usar tema claro' : 'Usar tema escuro'"
                 @click="toggleAppearance"
             >
@@ -83,15 +83,15 @@ onMounted(() => {
             <div class="flex w-full max-w-[25rem] flex-col">
                 <Link
                     href="/"
-                    class="w-fit rounded focus-ring"
+                    class="tap-target w-fit rounded focus-ring active:opacity-70"
                     aria-label="facturac.ao, página inicial"
                 >
                     <BrandWordmark class="h-[1.0625rem] w-auto" />
                 </Link>
 
-                <div class="flex flex-1 flex-col justify-center py-12">
+                <div class="flex flex-1 flex-col justify-center py-6 sm:py-12">
                     <span
-                        class="grid size-10 place-items-center rounded-xl bg-[#161616] shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_0_0_1px_rgb(16_16_16/0.08),0_2px_6px_rgb(16_16_16/0.12)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_0_0_1px_rgb(255_255_255/0.1)]"
+                        class="hidden size-10 place-items-center rounded-xl bg-[#161616] shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_0_0_1px_rgb(16_16_16/0.08),0_2px_6px_rgb(16_16_16/0.12)] sm:grid dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_0_0_1px_rgb(255_255_255/0.1)]"
                         aria-hidden="true"
                     >
                         <span
@@ -100,13 +100,13 @@ onMounted(() => {
                     </span>
                     <p
                         v-if="eyebrow"
-                        class="mt-[1.375rem] text-[0.8125rem] font-medium text-[var(--ui-ink-3)]"
+                        class="text-[0.8125rem] font-medium text-[var(--ui-ink-3)] sm:mbs-[1.375rem]"
                     >
                         {{ eyebrow }}
                     </p>
                     <h1
                         class="text-[1.625rem] leading-[1.2] font-[650] tracking-[-0.03em] text-[var(--ui-ink)]"
-                        :class="eyebrow ? 'mt-1' : 'mt-[1.375rem]'"
+                        :class="eyebrow ? 'mbs-1' : 'sm:mbs-[1.375rem]'"
                     >
                         {{ title }}
                     </h1>
@@ -114,12 +114,12 @@ onMounted(() => {
                         {{ description }}
                     </p>
 
-                    <div class="mt-[1.875rem]">
+                    <div class="mbs-5 sm:mbs-[1.875rem]">
                         <slot />
                     </div>
 
                     <div
-                        class="mt-8 border-t border-[var(--ui-line)] pt-5 text-[0.8125rem] text-[var(--ui-ink-2)] empty:hidden"
+                        class="mbs-5 border-bs border-[var(--ui-line)] pbs-4 text-[0.8125rem] text-[var(--ui-ink-2)] empty:hidden sm:mbs-8 sm:pbs-5"
                     >
                         <slot name="footer" />
                     </div>

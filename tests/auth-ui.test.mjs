@@ -89,6 +89,29 @@ for (const [name, fields] of screens) {
 
         assert.doesNotMatch(response.body, /Software certificado/);
 
+        if (name === 'Register') {
+            const form = response.body;
+            const hint = form.indexOf('id="password-hint"');
+            const confirmation = form.indexOf('id="password-confirmation"');
+
+            assert.ok(hint > 0 && hint < confirmation);
+            assert.match(
+                form,
+                /aria-controls="password password-confirmation"/,
+            );
+            assert.match(form, /aria-describedby="password-hint"/);
+            assert.match(
+                form,
+                /name="password_confirmation"[^>]+enterkeyhint="done"/,
+            );
+            assert.equal(
+                (form.match(/autocomplete="new-password"/g) ?? []).length,
+                2,
+            );
+            assert.equal((form.match(/autocorrect="off"/g) ?? []).length, 2);
+            assert.match(form, /name="name"[^>]+data-auth-autofocus/);
+        }
+
         if (name === 'TwoFactorChallenge') {
             // One box per digit, one hidden field carrying the whole code, and
             // only the first box offered to the phone's code autofill.
