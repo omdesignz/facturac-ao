@@ -185,14 +185,7 @@ final readonly class CreateMobileInvoice
     private function draft(LegalEntity $legalEntity, User $user, Establishment $establishment, FiscalDocumentType $type, ?Customer $customer, array $invoice): FiscalDocument
     {
         $today = now('Africa/Luanda')->toDateString();
-        $payment = $type->isPaidOnIssue() ? [
-            'payment_method' => ($invoice['payment_method'] ?? null)?->value,
-            'payment_amount_minor' => null,
-            'payment_date' => $today,
-            'settlements' => [],
-        ] : [];
-
-        $draft = $this->saveDraft->execute($legalEntity, $user, [
+        $profile = [
             'document_type' => $type->value,
             'document_date' => $today,
             'due_date' => $type->isPaidOnIssue() || $customer === null ? null : $this->dueDate($customer),
@@ -205,9 +198,16 @@ final readonly class CreateMobileInvoice
             'notes' => $invoice['notes'] ?? null,
             'references_document_public_id' => null,
             'adjustment_reason' => null,
-            ...$payment,
             'lines' => $this->lines($legalEntity, $customer, $invoice['lines']),
-        ]);
+        ];
+        if ($type->isPaidOnIssue()) {
+            $profile['payment_method'] = ($invoice['payment_method'] ?? null)?->value;
+            $profile['payment_amount_minor'] = null;
+            $profile['payment_date'] = $today;
+            $profile['settlements'] = [];
+        }
+
+        $draft = $this->saveDraft->execute($legalEntity, $user, $profile);
 
         // The customer is billed what the screen showed, or not at all.
         if ($draft->gross_total_minor !== $invoice['expected_total_minor']) {

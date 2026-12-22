@@ -146,7 +146,7 @@ final readonly class DocumentIssueInput implements \JsonSerializable
             $clean += [
                 'description' => (string) $description,
                 'unit_price_minor' => is_string($price) && ServiceCreateInput::validMinor($price) ? (int) $price : 0,
-                'tax_treatment' => $treatment?->value ?? '',
+                'tax_treatment' => $treatment->value ?? '',
                 'service' => ($line['service'] ?? false) === true,
             ];
         }

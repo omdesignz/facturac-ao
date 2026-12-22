@@ -138,6 +138,8 @@ test('an integration issues an invoice numbered from its production series', fun
     expect($document->public_id)->toBe($response->json('data.public_id'))
         ->and($document->status)->toBe(FiscalDocumentStatus::Issued)
         ->and($document->document_type)->toBe(FiscalDocumentType::Invoice)
+        ->and($document->payment_method)->toBeNull()
+        ->and($document->payment_date)->toBeNull()
         ->and($document->environment)->toBe('production')
         ->and($document->fiscal_series_id)->toBe($company['productionSeries']['FT']->id)
         ->and($document->gross_total_minor)->toBe((int) API_INVOICE_GROSS)
@@ -205,6 +207,7 @@ test('an invoice-receipt to the final consumer carries a one-off line and its pa
         ->and($document->customer_name)->toBe(FinalConsumer::NAME)
         ->and($document->customer_tax_identification_number)->toBe(FinalConsumer::TAX_IDENTIFICATION_NUMBER)
         ->and($document->payment_method)->toBe(PaymentMethod::DebitCard)
+        ->and($document->payment_date?->toDateString())->toBe(now('Africa/Luanda')->toDateString())
         ->and($document->notes)->toBe('Encomenda 1002')
         ->and($document->gross_total_minor)->toBe(171_000);
     expect($company['series']->fresh()->next_number)->toBe(1);
@@ -322,6 +325,7 @@ test('the request is refused field by field before anything is written', functio
     'no customer on an invoice' => [['customer_public_id' => null], 'customer_public_id'],
     'an unknown field' => [['series_public_id' => 'x'], 'series_public_id'],
     'a one-off line without tax' => [['lines' => [['description' => 'Montagem', 'unit_price_minor' => '1000', 'quantity' => '1']]], 'lines.0.tax_treatment'],
+    'a one-off line with unknown tax' => [['lines' => [['description' => 'Montagem', 'unit_price_minor' => '1000', 'quantity' => '1', 'tax_treatment' => 'INVALID']]], 'lines.0.tax_treatment'],
     'an article that does not exist' => [['lines' => [['catalogue_item_public_id' => '01jx0000000000000000000000', 'quantity' => '1']]], 'lines.0.catalogue_item_public_id'],
 ]);
 

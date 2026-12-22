@@ -23,7 +23,7 @@ class SubscriptionCouponRedemptionFactory extends Factory
             'subscription_coupon_id' => SubscriptionCoupon::factory(),
             'subscription_charge_id' => SubscriptionCharge::factory(),
             'workspace_id' => fn (array $attributes): int => SubscriptionCharge::query()
-                ->findOrFail($attributes['subscription_charge_id'])->workspace_id,
+                ->whereKey($attributes['subscription_charge_id'])->firstOrFail()->workspace_id,
             'list_amount_minor' => 25_000_00,
             'discount_minor' => 5_000_00,
         ];

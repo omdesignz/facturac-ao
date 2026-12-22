@@ -27,6 +27,13 @@ beforeEach(function (): void {
     fakeHostedProvider();
 });
 
+test('a coupon redemption fixture belongs to the charge workspace', function () {
+    $charge = SubscriptionCharge::factory()->create();
+    $redemption = SubscriptionCouponRedemption::factory()->create(['subscription_charge_id' => $charge->id]);
+
+    expect($redemption->workspace_id)->toBe($charge->workspace_id);
+});
+
 /**
  * A workspace owner with two-step verification, ready to pay for a plan.
  *
