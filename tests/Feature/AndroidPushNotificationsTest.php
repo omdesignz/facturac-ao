@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Notifications\FcmClient;
 use App\Notifications\InvoiceFellOverdue;
 use App\Notifications\PushChannel;
+use App\Notifications\PushDelivery;
 use App\NotificationTopic;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -44,10 +45,33 @@ function androidNotice(User $user): InvoiceFellOverdue
     return new InvoiceFellOverdue('document-test', 'FT 2026/1', 'Cliente', 10000, 1, 'AOA', (int) $user->current_workspace_id);
 }
 
+function androidWorkload(): string
+{
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+    $request = openssl_csr_new(['commonName' => 'test-sender'], $key, ['digest_alg' => 'sha256']);
+    $certificate = openssl_csr_sign($request, null, $key, 1, ['digest_alg' => 'sha256']);
+    openssl_x509_export($certificate, $public);
+    openssl_pkey_export($key, $private);
+    config([
+        'services.fcm.project_id' => 'facturac-test',
+        'services.fcm.client_email' => 'delivery@facturac-test.iam.gserviceaccount.com',
+        'services.fcm.workload_provider' => '//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/test-sender/providers/test-client',
+        'services.fcm.workload_pem' => str_replace("\n", '\n', $public.$private),
+        'services.fcm.private_key' => null,
+    ]);
+
+    return str_replace(["\n", '-----BEGIN CERTIFICATE-----', '-----END CERTIFICATE-----'], '', $public);
+}
+
 beforeEach(function () {
     Http::preventStrayRequests();
     Cache::flush();
-    config(['services.fcm.project_id' => null, 'services.apns.private_key' => null]);
+    config([
+        'services.fcm.project_id' => null,
+        'services.fcm.workload_provider' => null,
+        'services.fcm.workload_pem' => null,
+        'services.apns.private_key' => null,
+    ]);
 });
 
 test('Android registrations preserve long case sensitive tokens and move to the current sign in', function () {
@@ -177,6 +201,81 @@ test('Firebase signs OAuth requests and sends only data bound to the account', f
         && ! isset($request['message']['notification'])
         && json_decode($request['message']['data']['payload'], true)['target']['public_id'] === 'document-test');
     Http::assertSentCount(3);
+});
+
+test('workload federation exchanges only the public certificate and caches only the short lived messaging grant', function () {
+    $certificate = androidWorkload();
+    $device = PushDevice::factory()->create(androidRegistration(['bundle_id' => 'ao.facturac.app.beta']));
+    $client = app(FcmClient::class);
+    $this->freezeTime();
+    Http::fake([
+        'sts.mtls.googleapis.com/v1/token' => Http::response(['access_token' => 'one-exchange']),
+        'iamcredentials.googleapis.com/*' => Http::sequence()
+            ->push(['accessToken' => 'send-only', 'expireTime' => now()->addMinutes(10)->toIso8601String()])
+            ->push(['accessToken' => 'renewed', 'expireTime' => now()->addMinutes(40)->toIso8601String()]),
+        'fcm.googleapis.com/*' => Http::response(['name' => 'test']),
+    ]);
+
+    expect(FcmClient::isConfigured())->toBeTrue()
+        ->and($client->send($device, ['device_test' => true]))->toBe(PushDelivery::Delivered)
+        ->and($client->send($device, ['device_test' => true]))->toBe(PushDelivery::Delivered);
+    Http::assertSentCount(4);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://sts.mtls.googleapis.com/v1/token'
+        && ! $request->hasHeader('Authorization')
+        && $request['subject_token_type'] === 'urn:ietf:params:oauth:token-type:mtls'
+        && $request['scope'] === 'https://www.googleapis.com/auth/iam'
+        && $request['audience'] === config('services.fcm.workload_provider')
+        && json_decode($request['subject_token'], true) === [$certificate]);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/delivery@facturac-test.iam.gserviceaccount.com:generateAccessToken'
+        && $request->hasHeader('Authorization', 'Bearer one-exchange')
+        && $request['scope'] === ['https://www.googleapis.com/auth/firebase.messaging']
+        && $request['lifetime'] === '1800s');
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://fcm.googleapis.com/v1/projects/facturac-test/messages:send'
+        && $request->hasHeader('Authorization', 'Bearer send-only')
+        && $request['message']['android']['restricted_package_name'] === 'ao.facturac.app.beta');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->body(), 'PRIVATE KEY')
+        || (! str_starts_with($request->url(), 'https://fcm.googleapis.com/') && str_contains($request->body(), $device->token)));
+
+    $this->travel(541)->seconds();
+    expect($client->send($device, ['device_test' => true]))->toBe(PushDelivery::Delivered);
+    Http::assertSentCount(7);
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer renewed'));
+});
+
+test('incomplete or misdirected workload configuration never falls back to a signing key', function () {
+    androidFirebase();
+    $device = PushDevice::factory()->create(androidRegistration());
+    Http::fake();
+    config(['services.fcm.workload_provider' => '//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/test-sender/providers/test-client']);
+    expect(FcmClient::isConfigured())->toBeFalse()
+        ->and(app(FcmClient::class)->send($device, []))->toBe(PushDelivery::Failed);
+
+    androidWorkload();
+    config(['services.fcm.client_email' => 'invalid@host.test/../../other']);
+    expect(FcmClient::isConfigured())->toBeFalse();
+    config(['services.fcm.client_email' => 'delivery@facturac-test.iam.gserviceaccount.com', 'services.fcm.workload_provider' => 'https://other.invalid/token']);
+    expect(FcmClient::isConfigured())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+test('a failed workload grant keeps the registered phone and releases the refresh lock', function () {
+    androidWorkload();
+    $device = PushDevice::factory()->create(androidRegistration());
+    $client = app(FcmClient::class);
+    Http::fake([
+        'sts.mtls.googleapis.com/*' => Http::sequence()->pushStatus(403)->push(['access_token' => 'first'])->push(['access_token' => 'second']),
+        'iamcredentials.googleapis.com/*' => Http::sequence()
+            ->push(['accessToken' => 'stale', 'expireTime' => now()->toIso8601String()])
+            ->push(['accessToken' => 'valid', 'expireTime' => now()->addMinutes(30)->toIso8601String()]),
+        'fcm.googleapis.com/*' => Http::response(['name' => 'ok']),
+    ]);
+
+    expect($client->send($device, []))->toBe(PushDelivery::Failed)
+        ->and($client->send($device, []))->toBe(PushDelivery::Failed)
+        ->and($client->send($device, []))->toBe(PushDelivery::Delivered)
+        ->and($device->fresh())->not->toBeNull();
+    Http::assertSentCount(6);
+    Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer stale'));
 });
 
 test('only an explicit Firebase unregistered result removes a device', function (int $status, array $body, bool $deleted) {

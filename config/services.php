@@ -47,6 +47,8 @@ return [
     'fcm' => [
         'project_id' => env('FCM_PROJECT_ID'),
         'client_email' => env('FCM_CLIENT_EMAIL'),
+        'workload_provider' => env('FCM_WORKLOAD_PROVIDER'),
+        'workload_pem' => env('FCM_WORKLOAD_PEM'),
         'private_key' => env('FCM_PRIVATE_KEY'),
         'allowed_package_ids' => ['ao.facturac.app', 'ao.facturac.app.flutter', 'ao.facturac.app.beta'],
     ],

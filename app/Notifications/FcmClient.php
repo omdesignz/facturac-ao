@@ -6,18 +6,23 @@ use App\Models\PushDevice;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 use Throwable;
 
 /** HTTP v1 data messages; the Android app checks the sign-in before displaying. */
 class FcmClient
 {
+    public function __construct(private readonly FcmWorkloadIdentity $workload) {}
+
     public static function isConfigured(): bool
     {
         return is_string(config('services.fcm.project_id'))
             && preg_match('/\A[a-z][a-z0-9-]{4,61}[a-z0-9]\z/', config('services.fcm.project_id')) === 1
             && filled(config('services.fcm.client_email'))
-            && filled(config('services.fcm.private_key'));
+            && (FcmWorkloadIdentity::selected()
+                ? FcmWorkloadIdentity::isConfigured()
+                : filled(config('services.fcm.private_key')));
     }
 
     /** @param array<string, mixed> $payload */
@@ -39,7 +44,7 @@ class FcmClient
                 return PushDelivery::Failed;
             }
             $response = Http::withToken($this->accessToken())
-                ->connectTimeout(3)->timeout(10)
+                ->withoutRedirecting()->connectTimeout(3)->timeout(10)
                 ->post('https://fcm.googleapis.com/v1/projects/'.config('services.fcm.project_id').'/messages:send', [
                     'message' => [
                         'token' => $device->token,
@@ -78,10 +83,43 @@ class FcmClient
 
     private function accessToken(): string
     {
-        $cached = Cache::get($this->cacheKey());
+        $key = $this->cacheKey();
+        $cached = Cache::get($key);
         if (is_string($cached) && $cached !== '') {
             return $cached;
         }
+
+        // Only the writer needs the lock. Other workers can read its result together.
+        $token = Cache::lock($key.'.refresh', 25)->get(function () use ($key): string {
+            $cached = Cache::get($key);
+            if (is_string($cached) && $cached !== '') {
+                return $cached;
+            }
+
+            $grant = FcmWorkloadIdentity::selected() ? $this->workload->issue() : $this->issueWithKey();
+            Cache::put($key, $grant['token'], $grant['ttl']);
+
+            return $grant['token'];
+        });
+        if (is_string($token)) {
+            return $token;
+        }
+
+        // Back off across eight reads, waiting at most 3.6 seconds in total.
+        for ($attempt = 1; $attempt <= 8; $attempt++) {
+            Sleep::for(100 * $attempt)->milliseconds();
+            $cached = Cache::get($key);
+            if (is_string($cached) && $cached !== '') {
+                return $cached;
+            }
+        }
+
+        throw new RuntimeException('Firebase authorization is still pending.');
+    }
+
+    /** @return array{token: string, ttl: int} */
+    private function issueWithKey(): array
+    {
         $header = $this->base64Url('{"alg":"RS256","typ":"JWT"}');
         $claims = $this->base64Url(json_encode([
             'iss' => config('services.fcm.client_email'),
@@ -98,7 +136,7 @@ class FcmClient
         if ($key === false || ! openssl_sign("{$header}.{$claims}", $signature, $key, OPENSSL_ALGO_SHA256)) {
             throw new RuntimeException('Firebase signing key is unavailable.');
         }
-        $response = Http::asForm()->connectTimeout(3)->timeout(10)
+        $response = Http::asForm()->withoutRedirecting()->connectTimeout(3)->timeout(10)
             ->post('https://oauth2.googleapis.com/token', [
                 'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
                 'assertion' => "{$header}.{$claims}.".$this->base64Url($signature),
@@ -108,9 +146,8 @@ class FcmClient
         if (! $response->successful() || ! is_string($token) || $token === '' || ! is_numeric($expires) || $expires <= 60) {
             throw new RuntimeException('Firebase authorization is unavailable.');
         }
-        Cache::put($this->cacheKey(), $token, min(3000, (int) $expires - 60));
 
-        return $token;
+        return ['token' => $token, 'ttl' => min(3000, (int) $expires - 60)];
     }
 
     private function cacheKey(): string
