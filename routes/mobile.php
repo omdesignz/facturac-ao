@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\Mobile\MobilePushDeviceController;
 use App\Http\Controllers\Api\Mobile\MobileQuoteController;
 use App\Http\Controllers\Api\Mobile\MobileReceiptController;
 use App\Http\Controllers\Api\Mobile\MobileRecurringController;
+use App\Http\Controllers\Api\Mobile\MobileRegistrationController;
 use App\Http\Controllers\Api\Mobile\MobileReminderController;
 use App\Http\Controllers\Api\Mobile\MobileSessionController;
 use App\Http\Controllers\Api\Mobile\MobileStockController;
@@ -39,6 +40,15 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 
 Route::name('mobile.v1.')->group(function (): void {
+    Route::post('registrations/email', [MobileRegistrationController::class, 'start'])
+        ->middleware('throttle:mobile-registration-mail')
+        ->name('registrations.start');
+    Route::post('registrations/verify', [MobileRegistrationController::class, 'verify'])
+        ->middleware('throttle:30,1,mobile-registration-verify')
+        ->name('registrations.verify');
+    Route::post('registrations', [MobileRegistrationController::class, 'store'])
+        ->middleware('throttle:12,1,mobile-registration-store')
+        ->name('registrations.store');
     Route::post('sessions', [MobileSessionController::class, 'store'])
         ->middleware('throttle:login')
         ->name('sessions.store');

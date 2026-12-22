@@ -90,6 +90,19 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::confirmPasswordView(fn () => Inertia::render('Auth/ConfirmPassword'));
         Fortify::twoFactorChallengeView(fn () => Inertia::render('Auth/TwoFactorChallenge'));
 
+        RateLimiter::for('mobile-registration-mail', function (Request $request): array {
+            $input = $request->input('email');
+            $email = is_string($input) ? Str::lower(trim($input)) : '';
+            $mailbox = hash('sha256', $email);
+
+            return [
+                Limit::perMinute(15)->by('ip:'.$request->ip()),
+                Limit::perHour(120)->by('hour:'.$request->ip()),
+                Limit::perMinute(1)->by('address:'.$mailbox),
+                Limit::perHour(5)->by('address-hour:'.$mailbox),
+            ];
+        });
+
         RateLimiter::for('login', function (Request $request) {
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
