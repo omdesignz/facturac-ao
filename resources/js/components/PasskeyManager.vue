@@ -7,6 +7,7 @@ import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { confirmAction } from '@/lib/confirm';
+import { passkeyMessage } from '@/lib/passkey-message';
 import { destroy as destroyPasskey } from '@/routes/passkey';
 
 export interface Passkey {
@@ -27,7 +28,7 @@ const deletingId = ref<number | null>(null);
 const {
     register,
     isLoading,
-    error: registerError,
+    errorInstance: registerError,
     isSupported,
 } = usePasskeyRegister({
     onSuccess: () => {
@@ -73,7 +74,13 @@ onMounted(() => {
     suggestedName.value = deviceName();
 });
 
-const shownError = computed(() => nameError.value ?? registerError.value);
+const shownError = computed(() => {
+    if (nameError.value || !registerError.value) {
+        return nameError.value;
+    }
+
+    return passkeyMessage(registerError.value, 'register');
+});
 
 /** The hint is always read with the field; the error joins it when there is one. */
 const describedBy = computed(() =>

@@ -17,6 +17,7 @@ import FormField from '@/components/FormField.vue';
 import GoogleMark from '@/components/GoogleMark.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
+import { passkeyMessage } from '@/lib/passkey-message';
 import { dashboard, register } from '@/routes';
 import { store as loginStore } from '@/routes/login';
 import { request as passwordRequest } from '@/routes/password';
@@ -36,8 +37,12 @@ defineProps<{
  * the button to that leaves it reading "a confirmar" and disabled from the
  * moment the page loads, without anybody having pressed it.
  */
-const passkeyPending = ref(false);
-const passkeyMessage = ref<string | null>(null);
+const confirmingPasskey = ref(false);
+const openingAccount = ref(false);
+const passkeyPending = computed(
+    () => confirmingPasskey.value || openingAccount.value,
+);
+const passkeyNotice = ref<string | null>(null);
 
 // `autofill` surfaces saved passkeys straight from the email field's dropdown;
 // the button below is the explicit fallback.
@@ -45,14 +50,25 @@ const { verify: verifyPasskey, isSupported: passkeySupported } =
     usePasskeyVerify({
         autofill: true,
         onSuccess: (response) => {
-            router.visit(response.redirect ?? dashboard.url());
+            if (openingAccount.value) {
+                return;
+            }
+
+            openingAccount.value = true;
+            passkeyNotice.value = null;
+            Passkeys.cancel();
+            router.visit(response.redirect ?? dashboard.url(), {
+                onFinish: () => {
+                    openingAccount.value = false;
+                },
+            });
         },
         onError: (error) => {
             // The background request aborts whenever it is superseded or the
             // page goes away. Only an attempt the reader actually made is worth
             // putting an error under the button for.
-            if (passkeyPending.value) {
-                passkeyMessage.value = error.message;
+            if (confirmingPasskey.value && !openingAccount.value) {
+                passkeyNotice.value = passkeyMessage(error, 'login');
             }
         },
     });
@@ -62,8 +78,8 @@ async function signInWithPasskey(): Promise<void> {
         return;
     }
 
-    passkeyPending.value = true;
-    passkeyMessage.value = null;
+    confirmingPasskey.value = true;
+    passkeyNotice.value = null;
 
     // The conditional request opened on mount still holds the browser's single
     // WebAuthn slot; starting a second one while it is pending is rejected.
@@ -72,7 +88,7 @@ async function signInWithPasskey(): Promise<void> {
     try {
         await verifyPasskey();
     } finally {
-        passkeyPending.value = false;
+        confirmingPasskey.value = false;
     }
 }
 
@@ -136,7 +152,9 @@ const flash = computed(
                 variant="outline"
                 size="lg"
                 :disabled="passkeyPending"
-                class="relative h-[2.625rem] w-full rounded-lg text-sm font-[550]"
+                :aria-busy="passkeyPending"
+                aria-describedby="passkey-notice"
+                class="relative min-h-11 w-full rounded-lg text-sm font-[550]"
                 @click="signInWithPasskey"
             >
                 <LoaderCircle
@@ -157,10 +175,11 @@ const flash = computed(
                 }}
             </AppButton>
             <p
-                v-if="passkeyMessage"
-                class="mt-2 text-center text-[0.8125rem] text-[var(--ui-critical)]"
+                id="passkey-notice"
+                role="status"
+                class="mt-2 text-center text-[0.8125rem] text-[var(--ui-ink-2)] empty:mt-0"
             >
-                {{ passkeyMessage }}
+                {{ passkeyNotice }}
             </p>
             <div
                 class="my-6 flex items-center gap-3 text-xs text-[var(--ui-ink-3)]"

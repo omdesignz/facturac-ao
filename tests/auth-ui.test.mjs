@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createInertiaApp } from '@inertiajs/vue3';
+import {
+    InvalidDomainError,
+    NotSupportedError,
+    PasskeyError,
+    PasskeyExistsError,
+    UserCancelledError,
+} from '@laravel/passkeys';
 import vue from '@vitejs/plugin-vue';
 import { renderToString } from '@vue/server-renderer';
 import { createServer } from 'vite';
@@ -19,6 +26,45 @@ const server = await createServer({
     appType: 'custom',
 });
 after(() => server.close());
+
+test('passkey prompts explain the next step in Portuguese without exposing provider messages', async () => {
+    const { passkeyMessage } = await server.ssrLoadModule(
+        '/resources/js/lib/passkey-message.ts',
+    );
+    const cancelled = new UserCancelledError();
+    assert.match(
+        passkeyMessage(cancelled, 'login'),
+        /cancelada.*palavra-passe/,
+    );
+    assert.match(passkeyMessage(cancelled, 'register'), /Criação cancelada/);
+    assert.match(
+        passkeyMessage(new PasskeyExistsError(), 'register'),
+        /Já existe uma chave/,
+    );
+    assert.match(
+        passkeyMessage(new NotSupportedError(), 'login'),
+        /navegador.*palavra-passe/,
+    );
+    assert.match(
+        passkeyMessage(new NotSupportedError(), 'register'),
+        /navegador compatível/,
+    );
+
+    for (const action of ['login', 'register']) {
+        const domain = passkeyMessage(
+            new InvalidDomainError('example.invalid'),
+            action,
+        );
+        assert.match(domain, /endereço/);
+        assert.doesNotMatch(domain, /example.invalid|localhost/);
+        const message = passkeyMessage(
+            new PasskeyError('Invalid response 419'),
+            action,
+        );
+        assert.match(message, /^Não foi possível/);
+        assert.doesNotMatch(message, /Invalid response|419/);
+    }
+});
 
 const screens = [
     ['Login', ['email', 'password', 'remember']],
