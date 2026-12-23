@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Check } from '@lucide/vue';
 import { computed } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import StepLine from '@/components/StepLine.vue';
+import type { Step } from '@/components/StepLine.vue';
 import { onboarding } from '@/routes';
 import { show as connectionShow } from '@/routes/agt/connection';
 import { create as createInvoice } from '@/routes/invoices';
@@ -20,6 +21,18 @@ const props = defineProps<{
     onCompanyPage?: boolean;
     onConnectionPage?: boolean;
 }>();
+const steps = computed<Step[]>(() =>
+    props.progress.items.map((item) => ({
+        key: item.key,
+        label: item.label,
+        detail: item.detail,
+        state: item.done
+            ? 'complete'
+            : item.key === props.progress.next_step
+              ? 'current'
+              : 'upcoming',
+    })),
+);
 const nextItem = computed(() =>
     props.progress.items.find((item) => item.key === props.progress.next_step),
 );
@@ -94,70 +107,11 @@ const nextLink = computed(() => {
                 >Produção por autorizar</span
             >
         </div>
-        <!-- The gold dot is where you are: it moves along the line as steps close. -->
-        <ol
-            class="mt-6 grid gap-y-0 xl:grid-cols-5"
-            aria-label="Progresso de configuração"
-        >
-            <li
-                v-for="(item, index) in progress.items"
-                :key="item.key"
-                :aria-current="
-                    item.key === progress.next_step ? 'step' : undefined
-                "
-                class="relative flex gap-3 pb-5 last:pb-0 xl:block xl:pe-6 xl:pb-0"
-            >
-                <span
-                    v-if="index < progress.items.length - 1"
-                    class="absolute start-[0.6875rem] top-6 bottom-0 w-px xl:start-6 xl:end-0 xl:top-[0.6875rem] xl:bottom-auto xl:h-px xl:w-auto"
-                    :class="
-                        item.done
-                            ? 'bg-[var(--ui-ink)]'
-                            : 'bg-[var(--ui-line-strong)]'
-                    "
-                    aria-hidden="true"
-                />
-                <span
-                    class="relative grid size-6 shrink-0 place-items-center rounded-full"
-                    :class="
-                        item.done
-                            ? 'bg-[var(--ui-ink)] text-[var(--surface-raised)]'
-                            : item.key === progress.next_step
-                              ? 'bg-[#161616] dark:ring-1 dark:ring-white/15'
-                              : 'bg-[var(--surface-raised)] shadow-[inset_0_0_0_1.5px_var(--ui-line-strong)]'
-                    "
-                    aria-hidden="true"
-                >
-                    <Check
-                        v-if="item.done"
-                        class="size-3.5"
-                        :stroke-width="2.6"
-                    />
-                    <span
-                        v-else-if="item.key === progress.next_step"
-                        class="size-2 rounded-full bg-accent-400"
-                    />
-                </span>
-                <div class="xl:mt-3">
-                    <p
-                        class="text-[0.8125rem] font-semibold"
-                        :class="
-                            item.done || item.key === progress.next_step
-                                ? 'text-[var(--ui-ink)]'
-                                : 'text-[var(--ui-ink-2)]'
-                        "
-                    >
-                        {{ item.label
-                        }}<span class="sr-only">{{
-                            item.done ? ': concluído' : ': por concluir'
-                        }}</span>
-                    </p>
-                    <p class="mt-1 text-xs/5 text-[var(--ui-ink-3)]">
-                        {{ item.detail }}
-                    </p>
-                </div>
-            </li>
-        </ol>
+        <StepLine
+            class="mt-6"
+            :steps="steps"
+            label="Progresso de configuração"
+        />
         <div
             class="mt-6 flex flex-wrap items-center gap-4 border-t border-[var(--ui-line)] pt-5"
         >

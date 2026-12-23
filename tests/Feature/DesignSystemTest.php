@@ -500,6 +500,14 @@ test('the billing page shows the paid period as a line and each package by what 
         ->and(substr_count($billing, 'verificação em dois passos'))->toBe(2);
 });
 
+test('company setup and imports draw their progress with the same line', function () {
+    expect((string) file_get_contents(resource_path('js/components/CompanySetupProgress.vue')))->toContain('<StepLine')
+        ->and((string) file_get_contents(resource_path('js/pages/Imports/Index.vue')))
+        ->toContain('<StepLine')
+        ->not->toContain('SHA-256')
+        ->not->toContain('Em preparação');
+});
+
 test('the settings tabs open with the current one in view', function () {
     expect((string) file_get_contents(resource_path('js/components/AccountSettingsNav.vue')))
         ->toContain('nav.scrollLeft =')
