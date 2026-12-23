@@ -318,11 +318,8 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                     {{ item.code }} ·
                                     {{ item.unit_of_measure }}
                                     <span class="sm:hidden">
-                                        ·
                                         {{
-                                            item.is_active
-                                                ? 'Activo'
-                                                : 'Inactivo'
+                                            item.is_active ? '' : '· Inactivo'
                                         }}</span
                                     >
                                 </p>
@@ -366,13 +363,14 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                         item.is_active ? 'Activo' : 'Inactivo'
                                     "
                                     :tone="item.is_active ? 'neutral' : 'draft'"
+                                    quiet
                                 />
                             </td>
                             <td class="text-right">
                                 <div
                                     v-if="canManage"
                                     data-row-actions
-                                    class="flex flex-col items-end justify-end gap-0.5 sm:flex-row"
+                                    class="flex items-center justify-end gap-0.5"
                                 >
                                     <button
                                         data-nav-row
@@ -391,7 +389,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                     <button
                                         v-if="item.is_active"
                                         type="button"
-                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] pointer-coarse:size-11"
+                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] max-sm:hidden pointer-coarse:size-11"
                                         @click="deactivate(item)"
                                     >
                                         <span class="sr-only"

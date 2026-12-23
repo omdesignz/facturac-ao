@@ -445,6 +445,7 @@ async function deactivate(customer: Customer): Promise<void> {
                                     :tone="
                                         customer.is_active ? 'neutral' : 'draft'
                                     "
+                                    quiet
                                 />
                             </td>
                             <td class="text-right">

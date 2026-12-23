@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
-    ChevronDown,
     CircleCheck,
     LoaderCircle,
     Mail,
@@ -352,7 +351,10 @@ function nextStep(row: DebtRow): NextStep | null {
     return {
         label: draft?.tone === 'firm' ? 'Lembrete firme' : 'Lembrete cordial',
         icon: Mail,
-        tone: 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
+        tone:
+            draft?.tone === 'firm'
+                ? 'text-[var(--ui-warning)]'
+                : 'text-[var(--ui-ink-2)]',
     };
 }
 
@@ -609,11 +611,11 @@ function whatsAppLink(entry: {
 
             <div
                 v-else
-                class="flex flex-1 flex-col items-stretch gap-4 p-4 sm:p-6 xl:flex-row"
+                class="flex flex-1 flex-col items-stretch gap-4 px-4 pb-6 sm:px-6 xl:flex-row"
             >
                 <section
                     aria-labelledby="debtors-title"
-                    class="min-w-0 flex-1 rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+                    class="min-w-0 flex-1 self-start overflow-clip rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] max-xl:w-full"
                 >
                     <h2 id="debtors-title" class="sr-only">
                         Clientes com saldo em aberto
@@ -682,11 +684,6 @@ function whatsAppLink(entry: {
                             <div
                                 class="flex h-8 items-center gap-1.5 border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-4 text-xs font-semibold text-[var(--ui-ink-2)] sm:px-6"
                             >
-                                <ChevronDown
-                                    class="size-3"
-                                    :stroke-width="2.2"
-                                    aria-hidden="true"
-                                />
                                 {{ group.label }}
                                 <span
                                     class="numeric font-medium text-[var(--ui-ink-3)]"
@@ -701,9 +698,8 @@ function whatsAppLink(entry: {
                                         gridColumns,
                                         'flex items-center border-b border-[var(--ui-line)] pe-4 text-[0.8125rem] sm:pe-6 md:grid md:h-14',
                                         row.customer_public_id &&
-                                        selected.includes(
-                                            row.customer_public_id,
-                                        )
+                                        activeEntry?.id ===
+                                            row.customer_public_id
                                             ? 'bg-[var(--ui-select)]'
                                             : 'hover:bg-[var(--ui-wash)]',
                                     ]"
