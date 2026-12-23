@@ -3,18 +3,13 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Ban,
-    Box,
     CircleCheck,
     FileDown,
     LoaderCircle,
-    MapPin,
-    PackagePlus,
     Plus,
     Printer,
     Save,
     Trash2,
-    Truck,
-    UserRound,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
@@ -498,12 +493,16 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                 </div>
 
                 <form class="space-y-6" @submit.prevent="submit">
+                    <!-- One sheet, like the printed guide: a hairline between parts,
+                         the part named on the left. -->
                     <fieldset
                         :disabled="readOnly"
-                        class="space-y-6 disabled:opacity-90"
+                        class="divide-y divide-[var(--ui-line)] rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-paper-shadow)] disabled:opacity-90"
                     >
-                        <section class="rounded-xl surface p-5 sm:p-6">
-                            <SectionHeading :icon="Truck">
+                        <section
+                            class="grid gap-x-10 gap-y-5 p-5 sm:p-7 xl:grid-cols-[13rem_minmax(0,1fr)]"
+                        >
+                            <SectionHeading class="items-start! self-start">
                                 Documento e horário
                                 <template #description>
                                     O início do transporte deve ocorrer na data
@@ -512,7 +511,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             >
 
                             <div
-                                class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
+                                class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
                             >
                                 <FormField
                                     label="Tipo de guia"
@@ -523,7 +522,6 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         :disabled="readOnly"
                                 /></FormField>
                                 <FormField
-                                    class="xl:col-span-2"
                                     label="Estabelecimento emissor"
                                     :error="
                                         fieldError('establishment_public_id')
@@ -573,7 +571,6 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         :clearable="false"
                                 /></FormField>
                                 <FormField
-                                    class="sm:col-span-2 xl:col-span-2 xl:col-start-4"
                                     for="guide-end"
                                     label="Fim previsto"
                                     optional
@@ -587,111 +584,96 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             </div>
                         </section>
 
-                        <section class="grid gap-6 xl:grid-cols-2">
-                            <article class="rounded-xl surface p-5 sm:p-6">
-                                <SectionHeading :icon="UserRound">
-                                    {{
-                                        isReturnNote
-                                            ? 'Fornecedor da devolução'
-                                            : 'Destinatário'
-                                    }}
-                                    <template #description>
-                                        <template v-if="isReturnNote">
-                                            Registe o fornecedor a quem os bens
-                                            serão devolvidos. O SAF-T irá
-                                            identificá-lo como SupplierID.
-                                        </template>
-                                        <template v-else>
-                                            Seleccione um cliente ou registe os
-                                            dados desta entrega.
-                                        </template>
-                                    </template></SectionHeading
-                                >
-                                <div class="mt-5 space-y-4">
-                                    <FormField
-                                        v-if="!isReturnNote"
-                                        label="Cliente guardado"
-                                        :error="
-                                            fieldError('customer_public_id')
-                                        "
-                                        ><SelectInput
-                                            v-model="form.customer_public_id"
-                                            :options="customerOptions"
-                                            :disabled="readOnly"
-                                            @change="selectCustomer"
-                                    /></FormField>
-                                    <div class="grid gap-4 sm:grid-cols-2">
-                                        <label class="block sm:col-span-2">
-                                            <span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                                >Nome ou razão social</span
-                                            >
-                                            <input
-                                                v-model="form.recipient.name"
-                                                type="text"
-                                                class="form-input"
-                                            />
-                                            <FormError
-                                                :message="
-                                                    fieldError('recipient.name')
-                                                "
-                                            />
-                                        </label>
-                                        <label class="block">
-                                            <span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                                >NIF</span
-                                            >
-                                            <input
-                                                v-model="
-                                                    form.recipient
-                                                        .tax_identification_number
-                                                "
-                                                type="text"
-                                                class="form-input numeric"
-                                            />
-                                            <FormError
-                                                :message="
-                                                    fieldError(
-                                                        'recipient.tax_identification_number',
-                                                    )
-                                                "
-                                            />
-                                        </label>
-                                        <label class="block">
-                                            <span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                                >País</span
-                                            >
-                                            <input
-                                                v-model="
-                                                    form.recipient.country_code
-                                                "
-                                                type="text"
-                                                maxlength="2"
-                                                class="form-input uppercase"
-                                            />
-                                        </label>
-                                    </div>
-                                </div>
-                            </article>
-
-                            <article class="rounded-xl surface p-5 sm:p-6">
-                                <SectionHeading :icon="MapPin">
-                                    {{
-                                        isReturnNote
-                                            ? 'Morada do fornecedor'
-                                            : 'Morada do destinatário'
-                                    }}
-                                    <template #description>
-                                        Esta morada identifica a contraparte,
-                                        mesmo quando o destino físico é outro.
-                                    </template></SectionHeading
-                                >
-                                <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                                    <label class="block sm:col-span-2">
+                        <section
+                            class="grid gap-x-10 gap-y-5 p-5 sm:p-7 xl:grid-cols-[13rem_minmax(0,1fr)]"
+                        >
+                            <SectionHeading class="items-start! self-start">
+                                {{
+                                    isReturnNote
+                                        ? 'Fornecedor da devolução'
+                                        : 'Destinatário'
+                                }}
+                                <template #description>
+                                    <template v-if="isReturnNote">
+                                        A quem os bens são devolvidos. A morada
+                                        identifica o fornecedor, mesmo que o
+                                        destino seja outro.
+                                    </template>
+                                    <template v-else>
+                                        Escolha um cliente ou escreva os dados
+                                        desta entrega. A morada identifica quem
+                                        recebe, mesmo que o destino seja outro.
+                                    </template>
+                                </template></SectionHeading
+                            >
+                            <div class="space-y-4">
+                                <FormField
+                                    v-if="!isReturnNote"
+                                    label="Cliente guardado"
+                                    :error="fieldError('customer_public_id')"
+                                    ><SelectInput
+                                        v-model="form.customer_public_id"
+                                        :options="customerOptions"
+                                        :disabled="readOnly"
+                                        @change="selectCustomer"
+                                /></FormField>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <label class="col-span-2 block">
                                         <span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                            class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                            >Nome ou razão social</span
+                                        >
+                                        <input
+                                            v-model="form.recipient.name"
+                                            type="text"
+                                            class="form-input"
+                                        />
+                                        <FormError
+                                            :message="
+                                                fieldError('recipient.name')
+                                            "
+                                        />
+                                    </label>
+                                    <label class="block">
+                                        <span
+                                            class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                            >NIF</span
+                                        >
+                                        <input
+                                            v-model="
+                                                form.recipient
+                                                    .tax_identification_number
+                                            "
+                                            type="text"
+                                            class="form-input numeric"
+                                        />
+                                        <FormError
+                                            :message="
+                                                fieldError(
+                                                    'recipient.tax_identification_number',
+                                                )
+                                            "
+                                        />
+                                    </label>
+                                    <label class="block">
+                                        <span
+                                            class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                            >País</span
+                                        >
+                                        <input
+                                            v-model="
+                                                form.recipient.country_code
+                                            "
+                                            type="text"
+                                            maxlength="2"
+                                            class="form-input uppercase"
+                                        />
+                                    </label>
+                                </div>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <label class="col-span-2 block">
+                                        <span
+                                            class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                             >Morada</span
                                         >
                                         <input
@@ -707,7 +689,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     </label>
                                     <label class="block">
                                         <span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                            class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                             >Localidade</span
                                         >
                                         <input
@@ -723,7 +705,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     </label>
                                     <label class="block">
                                         <span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                            class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                             >Província</span
                                         >
                                         <input
@@ -733,28 +715,44 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         />
                                     </label>
                                 </div>
-                            </article>
+                            </div>
                         </section>
 
-                        <section class="rounded-xl surface p-5 sm:p-6">
-                            <SectionHeading :icon="MapPin">
+                        <section
+                            class="grid gap-x-10 gap-y-5 p-5 sm:p-7 xl:grid-cols-[13rem_minmax(0,1fr)]"
+                        >
+                            <SectionHeading class="items-start! self-start">
                                 Percurso
                                 <template #description>
-                                    Registe o ponto exacto de carga e o local
-                                    onde a mercadoria será entregue.
+                                    De onde sai a mercadoria e onde é entregue.
                                 </template></SectionHeading
                             >
-                            <div class="mt-5 grid gap-6 lg:grid-cols-2">
-                                <div
-                                    class="rounded-xl border border-[var(--ui-line)] p-4"
-                                >
-                                    <p class="eyebrow text-[var(--ui-ink-3)]">
-                                        Origem / carga
+                            <div
+                                class="relative grid gap-x-8 gap-y-7 lg:grid-cols-2"
+                            >
+                                <div class="relative">
+                                    <!-- The road: an open ring where the goods
+                                         are loaded, the gold dot where they arrive. -->
+                                    <span
+                                        class="absolute start-5 -end-8 top-2.5 h-px bg-[var(--ui-line-strong)] max-lg:hidden"
+                                        aria-hidden="true"
+                                    />
+                                    <p
+                                        class="relative flex items-center gap-2.5 text-[0.8125rem]/5 font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        <span
+                                            class="size-3 rounded-full bg-[var(--surface-raised)] shadow-[inset_0_0_0_2px_var(--ui-ink)]"
+                                            aria-hidden="true"
+                                        />
+                                        <span
+                                            class="bg-[var(--surface-raised)] pe-3"
+                                            >Local de carga</span
+                                        >
                                     </p>
-                                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                                        <label class="block sm:col-span-2"
+                                    <div class="mt-4 grid grid-cols-2 gap-4">
+                                        <label class="col-span-2 block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >Morada</span
                                             ><input
                                                 v-model="form.origin.address"
@@ -766,7 +764,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >Localidade</span
                                             ><input
                                                 v-model="form.origin.city"
@@ -778,7 +776,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >Província</span
                                             ><input
                                                 v-model="form.origin.province"
@@ -787,7 +785,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >País</span
                                             ><input
                                                 v-model="
@@ -799,16 +797,20 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                     </div>
                                 </div>
-                                <div
-                                    class="rounded-xl border border-[var(--ui-line)] p-4"
-                                >
-                                    <p class="eyebrow text-[var(--ui-ink-3)]">
-                                        Destino / descarga
+                                <div class="relative">
+                                    <p
+                                        class="relative flex items-center gap-2.5 text-[0.8125rem]/5 font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        <span
+                                            class="size-3 rounded-full bg-accent-400"
+                                            aria-hidden="true"
+                                        />
+                                        Local de descarga
                                     </p>
-                                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                                        <label class="block sm:col-span-2"
+                                    <div class="mt-4 grid grid-cols-2 gap-4">
+                                        <label class="col-span-2 block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >Morada</span
                                             ><input
                                                 v-model="
@@ -824,7 +826,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >Localidade</span
                                             ><input
                                                 v-model="form.destination.city"
@@ -838,7 +840,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >Província</span
                                             ><input
                                                 v-model="
@@ -849,7 +851,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                                                 >País</span
                                             ><input
                                                 v-model="
@@ -865,15 +867,15 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             </div>
                         </section>
 
-                        <section class="rounded-xl surface p-5 sm:p-6">
+                        <section class="p-5 sm:p-7">
                             <div
                                 class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
                             >
-                                <SectionHeading :icon="Box">
+                                <SectionHeading class="items-start! self-start">
                                     Mercadorias
                                     <template #description>
-                                        Quantidade e unidade são obrigatórias; o
-                                        valor unitário alimenta o SAF-T.
+                                        Indique a quantidade e a unidade de cada
+                                        artigo. O preço vai para o SAF-T.
                                     </template></SectionHeading
                                 >
                                 <AppButton variant="outline" @click="addLine">
@@ -882,16 +884,20 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 </AppButton>
                             </div>
 
-                            <div class="mt-5 space-y-3">
+                            <div
+                                class="mt-4 divide-y divide-[var(--ui-line)] border-t border-[var(--ui-line)]"
+                            >
                                 <article
                                     v-for="(line, index) in form.lines"
                                     :key="index"
-                                    class="rounded-xl border border-[var(--ui-line)] p-4"
+                                    class="py-4"
                                 >
-                                    <div class="grid gap-4 lg:grid-cols-12">
-                                        <div class="lg:col-span-4">
+                                    <div
+                                        class="grid gap-x-3 gap-y-4 max-sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_7.5rem_minmax(0,1.7fr)_5rem_4rem_8rem_7rem_2.25rem] lg:items-start"
+                                    >
+                                        <div class="max-sm:col-span-2">
                                             <label
-                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-xs font-medium text-[var(--ui-ink-3)]"
                                                 >Artigo</label
                                             >
                                             <SelectInput
@@ -900,7 +906,6 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                     ''
                                                 "
                                                 :options="catalogueOptions"
-                                                size="sm"
                                                 :disabled="readOnly"
                                                 @update:model-value="
                                                     line.catalogue_item_public_id =
@@ -911,9 +916,9 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                 "
                                             />
                                         </div>
-                                        <label class="block lg:col-span-2"
+                                        <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-xs font-medium text-[var(--ui-ink-3)]"
                                                 >Código</span
                                             ><input
                                                 v-model="line.product_code"
@@ -925,9 +930,9 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                     )
                                                 "
                                         /></label>
-                                        <label class="block lg:col-span-3"
+                                        <label class="block max-sm:col-span-2"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-xs font-medium text-[var(--ui-ink-3)]"
                                                 >Descrição</span
                                             ><input
                                                 v-model="
@@ -941,9 +946,9 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                     )
                                                 "
                                         /></label>
-                                        <label class="block lg:col-span-1"
+                                        <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-xs font-medium text-[var(--ui-ink-3)]"
                                                 >Qtd.</span
                                             ><input
                                                 v-model="line.quantity"
@@ -955,17 +960,46 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                     )
                                                 "
                                         /></label>
-                                        <label class="block lg:col-span-1"
+                                        <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
+                                                class="mb-1.5 block text-xs font-medium text-[var(--ui-ink-3)]"
                                                 >Un.</span
                                             ><input
                                                 v-model="line.unit_of_measure"
                                                 type="text"
                                                 class="form-input text-center uppercase"
                                         /></label>
+
+                                        <label class="block"
+                                            ><span
+                                                class="mb-1.5 block text-xs font-medium text-[var(--ui-ink-3)]"
+                                                >Preço</span
+                                            ><input
+                                                v-model="line.unit_price"
+                                                inputmode="decimal"
+                                                class="form-input text-right numeric" /><FormError
+                                                :message="
+                                                    fieldError(
+                                                        `lines.${index}.unit_price`,
+                                                    )
+                                                "
+                                        /></label>
+                                        <div class="text-right">
+                                            <p
+                                                class="mb-1.5 text-xs font-medium text-[var(--ui-ink-3)]"
+                                            >
+                                                Valor
+                                            </p>
+                                            <p
+                                                class="flex h-9 items-center justify-end numeric text-sm font-semibold text-[var(--ui-ink)]"
+                                            >
+                                                {{
+                                                    money(lineTotalMinor(line))
+                                                }}
+                                            </p>
+                                        </div>
                                         <div
-                                            class="flex items-end justify-end lg:col-span-1"
+                                            class="flex justify-end max-sm:col-span-2 lg:pt-[1.625rem]"
                                         >
                                             <button
                                                 type="button"
@@ -982,41 +1016,14 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                 />
                                             </button>
                                         </div>
-                                        <label
-                                            class="block lg:col-span-2 lg:col-start-9"
-                                            ><span
-                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
-                                                >Preço unitário</span
-                                            ><input
-                                                v-model="line.unit_price"
-                                                inputmode="decimal"
-                                                class="form-input text-right numeric" /><FormError
-                                                :message="
-                                                    fieldError(
-                                                        `lines.${index}.unit_price`,
-                                                    )
-                                                "
-                                        /></label>
-                                        <div class="text-right lg:col-span-2">
-                                            <p
-                                                class="mb-1.5 text-xs font-semibold text-[var(--ui-ink-2)]"
-                                            >
-                                                Valor da linha
-                                            </p>
-                                            <p
-                                                class="numeric text-sm font-semibold text-[var(--ui-ink)]"
-                                            >
-                                                {{
-                                                    money(lineTotalMinor(line))
-                                                }}
-                                            </p>
-                                        </div>
                                     </div>
                                 </article>
                             </div>
-                            <details class="mt-4">
+                            <details
+                                class="border-t border-[var(--ui-line)] py-3"
+                            >
                                 <summary
-                                    class="cursor-pointer text-sm font-semibold"
+                                    class="w-fit cursor-pointer text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                                 >
                                     Documentos de origem por artigo
                                 </summary>
@@ -1039,7 +1046,8 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         class="flex flex-wrap items-end gap-2"
                                     >
                                         <label class="block"
-                                            ><span class="text-xs"
+                                            ><span
+                                                class="mb-1.5 block text-xs text-[var(--ui-ink-3)]"
                                                 >Número do documento</span
                                             ><input
                                                 v-model="reference.document_no"
@@ -1052,7 +1060,8 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                 "
                                         /></label>
                                         <label class="block"
-                                            ><span class="text-xs"
+                                            ><span
+                                                class="mb-1.5 block text-xs text-[var(--ui-ink-3)]"
                                                 >Data do documento</span
                                             ><DateInput
                                                 v-model="
@@ -1097,7 +1106,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             <FormError :message="fieldError('lines')" />
 
                             <div
-                                class="mt-5 flex justify-end border-t border-[var(--ui-line)] pt-5"
+                                class="mt-1 flex justify-end border-t border-[var(--ui-line)] pt-5"
                             >
                                 <dl class="w-full max-w-sm">
                                     <div
@@ -1117,107 +1126,111 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     <p
                                         class="mt-1 text-right text-xs text-[var(--ui-ink-3)]"
                                     >
-                                        Sem incidência fiscal; este é um
-                                        documento de movimento.
+                                        Sem imposto: a guia só acompanha a
+                                        mercadoria.
                                     </p>
                                 </dl>
                             </div>
                         </section>
 
-                        <section class="grid gap-6 xl:grid-cols-2">
-                            <article class="rounded-xl surface p-5 sm:p-6">
-                                <SectionHeading :icon="PackagePlus">
-                                    Transporte e carga
-                                    <template #description>
-                                        Dados úteis para identificar o veículo e
-                                        a carga.
-                                    </template></SectionHeading
-                                >
-                                <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                                    <label class="block sm:col-span-2"
-                                        ><span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                            >Transportador</span
-                                        ><input
-                                            v-model="form.transporter.name"
-                                            type="text"
-                                            class="form-input"
-                                    /></label>
-                                    <label class="block"
-                                        ><span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                            >NIF do transportador</span
-                                        ><input
-                                            v-model="
-                                                form.transporter
-                                                    .tax_identification_number
-                                            "
-                                            type="text"
-                                            class="form-input numeric"
-                                    /></label>
-                                    <label class="block"
-                                        ><span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                            >Matrícula</span
-                                        ><input
-                                            v-model="
-                                                form.transporter
-                                                    .vehicle_registration
-                                            "
-                                            type="text"
-                                            class="form-input numeric uppercase"
-                                    /></label>
-                                    <label class="block"
-                                        ><span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                            >Peso bruto (kg)</span
-                                        ><input
-                                            v-model="form.gross_weight_kg"
-                                            inputmode="decimal"
-                                            class="form-input numeric"
-                                    /></label>
-                                    <label class="block"
-                                        ><span
-                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
-                                            >Volumes</span
-                                        ><input
-                                            v-model="form.package_count"
-                                            type="number"
-                                            min="0"
-                                            class="form-input numeric"
-                                    /></label>
-                                </div>
-                            </article>
-                            <article class="rounded-xl surface p-5 sm:p-6">
+                        <section
+                            class="grid gap-x-10 gap-y-5 p-5 sm:p-7 xl:grid-cols-[13rem_minmax(0,1fr)]"
+                        >
+                            <SectionHeading class="items-start! self-start">
+                                Transporte e carga
+                                <template #description>
+                                    Quem leva a mercadoria e em que veículo.
+                                </template></SectionHeading
+                            >
+                            <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                                <label class="col-span-2 block"
+                                    ><span
+                                        class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                        >Transportador</span
+                                    ><input
+                                        v-model="form.transporter.name"
+                                        type="text"
+                                        class="form-input"
+                                /></label>
                                 <label class="block"
                                     ><span
-                                        class="mb-1.5 block font-semibold text-[var(--ui-ink)]"
-                                        >Observações</span
-                                    ><textarea
-                                        v-model="form.notes"
-                                        rows="7"
-                                        class="form-input [--form-resize:vertical] [--form-rows:7]"
-                                        placeholder="Instruções de entrega, referência interna ou condição da mercadoria."
-                                    />
-                                </label>
-                                <p class="mt-2 text-xs text-[var(--ui-ink-3)]">
-                                    As observações ficam congeladas com a
-                                    emissão.
-                                </p>
-                            </article>
+                                        class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                        >NIF do transportador</span
+                                    ><input
+                                        v-model="
+                                            form.transporter
+                                                .tax_identification_number
+                                        "
+                                        type="text"
+                                        class="form-input numeric"
+                                /></label>
+                                <label class="block"
+                                    ><span
+                                        class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                        >Matrícula</span
+                                    ><input
+                                        v-model="
+                                            form.transporter
+                                                .vehicle_registration
+                                        "
+                                        type="text"
+                                        class="form-input numeric uppercase"
+                                /></label>
+                                <label class="block"
+                                    ><span
+                                        class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                        >Peso bruto (kg)</span
+                                    ><input
+                                        v-model="form.gross_weight_kg"
+                                        inputmode="decimal"
+                                        class="form-input numeric"
+                                /></label>
+                                <label class="block"
+                                    ><span
+                                        class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                        >Volumes</span
+                                    ><input
+                                        v-model="form.package_count"
+                                        type="number"
+                                        min="0"
+                                        class="form-input numeric"
+                                /></label>
+                            </div>
+                        </section>
+
+                        <section
+                            class="grid gap-x-10 gap-y-5 p-5 sm:p-7 xl:grid-cols-[13rem_minmax(0,1fr)]"
+                        >
+                            <SectionHeading class="items-start! self-start">
+                                Observações
+                                <template #description
+                                    >Aparecem na guia e não mudam depois de
+                                    emitir.</template
+                                >
+                            </SectionHeading>
+                            <textarea
+                                id="guide-notes"
+                                aria-label="Observações"
+                                v-model="form.notes"
+                                rows="3"
+                                class="form-input [--form-resize:vertical] [--form-rows:3]"
+                                placeholder="Instruções de entrega, referência interna ou condição da mercadoria."
+                            />
                         </section>
                     </fieldset>
 
                     <section
-                        class="sticky bottom-4 z-20 rounded-2xl bg-white/95 p-4 shadow-xl ring-1 ring-[var(--ui-line)] backdrop-blur dark:bg-zinc-900/95"
+                        class="sticky bottom-4 z-20 rounded-xl bg-[var(--surface-raised)] px-5 py-3 shadow-[0_0_0_1px_var(--ui-line),0_12px_32px_-12px_rgb(0_0_0/0.22)]"
                     >
                         <div
                             class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                         >
-                            <div class="text-sm text-[var(--ui-ink-3)]">
+                            <div
+                                class="text-[0.8125rem]/5 text-[var(--ui-ink-3)] max-sm:hidden"
+                            >
                                 <template v-if="readOnly"
-                                    >Documento legal congelado após
-                                    emissão.</template
+                                    >Guia emitida. Já não pode ser
+                                    alterada.</template
                                 >
                                 <template
                                     v-else-if="
@@ -1227,11 +1240,13 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     emitir.</template
                                 >
                                 <template v-else
-                                    >Revise o percurso e as quantidades antes de
-                                    emitir.</template
+                                    >Confirme o percurso e as quantidades antes
+                                    de emitir.</template
                                 >
                             </div>
-                            <div class="flex flex-wrap items-center gap-2">
+                            <div
+                                class="flex flex-wrap items-center gap-2 max-sm:*:flex-1"
+                            >
                                 <button
                                     v-if="transportDocument?.can_cancel"
                                     type="button"
@@ -1291,7 +1306,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
             <form class="space-y-4" @submit.prevent="submitCancellation">
                 <label class="block"
                     ><span
-                        class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
+                        class="mb-1.5 block text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                         >Motivo da anulação</span
                     ><textarea
                         v-model="cancelForm.reason"
@@ -1304,14 +1319,14 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                 <div class="flex justify-end gap-2">
                     <button
                         type="button"
-                        class="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)]"
+                        class="rounded-lg px-3.5 py-2 text-[0.8125rem] font-semibold text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)]"
                         @click="cancelDialogOpen = false"
                     >
                         Manter guia</button
                     ><button
                         type="submit"
                         :disabled="cancelForm.processing"
-                        class="inline-flex items-center gap-2 rounded-xl bg-[var(--ui-critical)] px-4 py-2.5 text-sm font-semibold text-[var(--surface-raised)] focus-ring hover:opacity-90 disabled:opacity-60"
+                        class="inline-flex items-center gap-2 rounded-lg bg-[var(--ui-critical)] px-3.5 py-2 text-[0.8125rem] font-semibold text-[var(--surface-raised)] focus-ring hover:opacity-90 disabled:opacity-60"
                     >
                         <LoaderCircle
                             v-if="cancelForm.processing"

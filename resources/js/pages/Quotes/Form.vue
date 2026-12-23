@@ -7,7 +7,6 @@ import {
     Plus,
     Receipt,
     Trash2,
-    UserRound,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppButton from '@/components/AppButton.vue';
@@ -466,13 +465,6 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                 </Link>
 
                 <FlashBanner />
-                <DraftRecoveryNotice
-                    :available="recovery.pending.value !== null"
-                    :conflict="recovery.hasConflict.value"
-                    :message="recovery.message.value"
-                    @restore="recovery.restore"
-                    @discard="recovery.discard"
-                />
 
                 <header
                     class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
@@ -529,6 +521,13 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                         </AppButton>
                     </div>
                 </header>
+                <DraftRecoveryNotice
+                    :available="recovery.pending.value !== null"
+                    :conflict="recovery.hasConflict.value"
+                    :message="recovery.message.value"
+                    @restore="recovery.restore"
+                    @discard="recovery.discard"
+                />
 
                 <p
                     v-if="quote?.converted_document"
@@ -541,10 +540,12 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                 <form class="space-y-6" @submit.prevent="submit">
                     <fieldset
                         :disabled="readOnly || recovery.pending.value !== null"
-                        class="space-y-6"
+                        class="divide-y divide-[var(--ui-line)] rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-paper-shadow)]"
                     >
-                        <section class="rounded-xl surface p-5">
-                            <SectionHeading :icon="UserRound">
+                        <section
+                            class="grid gap-x-10 gap-y-5 p-5 sm:p-7 xl:grid-cols-[13rem_minmax(0,1fr)]"
+                        >
+                            <SectionHeading class="items-start! self-start">
                                 Cliente e validade
                                 <template #description
                                     >Quem recebe o orçamento e até quando
@@ -552,7 +553,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                 >
                             </SectionHeading>
 
-                            <div class="mt-6 grid gap-5 sm:grid-cols-2">
+                            <div class="grid gap-4 sm:grid-cols-2">
                                 <FormField label="Cliente"
                                     ><div>
                                         <SelectInput
@@ -624,24 +625,20 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                             </div>
                         </section>
 
-                        <section class="overflow-hidden rounded-xl surface">
+                        <section class="p-5 sm:p-7">
                             <header
-                                class="flex items-center justify-between border-b border-[var(--ui-line)] p-5"
+                                class="flex items-start justify-between gap-4"
                             >
-                                <SectionHeading :icon="ListOrdered">
+                                <SectionHeading>
                                     Linhas
                                     <template #description
                                         >O que está a propor, com o IVA de cada
                                         linha.</template
                                     >
                                 </SectionHeading>
-                                <AppButton
-                                    variant="outline"
-                                    size="sm"
-                                    @click="addLine"
-                                >
+                                <AppButton variant="outline" @click="addLine">
                                     <Plus class="size-4" aria-hidden="true" />
-                                    Linha
+                                    Nova linha
                                 </AppButton>
                             </header>
 
@@ -662,14 +659,17 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                 </AppButton>
                             </EmptyState>
 
-                            <ul v-else class="divide-y divide-[var(--ui-line)]">
+                            <ul
+                                v-else
+                                class="mt-4 divide-y divide-[var(--ui-line)] border-t border-[var(--ui-line)]"
+                            >
                                 <li
                                     v-for="(line, index) in form.lines"
                                     :key="index"
-                                    class="grid grid-cols-2 gap-x-3 gap-y-4 p-5 sm:grid-cols-12 sm:gap-x-4"
+                                    class="grid grid-cols-2 items-start gap-x-3 gap-y-4 py-4 sm:grid-cols-6 lg:grid-cols-[minmax(0,1fr)_4.5rem_8.5rem_4.5rem_13rem_8rem_2.25rem]"
                                 >
                                     <div
-                                        class="col-span-2 sm:col-span-12 lg:col-span-4"
+                                        class="col-span-2 sm:col-span-6 lg:col-span-1"
                                     >
                                         <label
                                             :for="`quote-line-${index}-item`"
@@ -708,18 +708,18 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         />
                                     </div>
 
-                                    <div class="sm:col-span-3 lg:col-span-1">
+                                    <div class="sm:col-span-2 lg:col-span-1">
                                         <label
                                             :for="`quote-line-${index}-quantity`"
                                             class="block text-xs font-medium text-[var(--ui-ink-3)]"
-                                            >Quantidade</label
+                                            >Qtd.</label
                                         >
                                         <input
                                             :id="`quote-line-${index}-quantity`"
                                             v-model="line.quantity"
                                             type="text"
                                             inputmode="decimal"
-                                            class="mt-1.5 form-input numeric"
+                                            class="mt-1.5 form-input text-right numeric"
                                         />
                                         <FormError
                                             :message="
@@ -728,7 +728,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         />
                                     </div>
 
-                                    <div class="sm:col-span-3 lg:col-span-2">
+                                    <div class="sm:col-span-2 lg:col-span-1">
                                         <label
                                             :for="`quote-line-${index}-price`"
                                             class="block text-xs font-medium text-[var(--ui-ink-3)]"
@@ -739,7 +739,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                             v-model="line.unit_price"
                                             type="text"
                                             inputmode="decimal"
-                                            class="mt-1.5 form-input numeric"
+                                            class="mt-1.5 form-input text-right numeric"
                                         />
                                         <FormError
                                             :message="
@@ -748,18 +748,18 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         />
                                     </div>
 
-                                    <div class="sm:col-span-3 lg:col-span-1">
+                                    <div class="col-span-2 lg:col-span-1">
                                         <label
                                             :for="`quote-line-${index}-discount`"
                                             class="block text-xs font-medium text-[var(--ui-ink-3)]"
-                                            >Desconto %</label
+                                            >Desc. %</label
                                         >
                                         <input
                                             :id="`quote-line-${index}-discount`"
                                             v-model="line.discount_rate"
                                             type="text"
                                             inputmode="decimal"
-                                            class="mt-1.5 form-input numeric"
+                                            class="mt-1.5 form-input text-right numeric"
                                         />
                                         <FormError
                                             :message="
@@ -771,7 +771,9 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         />
                                     </div>
 
-                                    <div class="sm:col-span-6 lg:col-span-2">
+                                    <div
+                                        class="col-span-2 sm:col-span-6 lg:col-span-1"
+                                    >
                                         <label
                                             class="block text-xs font-medium text-[var(--ui-ink-3)]"
                                             >Tratamento fiscal</label
@@ -802,15 +804,15 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                     </div>
 
                                     <div
-                                        class="col-span-2 flex items-end justify-between gap-3 sm:col-span-12 lg:col-span-2"
+                                        class="col-span-2 flex items-center justify-between gap-3 sm:col-span-6 lg:contents"
                                     >
-                                        <div>
+                                        <div class="lg:text-right">
                                             <span
-                                                class="block text-xs text-[var(--ui-ink-3)]"
+                                                class="block text-xs font-medium text-[var(--ui-ink-3)]"
                                                 >Total</span
                                             >
                                             <span
-                                                class="numeric text-sm font-semibold text-[var(--ui-ink)]"
+                                                class="block numeric text-sm font-semibold text-[var(--ui-ink)] lg:mt-1.5 lg:leading-9"
                                                 >{{
                                                     money(
                                                         lineAmounts(line).gross,
@@ -822,7 +824,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                                     lineAmounts(line).discount >
                                                     0n
                                                 "
-                                                class="mt-1 block numeric text-xs text-[var(--ui-positive)]"
+                                                class="block numeric text-xs text-[var(--ui-positive)]"
                                             >
                                                 −{{
                                                     money(
@@ -834,7 +836,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         </div>
                                         <button
                                             type="button"
-                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] lg:mt-5"
                                             @click="removeLine(index)"
                                         >
                                             <span class="sr-only"
@@ -850,9 +852,9 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                             </ul>
 
                             <div
-                                class="flex justify-end border-t border-[var(--ui-line)] bg-[var(--ui-head)] p-5"
+                                class="flex justify-end border-t border-[var(--ui-line)] pt-5"
                             >
-                                <dl class="w-full max-w-sm space-y-2 text-sm">
+                                <dl class="w-full max-w-xs space-y-2 text-sm">
                                     <div class="flex justify-between gap-6">
                                         <dt class="text-[var(--ui-ink-3)]">
                                             Subtotal
@@ -914,18 +916,22 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                             </div>
                         </section>
 
-                        <section class="rounded-xl surface p-5">
-                            <label for="quote-notes" class="field-label"
-                                >Notas
-                                <span class="text-[var(--ui-ink-3)]"
-                                    >(aparecem no orçamento)</span
-                                ></label
-                            >
+                        <section
+                            class="grid gap-x-10 gap-y-5 p-5 sm:p-7 xl:grid-cols-[13rem_minmax(0,1fr)]"
+                        >
+                            <SectionHeading class="items-start! self-start">
+                                <label for="quote-notes">Notas</label>
+                                <template #description
+                                    >Aparecem no orçamento que o cliente
+                                    recebe.</template
+                                >
+                            </SectionHeading>
                             <textarea
                                 id="quote-notes"
                                 v-model="form.notes"
                                 rows="3"
-                                class="mt-2 form-input"
+                                class="form-input [--form-rows:3]"
+                                placeholder="Condições, prazo de entrega ou o que combinou com o cliente."
                             />
                         </section>
                     </fieldset>

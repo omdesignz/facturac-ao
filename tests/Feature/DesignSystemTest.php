@@ -500,6 +500,14 @@ test('the billing page shows the paid period as a line and each package by what 
         ->and(substr_count($billing, 'verificação em dois passos'))->toBe(2);
 });
 
+test('the quote and the transport guide are filled in on one sheet', function (string $page) {
+    expect((string) file_get_contents(resource_path("js/pages/{$page}.vue")))
+        ->toContain('shadow-[var(--ui-paper-shadow)]')
+        ->toContain('xl:grid-cols-[13rem_minmax(0,1fr)]')
+        ->not->toContain('rounded-xl surface p-5')
+        ->not->toContain('SupplierID');
+})->with(['Quotes/Form', 'TransportDocuments/Form']);
+
 test('company setup and imports draw their progress with the same line', function () {
     expect((string) file_get_contents(resource_path('js/components/CompanySetupProgress.vue')))->toContain('<StepLine')
         ->and((string) file_get_contents(resource_path('js/pages/Imports/Index.vue')))
