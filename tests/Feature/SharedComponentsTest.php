@@ -380,7 +380,7 @@ test('plan and billing speaks plainly and shows a payment card only while one is
         ->not->toContain('Nenhum pagamento pendente')
         ->not->toContain('Escolha o ritmo da sua empresa')
         ->not->toContain('Planos configuráveis')
-        ->toContain('Clicar duas vezes ou repetir o pedido não cria')
+        ->toMatch('/Clicar\s+duas\s+vezes ou\s+repetir\s+o\s+pedido\s+não\s+cria/')
         // A trial is offered only to a company that has no plan yet.
         ->toMatch('/card\.offer\.trial_days > 0 &&\s+subscription === null/');
 });

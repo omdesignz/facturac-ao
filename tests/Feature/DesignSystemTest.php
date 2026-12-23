@@ -490,6 +490,22 @@ test('plan cards share one surface and the button recipe, and say why checkout i
         ->and(substr_count($billing, 'buttonClass('))->toBeGreaterThanOrEqual(2);
 });
 
+test('the billing page shows the paid period as a line and each package by what it adds', function () {
+    $billing = (string) file_get_contents(resource_path('js/pages/Billing/Show.vue'));
+
+    expect($billing)
+        ->toContain('periodProgress')
+        ->toContain('Tudo do {{ card.includes }}, e ainda:')
+        ->toContain('isRecommended: offer.is_featured && currentIndex < index')
+        ->and(substr_count($billing, 'verificação em dois passos'))->toBe(2);
+});
+
+test('the settings tabs open with the current one in view', function () {
+    expect((string) file_get_contents(resource_path('js/components/AccountSettingsNav.vue')))
+        ->toContain('nav.scrollLeft =')
+        ->not->toContain('scrollIntoView');
+});
+
 test('a bar chart with one category stays ink', function () {
     expect((string) file_get_contents(resource_path('js/components/charts/ChartBars.vue')))
         ->toContain('!props.categorical || props.bars.length < 2');

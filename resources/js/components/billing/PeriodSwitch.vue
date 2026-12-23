@@ -63,7 +63,7 @@ function narrowSpan(index: number): string {
                 @change="emit('update:modelValue', option.value)"
             />
             <span
-                class="grid min-h-11 flex-1 place-items-center rounded-lg px-3 text-center text-[0.8125rem] font-medium whitespace-nowrap text-[var(--ui-ink-2)] peer-checked:bg-white peer-checked:text-[var(--ui-ink)] peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-brand-600 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out sm:px-4 dark:peer-checked:bg-zinc-100 dark:peer-checked:text-brand-950 dark:peer-focus-visible:outline-brand-300"
+                class="grid min-h-11 flex-1 place-items-center rounded-lg px-3 text-center text-[0.8125rem] font-medium whitespace-nowrap text-[var(--ui-ink-2)] peer-checked:bg-[var(--surface-raised)] peer-checked:text-[var(--ui-ink)] peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-[var(--ui-ink)] motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out sm:px-4 dark:peer-checked:bg-[var(--ui-line-strong)]"
             >
                 <span>{{ option.label }}</span>
                 <span

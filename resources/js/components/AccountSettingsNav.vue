@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { CreditCard, Plug, ShieldCheck, UserCog } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, onMounted, useTemplateRef } from 'vue';
 import { show as billing } from '@/routes/billing';
 import { index as integrations } from '@/routes/integrations/settings';
 import { account, security } from '@/routes/settings';
@@ -43,10 +43,29 @@ const links = computed(() =>
             ),
     ),
 );
+
+/*
+ * On a phone the tabs run off the edge: start with the open one in view, moving
+ * only the strip and never the page.
+ */
+const strip = useTemplateRef<HTMLElement>('strip');
+
+onMounted(() => {
+    const nav = strip.value;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+
+    if (nav && current) {
+        nav.scrollLeft =
+            current.offsetLeft -
+            nav.offsetLeft -
+            (nav.clientWidth - current.offsetWidth) / 2;
+    }
+});
 </script>
 
 <template>
     <nav
+        ref="strip"
         aria-label="Definições da conta"
         class="-mx-4 flex [scrollbar-width:none] gap-0.5 overflow-x-auto border-b border-[var(--ui-line)] px-4 pb-2 sm:mx-0 sm:px-0"
     >
