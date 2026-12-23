@@ -25,6 +25,7 @@ import { confirmAction } from '@/lib/confirm';
 import { localIsoDate } from '@/lib/dates';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
+import { index as customersIndex } from '@/routes/customers';
 import {
     destroy as destroyProfile,
     run as runProfiles,
@@ -322,8 +323,25 @@ const dueCount = computed(
                     v-if="profiles.length === 0"
                     :icon="CalendarSync"
                     title="Ainda não há avenças"
-                    description="Crie uma para facturar um serviço contínuo sem ter de se lembrar todos os meses."
-                />
+                    :description="
+                        customers.length > 0
+                            ? 'Crie uma para facturar um serviço contínuo sem ter de se lembrar todos os meses.'
+                            : 'Uma avença factura sempre o mesmo cliente. Guarde primeiro o cliente e depois volte aqui.'
+                    "
+                    ><AppButton
+                        v-if="customers.length > 0"
+                        variant="gold"
+                        size="sm"
+                        @click="openCreate"
+                        >Criar a primeira avença</AppButton
+                    ><AppButton
+                        v-else
+                        variant="gold"
+                        size="sm"
+                        :href="customersIndex.url()"
+                        >Guardar um cliente</AppButton
+                    ></EmptyState
+                >
 
                 <ul
                     v-else

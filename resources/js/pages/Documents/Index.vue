@@ -412,6 +412,13 @@ function documentUrl(publicId: string): string {
     });
 }
 
+/** The column is already headed AGT, so its longest status need not repeat it. */
+function listStatus(label: string): string {
+    const short = label.replace(/^Estado AGT /, '');
+
+    return short.charAt(0).toUpperCase() + short.slice(1);
+}
+
 function rowNumber(document: RegisterDocument): string {
     return document.document_no ?? `Rascunho · ${document.document_type_label}`;
 }
@@ -1388,8 +1395,10 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                                 >
                                                 <StatusBadge
                                                     :label="
-                                                        row.document
-                                                            .workflow_label
+                                                        listStatus(
+                                                            row.document
+                                                                .workflow_label,
+                                                        )
                                                     "
                                                     :tone="
                                                         statusTone(
@@ -1541,7 +1550,10 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                                 class="max-w-full"
                                                 quiet
                                                 :label="
-                                                    row.document.workflow_label
+                                                    listStatus(
+                                                        row.document
+                                                            .workflow_label,
+                                                    )
                                                 "
                                                 :tone="
                                                     statusTone(

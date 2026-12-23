@@ -1962,6 +1962,68 @@ body {
     --viz-ink-muted: #85858d;
 }
 
+/* Before the first document: a horizon, and the sun halfway over it. */
+.first-dawn {
+    position: absolute;
+    z-index: -1;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 3.5rem;
+    border-block-start: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.first-dawn::before {
+    content: '';
+    position: absolute;
+    inset-inline-end: clamp(-4rem, 6vw, 5rem);
+    inset-block-end: 100%;
+    inline-size: clamp(18rem, 46vw, 34rem);
+    aspect-ratio: 2 / 1;
+    background: radial-gradient(
+        ellipse 50% 100% at 50% 100%,
+        rgb(249 178 51 / 0.34),
+        rgb(249 178 51 / 0.1) 45%,
+        transparent 72%
+    );
+}
+
+.first-dawn > span {
+    position: absolute;
+    inset-inline-end: calc(
+        clamp(-4rem, 6vw, 5rem) + clamp(18rem, 46vw, 34rem) / 2 - 2.75rem
+    );
+    inset-block-end: 100%;
+    inline-size: 5.5rem;
+    block-size: 2.75rem;
+    overflow: clip;
+}
+
+.first-dawn > span::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inline-size: 5.5rem;
+    block-size: 5.5rem;
+    border-radius: 50%;
+    background: var(--color-accent-400);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .first-dawn > span::before {
+        animation: first-sun 1.1s var(--ease-out) both;
+    }
+
+    .first-dawn::before {
+        animation: fade-in 1.1s var(--ease-out) both;
+    }
+}
+
+@keyframes first-sun {
+    from {
+        translate: 0 2.75rem;
+    }
+}
+
 /* Fields: ink on focus, with a soft gold halo for the keyboard. */
 .form-input:focus,
 .form-input:is(button, [aria-haspopup='dialog'])[aria-expanded='true'] {

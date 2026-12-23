@@ -151,9 +151,11 @@ function decodeEntities(label: string): string {
                 :title="
                     statusFilter === 'all'
                         ? 'Ainda não há orçamentos'
-                        : 'Nenhum orçamento neste filtro'
+                        : statusFilter === 'open'
+                          ? 'Nenhum orçamento em aberto'
+                          : 'Nenhum orçamento neste filtro'
                 "
-                description="Uma proposta não é uma factura: o rascunho fica editável e congela quando o enviar. O SAF-T regista-o como documento de trabalho."
+                description="Um orçamento não é uma factura. Pode alterá-lo até o enviar e, quando o cliente aceitar, passa a factura sem voltar a escrever nada."
             >
                 <AppButton variant="gold" size="sm" :href="createQuote.url()">
                     <Plus class="size-3.5" aria-hidden="true" />

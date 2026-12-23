@@ -63,7 +63,7 @@ const showTable = ref(false);
 
         <div
             v-if="empty"
-            class="mx-5 my-5 rounded-lg bg-[var(--ui-wash)] px-5 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
+            class="px-5 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
         >
             {{ emptyMessage ?? 'Sem dados para este período.' }}
         </div>

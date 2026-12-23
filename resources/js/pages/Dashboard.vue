@@ -12,6 +12,7 @@ import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DocumentBalanceOverview from '@/components/dashboard/DocumentBalanceOverview.vue';
 import type { DocumentOverview } from '@/components/dashboard/DocumentBalanceOverview.vue';
+import FirstInvoiceHero from '@/components/dashboard/FirstInvoiceHero.vue';
 import TodayHero from '@/components/dashboard/TodayHero.vue';
 import type { HeroFigure } from '@/components/dashboard/TodayHero.vue';
 import ReminderDialog from '@/components/ReminderDialog.vue';
@@ -28,7 +29,6 @@ import { index as agtSubmissions } from '@/routes/agt/submissions';
 import { show as customerShow } from '@/routes/customers';
 import { index as debtsIndex } from '@/routes/debts';
 import { index as documentsIndex } from '@/routes/documents';
-import { index as importIndex } from '@/routes/imports';
 import { create as invoiceCreate } from '@/routes/invoices';
 import { security } from '@/routes/settings';
 import { index as stockIndex } from '@/routes/stock';
@@ -183,6 +183,15 @@ const readinessDone = computed(
 );
 
 const setupIncomplete = computed(() => !props.companyReadiness.configured);
+
+/** The steps stay until the first document, so a new company knows what is left. */
+const showSetup = computed(
+    () =>
+        setupIncomplete.value ||
+        (!props.focus &&
+            canPrepareDocuments.value &&
+            readinessDone.value < readiness.value.length),
+);
 
 /** Figures belong on the page once the company can invoice. */
 const showFigures = computed(() => !setupIncomplete.value && props.kpis);
@@ -346,7 +355,7 @@ const figures = computed<HeroFigure[]>(() => {
                     <p class="text-xs text-[var(--ui-ink-3)]">{{ dateLine }}</p>
                 </div>
                 <AppButton
-                    v-if="canPrepareDocuments"
+                    v-if="canPrepareDocuments && (focus || !showFigures)"
                     variant="ink"
                     :href="invoiceCreate.url()"
                     ><Plus class="size-4" aria-hidden="true" />Nova
@@ -354,8 +363,12 @@ const figures = computed<HeroFigure[]>(() => {
                 >
             </header>
 
+            <FirstInvoiceHero
+                v-if="showFigures && !focus"
+                :can-prepare="canPrepareDocuments"
+            />
             <TodayHero
-                v-if="showFigures && kpis"
+                v-else-if="showFigures && kpis"
                 :trend="trend"
                 :figures="figures"
                 :currency-label="currencyLabel"
@@ -367,11 +380,14 @@ const figures = computed<HeroFigure[]>(() => {
                 class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
             >
                 <section
-                    v-if="setupIncomplete"
+                    v-if="showSetup"
                     aria-labelledby="setup-title"
                     :class="[
                         card,
                         'flex min-w-0 flex-col gap-4 px-5 pt-[1.125rem] pb-5',
+                        showFigures && decisions.length === 0
+                            ? 'lg:col-span-full'
+                            : '',
                     ]"
                 >
                     <div class="flex items-start gap-4">
@@ -463,46 +479,7 @@ const figures = computed<HeroFigure[]>(() => {
                     </ul>
                 </section>
 
-                <section
-                    v-else-if="!focus"
-                    :class="[
-                        card,
-                        'grid min-w-0 place-items-center px-6 py-12 text-center',
-                    ]"
-                >
-                    <div class="max-w-md">
-                        <h2 :class="cardTitle">
-                            Ainda não emitiu nenhum documento
-                        </h2>
-                        <p
-                            class="mt-1.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            A primeira factura começa como rascunho. Confira os
-                            totais e só depois emita. Se já tem clientes e
-                            artigos noutro programa, traga-os primeiro.
-                        </p>
-                        <div
-                            v-if="canPrepareDocuments"
-                            class="mt-5 flex flex-wrap justify-center gap-2"
-                        >
-                            <AppButton
-                                variant="gold"
-                                size="sm"
-                                :href="invoiceCreate.url()"
-                            >
-                                Criar factura
-                            </AppButton>
-                            <AppButton
-                                variant="outline"
-                                size="sm"
-                                :href="importIndex.url()"
-                            >
-                                Importar dados
-                            </AppButton>
-                        </div>
-                    </div>
-                </section>
-                <div v-else class="flex min-w-0 flex-col gap-4">
+                <div v-else-if="focus" class="flex min-w-0 flex-col gap-4">
                     <TodayDecisions
                         :decisions="decisions"
                         :currency-label="currencyLabel"
@@ -906,7 +883,7 @@ const figures = computed<HeroFigure[]>(() => {
                     </ol>
                 </section>
                 <TodayDecisions
-                    v-else
+                    v-else-if="focus || decisions.length > 0"
                     :decisions="decisions"
                     :currency-label="currencyLabel"
                     :format-amount="formatAmount"
@@ -915,7 +892,7 @@ const figures = computed<HeroFigure[]>(() => {
             </div>
 
             <p
-                v-if="showFigures"
+                v-if="showFigures && focus"
                 class="max-w-3xl text-xs/5 text-[var(--ui-ink-3)]"
             >
                 Valores na moeda da empresa. Os saldos mostram o estado actual

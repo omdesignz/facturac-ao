@@ -6,7 +6,7 @@ import type { Component } from 'vue';
  * fine, and the one way to fix it. One shape everywhere, so an empty screen
  * never looks like a broken one.
  *
- * `bare` drops the outline for places that already sit inside a card.
+ * `bare` drops the sheet for places that already sit inside a card.
  */
 defineProps<{
     icon: Component;
@@ -22,14 +22,14 @@ defineProps<{
         :class="
             bare
                 ? ''
-                : 'rounded-xl border border-dashed border-[var(--ui-line-strong)]'
+                : 'rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]'
         "
     >
-        <span
-            class="mb-1 grid size-10 place-items-center rounded-[10px] bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
-        >
-            <component :is="icon" class="size-5" aria-hidden="true" />
-        </span>
+        <component
+            :is="icon"
+            class="mb-1 size-5 text-[var(--ui-ink-3)]"
+            aria-hidden="true"
+        />
         <p class="text-sm font-semibold text-[var(--ui-ink)]">
             {{ title }}
         </p>
@@ -39,7 +39,7 @@ defineProps<{
         >
             {{ description }}
         </p>
-        <div v-if="$slots.default" class="mt-1">
+        <div v-if="$slots.default" class="mt-3">
             <slot />
         </div>
     </div>

@@ -713,3 +713,17 @@ it('shows money first in the till and the issue confirmation, and marks arrival 
         ->toMatch('/@utility animate-line-draw \{[^}]*@media \(prefers-reduced-motion: no-preference\)/s')
         ->toMatch('/@utility animate-dot-arrive \{[^}]*@media \(prefers-reduced-motion: no-preference\)/s');
 });
+
+it('greets a company before its first document with the next step, not an empty chart', function () {
+    $dashboard = (string) file_get_contents(resource_path('js/pages/Dashboard.vue'));
+    $first = (string) file_get_contents(resource_path('js/components/dashboard/FirstInvoiceHero.vue'));
+
+    expect($dashboard)
+        ->toContain('v-if="showFigures && !focus"')
+        ->toContain('<FirstInvoiceHero')
+        ->and($first)
+        ->toContain('A sua primeira factura começa aqui')
+        ->toContain('v-if="canPrepare"')
+        ->and((string) file_get_contents(resource_path('js/components/EmptyState.vue')))
+        ->not->toContain('border-dashed');
+});
