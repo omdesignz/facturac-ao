@@ -23,7 +23,6 @@ import {
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Component } from 'vue';
-import StatusBadge from '@/components/StatusBadge.vue';
 import { statusTone } from '@/lib/document-status';
 import type { StatusTone } from '@/lib/document-status';
 import { restoreDialogFocus } from '@/lib/focus';
@@ -78,11 +77,10 @@ interface Result {
     icon: Component;
     /** Documents and customers get two lines; everything else gets one. */
     detail?: boolean;
-    /** The app's one primary create action, set apart with a gold chip. */
+    /** The app's one primary create action, set apart with a gold mark. */
     primary?: boolean;
     /** Extra words the query may match that are not shown. */
     keywords?: string;
-    mono?: boolean;
     amount?: { figure: string; currency: string };
     status?: { label: string; tone: StatusTone };
 }
@@ -147,6 +145,22 @@ function formatAmount(
     };
 }
 
+/** In a list of hits a status is a word in its colour, never a chip per row. */
+const statusInk: Partial<Record<StatusTone, string>> = {
+    danger: 'text-[var(--ui-critical)]',
+    warning: 'text-[var(--ui-warning)]',
+    contingency: 'text-[var(--ui-warning)]',
+};
+
+/** Only a document that needs a hand says so; the rest are found by who and how much. */
+function statusToShow(document: DocumentHit): Result['status'] {
+    const tone = statusTone(document.workflow_status);
+
+    return ['danger', 'warning', 'draft', 'contingency'].includes(tone)
+        ? { label: document.workflow_label, tone }
+        : undefined;
+}
+
 function shortDate(isoDate: string): string {
     return new Intl.DateTimeFormat('pt-AO', {
         day: 'numeric',
@@ -189,8 +203,8 @@ const pages = computed<Result[]>(() =>
         group.items.map((item) => ({
             key: `page:${item.href}`,
             label: item.name,
-            hint: group.name === item.name ? '' : group.name,
-            keywords: 'Página',
+            hint: '',
+            keywords: `Página ${group.name}`,
             href: item.href,
             icon: item.icon,
         })),
@@ -261,15 +275,11 @@ const resultGroups = computed<ResultGroup[]>(() => {
               }),
               icon: FileText,
               detail: true,
-              mono: document.document_no !== null,
               amount: formatAmount(
                   document.gross_total_minor,
                   document.currency_code,
               ),
-              status: {
-                  label: document.workflow_label,
-                  tone: statusTone(document.workflow_status),
-              },
+              status: statusToShow(document),
           }))
         : [];
 
@@ -603,9 +613,11 @@ onBeforeUnmount(() => {
                                 nullable
                                 @update:model-value="choose"
                             >
-                                <div class="flex items-center gap-2 p-2.5">
+                                <div
+                                    class="flex items-center gap-2 border-b border-[var(--ui-line)] pe-3"
+                                >
                                     <div
-                                        class="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl bg-[var(--ui-well)] ps-4 pe-2 focus-within:outline-1 focus-within:-outline-offset-1 focus-within:outline-zinc-900/20 dark:focus-within:outline-white/20"
+                                        class="flex h-13 min-w-0 flex-1 items-center gap-3 ps-5 max-sm:h-14"
                                     >
                                         <Search
                                             class="size-4.5 shrink-0 text-[var(--ui-ink-3)]"
@@ -653,7 +665,7 @@ onBeforeUnmount(() => {
                                 <ComboboxOptions
                                     @mousedown.capture="requestChoice"
                                     static
-                                    class="max-h-[min(28rem,45dvh)] scroll-py-2 overflow-y-auto overscroll-contain p-2 pt-0 sm:max-h-[min(28rem,65dvh)]"
+                                    class="max-h-[min(28rem,45dvh)] scroll-py-2 overflow-y-auto overscroll-contain p-2 sm:max-h-[min(28rem,65dvh)]"
                                     :class="
                                         isShowingStaleHits ? 'opacity-60' : ''
                                     "
@@ -680,11 +692,7 @@ onBeforeUnmount(() => {
                                         v-for="(group, index) in resultGroups"
                                         :key="group.name"
                                         role="presentation"
-                                        :class="
-                                            index > 0
-                                                ? 'mt-2 border-t border-[var(--ui-line)] pt-3'
-                                                : ''
-                                        "
+                                        :class="index > 0 ? 'mt-3' : ''"
                                     >
                                         <ul
                                             role="group"
@@ -716,10 +724,10 @@ onBeforeUnmount(() => {
                                                     class="flex cursor-pointer items-center gap-3 px-3 select-none"
                                                     :class="[
                                                         result.detail
-                                                            ? 'rounded-2xl py-2.5'
-                                                            : 'min-h-10 rounded-xl py-2 pointer-coarse:min-h-11',
+                                                            ? 'rounded-lg py-2'
+                                                            : 'min-h-9 rounded-lg py-1 pointer-coarse:min-h-11',
                                                         active
-                                                            ? 'bg-[var(--ui-well)]'
+                                                            ? 'bg-[var(--ui-wash)] dark:bg-white/[0.07]'
                                                             : '',
                                                     ]"
                                                 >
@@ -727,7 +735,7 @@ onBeforeUnmount(() => {
                                                         class="grid size-7 shrink-0 place-items-center"
                                                         :class="
                                                             result.primary
-                                                                ? 'rounded-full bg-accent-400 text-brand-950'
+                                                                ? 'text-[var(--ui-gold-ink)]'
                                                                 : active
                                                                   ? 'text-[var(--ui-ink)]'
                                                                   : 'text-[var(--ui-ink-3)]'
@@ -745,12 +753,7 @@ onBeforeUnmount(() => {
                                                         class="min-w-0 flex-1"
                                                     >
                                                         <span
-                                                            class="block truncate font-medium text-[var(--ui-ink)]"
-                                                            :class="
-                                                                result.mono
-                                                                    ? 'font-mono text-[0.8125rem]'
-                                                                    : 'text-sm'
-                                                            "
+                                                            class="block truncate numeric text-sm font-medium text-[var(--ui-ink)]"
                                                             >{{
                                                                 result.label
                                                             }}</span
@@ -760,19 +763,22 @@ onBeforeUnmount(() => {
                                                             >{{
                                                                 result.hint
                                                             }}</span
-                                                        >
-                                                        <StatusBadge
+                                                        ><span
                                                             v-if="result.status"
-                                                            class="mt-1.5 sm:hidden"
-                                                            :label="
+                                                            class="mt-0.5 block truncate text-xs sm:hidden"
+                                                            :class="
+                                                                statusInk[
+                                                                    result
+                                                                        .status
+                                                                        .tone
+                                                                ] ??
+                                                                'text-[var(--ui-ink-3)]'
+                                                            "
+                                                            >{{
                                                                 result.status
                                                                     .label
-                                                            "
-                                                            :tone="
-                                                                result.status
-                                                                    .tone
-                                                            "
-                                                        />
+                                                            }}</span
+                                                        >
                                                     </span>
                                                     <template v-else>
                                                         <span
@@ -792,32 +798,41 @@ onBeforeUnmount(() => {
 
                                                     <span
                                                         v-if="result.amount"
-                                                        class="hidden shrink-0 sm:block"
-                                                    >
-                                                        <span
-                                                            class="numeric text-sm text-[var(--ui-ink)]"
-                                                            >{{
-                                                                result.amount
-                                                                    .figure
-                                                            }}</span
-                                                        ><span
-                                                            class="ms-1 text-xs text-[var(--ui-ink-3)]"
-                                                            >{{
-                                                                result.amount
-                                                                    .currency
-                                                            }}</span
+                                                        class="shrink-0 text-end"
+                                                        ><span class="block">
+                                                            <span
+                                                                class="numeric text-sm text-[var(--ui-ink)]"
+                                                                >{{
+                                                                    result
+                                                                        .amount
+                                                                        .figure
+                                                                }}</span
+                                                            ><span
+                                                                class="ms-1 text-xs text-[var(--ui-ink-3)]"
+                                                                >{{
+                                                                    result
+                                                                        .amount
+                                                                        .currency
+                                                                }}</span
+                                                            ></span
                                                         >
-                                                    </span>
-                                                    <StatusBadge
-                                                        v-if="result.status"
-                                                        class="shrink-0 max-sm:hidden"
-                                                        :label="
-                                                            result.status.label
-                                                        "
-                                                        :tone="
-                                                            result.status.tone
-                                                        "
-                                                    />
+                                                        <span
+                                                            v-if="result.status"
+                                                            class="mt-0.5 block text-xs max-sm:hidden"
+                                                            :class="
+                                                                statusInk[
+                                                                    result
+                                                                        .status
+                                                                        .tone
+                                                                ] ??
+                                                                'text-[var(--ui-ink-3)]'
+                                                            "
+                                                            >{{
+                                                                result.status
+                                                                    .label
+                                                            }}</span
+                                                        ></span
+                                                    >
                                                     <kbd
                                                         v-else
                                                         :class="[

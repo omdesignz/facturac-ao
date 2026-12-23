@@ -154,7 +154,7 @@ const endedByLabel: Record<string, string> = {
                         Está a ver dados reais de um cliente. Ele recebe um
                         email com o motivo que escrever, por isso escreva-o a
                         pensar em quem o vai ler. Emitir documentos, mexer em
-                        pagamentos ou alterar credenciais fica bloqueado — para
+                        pagamentos ou alterar credenciais fica bloqueado. Para
                         isso, oriente o cliente.
                     </p>
                 </div>

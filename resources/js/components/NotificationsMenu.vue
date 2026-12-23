@@ -95,7 +95,7 @@ const toneIcon: Record<string, Component> = {
  * around it would clip one drawn outside.
  */
 const itemClass =
-    'flex w-full gap-3 menu-item text-left hover:bg-[var(--ui-wash)] focus-visible:bg-[var(--ui-well)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 dark:focus-visible:outline-brand-300';
+    'flex w-full gap-3 menu-item text-left hover:bg-[var(--ui-wash)] focus-visible:bg-[var(--ui-well)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-ink)]';
 
 function openNotification(id: string): void {
     router.post(markNotificationRead.url({ notification: id }));
@@ -159,7 +159,7 @@ function markEverythingRead(): void {
                 class="absolute z-20 flex max-h-[min(34rem,calc(100dvh-6rem))] origin-top flex-col overflow-clip menu-panel max-sm:inset-x-4 max-sm:inset-bs-[calc(100%+0.5rem)] sm:inset-e-0 sm:inset-bs-full sm:mbs-2.5 sm:w-96 sm:origin-top-right"
             >
                 <div class="flex shrink-0 items-baseline gap-3 px-5 pt-4 pb-3">
-                    <p class="flex-1 text-[0.9375rem] font-semibold">
+                    <p class="flex-1 text-sm font-semibold">
                         Notificações
                         <span
                             v-if="(notifications?.unread ?? 0) > 0"
@@ -196,7 +196,7 @@ function markEverythingRead(): void {
                             <span
                                 :class="[
                                     toneChip.warning,
-                                    'mt-0.5 grid size-8 shrink-0 place-items-center rounded-full',
+                                    'mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg',
                                 ]"
                             >
                                 <TriangleAlert
@@ -235,12 +235,12 @@ function markEverythingRead(): void {
                         <span
                             :class="[
                                 toneChip[entry.tone] ?? toneChip.neutral,
-                                'mt-0.5 grid size-8 shrink-0 place-items-center rounded-full',
+                                'mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg',
                             ]"
                         >
                             <component
                                 :is="toneIcon[entry.tone] ?? Bell"
-                                class="size-4"
+                                class="size-3.5"
                                 aria-hidden="true"
                             />
                         </span>
@@ -288,7 +288,7 @@ function markEverythingRead(): void {
 
                 <Link
                     :href="notificationsIndex.url()"
-                    class="flex shrink-0 items-center justify-center gap-1.5 border-t border-[var(--ui-line)] px-5 py-3 text-sm font-semibold hover:bg-[var(--ui-wash)] focus-visible:bg-[var(--ui-well)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 dark:focus-visible:outline-brand-300"
+                    class="flex shrink-0 items-center justify-center gap-1.5 border-t border-[var(--ui-line)] px-5 py-3 text-sm font-semibold hover:bg-[var(--ui-wash)] focus-visible:bg-[var(--ui-well)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-ink)]"
                     @click="close()"
                 >
                     Ver todas

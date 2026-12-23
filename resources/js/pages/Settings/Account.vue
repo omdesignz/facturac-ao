@@ -292,7 +292,7 @@ async function deleteAccount(): Promise<void> {
                                         formatDay(held.until)
                                     }}</span
                                     >. Até lá não podem ser eliminados, nem a
-                                    seu pedido — a obrigação de os guardar é do
+                                    seu pedido: a obrigação de os guardar é do
                                     contribuinte e não pode ser dispensada.
                                     Exporte-os acima se precisar de os levar
                                     consigo.
@@ -314,7 +314,7 @@ async function deleteAccount(): Promise<void> {
                                     }}</strong>
                                     e a empresa precisa de ser mantida. Passe a
                                     propriedade a alguém antes de eliminar a
-                                    conta — deixar uma empresa sem dono não é
+                                    conta: deixar uma empresa sem dono não é
                                     algo que possamos decidir por si.
                                 </p>
                             </div>

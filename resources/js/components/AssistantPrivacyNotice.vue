@@ -25,7 +25,7 @@ defineProps<{ policy: string; noticeUrl: string | null }>();
             v-if="noticeUrl"
             :href="noticeUrl"
             class="inline-block rounded font-medium text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
-            >Política de privacidade — {{ policy }}</a
+            >Política de privacidade: {{ policy }}</a
         >
     </div>
 </template>

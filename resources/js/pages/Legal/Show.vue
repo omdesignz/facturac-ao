@@ -144,7 +144,7 @@ function effectiveDate(): string {
                 class="mt-12 border-t border-[var(--ui-line)] pt-6 text-sm/6 text-[var(--ui-ink-3)]"
             >
                 <p>
-                    {{ contact.company }} — dúvidas sobre dados pessoais para
+                    {{ contact.company }}. Dúvidas sobre dados pessoais para
                     <a
                         :href="`mailto:${contact.privacy_email}`"
                         class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"

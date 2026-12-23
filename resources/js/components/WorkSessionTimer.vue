@@ -169,8 +169,8 @@ const label = computed(
                                     class="mt-2 text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     As sessões de trabalho têm uma duração fixa.
-                                    Comece outra para continuar — nenhum
-                                    rascunho guardado se perde.
+                                    Comece outra para continuar. Nenhum rascunho
+                                    guardado se perde.
                                 </p>
 
                                 <p

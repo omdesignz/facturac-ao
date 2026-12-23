@@ -67,11 +67,11 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                     <TransitionChild
                         as="template"
                         enter="transition-[opacity,translate,scale] ease-out duration-200"
-                        enter-from="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
+                        enter-from="max-sm:translate-y-full sm:scale-[0.98] sm:opacity-0"
                         enter-to="max-sm:translate-y-0 sm:scale-100 sm:opacity-100"
                         leave="transition-[opacity,translate,scale] ease-out duration-150"
                         leave-from="max-sm:translate-y-0 sm:scale-100 sm:opacity-100"
-                        leave-to="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
+                        leave-to="max-sm:translate-y-full sm:scale-[0.98] sm:opacity-0"
                     >
                         <DialogPanel
                             class="relative w-full max-w-md dialog-panel p-6"

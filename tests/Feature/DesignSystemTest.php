@@ -681,3 +681,18 @@ test('the sign-in screenshot is drawn from 2x pixels in its frame shape, and the
         }
     }
 });
+
+it('keeps search hits quiet and names the first page the way the sidebar does', function () {
+    $palette = pageSource('components/GlobalSearch.vue');
+
+    expect($palette)
+        ->toContain('statusInk')
+        ->not->toContain('StatusBadge')
+        ->not->toContain('font-mono')
+        ->and(file_get_contents(resource_path('js/lib/navigation.ts')))
+        ->toContain("name: 'Hoje'")
+        ->not->toContain("name: 'Painel'")
+        ->and(file_get_contents(resource_path('css/app.css')))
+        ->toContain('background-color: var(--ui-scrim);')
+        ->toContain('box-shadow: var(--ui-dialog-shadow);');
+});

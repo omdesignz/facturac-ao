@@ -654,11 +654,11 @@ async function deactivate(customer: Customer): Promise<void> {
                     </div>
                 </div>
 
-                <div class="rounded-xl bg-[var(--ui-head)] p-4">
-                    <p class="text-sm font-medium text-[var(--ui-ink)]">
+                <div class="border-t border-[var(--ui-line)] pt-6">
+                    <p class="text-sm font-semibold text-[var(--ui-ink)]">
                         Conta corrente
                     </p>
-                    <p class="mt-1 text-xs text-[var(--ui-ink-3)]">
+                    <p class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]">
                         O que foi acordado com este cliente sobre pagar mais
                         tarde. O vencimento das facturas passa a sair daqui.
                     </p>
@@ -814,8 +814,8 @@ async function deactivate(customer: Customer): Promise<void> {
                             </div>
                             <p class="field-hint">
                                 Para clientes que entregam o imposto
-                                directamente à AGT — o Estado, grandes
-                                contribuintes, bancos. Fica sugerida em cada
+                                directamente à AGT, como o Estado, grandes
+                                contribuintes e bancos. Fica sugerida em cada
                                 documento.
                             </p>
                             <FormError

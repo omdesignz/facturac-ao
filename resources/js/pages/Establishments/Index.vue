@@ -148,7 +148,7 @@ async function remove(establishment: EstablishmentRow): Promise<void> {
             : `Desactivar ${establishment.name}?`,
         message: establishment.can_delete
             ? 'Nada aponta ainda para este estabelecimento, por isso desaparece por completo.'
-            : 'Já emitiu ou guarda inventário, por isso fica registado — deixa apenas de aparecer ao emitir.',
+            : 'Já emitiu ou guarda inventário, por isso fica registado e deixa apenas de aparecer ao emitir.',
         confirmLabel: establishment.can_delete
             ? 'Remover estabelecimento'
             : 'Desactivar estabelecimento',
