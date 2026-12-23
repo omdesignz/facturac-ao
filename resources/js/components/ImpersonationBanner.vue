@@ -90,7 +90,7 @@ function stop(): void {
             <ShieldAlert class="size-5 shrink-0" aria-hidden="true" />
 
             <p class="min-w-0 text-sm/6 font-semibold">
-                Sessão de diagnóstico — está a ver a conta de
+                Sessão de diagnóstico: está a ver a conta de
                 {{ impersonation.subject_name }}
                 <span class="font-normal opacity-80"
                     >({{ impersonation.subject_email }})</span

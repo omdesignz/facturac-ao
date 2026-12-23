@@ -66,10 +66,7 @@ function discardAndReload(): void {
 </script>
 
 <template>
-    <section
-        class="rounded-2xl surface p-5 sm:p-6"
-        aria-labelledby="follow-up-heading"
-    >
+    <section class="rounded-xl surface p-5" aria-labelledby="follow-up-heading">
         <h2
             id="follow-up-heading"
             class="text-sm font-semibold text-[var(--ui-ink)]"
@@ -82,11 +79,14 @@ function discardAndReload(): void {
         </p>
         <p
             v-if="followUp.completed"
-            class="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400"
+            class="mt-3 text-sm font-semibold text-[var(--ui-positive)]"
         >
             Seguimento concluído
         </p>
-        <p v-if="followUp.updated_by" class="mt-3 text-xs text-zinc-500">
+        <p
+            v-if="followUp.updated_by"
+            class="mt-3 text-xs text-[var(--ui-ink-3)]"
+        >
             Última alteração por {{ followUp.updated_by }}.
         </p>
         <form
@@ -106,7 +106,7 @@ function discardAndReload(): void {
                 :inert="recovery.pending.value !== null"
                 class="space-y-4"
             >
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-4 sm:max-xl:grid-cols-2">
                     <FormField
                         for="follow-up-contact"
                         label="Próximo contacto"
@@ -147,7 +147,7 @@ function discardAndReload(): void {
                 <p
                     v-if="form.errors.revision"
                     role="alert"
-                    class="text-sm text-red-700 dark:text-red-400"
+                    class="text-sm text-[var(--ui-critical)]"
                 >
                     {{ form.errors.revision }}
                 </p>
@@ -176,15 +176,15 @@ function discardAndReload(): void {
         </form>
         <dl v-else class="mt-5 space-y-2 text-sm">
             <div>
-                <dt class="text-zinc-500">Próximo contacto</dt>
+                <dt class="text-[var(--ui-ink-3)]">Próximo contacto</dt>
                 <dd>{{ followUpDate(followUp.next_contact_on) }}</dd>
             </div>
             <div>
-                <dt class="text-zinc-500">Pagamento prometido</dt>
+                <dt class="text-[var(--ui-ink-3)]">Pagamento prometido</dt>
                 <dd>{{ followUpDate(followUp.promised_payment_on) }}</dd>
             </div>
             <div>
-                <dt class="text-zinc-500">Nota interna</dt>
+                <dt class="text-[var(--ui-ink-3)]">Nota interna</dt>
                 <dd class="whitespace-pre-wrap">
                     {{ followUp.note ?? 'Sem nota.' }}
                 </dd>

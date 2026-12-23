@@ -443,12 +443,12 @@ function cell(value: string | number | null, key: string): string {
 <template>
     <Head title="Exportar transacções" />
     <AppLayout>
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="report-page">
                 <PageHeader
                     eyebrow="Fiscal · Análises"
-                    title="Os seus dados, o seu relatório"
-                    :description="`${companyName} · Escolha os movimentos e organize as colunas para trabalhar no Excel.`"
+                    title="Exportar transacções"
+                    description="Escolha os movimentos e as colunas, veja o resultado e descarregue em Excel."
                 />
                 <section
                     v-if="exports.length"
@@ -530,7 +530,7 @@ function cell(value: string | number | null, key: string): string {
                 <form class="report-form" @submit.prevent="run('preview')">
                     <fieldset :disabled="busy !== null" class="report-section">
                         <div class="section-heading">
-                            <h2>1. Escolha os movimentos</h2>
+                            <h2>Movimentos</h2>
                             <span>Documentos emitidos</span>
                         </div>
                         <div class="report-grid">
@@ -684,7 +684,7 @@ function cell(value: string | number | null, key: string): string {
                     </fieldset>
                     <fieldset :disabled="busy !== null" class="report-section">
                         <div class="section-heading">
-                            <h2>2. Personalize o ficheiro</h2>
+                            <h2>Colunas e folhas</h2>
                             <span>{{ form.columns.length }} colunas</span>
                         </div>
                         <div class="column-layout">
@@ -845,7 +845,7 @@ function cell(value: string | number | null, key: string): string {
                     >
                         <div class="section-heading">
                             <h2 id="preview-heading">
-                                3. Pré-visualize e descarregue
+                                Pré-visualizar e descarregar
                             </h2>
                             <FileSpreadsheet :size="23" />
                         </div>
@@ -993,13 +993,19 @@ function cell(value: string | number | null, key: string): string {
     margin-inline: auto;
 }
 .report-section {
-    border: 1px solid light-dark(var(--color-zinc-200), var(--color-zinc-700));
-    border-radius: 1.5rem;
-    padding: clamp(1rem, 2vw, 1.75rem);
-    background: light-dark(var(--color-white), #1c1c1e);
+    border-radius: 0.75rem;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    background: var(--surface-raised);
+    box-shadow: var(--ui-card-shadow);
 }
 .report-field {
-    gap: 0.6rem;
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+}
+/* FormField already spaces its own label and control. */
+div.report-field {
+    display: block;
 }
 .report-grid {
     display: grid;
@@ -1017,13 +1023,13 @@ function cell(value: string | number | null, key: string): string {
     justify-content: space-between;
 }
 .section-heading h2 {
-    font-size: 1.2rem;
+    font-size: 0.9375rem;
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
 }
 .hint,
 .section-heading > span {
-    color: light-dark(var(--color-zinc-500), var(--color-zinc-400));
+    color: var(--ui-ink-3);
     font-size: 0.8125rem;
     line-height: 1.6;
     font-weight: 400;
@@ -1062,13 +1068,12 @@ function cell(value: string | number | null, key: string): string {
     display: flex;
     gap: 0.4rem;
     align-items: center;
-    border-block-end: 1px solid
-        light-dark(var(--color-zinc-100), var(--color-zinc-800));
-    padding-block: 0.25rem;
+    border-block-end: 1px solid var(--ui-line);
+    padding-block: 0.125rem;
 }
 .column-number {
     min-inline-size: 1.75rem;
-    color: var(--color-zinc-400);
+    color: var(--ui-ink-3);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
 }
@@ -1082,22 +1087,28 @@ function cell(value: string | number | null, key: string): string {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-block-size: 2.5rem;
-    border: 1px solid light-dark(var(--color-zinc-200), var(--color-zinc-700));
-    border-radius: 0.625rem;
+    min-block-size: 2.25rem;
+    border-radius: 0.5rem;
     padding-inline: 0.875rem;
     font-size: 0.8125rem;
+    font-weight: 500;
     cursor: pointer;
-    background: light-dark(var(--color-white), var(--color-zinc-900));
+    background: var(--surface-raised);
+    box-shadow: var(--ui-control-shadow);
+    transition: background-color 120ms ease;
 }
 .icon-button {
-    padding-inline: 0.5rem;
-    min-inline-size: 2.5rem;
+    padding-inline: 0.375rem;
+    min-inline-size: 2rem;
+    min-block-size: 2rem;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ui-ink-3);
 }
 .report-button.primary {
-    background: light-dark(var(--color-zinc-900), var(--color-white));
-    color: light-dark(var(--color-white), var(--color-zinc-900));
-    border-color: light-dark(var(--color-zinc-900), var(--color-white));
+    background: var(--ui-ink);
+    color: var(--surface-page);
+    box-shadow: none;
 }
 :is(.report-button, .icon-button):disabled {
     opacity: 0.4;
@@ -1105,30 +1116,34 @@ function cell(value: string | number | null, key: string): string {
 }
 :is(.report-button, .icon-button):focus-visible,
 .report-table:focus-visible {
-    outline: 2px solid var(--color-zinc-600);
-    outline-offset: 3px;
+    outline: 2px solid var(--color-accent-400);
+    outline-offset: 2px;
 }
 :is(.report-button, .icon-button):active:not(:disabled) {
     opacity: 0.75;
 }
 @media (hover: hover) and (pointer: fine) {
     :is(.report-button, .icon-button):hover:not(:disabled) {
-        border-color: var(--color-zinc-500);
+        background: var(--ui-wash);
+        color: var(--ui-ink);
+    }
+    .report-button.primary:hover:not(:disabled) {
+        background: color-mix(in oklch, var(--ui-ink) 88%, transparent);
+        color: var(--surface-page);
     }
 }
 .saved-model {
-    border-block-start: 1px solid
-        light-dark(var(--color-zinc-200), var(--color-zinc-700));
+    border-block-start: 1px solid var(--ui-line);
     padding-block-start: 1.25rem;
 }
 .report-error {
-    color: light-dark(var(--color-red-700), var(--color-red-400));
+    color: var(--ui-critical);
     font-size: 0.875rem;
 }
 .report-table {
     overflow: auto;
     max-block-size: 30rem;
-    border: 1px solid light-dark(var(--color-zinc-200), var(--color-zinc-700));
+    border: 1px solid var(--ui-line);
     border-radius: 0.5rem;
 }
 .report-table table {
@@ -1140,15 +1155,21 @@ function cell(value: string | number | null, key: string): string {
     padding: 0.75rem;
     text-align: start;
     white-space: nowrap;
-    border-block-end: 1px solid
-        light-dark(var(--color-zinc-200), var(--color-zinc-700));
+    border-block-end: 1px solid var(--ui-line);
 }
 .report-table th {
-    background: light-dark(var(--color-zinc-100), var(--color-zinc-800));
+    background: var(--ui-head);
     font-weight: 600;
 }
 .report-table .numeric {
     text-align: end;
     font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+    .report-button,
+    .icon-button {
+        min-block-size: 2.75rem;
+        min-inline-size: 2.75rem;
+    }
 }
 </style>

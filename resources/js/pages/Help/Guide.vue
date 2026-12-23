@@ -257,38 +257,36 @@ function openChapter(id: string | null): void {
             :title="active ? `${active.title} · Guia` : 'Guia de utilização'"
         />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <!-- ======================================================== home -->
             <div v-if="active === null" class="page-shell">
                 <header
-                    class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-end lg:gap-16"
+                    class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-16"
                 >
                     <div class="min-w-0">
-                        <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                            Ajuda · Guia de utilização
-                        </p>
+                        <p class="sr-only">Ajuda · Guia de utilização</p>
                         <h1
                             ref="heading"
                             tabindex="-1"
-                            class="mt-3 text-page-title font-[650] text-balance text-[var(--ui-ink)] focus:outline-hidden"
+                            class="text-page-title font-[650] text-balance text-[var(--ui-ink)] focus:outline-hidden"
                         >
                             Guia de utilização
                         </h1>
                         <p
-                            class="mt-4 max-w-xl text-base/7 text-pretty text-zinc-600 dark:text-zinc-400"
+                            class="mt-1.5 max-w-xl text-[0.8125rem]/5 text-pretty text-[var(--ui-ink-3)]"
                         >
                             {{ guide.chapters.length }} capítulos curtos para
                             preparar a empresa, facturar e acompanhar o negócio.
                             Leia pela ordem, ou procure só a tarefa de hoje.
                         </p>
 
-                        <div class="mt-7 max-w-xl">
+                        <div class="mt-6 max-w-xl">
                             <label
-                                class="field-adorned [--field-adorn-start:3rem]"
+                                class="field-adorned [--field-adorn-start:2.5rem]"
                             >
                                 <span class="sr-only">Procurar no guia</span>
                                 <Search
-                                    class="field-adornment-start start-5! size-5"
+                                    class="field-adornment-start size-4"
                                     aria-hidden="true"
                                 />
                                 <input
@@ -297,22 +295,22 @@ function openChapter(id: string | null): void {
                                     autocomplete="off"
                                     spellcheck="false"
                                     placeholder="Procure: recibo, caixa, AGT, nota de crédito…"
-                                    class="form-search min-h-14! text-base!"
+                                    class="form-input h-11!"
                                 />
                             </label>
                             <div
                                 v-if="popular.length && !searching"
-                                class="mt-4 flex flex-wrap items-center gap-2"
+                                class="mt-3 flex flex-wrap items-center gap-1.5"
                             >
                                 <span
-                                    class="text-sm text-zinc-500 dark:text-zinc-400"
-                                    >Mais procurados:</span
+                                    class="me-1 text-[0.8125rem] text-[var(--ui-ink-3)]"
+                                    >Mais procurados</span
                                 >
                                 <Link
                                     v-for="task in popular"
                                     :key="task.chapter"
                                     :href="chapterUrl(task.chapter)"
-                                    class="inline-flex items-center rounded-full bg-zinc-900/[0.04] px-3 py-1.5 text-sm text-zinc-700 focus-ring transition hover:bg-zinc-900/[0.08] hover:text-zinc-950 dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white pointer-coarse:min-h-11"
+                                    class="inline-flex h-7 items-center rounded-md bg-[var(--ui-well)] px-2.5 text-[0.8125rem] text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-line-strong)] hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
                                     @click.prevent="openChapter(task.chapter)"
                                     >{{ task.label }}</Link
                                 >
@@ -323,7 +321,7 @@ function openChapter(id: string | null): void {
                     <!-- Where the reader is, and the one next step. -->
                     <section
                         aria-labelledby="guide-progress"
-                        class="rounded-xl bg-[var(--surface-raised)] p-6 shadow-[var(--ui-card-shadow)]"
+                        class="rounded-xl surface p-5"
                     >
                         <h2
                             id="guide-progress"
@@ -331,34 +329,39 @@ function openChapter(id: string | null): void {
                         >
                             O seu percurso
                         </h2>
-                        <p class="mt-3 flex items-baseline gap-2">
+                        <p class="mt-1.5 flex items-baseline gap-2">
                             <span
                                 class="numeric text-stat leading-none font-[650] tracking-[-0.03em]"
                                 >{{ progress.completed.length }}</span
                             >
-                            <span
-                                class="text-sm text-zinc-600 dark:text-zinc-400"
+                            <span class="text-sm text-[var(--ui-ink-2)]"
                                 >de {{ guide.chapters.length }} capítulos
                                 lidos</span
                             >
                         </p>
                         <div
-                            class="mt-4 h-1.5 overflow-hidden rounded-full bg-zinc-900/10 dark:bg-white/10"
+                            class="relative mt-4 h-1 rounded-full bg-[var(--ui-line-strong)]"
                             role="progressbar"
                             :aria-valuenow="percent"
                             aria-valuemin="0"
                             aria-valuemax="100"
                             :aria-label="`${percent}% do guia lido`"
                         >
-                            <div
-                                class="h-full rounded-full bg-accent-400 motion-safe:transition-[width] motion-safe:duration-500"
+                            <span
+                                class="absolute inset-y-0 start-0 rounded-full bg-[var(--ui-ink)] motion-safe:transition-[width] motion-safe:duration-300"
                                 :style="{ width: `${percent}%` }"
+                            />
+                            <span
+                                class="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-400 ring-[3px] ring-[var(--surface-raised)] motion-safe:transition-[inset-inline-start] motion-safe:duration-300"
+                                :style="{
+                                    insetInlineStart: `clamp(0.375rem, ${percent}%, calc(100% - 0.375rem))`,
+                                }"
                             />
                         </div>
                         <button
                             v-if="nextUnread"
                             type="button"
-                            class="mt-5 flex w-full min-w-0 items-center justify-between gap-3 rounded-lg bg-[var(--ui-ink)] py-3 ps-5 pe-4 text-start text-sm font-semibold text-[var(--surface-raised)] focus-ring hover:opacity-90"
+                            class="mt-5 flex w-full min-w-0 items-center justify-between gap-3 rounded-lg bg-[var(--ui-ink)] py-2.5 ps-4 pe-3 text-start text-sm font-semibold text-[var(--surface-raised)] focus-ring hover:opacity-90"
                             @click="openChapter(nextUnread.id)"
                         >
                             <span class="min-w-0 truncate">
@@ -379,14 +382,12 @@ function openChapter(id: string | null): void {
                             class="mt-5 flex items-center gap-2 text-sm font-semibold"
                         >
                             <CircleCheck
-                                class="size-5 text-accent-500"
+                                class="size-5 text-[var(--ui-positive)]"
                                 aria-hidden="true"
                             />
                             Leu o guia todo. Bom trabalho.
                         </p>
-                        <p
-                            class="mt-4 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-4 text-xs/5 text-[var(--ui-ink-3)]">
                             {{
                                 storageAvailable
                                     ? 'O progresso fica guardado neste navegador, só para si.'
@@ -400,7 +401,7 @@ function openChapter(id: string | null): void {
                 <section
                     v-if="searching"
                     aria-labelledby="guide-results"
-                    class="mt-14"
+                    class="mt-8"
                 >
                     <h2
                         id="guide-results"
@@ -417,7 +418,7 @@ function openChapter(id: string | null): void {
                     </h2>
                     <ul
                         v-if="results.length"
-                        class="mt-4 divide-y divide-zinc-900/10 border-y border-zinc-900/10 dark:divide-white/10 dark:border-white/10"
+                        class="mt-4 divide-y divide-[var(--ui-line)] border-y border-[var(--ui-line)]"
                     >
                         <li v-for="chapter in results" :key="chapter.id">
                             <Link
@@ -426,7 +427,7 @@ function openChapter(id: string | null): void {
                                 @click.prevent="openChapter(chapter.id)"
                             >
                                 <span
-                                    class="w-8 shrink-0 numeric text-sm text-zinc-400"
+                                    class="w-8 shrink-0 numeric text-sm text-[var(--ui-ink-3)]"
                                     >{{ chapterNumber(chapter) }}</span
                                 >
                                 <span class="min-w-0 flex-1">
@@ -435,17 +436,17 @@ function openChapter(id: string | null): void {
                                         >{{ chapter.title }}</span
                                     >
                                     <span
-                                        class="mt-1 block text-sm text-zinc-600 dark:text-zinc-400"
+                                        class="mt-1 block text-sm text-[var(--ui-ink-2)]"
                                         >{{ chapter.summary }}</span
                                     >
                                 </span>
                                 <span
-                                    class="hidden shrink-0 text-xs text-zinc-500 sm:block dark:text-zinc-400"
+                                    class="hidden shrink-0 text-xs text-[var(--ui-ink-3)] sm:block"
                                     >{{ chapter.category }} ·
                                     {{ chapter.minutes }} min</span
                                 >
                                 <ArrowRight
-                                    class="size-4 shrink-0 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-zinc-950 dark:group-hover:text-white"
+                                    class="size-4 shrink-0 text-[var(--ui-ink-3)] transition group-hover:translate-x-0.5 group-hover:text-[var(--ui-ink)]"
                                     aria-hidden="true"
                                 />
                             </Link>
@@ -456,9 +457,7 @@ function openChapter(id: string | null): void {
                         class="mt-4 rounded-xl bg-[var(--surface-raised)] p-8 shadow-[var(--ui-card-shadow)]"
                     >
                         <p class="font-semibold">Nenhum capítulo fala disso.</p>
-                        <p
-                            class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm text-[var(--ui-ink-2)]">
                             Tente outra palavra, ou pergunte directamente à
                             equipa de apoio.
                         </p>
@@ -478,35 +477,28 @@ function openChapter(id: string | null): void {
                     <section
                         v-if="firstSteps"
                         aria-labelledby="guide-first-steps"
-                        class="mt-16"
+                        class="mt-10"
                     >
-                        <div
-                            class="flex flex-wrap items-end justify-between gap-4"
-                        >
+                        <div class="px-0.5">
                             <div>
-                                <p
-                                    class="text-[0.8125rem] text-[var(--ui-ink-3)]"
-                                >
-                                    Comece por aqui ·
-                                    {{ firstSteps.minutes }} min no total
-                                </p>
                                 <h2
                                     id="guide-first-steps"
-                                    class="mt-2 font-display text-3xl tracking-[-0.025em]"
+                                    class="text-base font-semibold"
                                 >
                                     {{ firstSteps.name }}
                                 </h2>
                             </div>
                             <p
-                                class="max-w-md text-sm text-pretty text-zinc-600 dark:text-zinc-400"
+                                class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                             >
                                 {{ firstSteps.description }}
+                                {{ firstSteps.minutes }} min no total.
                             </p>
                         </div>
 
                         <!-- A path, read left to right: one line joins the stops. -->
                         <ol
-                            class="relative mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+                            class="mt-4 grid divide-y divide-[var(--ui-line)] overflow-hidden rounded-xl surface xl:grid-cols-5 xl:divide-x xl:divide-y-0"
                         >
                             <li
                                 v-for="(chapter, step) in firstSteps.chapters"
@@ -515,47 +507,39 @@ function openChapter(id: string | null): void {
                             >
                                 <Link
                                     :href="chapterUrl(chapter.id)"
-                                    :class="[
-                                        isRead(chapter)
-                                            ? 'bg-accent-50 ring-accent-400/40 dark:bg-accent-400/[0.07] dark:ring-accent-400/30'
-                                            : 'bg-white ring-zinc-900/10 hover:ring-zinc-900/30 dark:bg-zinc-900 dark:ring-white/10 dark:hover:ring-white/30',
-                                        'group flex h-full flex-col rounded-2xl p-5 ring-1 focus-ring transition',
-                                    ]"
+                                    class="group flex h-full gap-4 p-5 focus-ring transition-colors hover:bg-[var(--ui-head)] xl:flex-col xl:gap-0"
                                     @click.prevent="openChapter(chapter.id)"
                                 >
                                     <span
-                                        class="flex items-center justify-between gap-3"
+                                        :class="[
+                                            isRead(chapter)
+                                                ? 'bg-[var(--ui-ink)] text-[var(--surface-raised)]'
+                                                : nextUnread?.id === chapter.id
+                                                  ? 'bg-[#161616] text-accent-400 dark:ring-1 dark:ring-white/15'
+                                                  : 'text-[var(--ui-ink-2)] shadow-[inset_0_0_0_1.5px_var(--ui-line-strong)]',
+                                            'grid size-7 shrink-0 place-items-center rounded-full numeric text-[0.8125rem] font-semibold',
+                                        ]"
                                     >
+                                        <Check
+                                            v-if="isRead(chapter)"
+                                            class="size-3.5"
+                                            :stroke-width="2.6"
+                                            aria-hidden="true"
+                                        />
+                                        <template v-else>{{
+                                            step + 1
+                                        }}</template>
+                                    </span>
+                                    <span class="min-w-0 xl:mt-4">
                                         <span
-                                            :class="[
-                                                isRead(chapter)
-                                                    ? 'bg-accent-400 text-brand-950'
-                                                    : 'bg-zinc-900/[0.06] text-zinc-700 dark:bg-white/10 dark:text-zinc-200',
-                                                'grid size-8 place-items-center rounded-full numeric text-sm font-semibold',
-                                            ]"
+                                            class="block text-sm font-semibold text-balance"
+                                            >{{ chapter.title }}</span
                                         >
-                                            <Check
-                                                v-if="isRead(chapter)"
-                                                class="size-4"
-                                                aria-hidden="true"
-                                            />
-                                            <template v-else>{{
-                                                step + 1
-                                            }}</template>
-                                        </span>
                                         <span
-                                            class="text-xs text-zinc-500 dark:text-zinc-400"
-                                            >{{ chapter.minutes }} min</span
+                                            class="mt-1 block text-[0.8125rem]/5 text-pretty text-[var(--ui-ink-3)] xl:line-clamp-4"
+                                            >{{ chapter.summary }}</span
                                         >
                                     </span>
-                                    <span
-                                        class="mt-6 font-semibold text-balance"
-                                        >{{ chapter.title }}</span
-                                    >
-                                    <span
-                                        class="mt-1.5 line-clamp-3 text-sm text-zinc-600 dark:text-zinc-400"
-                                        >{{ chapter.summary }}</span
-                                    >
                                     <span class="sr-only">{{
                                         isRead(chapter) ? '(lido)' : ''
                                     }}</span>
@@ -569,98 +553,75 @@ function openChapter(id: string | null): void {
                         v-for="topic in shelves"
                         :key="topic.name"
                         :aria-labelledby="`topic-${topic.name}`"
-                        class="mt-16 grid gap-6 border-t border-zinc-900/10 pt-10 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-12 dark:border-white/10"
+                        class="mt-10 grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10"
                     >
                         <div>
-                            <span
-                                class="grid size-11 place-items-center rounded-2xl bg-accent-400/15 text-accent-700 dark:text-accent-300"
-                            >
-                                <component
-                                    :is="topic.icon"
-                                    class="size-5"
-                                    aria-hidden="true"
-                                />
-                            </span>
                             <h2
                                 :id="`topic-${topic.name}`"
-                                class="mt-4 font-display text-2xl tracking-[-0.02em]"
+                                class="text-base font-semibold lg:mt-4"
                             >
                                 {{ topic.name }}
                             </h2>
                             <p
-                                class="mt-2 text-sm text-pretty text-zinc-600 dark:text-zinc-400"
+                                class="mt-1 text-[0.8125rem]/5 text-pretty text-[var(--ui-ink-3)]"
                             >
                                 {{ topic.description }}
                             </p>
-                            <p
-                                class="mt-3 text-xs text-zinc-500 dark:text-zinc-400"
-                            >
-                                {{ topic.chapters.length }} capítulos ·
-                                {{ topic.minutes }} min
-                            </p>
                         </div>
-                        <ul class="grid gap-3 sm:grid-cols-2">
+                        <ul
+                            class="divide-y divide-[var(--ui-line)] overflow-hidden rounded-xl surface"
+                        >
                             <li
                                 v-for="chapter in topic.chapters"
                                 :key="chapter.id"
-                                class="min-w-0"
                             >
                                 <Link
                                     :href="chapterUrl(chapter.id)"
-                                    class="group flex h-full flex-col rounded-lg bg-[var(--ui-wash)] p-5 focus-ring transition hover:bg-zinc-900/[0.07] dark:hover:bg-white/[0.08]"
+                                    class="group flex items-start gap-4 px-5 py-4 focus-ring transition-colors hover:bg-[var(--ui-head)]"
                                     @click.prevent="openChapter(chapter.id)"
                                 >
                                     <span
-                                        class="flex items-start justify-between gap-3"
+                                        class="grid h-5 w-5 shrink-0 place-items-center numeric text-[0.8125rem] text-[var(--ui-ink-3)]"
                                     >
-                                        <span
-                                            class="font-semibold text-balance"
-                                        >
-                                            {{ chapter.title }}
-                                        </span>
-                                        <CircleCheck
+                                        <Check
                                             v-if="isRead(chapter)"
-                                            class="size-5 shrink-0 text-accent-500"
+                                            class="size-4 text-[var(--ui-positive)]"
+                                            :stroke-width="2.4"
                                             aria-label="Lido"
                                         />
+                                        <template v-else>{{
+                                            chapterNumber(chapter)
+                                        }}</template>
+                                    </span>
+                                    <span class="min-w-0 flex-1">
+                                        <span
+                                            class="flex items-center gap-2 text-sm/5 font-semibold"
+                                        >
+                                            {{ chapter.title }}
+                                            <Bookmark
+                                                v-if="
+                                                    progress.saved.includes(
+                                                        chapter.id,
+                                                    )
+                                                "
+                                                class="size-3.5 shrink-0"
+                                                fill="currentColor"
+                                                aria-label="Guardado"
+                                            />
+                                        </span>
+                                        <span
+                                            class="mt-0.5 block text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                            >{{ chapter.summary }}</span
+                                        >
                                     </span>
                                     <span
-                                        class="mt-1.5 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400"
-                                        >{{ chapter.summary }}</span
+                                        class="shrink-0 numeric text-xs/5 text-[var(--ui-ink-3)]"
+                                        >{{ chapter.minutes }} min</span
                                     >
-                                    <span
-                                        class="mt-auto flex items-center gap-3 pt-4 text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        <span
-                                            class="inline-flex items-center gap-1"
-                                            ><Clock
-                                                class="size-3.5"
-                                                aria-hidden="true"
-                                            />{{ chapter.minutes }} min</span
-                                        >
-                                        <span
-                                            v-if="chapter.scenarios?.length"
-                                            >{{
-                                                chapter.scenarios.length === 1
-                                                    ? '1 situação'
-                                                    : `${chapter.scenarios.length} situações`
-                                            }}</span
-                                        >
-                                        <Bookmark
-                                            v-if="
-                                                progress.saved.includes(
-                                                    chapter.id,
-                                                )
-                                            "
-                                            class="size-3.5"
-                                            fill="currentColor"
-                                            aria-label="Guardado"
-                                        />
-                                        <ArrowRight
-                                            class="ms-auto size-4 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-zinc-950 dark:group-hover:text-white"
-                                            aria-hidden="true"
-                                        />
-                                    </span>
+                                    <ArrowRight
+                                        class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-3)] transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-[var(--ui-ink)] max-sm:hidden"
+                                        aria-hidden="true"
+                                    />
                                 </Link>
                             </li>
                         </ul>
@@ -670,7 +631,7 @@ function openChapter(id: string | null): void {
                     <section
                         v-if="savedChapters.length"
                         aria-labelledby="guide-saved"
-                        class="mt-16 border-t border-zinc-900/10 pt-10 dark:border-white/10"
+                        class="mt-10"
                     >
                         <h2
                             id="guide-saved"
@@ -688,7 +649,7 @@ function openChapter(id: string | null): void {
                                 v-for="chapter in savedChapters"
                                 :key="chapter.id"
                                 :href="chapterUrl(chapter.id)"
-                                class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50"
+                                class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[0.8125rem] font-medium ring-1 ring-[var(--ui-line-strong)] focus-ring transition hover:ring-[var(--ui-ink-3)]"
                                 @click.prevent="openChapter(chapter.id)"
                                 >{{ chapter.title
                                 }}<ArrowRight
@@ -701,20 +662,20 @@ function openChapter(id: string | null): void {
 
                 <!-- ---------------------------------------- take it with you -->
                 <div
-                    class="mt-16 grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+                    class="mt-10 grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
                 >
                     <a
                         :href="guidePdf.url()"
-                        class="group flex items-center gap-6 overflow-hidden rounded-xl bg-accent-50 p-6 focus-ring sm:gap-8 sm:p-8 dark:bg-accent-400/[0.07]"
+                        class="group flex items-center gap-6 overflow-hidden rounded-xl surface p-6 focus-ring sm:gap-7"
                     >
                         <!-- The PDF's own cover, small. -->
                         <span
-                            class="hidden aspect-[210/270] w-28 shrink-0 flex-col justify-between bg-white p-3 text-brand-950 shadow-[0.3rem_0.3rem_0_rgb(249_178_51/0.45)] ring-1 ring-zinc-900/10 transition group-hover:-rotate-2 motion-reduce:transition-none sm:flex"
+                            class="hidden aspect-[210/270] w-28 shrink-0 flex-col justify-between bg-white p-3 text-brand-950 shadow-[0_6px_16px_-6px_rgb(0_0_0/0.25)] ring-1 ring-[var(--ui-line)] transition group-hover:-rotate-2 motion-reduce:transition-none sm:flex"
                             aria-hidden="true"
                         >
                             <BrandWordmark class="h-auto w-16" />
                             <span
-                                class="font-display text-[0.95rem] leading-tight tracking-[-0.02em]"
+                                class="text-[0.95rem] leading-tight font-semibold tracking-[-0.02em]"
                                 >Guia de utilização.</span
                             >
                             <img
@@ -725,18 +686,17 @@ function openChapter(id: string | null): void {
                         </span>
                         <span class="min-w-0">
                             <span
-                                class="eyebrow text-accent-800 dark:text-accent-300"
-                                >PDF · Edição {{ guide.edition }}</span
+                                class="text-[0.8125rem] text-[var(--ui-ink-3)]"
+                                >PDF, edição {{ guide.edition }}</span
                             >
-                            <span
-                                class="mt-2 block font-display text-2xl tracking-[-0.02em]"
+                            <span class="mt-1 block text-base font-semibold"
                                 >O guia completo, para ler ou imprimir</span
                             >
                             <span
-                                class="mt-2 block text-sm text-zinc-600 dark:text-zinc-400"
-                                >Com capa, índice e os
-                                {{ guide.chapters.length }} capítulos ·
-                                {{ totalMinutes }} min de leitura.</span
+                                class="mt-2 block text-sm text-[var(--ui-ink-2)]"
+                                >Os {{ guide.chapters.length }} capítulos com
+                                capa e índice, {{ totalMinutes }} min de
+                                leitura.</span
                             >
                             <span
                                 class="mt-4 inline-flex items-center gap-2 text-sm font-semibold"
@@ -749,18 +709,16 @@ function openChapter(id: string | null): void {
                     </a>
                     <Link
                         :href="helpIndex.url()"
-                        class="group flex flex-col rounded-xl bg-[var(--surface-raised)] p-6 shadow-[var(--ui-card-shadow)] focus-ring transition hover:bg-zinc-900/[0.07] sm:p-8 dark:hover:bg-white/[0.08]"
+                        class="group flex flex-col rounded-xl surface p-6 focus-ring"
                     >
                         <LifeBuoy
-                            class="size-6 text-zinc-500 dark:text-zinc-400"
+                            class="size-5 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
-                        <span
-                            class="mt-4 font-display text-2xl tracking-[-0.02em]"
+                        <span class="mt-4 text-base font-semibold"
                             >Não encontrou a resposta?</span
                         >
-                        <span
-                            class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
+                        <span class="mt-2 text-sm text-[var(--ui-ink-2)]"
                             >Fale com a equipa de apoio: explique o que procura
                             e indicamos o caminho.</span
                         >
@@ -774,9 +732,8 @@ function openChapter(id: string | null): void {
                     </Link>
                 </div>
 
-                <p class="mt-8 text-xs text-zinc-500 dark:text-zinc-400">
-                    Edição {{ guide.edition }} · actualizado a
-                    {{ guide.updated_at }}
+                <p class="mt-8 text-xs text-[var(--ui-ink-3)]">
+                    Actualizado a {{ guide.updated_at }}
                 </p>
             </div>
 
@@ -791,7 +748,7 @@ function openChapter(id: string | null): void {
                 >
                     <Link
                         :href="guideIndex.url()"
-                        class="inline-flex items-center gap-2 rounded-full py-1.5 text-sm font-semibold focus-ring"
+                        class="inline-flex items-center gap-2 rounded-md py-1.5 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                         @click.prevent="openChapter(null)"
                     >
                         <ArrowLeft class="size-4" aria-hidden="true" />
@@ -820,7 +777,7 @@ function openChapter(id: string | null): void {
                                 class="mt-4 first:mt-0"
                             >
                                 <p
-                                    class="px-3 eyebrow text-zinc-500 dark:text-zinc-400"
+                                    class="px-3 pb-1 text-xs text-[var(--ui-ink-3)]"
                                 >
                                     {{ topic.name }}
                                 </p>
@@ -833,17 +790,17 @@ function openChapter(id: string | null): void {
                                             ? 'page'
                                             : undefined
                                     "
-                                    class="mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm focus-ring aria-[current=page]:bg-zinc-900/[0.06] aria-[current=page]:font-semibold dark:aria-[current=page]:bg-white/10"
+                                    class="py-1.5.5 mt-1 flex items-center gap-3 rounded-md px-3 text-sm focus-ring aria-[current=page]:bg-[var(--ui-wash)] aria-[current=page]:font-semibold"
                                     @click.prevent="openChapter(chapter.id)"
                                 >
                                     <CircleCheck
                                         v-if="isRead(chapter)"
-                                        class="size-4 shrink-0 text-accent-500"
+                                        class="size-4 shrink-0 text-[var(--ui-positive)]"
                                         aria-label="Lido"
                                     />
                                     <span
                                         v-else
-                                        class="w-4 shrink-0 numeric text-xs text-zinc-400"
+                                        class="w-4 shrink-0 numeric text-xs text-[var(--ui-ink-3)]"
                                         >{{ chapterNumber(chapter) }}</span
                                     >
                                     {{ chapter.title }}
@@ -866,7 +823,7 @@ function openChapter(id: string | null): void {
                                 type="search"
                                 autocomplete="off"
                                 placeholder="Filtrar capítulos"
-                                class="form-search"
+                                class="form-input"
                             />
                         </label>
                         <nav class="mt-5" aria-label="Capítulos">
@@ -876,7 +833,7 @@ function openChapter(id: string | null): void {
                                 class="mt-5 first:mt-0"
                             >
                                 <p
-                                    class="px-3 eyebrow text-zinc-500 dark:text-zinc-400"
+                                    class="px-3 pb-1 text-xs text-[var(--ui-ink-3)]"
                                 >
                                     {{ topic.name }}
                                 </p>
@@ -889,17 +846,17 @@ function openChapter(id: string | null): void {
                                             ? 'page'
                                             : undefined
                                     "
-                                    class="mt-0.5 flex items-start gap-3 rounded-xl px-3 py-2 text-sm/5 text-zinc-700 focus-ring transition hover:bg-zinc-900/[0.04] hover:text-zinc-950 aria-[current=page]:bg-zinc-900/[0.06] aria-[current=page]:font-semibold aria-[current=page]:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-white dark:aria-[current=page]:bg-white/10 dark:aria-[current=page]:text-white"
+                                    class="mt-0.5 flex items-start gap-3 rounded-md px-3 py-1.5 text-sm/5 text-[var(--ui-ink-2)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] aria-[current=page]:bg-[var(--ui-wash)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--ui-ink)]"
                                     @click.prevent="openChapter(chapter.id)"
                                 >
                                     <CircleCheck
                                         v-if="isRead(chapter)"
-                                        class="mt-0.5 size-4 shrink-0 text-accent-500"
+                                        class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
                                         aria-label="Lido"
                                     />
                                     <span
                                         v-else
-                                        class="mt-px w-4 shrink-0 numeric text-xs text-zinc-400"
+                                        class="mt-px w-4 shrink-0 numeric text-xs text-[var(--ui-ink-3)]"
                                         >{{ chapterNumber(chapter) }}</span
                                     >
                                     <span class="min-w-0">{{
@@ -909,20 +866,20 @@ function openChapter(id: string | null): void {
                             </div>
                             <p
                                 v-if="!libraryTopics.length"
-                                class="px-3 text-sm text-zinc-500"
+                                class="px-3 text-sm text-[var(--ui-ink-3)]"
                             >
                                 Nenhum capítulo com essa palavra.
                             </p>
                         </nav>
                         <div
-                            class="mt-6 border-t border-zinc-900/10 px-3 pt-5 dark:border-white/10"
+                            class="mt-6 border-t border-[var(--ui-line)] px-3 pt-5"
                         >
-                            <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                            <p class="text-xs text-[var(--ui-ink-3)]">
                                 {{ progress.completed.length }} de
                                 {{ guide.chapters.length }} lidos
                             </p>
                             <div
-                                class="mt-2 h-1 overflow-hidden rounded-full bg-zinc-900/10 dark:bg-white/10"
+                                class="mt-2 h-1 overflow-hidden rounded-full bg-[var(--ui-well)]"
                                 aria-hidden="true"
                             >
                                 <div
@@ -938,11 +895,9 @@ function openChapter(id: string | null): void {
                     class="max-w-3xl min-w-0"
                     aria-labelledby="chapter-heading"
                 >
-                    <header
-                        class="border-b border-zinc-900/10 pb-8 dark:border-white/10"
-                    >
+                    <header class="border-b border-[var(--ui-line)] pb-8">
                         <p
-                            class="flex flex-wrap items-center gap-x-3 gap-y-1 eyebrow text-zinc-500 dark:text-zinc-400"
+                            class="flex flex-wrap items-center gap-x-3 gap-y-1 eyebrow text-[var(--ui-ink-3)]"
                         >
                             <span
                                 >Capítulo {{ chapterNumber(active) }} ·
@@ -956,7 +911,7 @@ function openChapter(id: string | null): void {
                             >
                             <span
                                 v-if="completed"
-                                class="inline-flex items-center gap-1 text-accent-700 dark:text-accent-300"
+                                class="inline-flex items-center gap-1 text-[var(--ui-positive)]"
                                 ><Check class="size-3" aria-hidden="true" />
                                 Lido</span
                             >
@@ -965,12 +920,12 @@ function openChapter(id: string | null): void {
                             id="chapter-heading"
                             ref="heading"
                             tabindex="-1"
-                            class="mt-3 scroll-mt-24 font-display text-[clamp(2rem,1.4rem+2.4vw,2.9rem)] leading-[1.05] tracking-[-0.03em] text-balance text-zinc-950 focus:outline-none dark:text-white"
+                            class="mt-3 scroll-mt-24 text-[clamp(1.6rem,1.3rem+1.4vw,2.1rem)] leading-[1.12] font-[650] tracking-[-0.03em] text-balance text-[var(--ui-ink)] focus:outline-none"
                         >
                             {{ active.title }}
                         </h1>
                         <p
-                            class="mt-4 text-lg/8 text-pretty text-zinc-600 dark:text-zinc-400"
+                            class="mt-3 text-base/7 text-pretty text-[var(--ui-ink-2)]"
                         >
                             {{ active.summary }}
                         </p>
@@ -1000,28 +955,28 @@ function openChapter(id: string | null): void {
                     </header>
 
                     <!-- Steps: one line runs down the numbers, so it reads as a sequence. -->
-                    <ol class="relative mt-10 grid gap-9">
+                    <ol class="relative mt-8 grid gap-8">
                         <li
                             v-for="(step, index) in active.steps"
                             :key="`${active.id}-${index}`"
-                            class="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4"
+                            class="relative grid grid-cols-[2rem_minmax(0,1fr)] gap-4"
                         >
                             <span
                                 v-if="index < active.steps.length - 1"
-                                class="absolute start-5 top-11 -bottom-9 w-px bg-zinc-900/10 dark:bg-white/10"
+                                class="absolute start-4 top-8 -bottom-8 w-px bg-[var(--ui-line-strong)]"
                                 aria-hidden="true"
                             />
                             <span
-                                class="relative grid size-10 place-items-center rounded-full bg-accent-400 font-display text-lg text-brand-950"
+                                class="relative grid size-8 place-items-center rounded-full bg-[var(--surface-page)] numeric text-sm font-semibold text-[var(--ui-ink)] shadow-[inset_0_0_0_1.5px_var(--ui-line-strong)]"
                                 aria-hidden="true"
                                 >{{ index + 1 }}</span
                             >
-                            <div class="min-w-0 pt-1.5">
-                                <h2 class="text-lg font-semibold">
+                            <div class="min-w-0 pt-0.5">
+                                <h2 class="text-base/7 font-semibold">
                                     {{ step.title }}
                                 </h2>
                                 <p
-                                    class="mt-2 text-[0.95rem]/7 text-pretty text-zinc-700 dark:text-zinc-300"
+                                    class="mt-1 text-[0.9375rem]/6 text-pretty text-[var(--ui-ink-2)]"
                                 >
                                     {{ step.body }}
                                 </p>
@@ -1031,7 +986,7 @@ function openChapter(id: string | null): void {
 
                     <section
                         v-if="active.scenarios?.length"
-                        class="mt-14"
+                        class="mt-12"
                         :aria-labelledby="`scenarios-${active.id}`"
                     >
                         <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
@@ -1039,13 +994,11 @@ function openChapter(id: string | null): void {
                         </p>
                         <h2
                             :id="`scenarios-${active.id}`"
-                            class="mt-2 font-display text-2xl tracking-[-0.02em]"
+                            class="mt-2 text-lg font-semibold tracking-[-0.015em]"
                         >
                             Qual documento usar?
                         </h2>
-                        <p
-                            class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
-                        >
+                        <p class="mt-2 text-sm text-[var(--ui-ink-2)]">
                             Situações ilustrativas para reconhecer a sua
                             operação.
                         </p>
@@ -1056,7 +1009,7 @@ function openChapter(id: string | null): void {
                                 class="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-4 rounded-lg bg-[var(--ui-wash)] p-5"
                             >
                                 <span
-                                    class="grid h-9 place-items-center rounded-lg bg-white font-mono text-sm font-semibold ring-1 ring-zinc-900/10 dark:bg-zinc-900 dark:ring-white/10"
+                                    class="grid h-9 place-items-center rounded-lg bg-[var(--surface-raised)] font-mono text-sm font-semibold ring-1 ring-[var(--ui-line)]"
                                     >{{ scenario.code }}</span
                                 >
                                 <div class="min-w-0">
@@ -1064,22 +1017,22 @@ function openChapter(id: string | null): void {
                                         {{ scenario.title }}
                                     </h3>
                                     <p
-                                        class="mt-1 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                        class="mt-1 text-sm font-medium text-[var(--ui-ink-2)]"
                                     >
                                         {{ scenario.when }}
                                     </p>
                                     <p
-                                        class="mt-2 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-2 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         {{ scenario.example }}
                                     </p>
                                     <p
-                                        class="mt-2 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-2 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         {{ scenario.action }}
                                     </p>
                                     <p
-                                        class="mt-3 border-s-2 border-accent-400 ps-3 text-sm/6 text-zinc-700 dark:text-zinc-300"
+                                        class="mt-3 text-sm/6 font-medium text-[var(--ui-ink)]"
                                     >
                                         {{ scenario.attention }}
                                     </p>
@@ -1091,7 +1044,7 @@ function openChapter(id: string | null): void {
                             :href="active.source.url"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="mt-4 inline-block text-xs text-zinc-500 underline underline-offset-4 focus-ring hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+                            class="mt-4 inline-block text-xs text-[var(--ui-ink-3)] underline underline-offset-4 focus-ring hover:text-[var(--ui-ink)]"
                             >{{ active.source.label }} ↗</a
                         >
                     </section>
@@ -1099,21 +1052,19 @@ function openChapter(id: string | null): void {
                     <figure
                         v-for="screenshot in active.screenshots"
                         :key="screenshot.src"
-                        class="mt-14"
+                        class="mt-12"
                     >
-                        <h2 class="font-display text-2xl tracking-[-0.02em]">
+                        <h2 class="text-lg font-semibold tracking-[-0.015em]">
                             {{ screenshot.title }}
                         </h2>
-                        <p
-                            class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
-                        >
+                        <p class="mt-2 text-sm text-[var(--ui-ink-2)]">
                             {{ screenshot.caption }}
                         </p>
                         <a
                             :href="screenshot.src"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="mt-5 block overflow-hidden rounded-2xl ring-1 ring-zinc-900/10 focus-ring dark:ring-white/10"
+                            class="mt-5 block overflow-hidden rounded-xl ring-1 ring-[var(--ui-line)] focus-ring"
                             :aria-label="`Ampliar: ${screenshot.title}`"
                             ><img
                                 :src="screenshot.src"
@@ -1127,22 +1078,20 @@ function openChapter(id: string | null): void {
                                 >Dados de demonstração · toque para
                                 ampliar</span
                             >
-                            <p
-                                class="mt-1.5 text-sm/6 text-zinc-600 dark:text-zinc-400"
-                            >
+                            <p class="mt-1.5 text-sm/6 text-[var(--ui-ink-2)]">
                                 {{ screenshot.instruction }}
                             </p>
                         </figcaption>
                     </figure>
 
                     <aside
-                        class="mt-12 rounded-2xl bg-accent-50 p-5 sm:p-6 dark:bg-accent-400/[0.07]"
+                        class="mt-10 rounded-xl bg-[var(--ui-gold-wash)] p-5"
                     >
-                        <p class="eyebrow text-accent-800 dark:text-accent-300">
+                        <p class="text-sm font-semibold text-[var(--ui-ink)]">
                             Tenha em conta
                         </p>
                         <p
-                            class="mt-2 text-[0.95rem]/7 text-zinc-800 dark:text-zinc-200"
+                            class="mt-1 text-[0.9375rem]/6 text-[var(--ui-ink-2)]"
                         >
                             {{ active.tip }}
                         </p>
@@ -1158,9 +1107,7 @@ function openChapter(id: string | null): void {
                         >
                             Antes de continuar
                         </h2>
-                        <p
-                            class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm text-[var(--ui-ink-2)]">
                             Confirme o que aprendeu. Estes vistos não alteram os
                             dados da empresa.
                         </p>
@@ -1168,7 +1115,7 @@ function openChapter(id: string | null): void {
                             <label
                                 v-for="(item, index) in active.checklist"
                                 :key="`${active.id}:${index}`"
-                                class="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 text-[0.95rem] transition hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05]"
+                                class="py-1.5.5 flex cursor-pointer items-start gap-3 rounded-md px-3 text-[0.95rem] transition hover:bg-[var(--ui-wash)]"
                                 ><input
                                     type="checkbox"
                                     class="form-checkbox mt-0.5"
@@ -1190,7 +1137,7 @@ function openChapter(id: string | null): void {
 
                     <details
                         :key="active.id"
-                        class="group mt-8 border-y border-zinc-900/10 dark:border-white/10"
+                        class="group mt-8 border-y border-[var(--ui-line)]"
                     >
                         <summary
                             class="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold focus-ring [&::-webkit-details-marker]:hidden"
@@ -1201,9 +1148,7 @@ function openChapter(id: string | null): void {
                                 aria-hidden="true"
                             />
                         </summary>
-                        <p
-                            class="pb-5 text-[0.95rem]/7 text-zinc-600 dark:text-zinc-400"
-                        >
+                        <p class="pb-5 text-[0.95rem]/7 text-[var(--ui-ink-2)]">
                             {{ active.answer }}
                         </p>
                     </details>
@@ -1213,9 +1158,9 @@ function openChapter(id: string | null): void {
                             type="button"
                             :class="[
                                 completed
-                                    ? 'ring-1 ring-zinc-900/15 hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50'
+                                    ? 'ring-1 ring-[var(--ui-line-strong)] hover:ring-[var(--ui-ink-3)]'
                                     : 'bg-brand-950 text-white hover:bg-brand-800 dark:bg-white dark:text-brand-950 dark:hover:bg-zinc-200',
-                                'inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold focus-ring transition',
+                                'inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold focus-ring transition',
                             ]"
                             :aria-pressed="completed"
                             @click="markRead"
@@ -1226,7 +1171,7 @@ function openChapter(id: string | null): void {
                                     : 'Marcar capítulo como lido'
                             }}
                         </button>
-                        <span class="text-sm text-zinc-500 dark:text-zinc-400"
+                        <span class="text-sm text-[var(--ui-ink-3)]"
                             >Ao seu ritmo, sem perder o ponto.</span
                         >
                     </div>
@@ -1238,11 +1183,11 @@ function openChapter(id: string | null): void {
                         <Link
                             v-if="previousChapter"
                             :href="chapterUrl(previousChapter.id)"
-                            class="group flex flex-col rounded-2xl p-5 ring-1 ring-zinc-900/10 focus-ring transition hover:ring-zinc-900/30 dark:ring-white/10 dark:hover:ring-white/30"
+                            class="group flex flex-col rounded-2xl p-5 ring-1 ring-[var(--ui-line)] focus-ring transition hover:ring-[var(--ui-ink-3)]"
                             @click.prevent="openChapter(previousChapter.id)"
                         >
                             <span
-                                class="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                class="inline-flex items-center gap-1.5 text-xs text-[var(--ui-ink-3)]"
                                 ><ArrowLeft
                                     class="size-3.5 transition group-hover:-translate-x-0.5"
                                     aria-hidden="true"
@@ -1255,11 +1200,11 @@ function openChapter(id: string | null): void {
                         <Link
                             v-if="nextChapter"
                             :href="chapterUrl(nextChapter.id)"
-                            class="group flex flex-col rounded-lg bg-[var(--ui-wash)] p-5 text-end focus-ring transition hover:bg-zinc-900/[0.07] sm:col-start-2 dark:hover:bg-white/[0.08]"
+                            class="group flex flex-col rounded-lg bg-[var(--ui-wash)] p-5 text-end focus-ring transition hover:bg-[var(--ui-well)] sm:col-start-2"
                             @click.prevent="openChapter(nextChapter.id)"
                         >
                             <span
-                                class="inline-flex items-center justify-end gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                class="inline-flex items-center justify-end gap-1.5 text-xs text-[var(--ui-ink-3)]"
                                 >Próximo capítulo<ArrowRight
                                     class="size-3.5 transition group-hover:translate-x-0.5"
                                     aria-hidden="true"
@@ -1279,7 +1224,7 @@ function openChapter(id: string | null): void {
                                 v-for="chapter in related"
                                 :key="chapter.id"
                                 :href="chapterUrl(chapter.id)"
-                                class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50"
+                                class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[0.8125rem] font-medium ring-1 ring-[var(--ui-line-strong)] focus-ring transition hover:ring-[var(--ui-ink-3)]"
                                 @click.prevent="openChapter(chapter.id)"
                                 >{{ chapter.title
                                 }}<ArrowRight
@@ -1290,7 +1235,7 @@ function openChapter(id: string | null): void {
                     </section>
 
                     <footer
-                        class="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-zinc-900/10 pt-6 text-xs text-zinc-500 dark:border-white/10 dark:text-zinc-400"
+                        class="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ui-line)] pt-6 text-xs text-[var(--ui-ink-3)]"
                     >
                         <span
                             >Edição {{ guide.edition }} ·
@@ -1298,7 +1243,7 @@ function openChapter(id: string | null): void {
                         >
                         <a
                             :href="guidePdf.url()"
-                            class="inline-flex items-center gap-2 rounded-full py-2 font-medium focus-ring hover:text-zinc-950 dark:hover:text-white"
+                            class="inline-flex items-center gap-2 rounded-full py-2 font-medium focus-ring hover:text-[var(--ui-ink)]"
                             >Descarregar o guia completo
                             <ArrowDownToLine class="size-4" aria-hidden="true"
                         /></a>

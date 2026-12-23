@@ -318,11 +318,8 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                     {{ item.code }} ·
                                     {{ item.unit_of_measure }}
                                     <span class="sm:hidden">
-                                        ·
                                         {{
-                                            item.is_active
-                                                ? 'Activo'
-                                                : 'Inactivo'
+                                            item.is_active ? '' : '· Inactivo'
                                         }}</span
                                     >
                                 </p>
@@ -366,13 +363,14 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                         item.is_active ? 'Activo' : 'Inactivo'
                                     "
                                     :tone="item.is_active ? 'neutral' : 'draft'"
+                                    quiet
                                 />
                             </td>
                             <td class="text-right">
                                 <div
                                     v-if="canManage"
                                     data-row-actions
-                                    class="flex flex-col items-end justify-end gap-0.5 sm:flex-row"
+                                    class="flex items-center justify-end gap-0.5"
                                 >
                                     <button
                                         data-nav-row
@@ -391,7 +389,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                     <button
                                         v-if="item.is_active"
                                         type="button"
-                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] pointer-coarse:size-11"
+                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] max-sm:hidden pointer-coarse:size-11"
                                         @click="deactivate(item)"
                                     >
                                         <span class="sr-only"
@@ -429,7 +427,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             v-model="form.code"
                             type="text"
                             required
-                            class="block form-input font-mono uppercase"
+                            class="block form-input numeric uppercase"
                     /></FormField>
 
                     <FormField
@@ -519,7 +517,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                     <div class="sm:col-span-3">
                         <label for="item-exemption" class="field-label"
                             >Código de isenção
-                            <span class="text-zinc-400"
+                            <span class="text-[var(--ui-ink-3)]"
                                 >(se aplicável)</span
                             ></label
                         >
@@ -527,7 +525,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             id="item-exemption"
                             v-model="form.tax_exemption_code"
                             type="text"
-                            class="mt-2 block form-input font-mono uppercase"
+                            class="mt-2 block form-input numeric uppercase"
                         />
                         <FormError :message="form.errors.tax_exemption_code" />
                     </div>
@@ -547,7 +545,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             spellcheck="false"
                             autocomplete="off"
                             maxlength="64"
-                            class="block form-input font-mono"
+                            class="block form-input numeric"
                             :aria-invalid="
                                 form.errors.barcode ? 'true' : undefined
                             "
@@ -572,7 +570,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                      option only appears for products. -->
                 <div
                     v-if="form.type === 'product'"
-                    class="rounded-xl bg-zinc-50 p-4 dark:bg-white/5"
+                    class="rounded-xl bg-[var(--ui-head)] p-4"
                 >
                     <ToggleSwitch v-model="form.tracks_stock">
                         <template #label

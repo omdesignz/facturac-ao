@@ -15,12 +15,10 @@ import {
     LoaderCircle,
     LockKeyhole,
     Plus,
-    ReceiptText,
     Save,
     Send,
     ShieldCheck,
     Trash2,
-    UserRound,
 } from '@lucide/vue';
 import {
     computed,
@@ -42,6 +40,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { addDaysToIsoDate } from '@/lib/dates';
 import { invoiceRecoveryDocument } from '@/lib/draft-recovery';
 import { roundFiscalLineAmount } from '@/lib/fiscal-rounding';
+import { initials } from '@/lib/initials';
 
 import { parseTypedLines } from '@/lib/typed-lines';
 import { useDraftRecovery } from '@/lib/use-draft-recovery';
@@ -1012,11 +1011,6 @@ const issueFacts = computed(() => {
         },
         { label: 'Cliente', value: customer || '—', numeric: false },
         { label: 'IVA', value: formatMoney(totals.value.tax), numeric: true },
-        {
-            label: 'Total',
-            value: formatMoney(totals.value.gross),
-            numeric: true,
-        },
     ];
 });
 
@@ -1858,12 +1852,9 @@ function confirmIssue(): void {
             "
         />
 
-        <div
-            v-if="recovery.pending.value || recovery.message.value"
-            class="px-4 pt-4 sm:px-6"
-        >
+        <div v-if="recovery.pending.value" class="px-4 pt-4 sm:px-6">
             <DraftRecoveryNotice
-                :available="recovery.pending.value !== null"
+                available
                 :conflict="recovery.hasConflict.value"
                 :message="recovery.message.value"
                 @restore="recovery.restore"
@@ -1873,7 +1864,7 @@ function confirmIssue(): void {
 
         <div v-if="repeatSource" class="px-4 pt-4 sm:px-6">
             <p
-                class="rounded-xl border border-zinc-200 p-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-300"
+                class="rounded-xl border border-[var(--ui-line)] p-4 text-sm text-[var(--ui-ink-2)]"
                 role="status"
             >
                 Nova factura a partir de {{ repeatSource.document_no }}. Os
@@ -1921,14 +1912,22 @@ function confirmIssue(): void {
                     Revisão {{ document.revision }}
                 </span>
                 <span class="flex-1" />
-                <span class="text-xs text-[var(--ui-ink-3)] max-md:hidden"
+                <span
+                    v-if="recovery.message.value && !recovery.pending.value"
+                    class="text-xs text-[var(--ui-ink-3)] max-md:order-last max-md:basis-full"
+                    role="status"
+                    >{{ recovery.message.value }}</span
+                >
+                <span
+                    v-else
+                    class="text-xs text-[var(--ui-ink-3)] max-md:hidden xl:hidden"
                     >Guardar não atribui número nem envia nada à AGT.</span
                 >
                 <div
-                    class="flex basis-full flex-wrap items-center justify-between gap-3 md:basis-auto"
+                    class="flex basis-full flex-wrap items-center justify-between gap-3 md:basis-auto xl:hidden"
                 >
                     <span
-                        class="numeric text-sm font-semibold text-[var(--ui-ink)] xl:hidden"
+                        class="numeric text-sm font-semibold text-[var(--ui-ink)]"
                         aria-label="Total do rascunho"
                         >{{
                             formatMoney(totals.gross, form.currency_code)
@@ -1967,13 +1966,15 @@ function confirmIssue(): void {
                         >
                             <div class="flex items-center gap-3">
                                 <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--ui-ink)] dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]"
+                                    class="grid size-10 shrink-0 place-items-center rounded-lg bg-[#161616] text-[0.8125rem] font-semibold text-accent-400 dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]"
                                     aria-hidden="true"
+                                    >{{
+                                        initials(
+                                            company.trade_name ??
+                                                company.legal_name,
+                                        )
+                                    }}</span
                                 >
-                                    <span
-                                        class="size-2.5 rounded-full bg-accent-400"
-                                    />
-                                </span>
                                 <span class="flex flex-col gap-0.5">
                                     <span
                                         class="text-sm font-[650] tracking-[-0.01em] text-[var(--ui-ink)]"
@@ -2010,19 +2011,14 @@ function confirmIssue(): void {
 
                         <div
                             v-if="flashSuccess"
-                            class="mx-5 mb-5 flex items-start gap-3 rounded-lg bg-[var(--ui-positive-wash)] p-3.5 text-[0.8125rem] text-[var(--ui-positive)] sm:mx-6"
+                            class="mx-5 mb-5 flex items-center gap-2.5 rounded-lg bg-[var(--ui-positive-wash)] px-3.5 py-2.5 text-[0.8125rem] text-[var(--ui-positive)] sm:mx-6"
                             role="status"
                         >
                             <Check
                                 class="mt-0.5 size-5 shrink-0"
                                 aria-hidden="true"
                             />
-                            <div>
-                                <p class="font-semibold">Rascunho seguro</p>
-                                <p class="mt-0.5 opacity-80">
-                                    {{ flashSuccess }}
-                                </p>
-                            </div>
+                            <p class="font-medium">{{ flashSuccess }}</p>
                         </div>
 
                         <div
@@ -2065,7 +2061,7 @@ function confirmIssue(): void {
                                             : 'py-3'
                                     "
                                 >
-                                    <SectionHeading :icon="ReceiptText">
+                                    <SectionHeading>
                                         Dados do documento
                                         <template #description>
                                             {{ documentDetailsSummary }}
@@ -2073,7 +2069,7 @@ function confirmIssue(): void {
                                     >
                                     <AppButton
                                         variant="outline"
-                                        size="lg"
+                                        size="sm"
                                         v-if="!documentDetailsRequired"
                                         :aria-expanded="showDocumentDetails"
                                         aria-controls="document-details"
@@ -2151,7 +2147,7 @@ function confirmIssue(): void {
                                             v-else-if="
                                                 adjustableDocuments.length === 0
                                             "
-                                            class="rounded-xl bg-amber-50 p-3 text-xs/5 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                                            class="notice notice-warning"
                                         >
                                             Ainda não há facturas emitidas para
                                             corrigir. Só é possível emitir uma
@@ -2392,7 +2388,7 @@ function confirmIssue(): void {
                                         />
                                         <p
                                             id="availability-help"
-                                            class="mt-1 text-xs text-zinc-500"
+                                            class="mt-1 text-xs text-[var(--ui-ink-3)]"
                                         >
                                             Data e hora da operação, em Angola.
                                             Pode diferir da emissão.
@@ -2426,36 +2422,20 @@ function confirmIssue(): void {
                                 <div
                                     class="flex flex-col gap-4 border-b border-[var(--ui-line)] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                                 >
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            class="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
-                                        >
-                                            <UserRound
-                                                class="size-5"
-                                                aria-hidden="true"
-                                            />
-                                        </span>
-                                        <div>
-                                            <h2
-                                                class="text-sm font-semibold text-[var(--ui-ink)]"
-                                            >
-                                                Cliente
-                                            </h2>
-                                            <p
-                                                class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                O nome e o NIF ficam registados
-                                                no rascunho.
-                                            </p>
-                                        </div>
-                                    </div>
+                                    <SectionHeading>
+                                        Cliente
+                                        <template #description>
+                                            O nome e o NIF ficam registados no
+                                            rascunho.
+                                        </template></SectionHeading
+                                    >
                                     <button
                                         v-if="
                                             selectedCustomer &&
                                             !isGuidedCreditNote
                                         "
                                         type="button"
-                                        class="text-sm font-semibold text-brand-700 hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-200"
+                                        class="self-start rounded text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] hover:underline sm:self-auto"
                                         @click="useManualCustomer"
                                     >
                                         Inserir outro cliente
@@ -2603,46 +2583,11 @@ function confirmIssue(): void {
                                                         .tax_identification_number
                                                 "
                                                 :readonly="customerLocked"
-                                                class="block form-input font-mono uppercase"
+                                                class="block form-input numeric uppercase"
                                         /></FormField>
 
                                         <FormField
-                                            class="sm:col-span-2 @4xl:col-span-2"
-                                            for="customer-country"
-                                            label="País"
-                                            :error="
-                                                errorFor(
-                                                    'customer.country_code',
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId('customer.country_code')
-                                            "
-                                            ><input
-                                                id="customer-country"
-                                                autocomplete="off"
-                                                autocapitalize="characters"
-                                                :aria-invalid="
-                                                    invalid(
-                                                        'customer.country_code',
-                                                    )
-                                                "
-                                                :aria-describedby="
-                                                    describedBy(
-                                                        '',
-                                                        'customer.country_code',
-                                                    )
-                                                "
-                                                v-model="
-                                                    form.customer.country_code
-                                                "
-                                                :readonly="customerLocked"
-                                                maxlength="2"
-                                                class="block form-input font-mono uppercase"
-                                        /></FormField>
-
-                                        <FormField
-                                            class="sm:col-span-4 @4xl:col-span-10"
+                                            class="sm:col-span-5 @4xl:col-span-10"
                                             for="customer-address"
                                             label="Morada"
                                             :error="
@@ -2673,6 +2618,41 @@ function confirmIssue(): void {
                                                 autocomplete="off"
                                                 class="block form-input"
                                         /></FormField>
+
+                                        <FormField
+                                            class="sm:col-span-1 @4xl:col-span-2"
+                                            for="customer-country"
+                                            label="País"
+                                            :error="
+                                                errorFor(
+                                                    'customer.country_code',
+                                                )
+                                            "
+                                            :error-id="
+                                                errorId('customer.country_code')
+                                            "
+                                            ><input
+                                                id="customer-country"
+                                                autocomplete="off"
+                                                autocapitalize="characters"
+                                                :aria-invalid="
+                                                    invalid(
+                                                        'customer.country_code',
+                                                    )
+                                                "
+                                                :aria-describedby="
+                                                    describedBy(
+                                                        '',
+                                                        'customer.country_code',
+                                                    )
+                                                "
+                                                v-model="
+                                                    form.customer.country_code
+                                                "
+                                                :readonly="customerLocked"
+                                                maxlength="2"
+                                                class="block form-input numeric uppercase"
+                                        /></FormField>
                                     </div>
                                 </div>
                             </section>
@@ -2693,7 +2673,7 @@ function confirmIssue(): void {
                                         Facturas liquidadas
                                     </h2>
                                     <p
-                                        class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         Escolha o que este recibo paga. O valor
                                         não pode exceder o que ainda falta em
@@ -2735,7 +2715,7 @@ function confirmIssue(): void {
 
                             <p
                                 v-if="form.settlements.length === 0"
-                                class="px-5 py-10 text-center text-sm/6 text-zinc-500 sm:px-6 dark:text-zinc-400"
+                                class="px-5 py-10 text-center text-sm/6 text-[var(--ui-ink-3)] sm:px-6"
                             >
                                 {{
                                     adjustableDocuments.length === 0
@@ -2747,7 +2727,7 @@ function confirmIssue(): void {
                             <ul
                                 v-else
                                 role="list"
-                                class="divide-y divide-zinc-100 dark:divide-white/10"
+                                class="divide-y divide-[var(--ui-line)]"
                             >
                                 <li
                                     v-for="(row, index) in form.settlements"
@@ -2826,7 +2806,7 @@ function confirmIssue(): void {
                                     <button
                                         :id="`remove-settlement-${index}`"
                                         type="button"
-                                        class="icon-button justify-self-start text-zinc-500 focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] sm:justify-self-auto"
                                         @click="removeSettlement(index)"
                                     >
                                         <span class="sr-only"
@@ -2846,11 +2826,11 @@ function confirmIssue(): void {
                                 class="flex items-center justify-between border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
                             >
                                 <span
-                                    class="text-sm font-medium text-zinc-600 dark:text-zinc-300"
+                                    class="text-sm font-medium text-[var(--ui-ink-2)]"
                                     >Total do recibo</span
                                 >
                                 <span
-                                    class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
+                                    class="numeric text-lg font-semibold text-[var(--ui-ink)]"
                                     >{{
                                         formatMoney(BigInt(settlementTotal))
                                     }}</span
@@ -3046,7 +3026,7 @@ function confirmIssue(): void {
                                             :id="`leave-out-credit-line-${row.guide.line_number}`"
                                             type="button"
                                             :disabled="form.lines.length === 1"
-                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-25 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] disabled:cursor-not-allowed disabled:opacity-25"
                                             :title="
                                                 form.lines.length === 1
                                                     ? 'A nota precisa de pelo menos uma linha.'
@@ -3127,31 +3107,19 @@ function confirmIssue(): void {
                                         Bens e serviços
                                     </h2>
                                     <p
-                                        class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         Quantidades, descontos e impostos são
                                         calculados por linha.
                                     </p>
                                     <p
                                         v-if="requiresLineOperationDate"
-                                        class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                                        class="mt-1 text-xs font-medium text-[var(--ui-warning)]"
                                     >
                                         A AGT exige a data da operação em cada
                                         linha de uma factura genérica.
                                     </p>
                                 </div>
-                                <AppButton
-                                    variant="outline"
-                                    id="add-line"
-                                    @click="addLine"
-                                    class="shrink-0"
-                                >
-                                    <Plus class="size-4" aria-hidden="true" />
-                                    <span class="hidden sm:inline"
-                                        >Adicionar linha</span
-                                    >
-                                    <span class="sm:hidden">Adicionar</span>
-                                </AppButton>
                             </div>
 
                             <FormField
@@ -3187,10 +3155,10 @@ function confirmIssue(): void {
                                         v-for="(typed, index) in typedLines"
                                         :key="index"
                                         :class="[
-                                            'inline-flex min-h-7 items-center rounded-full px-3 py-1 text-xs font-medium',
+                                            'inline-flex min-h-7 items-center rounded-md px-2.5 py-1 text-xs font-medium',
                                             typed.item
                                                 ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
-                                                : 'bg-[#fde7ea] text-[#9a1b30]',
+                                                : 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
                                         ]"
                                     >
                                         <template v-if="typed.item">
@@ -3230,7 +3198,7 @@ function confirmIssue(): void {
                                             :id="`mobile-remove-line-${line.key}`"
                                             type="button"
                                             :disabled="form.lines.length === 1"
-                                            class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-25 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] disabled:cursor-not-allowed disabled:opacity-25"
                                             @click="removeLine(index)"
                                         >
                                             <span class="sr-only"
@@ -3326,7 +3294,7 @@ function confirmIssue(): void {
                                                         )
                                                     "
                                                     v-model="line.product_code"
-                                                    class="block form-input font-mono"
+                                                    class="block form-input numeric"
                                             /></FormField>
                                             <FormField
                                                 class="sm:col-span-2"
@@ -3656,16 +3624,14 @@ function confirmIssue(): void {
                                     </div>
 
                                     <dl
-                                        class="grid grid-cols-2 gap-3 rounded-xl bg-stone-50 p-4 text-xs sm:grid-cols-3 dark:bg-white/[0.03]"
+                                        class="grid grid-cols-3 gap-3 rounded-lg bg-[var(--ui-wash)] px-3.5 py-3 text-xs"
                                     >
                                         <div>
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
+                                            <dt class="text-[var(--ui-ink-3)]">
                                                 Líquido
                                             </dt>
                                             <dd
-                                                class="mt-1 numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                                class="mt-1 numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     formatMoney(
@@ -3676,13 +3642,11 @@ function confirmIssue(): void {
                                             </dd>
                                         </div>
                                         <div>
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
+                                            <dt class="text-[var(--ui-ink-3)]">
                                                 Imposto
                                             </dt>
                                             <dd
-                                                class="mt-1 numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                                class="mt-1 numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     formatMoney(
@@ -3692,16 +3656,12 @@ function confirmIssue(): void {
                                                 }}
                                             </dd>
                                         </div>
-                                        <div
-                                            class="col-span-2 sm:col-span-1 sm:text-right"
-                                        >
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
+                                        <div class="text-right">
+                                            <dt class="text-[var(--ui-ink-3)]">
                                                 Total
                                             </dt>
                                             <dd
-                                                class="mt-1 numeric font-bold whitespace-nowrap text-brand-700 dark:text-brand-300"
+                                                class="mt-1 numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     formatMoney(
@@ -3891,7 +3851,7 @@ function confirmIssue(): void {
                                     <div
                                         :class="[
                                             lineDetailGrid,
-                                            'col-start-2 col-end-8 mt-2 items-center gap-2',
+                                            'col-start-2 col-end-8 mt-1 items-center gap-1 quiet-fields',
                                         ]"
                                     >
                                         <SelectInput
@@ -3924,7 +3884,7 @@ function confirmIssue(): void {
                                             "
                                             placeholder="Código"
                                             autocomplete="off"
-                                            class="block form-input form-input-sm font-mono text-xs"
+                                            class="block form-input form-input-sm numeric text-xs"
                                         />
                                         <input
                                             v-model="line.unit_of_measure"
@@ -4044,7 +4004,7 @@ function confirmIssue(): void {
                                 <h3 class="text-sm font-semibold">
                                     Linhas do documento original
                                 </h3>
-                                <p class="text-sm text-zinc-500">
+                                <p class="text-sm text-[var(--ui-ink-3)]">
                                     Indique que linha do documento original está
                                     a corrigir em cada linha desta nota.
                                 </p>
@@ -4084,7 +4044,9 @@ function confirmIssue(): void {
                                 class="border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
                             >
                                 <AppButton
-                                    variant="outline"
+                                    variant="quiet"
+                                    size="sm"
+                                    class="-ms-2.5"
                                     id="add-line-end"
                                     @click="addLine"
                                 >
@@ -4111,7 +4073,7 @@ function confirmIssue(): void {
                                 >
                                     Guias de origem dos artigos
                                 </summary>
-                                <p class="mt-2 text-sm text-zinc-500">
+                                <p class="mt-2 text-sm text-[var(--ui-ink-3)]">
                                     Associe os artigos às guias que está a
                                     facturar, mesmo que parcialmente.
                                 </p>
@@ -4191,9 +4153,7 @@ function confirmIssue(): void {
                                 class="flex flex-wrap items-center justify-between gap-4 border-t border-b border-[var(--ui-line)] px-5 py-4 sm:px-6"
                             >
                                 <div>
-                                    <p
-                                        class="text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
+                                    <p class="text-xs text-[var(--ui-ink-3)]">
                                         Imposto que o adquirente retém e entrega
                                         directamente à AGT. Informativo: não
                                         altera o total do documento.
@@ -4216,17 +4176,14 @@ function confirmIssue(): void {
 
                             <p
                                 v-if="form.withholdings.length === 0"
-                                class="px-5 py-6 text-sm text-zinc-500 sm:px-6 dark:text-zinc-400"
+                                class="px-5 py-6 text-sm text-[var(--ui-ink-3)] sm:px-6"
                             >
                                 Nada retido. A maioria dos clientes paga o total
                                 da factura; adicione uma retenção só quando o
                                 adquirente a praticar.
                             </p>
 
-                            <ul
-                                v-else
-                                class="divide-y divide-zinc-100 dark:divide-white/10"
-                            >
+                            <ul v-else class="divide-y divide-[var(--ui-line)]">
                                 <li
                                     v-for="(row, index) in form.withholdings"
                                     :key="index"
@@ -4303,12 +4260,12 @@ function confirmIssue(): void {
 
                                     <div class="sm:text-right">
                                         <span
-                                            class="block text-sm font-medium text-zinc-900 dark:text-white"
+                                            class="block text-sm font-medium text-[var(--ui-ink)]"
                                         >
                                             Valor retido
                                         </span>
                                         <span
-                                            class="mt-2 block py-2.5 numeric text-sm font-semibold text-zinc-950 dark:text-white"
+                                            class="mt-2 block py-2.5 numeric text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 formatMoney(
@@ -4318,7 +4275,7 @@ function confirmIssue(): void {
                                             }}
                                         </span>
                                         <span
-                                            class="block text-xs text-zinc-500 dark:text-zinc-400"
+                                            class="block text-xs text-[var(--ui-ink-3)]"
                                         >
                                             sobre
                                             {{
@@ -4333,7 +4290,7 @@ function confirmIssue(): void {
                                     <button
                                         :id="`remove-withholding-${index}`"
                                         type="button"
-                                        class="icon-button justify-self-start text-zinc-500 focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] sm:justify-self-auto"
                                         @click="removeWithholding(index)"
                                     >
                                         <span class="sr-only"
@@ -4382,7 +4339,7 @@ function confirmIssue(): void {
                                 <label for="notes" class="sr-only">
                                     Observações
                                     <span
-                                        class="font-normal text-zinc-500 dark:text-zinc-400"
+                                        class="font-normal text-[var(--ui-ink-3)]"
                                         >(opcional)</span
                                     >
                                 </label>
@@ -4437,7 +4394,9 @@ function confirmIssue(): void {
                                     </dd>
                                 </div>
                                 <div
-                                    v-if="requiresLines"
+                                    v-if="
+                                        requiresLines && totals.settlement > 0n
+                                    "
                                     class="flex items-center justify-between gap-4"
                                 >
                                     <dt class="text-[var(--ui-ink-2)]">
@@ -4527,10 +4486,8 @@ function confirmIssue(): void {
                             </p>
                         </section>
 
-                        <span class="hidden flex-1 xl:block" />
-
                         <section
-                            class="flex flex-1 flex-col gap-3 border-t border-[var(--ui-line)] px-5 py-5 sm:border-t-0 xl:flex-none xl:border-t"
+                            class="flex flex-1 flex-col gap-3 border-t border-[var(--ui-line)] px-5 py-5 sm:border-t-0 xl:flex-none"
                             aria-labelledby="issue-title"
                         >
                             <div>
@@ -4571,7 +4528,7 @@ function confirmIssue(): void {
 
                             <p
                                 v-if="issueBlockReason"
-                                class="rounded-lg bg-[color-mix(in_oklch,var(--ui-warning)_10%,transparent)] px-3 py-2.5 text-xs/5 text-[var(--ui-ink)]"
+                                class="rounded-lg bg-[var(--ui-well)] px-3 py-2.5 text-xs/5 text-[var(--ui-ink-2)]"
                             >
                                 {{ issueBlockReason }}
                             </p>
@@ -4633,12 +4590,9 @@ function confirmIssue(): void {
                                 Guardar rascunho
                             </AppButton>
                             <p
-                                class="flex items-center justify-center gap-1.5 text-center text-[0.71875rem] text-[var(--ui-ink-3)]"
+                                class="text-center text-[0.71875rem]/4 text-balance text-[var(--ui-ink-3)]"
                             >
-                                <LockKeyhole
-                                    class="size-3"
-                                    aria-hidden="true"
-                                />
+                                Guardar não atribui número nem envia nada à AGT.
                                 Depois de emitido, o documento não se apaga.
                             </p>
                         </section>
@@ -4680,7 +4634,7 @@ function confirmIssue(): void {
                                 leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                             >
                                 <DialogPanel
-                                    class="relative w-full max-w-[36.5rem] dialog-panel p-6 text-left transition-[opacity,translate,scale] sm:p-7"
+                                    class="relative w-full max-w-[32rem] dialog-panel p-5 text-left transition-[opacity,translate,scale] sm:p-7"
                                 >
                                     <!--
                                         The irreversible step, shown as a before
@@ -4689,22 +4643,9 @@ function confirmIssue(): void {
                                         fixed from here on.
                                     -->
                                     <form @submit.prevent="confirmIssue">
-                                        <span
-                                            class="inline-flex h-[1.625rem] items-center gap-1.5 rounded-full bg-accent-50 pr-2.5 pl-1 text-[0.78rem] font-semibold text-accent-800 ring-1 ring-accent-200 ring-inset dark:bg-accent-400/10 dark:text-accent-300 dark:ring-accent-400/20"
-                                        >
-                                            <span
-                                                class="grid size-[1.125rem] place-items-center rounded-full bg-brand-950 dark:bg-zinc-100"
-                                                aria-hidden="true"
-                                            >
-                                                <span
-                                                    class="size-1.5 rounded-full bg-accent-400"
-                                                />
-                                            </span>
-                                            Verificado antes de emitir
-                                        </span>
                                         <DialogTitle
                                             as="h2"
-                                            class="mt-4 text-[1.6875rem] leading-[1.12] font-normal tracking-[-0.025em] text-zinc-950 dark:text-white"
+                                            class="text-xl/7 font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
                                         >
                                             Emitir {{ issueDemonstrative }}
                                             {{
@@ -4712,78 +4653,70 @@ function confirmIssue(): void {
                                             }}?
                                         </DialogTitle>
                                         <p
-                                            class="mt-2.5 text-[0.9rem]/6 text-zinc-600 dark:text-zinc-400"
+                                            class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                                         >
-                                            {{ issueAddressee }} Depois de
-                                            emitido, o documento já não pode ser
-                                            alterado: uma correcção faz-se com
-                                            uma nota de crédito. O servidor
-                                            recalcula todos os valores antes de
-                                            atribuir o número.
+                                            {{ issueAddressee }}
+                                        </p>
+                                        <p
+                                            class="mt-5 numeric text-[clamp(1.875rem,9vw,2.5rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--ui-ink)]"
+                                        >
+                                            {{ formatMoney(totals.gross) }}
                                         </p>
 
+                                        <!-- The step itself, drawn: a draft at one end, the numbered document at the other. -->
                                         <div
-                                            class="mt-5 grid gap-3 sm:grid-cols-2"
+                                            class="mt-7 flex items-center"
+                                            aria-hidden="true"
                                         >
-                                            <div
-                                                class="rounded-lg bg-[var(--ui-wash)] px-4 py-4"
-                                            >
-                                                <p
-                                                    class="text-[0.8rem] text-zinc-600 dark:text-zinc-400"
-                                                >
-                                                    Agora · Rascunho
-                                                </p>
-                                                <p
-                                                    class="mt-2.5 numeric text-[1.5rem] leading-none tracking-[-0.025em] text-zinc-950 dark:text-white"
-                                                >
-                                                    {{
-                                                        formatMoney(
-                                                            totals.gross,
-                                                        )
-                                                    }}
-                                                </p>
+                                            <span
+                                                class="size-3 shrink-0 rounded-full shadow-[inset_0_0_0_2px_var(--ui-line-strong)]"
+                                            />
+                                            <span
+                                                class="h-0.5 flex-1 animate-line-draw bg-[var(--ui-ink)]"
+                                            />
+                                            <span
+                                                class="size-3.5 shrink-0 animate-line-end rounded-full bg-accent-400"
+                                            />
+                                        </div>
+                                        <div
+                                            class="mt-3 flex items-start justify-between gap-6 text-[0.8125rem]/5"
+                                        >
+                                            <p class="text-[var(--ui-ink-3)]">
                                                 <span
-                                                    class="mt-3 inline-flex rounded-full bg-zinc-200/80 px-2 py-0.5 text-xs font-semibold text-zinc-700 dark:bg-white/10 dark:text-zinc-300"
-                                                    >Pode alterar</span
-                                                >
-                                            </div>
-                                            <div
-                                                class="rounded-[1.125rem] bg-accent-50 px-4 py-4 ring-[1.5px] ring-accent-400 ring-inset dark:bg-accent-400/[0.07]"
+                                                    class="block font-medium text-[var(--ui-ink)]"
+                                                    >Agora é rascunho</span
+                                                >Ainda pode alterar
+                                            </p>
+                                            <p
+                                                class="min-w-0 text-end text-[var(--ui-ink-3)]"
                                             >
-                                                <p
-                                                    class="text-[0.8rem] text-zinc-600 dark:text-zinc-400"
-                                                >
-                                                    Depois · Emitido
-                                                </p>
-                                                <p
-                                                    class="mt-2.5 truncate font-mono text-[1.3rem] leading-none tracking-[-0.01em] text-zinc-950 dark:text-white"
-                                                >
-                                                    {{
+                                                <span
+                                                    class="block truncate numeric font-semibold text-[var(--ui-ink)]"
+                                                    ><span class="sr-only"
+                                                        >Depois · Emitido: </span
+                                                    >{{
                                                         nextDocumentNumber ??
-                                                        '—'
-                                                    }}
-                                                </p>
-                                                <span
-                                                    class="mt-3 inline-flex rounded-md bg-[var(--ui-positive-wash)] px-2 py-0.5 text-xs font-semibold text-[var(--ui-positive)]"
-                                                    >Assinado e enviado à
-                                                    AGT</span
-                                                >
-                                            </div>
+                                                        'Com número da série'
+                                                    }}</span
+                                                >Assinado e enviado à AGT
+                                            </p>
                                         </div>
 
-                                        <dl class="mt-3.5">
+                                        <dl
+                                            class="mt-6 divide-y divide-[var(--ui-line)] border-y border-[var(--ui-line)]"
+                                        >
                                             <div
                                                 v-for="fact in issueFacts"
                                                 :key="fact.label"
-                                                class="flex min-h-[2.875rem] items-center justify-between gap-5 border-b border-zinc-900/[0.07] py-2 text-[0.85rem]"
+                                                class="flex items-baseline justify-between gap-6 py-2.5 text-[0.8125rem]/5"
                                             >
                                                 <dt
-                                                    class="text-zinc-500 dark:text-zinc-400"
+                                                    class="text-[var(--ui-ink-3)]"
                                                 >
                                                     {{ fact.label }}
                                                 </dt>
                                                 <dd
-                                                    class="text-right font-medium text-zinc-950 dark:text-white"
+                                                    class="min-w-0 text-end font-medium text-[var(--ui-ink)]"
                                                     :class="{
                                                         numeric: fact.numeric,
                                                     }"
@@ -4794,14 +4727,13 @@ function confirmIssue(): void {
                                         </dl>
 
                                         <p
-                                            class="mt-4 flex items-center gap-2.5 rounded-lg bg-[var(--ui-wash)] px-3.5 py-2.5 text-[0.78rem] text-zinc-600 dark:text-zinc-400"
+                                            class="mt-4 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                                         >
-                                            <ShieldCheck
-                                                class="size-4 shrink-0"
-                                                aria-hidden="true"
-                                            />
-                                            Fica no histórico com o seu nome, a
-                                            hora e a assinatura do documento.
+                                            Depois de emitido, o documento já
+                                            não pode ser alterado: uma correcção
+                                            faz-se com uma nota de crédito. Fica
+                                            no histórico com o seu nome, a hora
+                                            e a assinatura do documento.
                                         </p>
 
                                         <FormField
@@ -4843,7 +4775,7 @@ function confirmIssue(): void {
                                                     .series_public_id ||
                                                 issueForm.errors.revision
                                             "
-                                            class="mt-4 rounded-[0.875rem] bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20"
+                                            class="mt-4 notice notice-critical"
                                             role="alert"
                                         >
                                             {{
@@ -4854,7 +4786,7 @@ function confirmIssue(): void {
                                         </div>
 
                                         <div
-                                            class="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center"
+                                            class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
                                         >
                                             <AppButton
                                                 variant="outline"
@@ -4863,9 +4795,6 @@ function confirmIssue(): void {
                                             >
                                                 Voltar e rever
                                             </AppButton>
-                                            <span
-                                                class="hidden flex-1 sm:block"
-                                            />
                                             <AppButton
                                                 variant="ink"
                                                 type="submit"

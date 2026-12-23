@@ -1,20 +1,12 @@
 <script setup lang="ts">
 import { Form, Head, router, useForm, usePage } from '@inertiajs/vue3';
-import {
-    Building2,
-    Check,
-    Download,
-    FileCode2,
-    Image as ImageIcon,
-    LoaderCircle,
-    LockKeyhole,
-    MapPin,
-} from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Check, LoaderCircle, LockKeyhole } from '@lucide/vue';
+import { computed, reactive, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import CompanyPaperPreview from '@/components/CompanyPaperPreview.vue';
+import type { PaperCompany } from '@/components/CompanyPaperPreview.vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
-import DateInput from '@/components/DateInput.vue';
 import FileInput from '@/components/FileInput.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
@@ -23,7 +15,6 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
-import { localIsoDate, startOfYearIsoDate } from '@/lib/dates';
 import { dashboard } from '@/routes';
 import { update as updateBankDetails } from '@/routes/company/bank-details';
 import {
@@ -33,7 +24,6 @@ import {
 } from '@/routes/company/logo';
 import { index as userGuideIndex } from '@/routes/help/guide';
 import { update as onboardingUpdate } from '@/routes/onboarding';
-import { exportMethod as saftExport } from '@/routes/saft';
 
 interface CompanyProfile {
     legal_name: string;
@@ -108,6 +98,33 @@ const regimeConfirmed = ref(false);
 
 const provinceCode = ref(props.company.province_code);
 
+/*
+ * The form sends these inputs as they are. They are bound here so the invoice
+ * beside them follows every keystroke, and so a re-render never puts an old
+ * value back over what is being typed.
+ */
+const fields = reactive({
+    legal_name: props.company.legal_name ?? '',
+    trade_name: props.company.trade_name ?? '',
+    tax_identification_number: props.company.tax_identification_number ?? '',
+    main_cae_code: props.company.main_cae_code ?? '',
+    establishment_code: props.company.establishment_code ?? '',
+    establishment_name: props.company.establishment_name ?? '',
+    address_line: props.company.address_line ?? '',
+    municipality: props.company.municipality ?? '',
+});
+const paperCompany = computed<PaperCompany>(() => ({
+    ...fields,
+    province_code: provinceCode.value ?? '',
+}));
+const editingField = ref<string | null>(null);
+
+function followFocus(event: FocusEvent): void {
+    const field = event.target as HTMLInputElement;
+
+    editingField.value = field.name || field.id.replaceAll('-', '_') || null;
+}
+
 const logoInput = ref<InstanceType<typeof FileInput> | null>(null);
 const logoForm = useForm<{ logo: File | null }>({ logo: null });
 
@@ -143,13 +160,6 @@ async function removeLogo(): Promise<void> {
         router.delete(destroyCompanyLogo.url(), { preserveScroll: true });
     }
 }
-
-const saftFrom = ref(startOfYearIsoDate());
-const saftTo = ref(localIsoDate());
-
-const saftUrl = computed(
-    () => `${saftExport.url()}?from=${saftFrom.value}&to=${saftTo.value}`,
-);
 
 /**
  * A province saved before the list existed, or before the 2024 reform, keeps
@@ -189,10 +199,10 @@ const taxRegimeOptions = computed(() =>
     <AppLayout>
         <Head title="Preparar empresa" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-8">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
+            <div class="page-shell space-y-6">
                 <PageHeader
-                    eyebrow="Configuração · Preparar empresa"
+                    eyebrow="Configuração"
                     title="Fale-nos da sua empresa"
                     description="É este NIF e esta morada que vão sair impressos em cada factura. Depois de confirmar, ligamos a sua conta à AGT."
                 >
@@ -226,7 +236,7 @@ const taxRegimeOptions = computed(() =>
 
                 <div
                     v-if="flashSuccess"
-                    class="flex items-center gap-3 rounded-2xl bg-emerald-50 p-4 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20"
+                    class="flex items-center gap-3 notice notice-positive"
                     role="status"
                 >
                     <Check class="size-5 shrink-0" aria-hidden="true" />
@@ -234,500 +244,404 @@ const taxRegimeOptions = computed(() =>
                 </div>
 
                 <div
-                    class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]"
+                    class="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_23rem]"
+                    @focusin="followFocus"
+                    @focusout="editingField = null"
                 >
-                    <Form
-                        id="company-profile"
-                        v-bind="onboardingUpdate.form()"
-                        :options="{ preserveScroll: true }"
-                        set-defaults-on-success
-                        class="space-y-8"
-                        #default="{ errors, processing, isDirty }"
-                    >
-                        <section class="rounded-2xl surface">
-                            <div
-                                class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
-                            >
-                                <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
-                                >
-                                    <Building2
-                                        class="size-5"
-                                        aria-hidden="true"
-                                    />
-                                </span>
-                                <div>
-                                    <h2
-                                        class="font-semibold text-zinc-950 dark:text-white"
-                                    >
-                                        Identidade legal
-                                    </h2>
-                                    <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Guardamos o NIF como texto para
-                                        preservar zeros iniciais e
-                                        identificadores de teste.
-                                    </p>
+                    <div class="min-w-0 space-y-6">
+                        <Form
+                            id="company-profile"
+                            v-bind="onboardingUpdate.form()"
+                            :options="{ preserveScroll: true }"
+                            set-defaults-on-success
+                            class="divide-y divide-[var(--ui-line)] rounded-xl surface"
+                            #default="{ errors, processing, isDirty }"
+                        >
+                            <section>
+                                <div class="px-5 pt-5 sm:px-7 sm:pt-6">
+                                    <div>
+                                        <h2
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
+                                        >
+                                            Identidade legal
+                                        </h2>
+                                        <p
+                                            class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                        >
+                                            Escreva os dados como estão no seu
+                                            cadastro fiscal.
+                                        </p>
+                                    </div>
                                 </div>
-                            </div>
 
-                            <fieldset
-                                :disabled="!canUpdate || processing"
-                                class="grid grid-cols-1 gap-x-6 gap-y-6 p-5 disabled:opacity-70 sm:grid-cols-6 sm:p-7"
-                            >
-                                <FormField
-                                    class="sm:col-span-4"
-                                    for="legal-name"
-                                    label="Denominação social"
-                                    :error="errors.legal_name"
-                                    ><input
-                                        id="legal-name"
-                                        name="legal_name"
-                                        type="text"
-                                        autocomplete="organization"
-                                        required
-                                        :value="company.legal_name"
-                                        class="block form-input"
-                                /></FormField>
-                                <FormField
-                                    class="sm:col-span-2"
-                                    for="tax-id"
-                                    label="NIF"
-                                    :error="errors.tax_identification_number"
-                                    ><input
-                                        id="tax-id"
-                                        name="tax_identification_number"
-                                        type="text"
-                                        inputmode="text"
-                                        required
-                                        :value="
-                                            company.tax_identification_number
-                                        "
-                                        class="block form-input font-mono uppercase"
-                                /></FormField>
-                                <FormField
-                                    class="sm:col-span-3"
-                                    for="trade-name"
-                                    label="Nome comercial"
-                                    optional
-                                    :error="errors.trade_name"
-                                    ><input
-                                        id="trade-name"
-                                        name="trade_name"
-                                        type="text"
-                                        :value="company.trade_name"
-                                        class="block form-input"
-                                /></FormField>
-                                <div class="sm:col-span-3">
-                                    <label for="tax-regime" class="field-label"
-                                        >Regime de IVA</label
-                                    >
-                                    <SelectInput
-                                        id="tax-regime"
-                                        v-model="taxRegime"
-                                        name="tax_regime"
-                                        class="mt-2"
-                                        :options="taxRegimeOptions"
-                                        placeholder="Escolha o regime do seu cadastro"
-                                        @update:model-value="
-                                            regimeConfirmed = false
-                                        "
-                                    />
-                                    <FormError :message="errors.tax_regime" />
-                                    <p
-                                        class="mt-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Consulte o seu cadastro no Portal do
-                                        Contribuinte. Não escolha pelo valor de
-                                        IVA que pretende cobrar; em caso de
-                                        dúvida, confirme com a AGT ou com o
-                                        contabilista.
-                                    </p>
-                                    <label
-                                        class="mt-3 flex items-start gap-3 text-sm/6"
-                                        for="tax-regime-confirmed"
-                                    >
-                                        <input
-                                            id="tax-regime-confirmed"
-                                            v-model="regimeConfirmed"
-                                            name="tax_regime_confirmed"
-                                            type="checkbox"
-                                            value="1"
+                                <fieldset
+                                    :disabled="!canUpdate || processing"
+                                    class="grid grid-cols-1 gap-x-4 gap-y-5 p-5 disabled:opacity-70 sm:grid-cols-6 sm:px-7 sm:pb-7"
+                                >
+                                    <FormField
+                                        class="sm:col-span-4"
+                                        for="legal-name"
+                                        label="Denominação social"
+                                        :error="errors.legal_name"
+                                        ><input
+                                            id="legal-name"
+                                            name="legal_name"
+                                            type="text"
+                                            autocomplete="organization"
                                             required
-                                            class="form-checkbox mt-1"
-                                            :aria-invalid="
-                                                !!errors.tax_regime_confirmed
+                                            v-model="fields.legal_name"
+                                            class="block form-input"
+                                    /></FormField>
+                                    <FormField
+                                        class="sm:col-span-2"
+                                        for="tax-id"
+                                        label="NIF"
+                                        :error="
+                                            errors.tax_identification_number
+                                        "
+                                        ><input
+                                            id="tax-id"
+                                            name="tax_identification_number"
+                                            type="text"
+                                            inputmode="text"
+                                            required
+                                            v-model="
+                                                fields.tax_identification_number
                                             "
-                                            aria-describedby="tax-regime-confirmed-error"
+                                            class="block form-input numeric uppercase"
+                                    /></FormField>
+                                    <FormField
+                                        class="sm:col-span-3"
+                                        for="trade-name"
+                                        label="Nome comercial"
+                                        optional
+                                        :error="errors.trade_name"
+                                        ><input
+                                            id="trade-name"
+                                            name="trade_name"
+                                            type="text"
+                                            v-model="fields.trade_name"
+                                            class="block form-input"
+                                    /></FormField>
+                                    <div class="sm:col-span-3">
+                                        <label
+                                            for="tax-regime"
+                                            class="field-label"
+                                            >Regime de IVA</label
+                                        >
+                                        <SelectInput
+                                            id="tax-regime"
+                                            v-model="taxRegime"
+                                            name="tax_regime"
+                                            class="mt-2"
+                                            :options="taxRegimeOptions"
+                                            placeholder="Escolha o regime do seu cadastro"
+                                            @update:model-value="
+                                                regimeConfirmed = false
+                                            "
                                         />
-                                        Confirmo que este é o regime do meu
-                                        cadastro fiscal.
-                                    </label>
-                                    <FormError
-                                        id="tax-regime-confirmed-error"
-                                        :message="errors.tax_regime_confirmed"
-                                    />
-                                </div>
-                                <FormField
-                                    class="sm:col-span-3"
-                                    for="cae"
-                                    label="CAE principal"
-                                    :error="errors.main_cae_code"
-                                    ><input
-                                        id="cae"
-                                        name="main_cae_code"
-                                        type="text"
-                                        required
-                                        :value="company.main_cae_code"
-                                        class="block form-input font-mono uppercase"
-                                        placeholder="Ex.: 62010"
-                                /></FormField>
-                            </fieldset>
-                        </section>
-
-                        <section class="rounded-2xl surface">
-                            <div
-                                class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
-                            >
-                                <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
-                                >
-                                    <MapPin class="size-5" aria-hidden="true" />
-                                </span>
-                                <div>
-                                    <h2
-                                        class="font-semibold text-zinc-950 dark:text-white"
-                                    >
-                                        Estabelecimento principal
-                                    </h2>
-                                    <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        É daqui que saem as suas facturas. Pode
-                                        acrescentar mais estabelecimentos quando
-                                        precisar.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <fieldset
-                                :disabled="!canUpdate || processing"
-                                class="grid grid-cols-1 gap-x-6 gap-y-6 p-5 disabled:opacity-70 sm:grid-cols-6 sm:p-7"
-                            >
-                                <FormField
-                                    class="sm:col-span-2"
-                                    for="establishment-code"
-                                    label="Código interno"
-                                    :error="errors.establishment_code"
-                                    ><input
-                                        id="establishment-code"
-                                        name="establishment_code"
-                                        type="text"
-                                        required
-                                        :value="company.establishment_code"
-                                        class="block form-input font-mono uppercase"
-                                /></FormField>
-                                <FormField
-                                    class="sm:col-span-4"
-                                    for="establishment-name"
-                                    label="Nome do estabelecimento"
-                                    :error="errors.establishment_name"
-                                    ><input
-                                        id="establishment-name"
-                                        name="establishment_name"
-                                        type="text"
-                                        required
-                                        :value="company.establishment_name"
-                                        class="block form-input"
-                                /></FormField>
-                                <FormField
-                                    class="sm:col-span-6"
-                                    for="address-line"
-                                    label="Morada"
-                                    :error="errors.address_line"
-                                    ><input
-                                        id="address-line"
-                                        name="address_line"
-                                        type="text"
-                                        autocomplete="street-address"
-                                        required
-                                        :value="company.address_line"
-                                        class="block form-input"
-                                /></FormField>
-                                <FormField
-                                    class="sm:col-span-4"
-                                    for="municipality"
-                                    label="Município"
-                                    :error="errors.municipality"
-                                    ><input
-                                        id="municipality"
-                                        name="municipality"
-                                        type="text"
-                                        required
-                                        :value="company.municipality"
-                                        class="block form-input"
-                                /></FormField>
-                                <FormField
-                                    class="sm:col-span-2"
-                                    for="province-code"
-                                    label="Província"
-                                    :error="errors.province_code"
-                                    ><SelectInput
-                                        id="province-code"
-                                        v-model="provinceCode"
-                                        name="province_code"
-                                        :options="provinceOptions"
-                                        placeholder="Escolha a província"
-                                /></FormField>
-                            </fieldset>
-
-                            <div
-                                class="flex flex-col gap-3 border-t border-zinc-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-white/10"
-                            >
-                                <p
-                                    v-if="!canUpdate"
-                                    class="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300"
-                                >
-                                    <LockKeyhole
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />
-                                    Os dados fiscais estão protegidos após a
-                                    associação do acesso à AGT. Peça apoio para
-                                    corrigir o cadastro.
-                                </p>
-                                <p
-                                    v-else
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    {{
-                                        isDirty
-                                            ? 'Existem alterações por guardar.'
-                                            : 'Confirme os dados e guarde para continuar.'
-                                    }}
-                                </p>
-                                <AppButton
-                                    variant="ink"
-                                    v-if="canUpdate"
-                                    type="submit"
-                                    :disabled="processing"
-                                >
-                                    <LoaderCircle
-                                        v-if="processing"
-                                        class="size-4 animate-spin"
-                                        aria-hidden="true"
-                                    />
-                                    {{
-                                        processing
-                                            ? 'A guardar…'
-                                            : 'Guardar perfil da empresa'
-                                    }}
-                                </AppButton>
-                            </div>
-                        </section>
-                    </Form>
-                    <aside class="self-start">
-                        <details class="rounded-2xl surface p-5">
-                            <summary
-                                class="cursor-pointer text-sm font-semibold focus-ring"
-                            >
-                                Logótipo, banco e arquivo · opcionais
-                            </summary>
-                            <p
-                                class="mt-3 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
-                                Pode tratar destas opções mais tarde. Não
-                                impedem a preparação do acesso à AGT.
-                            </p>
-                            <div class="mt-5 space-y-5">
-                                <section class="rounded-2xl surface p-5 sm:p-7">
-                                    <div class="flex gap-4">
-                                        <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                        <FormError
+                                            :message="errors.tax_regime"
+                                        />
+                                        <p
+                                            class="mt-2 text-xs/5 text-[var(--ui-ink-3)]"
                                         >
-                                            <ImageIcon
-                                                class="size-5"
-                                                aria-hidden="true"
-                                            />
-                                        </span>
-                                        <div class="min-w-0 flex-1">
-                                            <h2
-                                                class="font-semibold text-zinc-950 dark:text-white"
-                                            >
-                                                Logótipo
-                                            </h2>
-                                            <p
-                                                class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                Aparece no cabeçalho das
-                                                facturas e recibos. PNG ou JPEG
-                                                até 2 MB — cabe numa caixa de 45
-                                                × 18 mm, por isso uma marca
-                                                larga sai melhor que uma alta.
-                                            </p>
-
-                                            <div
-                                                class="mt-4 flex flex-wrap items-center gap-4"
-                                            >
-                                                <img
-                                                    v-if="company.has_logo"
-                                                    :src="logoUrl"
-                                                    alt="Logótipo actual"
-                                                    class="h-12 w-auto rounded-lg bg-white object-contain p-1 ring-1 ring-zinc-200 dark:ring-white/10"
-                                                />
-
-                                                <FileInput
-                                                    ref="logoInput"
-                                                    aria-label="Escolher o logótipo"
-                                                    accept="image/png,image/jpeg"
-                                                    @change="uploadLogo"
-                                                />
-
-                                                <button
-                                                    v-if="company.has_logo"
-                                                    type="button"
-                                                    class="rounded-xl px-3 py-2 text-sm font-semibold text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                                                    @click="removeLogo"
-                                                >
-                                                    Remover
-                                                </button>
-                                            </div>
-                                            <FormError
-                                                :message="logoForm.errors.logo"
-                                            />
-                                        </div>
-                                    </div>
-                                </section>
-
-                                <section class="rounded-2xl surface p-5 sm:p-7">
-                                    <div class="flex gap-4">
-                                        <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                            Consulte o seu cadastro no Portal do
+                                            Contribuinte. Não escolha pelo valor
+                                            de IVA que pretende cobrar; em caso
+                                            de dúvida, confirme com a AGT ou com
+                                            o contabilista.
+                                        </p>
+                                        <label
+                                            class="mt-3 flex items-start gap-3 text-sm/6"
+                                            for="tax-regime-confirmed"
                                         >
-                                            <FileCode2
-                                                class="size-5"
-                                                aria-hidden="true"
-                                            />
-                                        </span>
-                                        <div class="min-w-0 flex-1">
-                                            <h2
-                                                class="font-semibold text-zinc-950 dark:text-white"
-                                            >
-                                                Ficheiro SAF-T (AO)
-                                            </h2>
-                                            <p
-                                                class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                Exportação para arquivo e
-                                                revisão contabilística. Escolha
-                                                o período e guarde o XML.
-                                            </p>
-
-                                            <div
-                                                class="mt-4 flex flex-wrap items-end gap-3"
-                                            >
-                                                <div class="w-40">
-                                                    <label
-                                                        class="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                                                        >De</label
-                                                    >
-                                                    <DateInput
-                                                        v-model="saftFrom"
-                                                        class="mt-1.5"
-                                                        :clearable="false"
-                                                        aria-label="Início do período SAF-T"
-                                                    />
-                                                </div>
-                                                <div class="w-40">
-                                                    <label
-                                                        class="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                                                        >Até</label
-                                                    >
-                                                    <DateInput
-                                                        v-model="saftTo"
-                                                        class="mt-1.5"
-                                                        :clearable="false"
-                                                        :min-date="saftFrom"
-                                                        aria-label="Fim do período SAF-T"
-                                                    />
-                                                </div>
-                                                <AppButton
-                                                    variant="gold"
-                                                    external
-                                                    :href="saftUrl"
-                                                >
-                                                    <Download
-                                                        class="size-4"
-                                                        aria-hidden="true"
-                                                    />
-                                                    Gerar SAF-T
-                                                </AppButton>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </section>
-
-                                <section
-                                    class="rounded-2xl surface p-5 sm:p-7"
-                                    aria-labelledby="bank-details-heading"
-                                >
-                                    <h2
-                                        id="bank-details-heading"
-                                        class="font-semibold text-zinc-950 dark:text-white"
-                                    >
-                                        Dados bancários
-                                    </h2>
-                                    <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Aparecem nas facturas e notas de débito
-                                        por pagar. Indique o IBAN ou o número da
-                                        conta. Alterações aplicam-se apenas aos
-                                        próximos documentos.
-                                    </p>
-                                    <form
-                                        class="mt-5 space-y-4"
-                                        @submit.prevent="saveBankDetails"
-                                    >
-                                        <div
-                                            v-for="field in bankFields"
-                                            :key="field.name"
-                                        >
-                                            <label
-                                                :for="field.name"
-                                                class="block text-sm font-medium"
-                                                >{{ field.label }}</label
-                                            >
                                             <input
-                                                :id="field.name"
-                                                v-model="banking[field.name]"
-                                                :name="field.name"
-                                                :maxlength="field.max"
-                                                :disabled="
-                                                    !canUpdateBankDetails
-                                                "
-                                                type="text"
-                                                class="mt-2 block form-input"
+                                                id="tax-regime-confirmed"
+                                                v-model="regimeConfirmed"
+                                                name="tax_regime_confirmed"
+                                                type="checkbox"
+                                                value="1"
+                                                required
+                                                class="form-checkbox mt-1"
                                                 :aria-invalid="
-                                                    !!banking.errors[field.name]
+                                                    !!errors.tax_regime_confirmed
                                                 "
-                                                :aria-describedby="
-                                                    banking.errors[field.name]
-                                                        ? `${field.name}-error`
-                                                        : undefined
-                                                "
+                                                aria-describedby="tax-regime-confirmed-error"
                                             />
-                                            <FormError
-                                                :id="`${field.name}-error`"
-                                                :message="
-                                                    banking.errors[field.name]
-                                                "
-                                            />
-                                        </div>
+                                            Confirmo que este é o regime do meu
+                                            cadastro fiscal.
+                                        </label>
+                                        <FormError
+                                            id="tax-regime-confirmed-error"
+                                            :message="
+                                                errors.tax_regime_confirmed
+                                            "
+                                        />
+                                    </div>
+                                    <FormField
+                                        class="sm:col-span-3"
+                                        for="cae"
+                                        label="CAE principal"
+                                        :error="errors.main_cae_code"
+                                        ><input
+                                            id="cae"
+                                            name="main_cae_code"
+                                            type="text"
+                                            required
+                                            v-model="fields.main_cae_code"
+                                            class="block form-input numeric uppercase"
+                                            placeholder="Ex.: 62010"
+                                    /></FormField>
+                                </fieldset>
+                            </section>
+
+                            <section>
+                                <div class="px-5 pt-5 sm:px-7 sm:pt-6">
+                                    <div>
+                                        <h2
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
+                                        >
+                                            Estabelecimento principal
+                                        </h2>
+                                        <p
+                                            class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                        >
+                                            É daqui que saem as suas facturas.
+                                            Pode acrescentar mais
+                                            estabelecimentos quando precisar.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <fieldset
+                                    :disabled="!canUpdate || processing"
+                                    class="grid grid-cols-1 gap-x-4 gap-y-5 p-5 disabled:opacity-70 sm:grid-cols-6 sm:px-7 sm:pb-7"
+                                >
+                                    <FormField
+                                        class="sm:col-span-2"
+                                        for="establishment-code"
+                                        label="Código interno"
+                                        :error="errors.establishment_code"
+                                        ><input
+                                            id="establishment-code"
+                                            name="establishment_code"
+                                            type="text"
+                                            required
+                                            v-model="fields.establishment_code"
+                                            class="block form-input numeric uppercase"
+                                    /></FormField>
+                                    <FormField
+                                        class="sm:col-span-4"
+                                        for="establishment-name"
+                                        label="Nome do estabelecimento"
+                                        :error="errors.establishment_name"
+                                        ><input
+                                            id="establishment-name"
+                                            name="establishment_name"
+                                            type="text"
+                                            required
+                                            v-model="fields.establishment_name"
+                                            class="block form-input"
+                                    /></FormField>
+                                    <FormField
+                                        class="sm:col-span-6"
+                                        for="address-line"
+                                        label="Morada"
+                                        :error="errors.address_line"
+                                        ><input
+                                            id="address-line"
+                                            name="address_line"
+                                            type="text"
+                                            autocomplete="street-address"
+                                            required
+                                            v-model="fields.address_line"
+                                            class="block form-input"
+                                    /></FormField>
+                                    <FormField
+                                        class="sm:col-span-4"
+                                        for="municipality"
+                                        label="Município"
+                                        :error="errors.municipality"
+                                        ><input
+                                            id="municipality"
+                                            name="municipality"
+                                            type="text"
+                                            required
+                                            v-model="fields.municipality"
+                                            class="block form-input"
+                                    /></FormField>
+                                    <FormField
+                                        class="sm:col-span-2"
+                                        for="province-code"
+                                        label="Província"
+                                        :error="errors.province_code"
+                                        ><SelectInput
+                                            id="province-code"
+                                            v-model="provinceCode"
+                                            name="province_code"
+                                            :options="provinceOptions"
+                                            placeholder="Escolha a província"
+                                    /></FormField>
+                                </fieldset>
+
+                                <div
+                                    class="flex flex-col gap-3 border-t border-[var(--ui-line)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7"
+                                >
+                                    <p
+                                        v-if="!canUpdate"
+                                        class="flex items-center gap-2 text-sm text-[var(--ui-warning)]"
+                                    >
+                                        <LockKeyhole
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />
+                                        Os dados fiscais estão protegidos após a
+                                        associação do acesso à AGT. Peça apoio
+                                        para corrigir o cadastro.
+                                    </p>
+                                    <p
+                                        v-else
+                                        class="text-xs text-[var(--ui-ink-3)]"
+                                    >
+                                        {{
+                                            isDirty
+                                                ? 'Existem alterações por guardar.'
+                                                : 'Confirme os dados e guarde para continuar.'
+                                        }}
+                                    </p>
+                                    <AppButton
+                                        variant="ink"
+                                        v-if="canUpdate"
+                                        type="submit"
+                                        :disabled="processing"
+                                    >
+                                        <LoaderCircle
+                                            v-if="processing"
+                                            class="size-4 animate-spin"
+                                            aria-hidden="true"
+                                        />
+                                        {{
+                                            processing
+                                                ? 'A guardar…'
+                                                : 'Guardar perfil da empresa'
+                                        }}
+                                    </AppButton>
+                                </div>
+                            </section>
+                        </Form>
+
+                        <!-- Nothing here holds up the first invoice. -->
+                        <div
+                            class="divide-y divide-[var(--ui-line)] rounded-xl surface"
+                        >
+                            <section class="p-5 sm:px-7 sm:py-6">
+                                <div class="min-w-0 flex-1">
+                                    <h2
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        Logótipo
+                                    </h2>
+                                    <p
+                                        class="mt-0.5 max-w-xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                    >
+                                        Aparece no cabeçalho das facturas e
+                                        recibos. PNG ou JPEG até 2 MB. Uma marca
+                                        larga sai melhor do que uma alta.
+                                    </p>
+
+                                    <div
+                                        class="mt-4 flex flex-wrap items-center gap-4"
+                                    >
+                                        <img
+                                            v-if="company.has_logo"
+                                            :src="logoUrl"
+                                            alt="Logótipo actual"
+                                            class="h-12 w-auto rounded-lg bg-white object-contain p-1 ring-1 ring-[var(--ui-line)]"
+                                        />
+
+                                        <FileInput
+                                            ref="logoInput"
+                                            aria-label="Escolher o logótipo"
+                                            accept="image/png,image/jpeg"
+                                            @change="uploadLogo"
+                                        />
+
+                                        <button
+                                            v-if="company.has_logo"
+                                            type="button"
+                                            class="rounded-lg px-3 py-2 text-[0.8125rem] font-medium text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                            @click="removeLogo"
+                                        >
+                                            Remover
+                                        </button>
+                                    </div>
+                                    <FormError
+                                        :message="logoForm.errors.logo"
+                                    />
+                                </div>
+                            </section>
+                            <section
+                                class="p-5 sm:px-7 sm:py-6"
+                                aria-labelledby="bank-details-heading"
+                            >
+                                <h2
+                                    id="bank-details-heading"
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
+                                >
+                                    Dados bancários
+                                </h2>
+                                <p
+                                    class="mt-0.5 max-w-xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                >
+                                    Aparecem nas facturas e notas de débito por
+                                    pagar. Indique o IBAN ou o número da conta.
+                                    Alterações aplicam-se apenas aos próximos
+                                    documentos.
+                                </p>
+                                <form
+                                    class="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-2"
+                                    @submit.prevent="saveBankDetails"
+                                >
+                                    <div
+                                        v-for="field in bankFields"
+                                        :key="field.name"
+                                    >
+                                        <label
+                                            :for="field.name"
+                                            class="field-label"
+                                            >{{ field.label }}</label
+                                        >
+                                        <input
+                                            :id="field.name"
+                                            v-model="banking[field.name]"
+                                            :name="field.name"
+                                            :maxlength="field.max"
+                                            :disabled="!canUpdateBankDetails"
+                                            type="text"
+                                            class="mt-2 block form-input"
+                                            :aria-invalid="
+                                                !!banking.errors[field.name]
+                                            "
+                                            :aria-describedby="
+                                                banking.errors[field.name]
+                                                    ? `${field.name}-error`
+                                                    : undefined
+                                            "
+                                        />
+                                        <FormError
+                                            :id="`${field.name}-error`"
+                                            :message="
+                                                banking.errors[field.name]
+                                            "
+                                        />
+                                    </div>
+                                    <div
+                                        v-if="canUpdateBankDetails"
+                                        class="flex justify-end sm:col-span-2"
+                                    >
                                         <AppButton
-                                            variant="gold"
-                                            v-if="canUpdateBankDetails"
+                                            variant="outline"
                                             type="submit"
                                             :disabled="banking.processing"
                                         >
@@ -737,15 +651,30 @@ const taxRegimeOptions = computed(() =>
                                                     : 'Guardar dados bancários'
                                             }}
                                         </AppButton>
-                                        <p v-else class="text-sm text-zinc-500">
-                                            Um administrador pode configurar os
-                                            dados bancários depois de guardar o
-                                            perfil da empresa.
-                                        </p>
-                                    </form>
-                                </section>
-                            </div>
-                        </details>
+                                    </div>
+                                    <p
+                                        v-else
+                                        class="text-sm text-[var(--ui-ink-3)]"
+                                    >
+                                        Um administrador pode configurar os
+                                        dados bancários depois de guardar o
+                                        perfil da empresa.
+                                    </p>
+                                </form>
+                            </section>
+                        </div>
+                    </div>
+
+                    <aside
+                        class="xl:sticky xl:top-20"
+                        aria-label="Exemplo da sua factura"
+                    >
+                        <CompanyPaperPreview
+                            :company="paperCompany"
+                            :bank="banking"
+                            :logo-url="company.has_logo ? logoUrl : null"
+                            :editing="editingField"
+                        />
                     </aside>
                 </div>
             </div>

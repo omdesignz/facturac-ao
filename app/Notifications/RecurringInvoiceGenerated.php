@@ -52,7 +52,7 @@ class RecurringInvoiceGenerated extends WorkspaceNotification
             ? 'Já seguiu para a AGT.'
             : 'Reveja antes de emitir.';
 
-        return "{$this->customerName} · {$amount} {$this->currencyCode}. {$tail}";
+        return "{$this->customerName} · {$amount} {$this->currencyLabel($this->currencyCode)}. {$tail}";
     }
 
     public function url(): ?string

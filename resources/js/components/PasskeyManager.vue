@@ -138,23 +138,19 @@ async function remove(passkey: Passkey): Promise<void> {
 </script>
 
 <template>
-    <section class="overflow-clip rounded-2xl surface">
+    <section class="overflow-clip rounded-xl surface">
         <div
-            class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+            class="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
         >
             <div class="flex gap-4">
                 <span
-                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                 >
                     <Fingerprint class="size-5" aria-hidden="true" />
                 </span>
                 <div>
-                    <h2 class="font-semibold text-zinc-950 dark:text-white">
-                        Passkeys
-                    </h2>
-                    <p
-                        class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
+                    <h2 class="font-semibold text-[var(--ui-ink)]">Passkeys</h2>
+                    <p class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]">
                         Entre com a impressão digital, o rosto ou o PIN do
                         aparelho, sem escrever a palavra-passe. A chave nunca
                         sai do seu dispositivo, por isso não há nada que possa
@@ -163,6 +159,7 @@ async function remove(passkey: Passkey): Promise<void> {
                 </div>
             </div>
             <StatusBadge
+                class="shrink-0"
                 :label="
                     props.passkeys.length > 0
                         ? `${props.passkeys.length} ${props.passkeys.length === 1 ? 'registada' : 'registadas'}`
@@ -173,9 +170,7 @@ async function remove(passkey: Passkey): Promise<void> {
         </div>
 
         <div v-if="!isSupported" class="p-6">
-            <p
-                class="rounded-xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
-            >
+            <p class="notice notice-warning">
                 Este navegador não suporta passkeys. Experimente o Chrome, o
                 Safari ou o Edge actualizados, num aparelho com bloqueio de ecrã
                 activo.
@@ -186,7 +181,7 @@ async function remove(passkey: Passkey): Promise<void> {
             <ul
                 v-if="props.passkeys.length > 0"
                 role="list"
-                class="divide-y divide-zinc-100 px-6 dark:divide-white/10"
+                class="divide-y divide-[var(--ui-line)] px-6"
             >
                 <li
                     v-for="passkey in props.passkeys"
@@ -195,13 +190,11 @@ async function remove(passkey: Passkey): Promise<void> {
                 >
                     <div class="min-w-0">
                         <p
-                            class="truncate text-sm font-semibold text-zinc-900 dark:text-white"
+                            class="truncate text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             {{ passkey.name }}
                         </p>
-                        <p
-                            class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-0.5 text-xs text-[var(--ui-ink-3)]">
                             Criada a {{ formatDate(passkey.created_at) }} ·
                             Última utilização:
                             {{ formatDate(passkey.last_used_at) }}
@@ -210,7 +203,7 @@ async function remove(passkey: Passkey): Promise<void> {
                     <button
                         type="button"
                         :aria-label="`Remover a passkey ${passkey.name}`"
-                        class="tap-target inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-rose-700 focus-ring transition hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-400/10"
+                        class="tap-target inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[var(--ui-critical)] focus-ring transition hover:bg-[var(--ui-critical-wash)] disabled:opacity-50"
                         :disabled="deletingId === passkey.id"
                         @click="remove(passkey)"
                     >
@@ -260,14 +253,14 @@ async function remove(passkey: Passkey): Promise<void> {
                 </div>
                 <p
                     id="passkey-name-hint"
-                    class="mt-2 text-xs text-zinc-500 dark:text-zinc-400"
+                    class="mt-2 text-xs text-[var(--ui-ink-3)]"
                 >
                     Deixe em branco para usar “{{ suggestedName }}”.
                 </p>
                 <p
                     v-if="shownError"
                     id="passkey-name-error"
-                    class="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                    class="mt-2 text-sm text-[var(--ui-critical)]"
                     role="alert"
                 >
                     {{ shownError }}

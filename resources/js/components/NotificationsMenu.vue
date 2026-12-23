@@ -75,11 +75,11 @@ const attentionCount = computed(
 
 /** The same tones as the status pills, so a red here means what red means there. */
 const toneChip: Record<string, string> = {
-    critical: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
-    warning: 'bg-orange-500/10 text-orange-700 dark:text-orange-300',
+    critical: 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
+    warning:
+        'bg-[color-mix(in_oklch,var(--ui-warning)_13%,transparent)] text-[var(--ui-warning)]',
     success: 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]',
-    neutral:
-        'bg-zinc-900/[0.05] text-zinc-600 dark:bg-white/10 dark:text-zinc-300',
+    neutral: 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]',
 };
 
 const toneIcon: Record<string, Component> = {
@@ -95,7 +95,7 @@ const toneIcon: Record<string, Component> = {
  * around it would clip one drawn outside.
  */
 const itemClass =
-    'flex w-full gap-3 menu-item text-left hover:bg-zinc-900/[0.04] focus-visible:bg-zinc-900/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06] dark:focus-visible:outline-brand-300';
+    'flex w-full gap-3 menu-item text-left hover:bg-[var(--ui-wash)] focus-visible:bg-[var(--ui-well)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-ink)]';
 
 function openNotification(id: string): void {
     router.post(markNotificationRead.url({ notification: id }));
@@ -132,7 +132,7 @@ function markEverythingRead(): void {
     -->
     <Popover class="relative max-sm:static">
         <PopoverButton
-            class="relative icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+            class="relative icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
         >
             <span class="sr-only">
                 Ver notificações{{
@@ -142,7 +142,7 @@ function markEverythingRead(): void {
             <Bell class="size-5" aria-hidden="true" />
             <span
                 v-if="attentionCount > 0"
-                class="absolute top-2 right-2 size-2 rounded-full bg-accent-400 ring-2 ring-stone-50 dark:ring-zinc-950"
+                class="absolute top-2 right-2 size-2 rounded-full bg-accent-400 ring-2 ring-[var(--ui-line)]"
                 aria-hidden="true"
             />
         </PopoverButton>
@@ -159,18 +159,18 @@ function markEverythingRead(): void {
                 class="absolute z-20 flex max-h-[min(34rem,calc(100dvh-6rem))] origin-top flex-col overflow-clip menu-panel max-sm:inset-x-4 max-sm:inset-bs-[calc(100%+0.5rem)] sm:inset-e-0 sm:inset-bs-full sm:mbs-2.5 sm:w-96 sm:origin-top-right"
             >
                 <div class="flex shrink-0 items-baseline gap-3 px-5 pt-4 pb-3">
-                    <p class="flex-1 text-[0.9375rem] font-semibold">
+                    <p class="flex-1 text-sm font-semibold">
                         Notificações
                         <span
                             v-if="(notifications?.unread ?? 0) > 0"
-                            class="ml-1 numeric text-sm font-normal text-zinc-500 dark:text-zinc-400"
+                            class="ml-1 numeric text-sm font-normal text-[var(--ui-ink-3)]"
                             >{{ notifications?.unread }}</span
                         >
                     </p>
                     <button
                         v-if="(notifications?.unread ?? 0) > 0"
                         type="button"
-                        class="tap-target rounded-full text-xs font-medium text-zinc-500 underline-offset-4 focus-ring hover:text-zinc-900 hover:underline dark:text-zinc-400 dark:hover:text-white"
+                        class="tap-target rounded-full text-xs font-medium text-[var(--ui-ink-3)] underline-offset-4 focus-ring hover:text-[var(--ui-ink)] hover:underline"
                         @click="markEverythingRead"
                     >
                         Marcar todas como lidas
@@ -182,7 +182,7 @@ function markEverythingRead(): void {
                 >
                     <template v-if="attentionItems.length > 0">
                         <p
-                            class="px-3 pt-1 pb-1.5 eyebrow text-zinc-500 dark:text-zinc-400"
+                            class="px-3 pt-1 pb-1.5 eyebrow text-[var(--ui-ink-3)]"
                         >
                             A precisar de decisão
                         </p>
@@ -196,7 +196,7 @@ function markEverythingRead(): void {
                             <span
                                 :class="[
                                     toneChip.warning,
-                                    'mt-0.5 grid size-8 shrink-0 place-items-center rounded-full',
+                                    'mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg',
                                 ]"
                             >
                                 <TriangleAlert
@@ -209,14 +209,14 @@ function markEverythingRead(): void {
                                     item.title
                                 }}</span>
                                 <span
-                                    class="mt-0.5 block text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-0.5 block text-xs/5 text-[var(--ui-ink-3)]"
                                     >{{ item.detail }}</span
                                 >
                             </span>
                         </Link>
                         <p
                             v-if="(notifications?.recent?.length ?? 0) > 0"
-                            class="px-3 pt-3 pb-1.5 eyebrow text-zinc-500 dark:text-zinc-400"
+                            class="px-3 pt-3 pb-1.5 eyebrow text-[var(--ui-ink-3)]"
                         >
                             Recentes
                         </p>
@@ -235,12 +235,12 @@ function markEverythingRead(): void {
                         <span
                             :class="[
                                 toneChip[entry.tone] ?? toneChip.neutral,
-                                'mt-0.5 grid size-8 shrink-0 place-items-center rounded-full',
+                                'mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg',
                             ]"
                         >
                             <component
                                 :is="toneIcon[entry.tone] ?? Bell"
-                                class="size-4"
+                                class="size-3.5"
                                 aria-hidden="true"
                             />
                         </span>
@@ -250,7 +250,7 @@ function markEverythingRead(): void {
                                     class="min-w-0 flex-1 truncate text-sm"
                                     :class="
                                         entry.read
-                                            ? 'font-medium text-zinc-700 dark:text-zinc-300'
+                                            ? 'font-medium text-[var(--ui-ink-2)]'
                                             : 'font-semibold'
                                     "
                                     ><span v-if="!entry.read" class="sr-only"
@@ -258,12 +258,12 @@ function markEverythingRead(): void {
                                     >{{ entry.title }}</span
                                 >
                                 <span
-                                    class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
+                                    class="shrink-0 text-xs text-[var(--ui-ink-3)]"
                                     >{{ relativeTime(entry.created_at) }}</span
                                 >
                             </span>
                             <span
-                                class="mt-0.5 line-clamp-2 block text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                class="mt-0.5 line-clamp-2 block text-xs/5 text-[var(--ui-ink-3)]"
                                 >{{ entry.body }}</span
                             >
                         </span>
@@ -279,7 +279,7 @@ function markEverythingRead(): void {
                             (notifications?.recent?.length ?? 0) === 0 &&
                             attentionItems.length === 0
                         "
-                        class="px-6 py-8 text-center text-xs/5 text-zinc-500 dark:text-zinc-400"
+                        class="px-6 py-8 text-center text-xs/5 text-[var(--ui-ink-3)]"
                     >
                         Ainda não há nada aqui. Avisamos quando a AGT responder,
                         quando uma factura vencer e quando uma avença gerar.
@@ -288,7 +288,7 @@ function markEverythingRead(): void {
 
                 <Link
                     :href="notificationsIndex.url()"
-                    class="flex shrink-0 items-center justify-center gap-1.5 border-t border-zinc-900/[0.06] px-5 py-3 text-sm font-semibold hover:bg-zinc-900/[0.04] focus-visible:bg-zinc-900/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 dark:border-white/10 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06] dark:focus-visible:outline-brand-300"
+                    class="flex shrink-0 items-center justify-center gap-1.5 border-t border-[var(--ui-line)] px-5 py-3 text-sm font-semibold hover:bg-[var(--ui-wash)] focus-visible:bg-[var(--ui-well)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ui-ink)]"
                     @click="close()"
                 >
                     Ver todas

@@ -23,6 +23,7 @@ import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import GoogleMark from '@/components/GoogleMark.vue';
 import OneTimeCodeInput from '@/components/OneTimeCodeInput.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import PasskeyManager from '@/components/PasskeyManager.vue';
 import type { Passkey } from '@/components/PasskeyManager.vue';
 import SelectInput from '@/components/SelectInput.vue';
@@ -274,11 +275,15 @@ watch(
     <AppLayout>
         <Head title="Segurança da conta" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-8">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
+            <div class="page-shell space-y-6">
                 <AccountSettingsNav />
-                <header>
-                    <div class="flex flex-wrap items-center gap-2">
+                <PageHeader
+                    eyebrow="Conta"
+                    title="Segurança da conta"
+                    description="Como entra, onde tem sessão aberta e o que quer receber."
+                >
+                    <template #meta>
                         <StatusBadge
                             :label="
                                 passkeys.length > 0
@@ -295,295 +300,25 @@ watch(
                             "
                             :tone="twoFactor.confirmed ? 'success' : 'warning'"
                         />
-                    </div>
-                    <h1
-                        class="mt-4 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                    >
-                        Segurança da conta
-                    </h1>
-                    <p
-                        class="mt-3 max-w-2xl text-sm/6 text-zinc-600 dark:text-zinc-400"
-                    >
-                        Este ecrã exige confirmação recente da palavra-passe.
-                        Segredos TOTP e códigos de recuperação nunca são
-                        enviados para a AGT.
-                    </p>
-                </header>
+                    </template>
+                </PageHeader>
 
-                <section
-                    v-if="workSessionPreference.enabled"
-                    class="overflow-hidden rounded-2xl surface"
-                >
+                <section class="overflow-hidden rounded-xl surface">
                     <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+                        class="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
                     >
                         <div class="flex gap-4">
                             <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
-                            >
-                                <Timer class="size-5" aria-hidden="true" />
-                            </span>
-                            <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    Sessão de trabalho
-                                </h2>
-                                <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Cada sessão dura um tempo fixo, contado pelo
-                                    servidor. Não é reiniciada por actualizar a
-                                    página nem por continuar a trabalhar — no
-                                    fim, avisamos antes de fechar.
-                                </p>
-                            </div>
-                        </div>
-                        <StatusBadge
-                            :label="`${workSessionPreference.minutes} min`"
-                            tone="info"
-                        />
-                    </div>
-
-                    <div
-                        class="flex flex-col gap-4 p-6 sm:flex-row sm:items-end"
-                    >
-                        <FormField
-                            class="w-full sm:max-w-xs"
-                            for="work-session-minutes"
-                            label="Duração"
-                            :error="workSessionForm.errors.work_session_minutes"
-                            ><SelectInput
-                                id="work-session-minutes"
-                                v-model="workSessionForm.work_session_minutes"
-                                :options="workSessionOptions"
-                        /></FormField>
-                        <AppButton
-                            variant="ink"
-                            :disabled="workSessionForm.processing"
-                            @click="saveWorkSession"
-                        >
-                            <LoaderCircle
-                                v-if="workSessionForm.processing"
-                                class="size-4 animate-spin"
-                                aria-hidden="true"
-                            />
-                            Guardar
-                        </AppButton>
-                    </div>
-                    <p
-                        class="px-6 pb-6 text-xs text-zinc-500 dark:text-zinc-400"
-                    >
-                        Guardar começa já uma sessão nova com a duração
-                        escolhida.
-                    </p>
-                </section>
-
-                <section class="overflow-hidden rounded-2xl surface">
-                    <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
-                    >
-                        <div class="flex gap-4">
-                            <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
-                            >
-                                <Bell class="size-5" aria-hidden="true" />
-                            </span>
-                            <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    Notificações
-                                </h2>
-                                <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                >
-                                    O que quer saber, e por onde. Os acessos do
-                                    suporte à sua conta chegam sempre — não é
-                                    uma preferência.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="overflow-x-auto">
-                        <DataTable
-                            ><template #head>
-                                <th>Tema</th>
-                                <th class="text-center">Na aplicação</th>
-                                <th class="text-center">Por email</th>
-                            </template>
-                            <tr
-                                v-for="topic in notificationTopics"
-                                :key="topic.value"
-                            >
-                                <td>
-                                    <p
-                                        class="font-medium text-zinc-950 dark:text-white"
-                                    >
-                                        {{ topic.label }}
-                                    </p>
-                                    <p
-                                        class="mt-0.5 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        {{ topic.description }}
-                                    </p>
-                                </td>
-                                <td class="text-center">
-                                    <input
-                                        v-model="
-                                            notificationForm.topics[topic.value]
-                                                .database
-                                        "
-                                        type="checkbox"
-                                        :aria-label="`${topic.label} na aplicação`"
-                                        class="form-checkbox"
-                                    />
-                                </td>
-                                <td class="text-center">
-                                    <input
-                                        v-model="
-                                            notificationForm.topics[topic.value]
-                                                .mail
-                                        "
-                                        type="checkbox"
-                                        :aria-label="`${topic.label} por email`"
-                                        class="form-checkbox"
-                                    />
-                                </td>
-                            </tr>
-                        </DataTable>
-                    </div>
-
-                    <div
-                        class="flex items-center justify-end border-t border-zinc-100 p-6 dark:border-white/10"
-                    >
-                        <AppButton
-                            variant="ink"
-                            :disabled="notificationForm.processing"
-                            @click="saveNotificationPreferences"
-                        >
-                            <LoaderCircle
-                                v-if="notificationForm.processing"
-                                class="size-4 animate-spin"
-                                aria-hidden="true"
-                            />
-                            Guardar preferências
-                        </AppButton>
-                    </div>
-                </section>
-
-                <section class="overflow-hidden rounded-2xl surface">
-                    <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
-                    >
-                        <div class="flex gap-4">
-                            <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
-                            >
-                                <MonitorSmartphone
-                                    class="size-5"
-                                    aria-hidden="true"
-                                />
-                            </span>
-                            <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    Sessões abertas
-                                </h2>
-                                <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Onde a sua conta está aberta neste momento.
-                                    Se não reconhecer um dispositivo, termine-o
-                                    e mude a palavra-passe.
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            v-if="sessions.length > 1"
-                            type="button"
-                            class="w-fit shrink-0 rounded-xl px-3.5 py-2 text-sm font-semibold text-zinc-700 ring-1 ring-zinc-300 focus-ring transition hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5"
-                            @click="endOtherSessions"
-                        >
-                            Terminar as outras
-                        </button>
-                    </div>
-
-                    <ul class="divide-y divide-zinc-100 dark:divide-white/10">
-                        <li
-                            v-for="session in sessions"
-                            :key="session.id"
-                            class="flex items-center justify-between gap-4 p-6"
-                        >
-                            <div class="min-w-0">
-                                <p
-                                    class="flex flex-wrap items-center gap-2 text-sm font-medium text-zinc-950 dark:text-white"
-                                >
-                                    {{ session.browser }} no
-                                    {{ session.platform }}
-                                    <StatusBadge
-                                        v-if="session.is_current"
-                                        label="Este dispositivo"
-                                        tone="success"
-                                    />
-                                </p>
-                                <p
-                                    class="mt-1 numeric text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    {{
-                                        session.ip_address ??
-                                        'Endereço desconhecido'
-                                    }}
-                                    ·
-                                    {{ formatDateTime(session.last_active_at) }}
-                                </p>
-                            </div>
-
-                            <button
-                                v-if="!session.is_current"
-                                type="button"
-                                class="icon-button shrink-0 text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                                @click="endSession(session)"
-                            >
-                                <span class="sr-only"
-                                    >Terminar a sessão em
-                                    {{ session.browser }}</span
-                                >
-                                <LogOut class="size-4" aria-hidden="true" />
-                            </button>
-                        </li>
-                    </ul>
-
-                    <p
-                        v-if="sessions.length === 0"
-                        class="px-6 pb-6 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
-                        Não há registo de sessões para mostrar.
-                    </p>
-                </section>
-
-                <PasskeyManager :passkeys="passkeys" />
-
-                <section class="overflow-hidden rounded-2xl surface">
-                    <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
-                    >
-                        <div class="flex gap-4">
-                            <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                             >
                                 <Smartphone class="size-5" aria-hidden="true" />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Autenticação de dois factores
                                 </h2>
                                 <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Use qualquer aplicação compatível com TOTP.
                                     Para proprietários, administradores e
@@ -594,6 +329,7 @@ watch(
                             </div>
                         </div>
                         <StatusBadge
+                            class="shrink-0"
                             :label="
                                 twoFactor.confirmed
                                     ? 'Protegida'
@@ -608,7 +344,7 @@ watch(
                     <div v-if="!twoFactor.enabled" class="p-6">
                         <div
                             v-if="twoFactor.required_for_role"
-                            class="mb-5 flex gap-3 rounded-xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                            class="mb-5 flex gap-3 notice notice-warning"
                         >
                             <LockKeyhole
                                 class="mt-0.5 size-5 shrink-0"
@@ -644,11 +380,11 @@ watch(
                         class="grid grid-cols-1 gap-8 p-6 lg:grid-cols-[13rem_minmax(0,1fr)]"
                     >
                         <div
-                            class="grid min-h-52 place-items-center rounded-2xl bg-white p-3 ring-1 ring-zinc-200 dark:ring-white/10"
+                            class="grid min-h-52 place-items-center rounded-2xl bg-white p-3 ring-1 ring-[var(--ui-line)]"
                         >
                             <LoaderCircle
                                 v-if="qrRequest.processing"
-                                class="size-6 animate-spin text-brand-700"
+                                class="size-6 animate-spin text-[var(--ui-ink-2)]"
                                 aria-label="A carregar código QR"
                             />
                             <div
@@ -660,7 +396,7 @@ watch(
                             <button
                                 v-else
                                 type="button"
-                                class="text-sm font-semibold text-brand-700 dark:text-brand-300"
+                                class="text-sm font-semibold text-[var(--ui-ink-2)]"
                                 @click="loadQrCode"
                             >
                                 Carregar código QR
@@ -672,12 +408,12 @@ watch(
                                 Passo final
                             </p>
                             <h3
-                                class="mt-2 text-lg font-semibold text-zinc-950 dark:text-white"
+                                class="mt-2 text-lg font-semibold text-[var(--ui-ink)]"
                             >
                                 Leia o QR e confirme o código
                             </h3>
                             <ol
-                                class="mt-4 space-y-2 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                class="mt-4 space-y-2 text-sm/6 text-[var(--ui-ink-2)]"
                             >
                                 <li>
                                     1. Adicione uma nova conta na aplicação
@@ -733,7 +469,7 @@ watch(
                                 <button
                                     type="submit"
                                     :disabled="processing"
-                                    class="inline-flex items-center gap-2 text-sm font-semibold text-zinc-500 transition hover:text-rose-700 disabled:opacity-60 dark:text-zinc-400 dark:hover:text-rose-300"
+                                    class="inline-flex items-center gap-2 text-sm font-semibold text-[var(--ui-ink-3)] transition hover:text-[var(--ui-critical)] disabled:opacity-60"
                                 >
                                     <ShieldOff
                                         class="size-4"
@@ -746,9 +482,7 @@ watch(
                     </div>
 
                     <div v-else class="p-6">
-                        <div
-                            class="flex gap-3 rounded-xl bg-emerald-50 p-4 text-sm/6 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-200 dark:ring-emerald-400/20"
-                        >
+                        <div class="flex gap-3 notice notice-positive">
                             <ShieldCheck
                                 class="mt-0.5 size-5 shrink-0"
                                 aria-hidden="true"
@@ -785,7 +519,7 @@ watch(
                                 <button
                                     type="submit"
                                     :disabled="processing"
-                                    class="flex h-10 items-center justify-center gap-2 rounded-full px-[1.125rem] text-sm font-semibold text-rose-700 ring-1 ring-rose-200 transition ring-inset hover:bg-rose-50 disabled:opacity-60 dark:text-rose-300 dark:ring-rose-400/20 dark:hover:bg-rose-400/10"
+                                    class="flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] transition ring-inset hover:bg-[var(--ui-critical-wash)] disabled:opacity-60 pointer-coarse:h-11"
                                 >
                                     <ShieldOff
                                         class="size-4"
@@ -798,7 +532,7 @@ watch(
 
                         <div
                             v-if="recoveryCodeList.length > 0"
-                            class="mt-6 rounded-2xl bg-zinc-950 p-5 text-white ring-1 ring-zinc-800"
+                            class="dark mt-6 rounded-2xl bg-[#161616] p-5 text-white"
                         >
                             <div
                                 class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
@@ -807,7 +541,9 @@ watch(
                                     <h3 class="font-semibold">
                                         Códigos de recuperação
                                     </h3>
-                                    <p class="mt-1 text-xs/5 text-zinc-400">
+                                    <p
+                                        class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
+                                    >
                                         Guarde-os fora deste dispositivo. Cada
                                         código só funciona uma vez.
                                     </p>
@@ -819,7 +555,7 @@ watch(
                                 >
                                     <Check
                                         v-if="copied"
-                                        class="size-4 text-emerald-300"
+                                        class="size-4 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     <Copy
@@ -836,7 +572,7 @@ watch(
                                 <code
                                     v-for="code in recoveryCodeList"
                                     :key="code"
-                                    class="rounded-lg bg-white/5 px-3 py-2 font-mono text-sm text-zinc-200"
+                                    class="rounded-lg bg-white/5 px-3 py-2 font-mono text-sm text-[var(--ui-ink-3)]"
                                     >{{ code }}</code
                                 >
                             </div>
@@ -849,7 +585,7 @@ watch(
                                 <button
                                     type="submit"
                                     :disabled="processing"
-                                    class="flex items-center gap-2 text-xs font-semibold text-accent-400 hover:text-amber-200 disabled:opacity-60"
+                                    class="flex items-center gap-2 text-xs font-semibold text-accent-400 hover:text-accent-300 disabled:opacity-60"
                                 >
                                     <RefreshCw
                                         class="size-4"
@@ -862,13 +598,13 @@ watch(
                     </div>
                 </section>
 
-                <section class="rounded-2xl surface p-6">
-                    <h2 class="font-semibold text-zinc-950 dark:text-white">
+                <PasskeyManager :passkeys="passkeys" />
+
+                <section class="rounded-xl surface p-6">
+                    <h2 class="font-semibold text-[var(--ui-ink)]">
                         Para emitir documentos
                     </h2>
-                    <p
-                        class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
+                    <p class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]">
                         Vale para toda a empresa: facturas, recibos, notas,
                         guias e vendas no ponto de venda, na web e no telemóvel.
                         A palavra-passe continua a ser pedida antes de emitir.
@@ -905,24 +641,22 @@ watch(
                     </div>
                 </section>
 
-                <section class="rounded-2xl surface p-6">
+                <section class="rounded-xl surface p-6">
                     <div
                         class="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between"
                     >
                         <div class="flex gap-4">
                             <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-zinc-100 dark:bg-white/5"
+                                class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)]"
                             >
                                 <GoogleMark />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Conta Google
                                 </h2>
                                 <p
-                                    class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     {{
                                         socialConnections.google
@@ -933,6 +667,7 @@ watch(
                             </div>
                         </div>
                         <StatusBadge
+                            class="shrink-0"
                             :label="
                                 socialConnections.google
                                     ? 'Ligada'
@@ -942,6 +677,253 @@ watch(
                                 socialConnections.google ? 'success' : 'neutral'
                             "
                         />
+                    </div>
+                </section>
+
+                <section
+                    v-if="workSessionPreference.enabled"
+                    class="overflow-hidden rounded-xl surface"
+                >
+                    <div
+                        class="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
+                    >
+                        <div class="flex gap-4">
+                            <span
+                                class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                            >
+                                <Timer class="size-5" aria-hidden="true" />
+                            </span>
+                            <div>
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
+                                    Sessão de trabalho
+                                </h2>
+                                <p
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
+                                >
+                                    Cada sessão dura um tempo fixo, contado pelo
+                                    servidor. Não é reiniciada por actualizar a
+                                    página nem por continuar a trabalhar. No
+                                    fim, avisamos antes de fechar.
+                                </p>
+                            </div>
+                        </div>
+                        <StatusBadge
+                            class="shrink-0"
+                            :label="`${workSessionPreference.minutes} min`"
+                            tone="info"
+                        />
+                    </div>
+
+                    <div
+                        class="flex flex-col gap-4 p-6 sm:flex-row sm:items-end"
+                    >
+                        <FormField
+                            class="w-full sm:max-w-xs"
+                            for="work-session-minutes"
+                            label="Duração"
+                            :error="workSessionForm.errors.work_session_minutes"
+                            ><SelectInput
+                                id="work-session-minutes"
+                                v-model="workSessionForm.work_session_minutes"
+                                :options="workSessionOptions"
+                        /></FormField>
+                        <AppButton
+                            variant="ink"
+                            :disabled="workSessionForm.processing"
+                            @click="saveWorkSession"
+                        >
+                            <LoaderCircle
+                                v-if="workSessionForm.processing"
+                                class="size-4 animate-spin"
+                                aria-hidden="true"
+                            />
+                            Guardar
+                        </AppButton>
+                    </div>
+                    <p class="px-6 pb-6 text-xs text-[var(--ui-ink-3)]">
+                        Guardar começa já uma sessão nova com a duração
+                        escolhida.
+                    </p>
+                </section>
+
+                <section class="overflow-hidden rounded-xl surface">
+                    <div
+                        class="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] p-5 max-sm:flex-col sm:p-6"
+                    >
+                        <div class="flex gap-4">
+                            <span
+                                class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                            >
+                                <MonitorSmartphone
+                                    class="size-5"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <div>
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
+                                    Sessões abertas
+                                </h2>
+                                <p
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
+                                >
+                                    Onde a sua conta está aberta neste momento.
+                                    Se não reconhecer um dispositivo, termine-o
+                                    e mude a palavra-passe.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            v-if="sessions.length > 1"
+                            type="button"
+                            class="w-fit shrink-0 rounded-xl px-3.5 py-2 text-sm font-semibold text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line-strong)] focus-ring transition hover:bg-[var(--ui-wash)]"
+                            @click="endOtherSessions"
+                        >
+                            Terminar as outras
+                        </button>
+                    </div>
+
+                    <ul class="divide-y divide-[var(--ui-line)]">
+                        <li
+                            v-for="session in sessions"
+                            :key="session.id"
+                            class="flex items-center justify-between gap-4 p-6"
+                        >
+                            <div class="min-w-0">
+                                <p
+                                    class="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--ui-ink)]"
+                                >
+                                    {{ session.browser }} no
+                                    {{ session.platform }}
+                                    <StatusBadge
+                                        v-if="session.is_current"
+                                        label="Este dispositivo"
+                                        tone="success"
+                                    />
+                                </p>
+                                <p
+                                    class="mt-1 numeric text-xs text-[var(--ui-ink-3)]"
+                                >
+                                    {{
+                                        session.ip_address ??
+                                        'Endereço desconhecido'
+                                    }}
+                                    ·
+                                    {{ formatDateTime(session.last_active_at) }}
+                                </p>
+                            </div>
+
+                            <button
+                                v-if="!session.is_current"
+                                type="button"
+                                class="icon-button shrink-0 text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                @click="endSession(session)"
+                            >
+                                <span class="sr-only"
+                                    >Terminar a sessão em
+                                    {{ session.browser }}</span
+                                >
+                                <LogOut class="size-4" aria-hidden="true" />
+                            </button>
+                        </li>
+                    </ul>
+
+                    <p
+                        v-if="sessions.length === 0"
+                        class="px-6 pb-6 text-sm/6 text-[var(--ui-ink-3)]"
+                    >
+                        Não há registo de sessões para mostrar.
+                    </p>
+                </section>
+
+                <section
+                    id="notificacoes"
+                    class="scroll-mt-24 overflow-hidden rounded-xl surface"
+                >
+                    <div
+                        class="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
+                    >
+                        <div class="flex gap-4">
+                            <span
+                                class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                            >
+                                <Bell class="size-5" aria-hidden="true" />
+                            </span>
+                            <div>
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
+                                    Notificações
+                                </h2>
+                                <p
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
+                                >
+                                    O que quer saber, e por onde. Os acessos do
+                                    suporte à sua conta chegam sempre.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <DataTable
+                            ><template #head>
+                                <th>Tema</th>
+                                <th class="text-center">Na aplicação</th>
+                                <th class="text-center">Por email</th>
+                            </template>
+                            <tr
+                                v-for="topic in notificationTopics"
+                                :key="topic.value"
+                            >
+                                <td>
+                                    <p class="font-medium text-[var(--ui-ink)]">
+                                        {{ topic.label }}
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-xs/5 text-[var(--ui-ink-3)]"
+                                    >
+                                        {{ topic.description }}
+                                    </p>
+                                </td>
+                                <td class="text-center">
+                                    <input
+                                        v-model="
+                                            notificationForm.topics[topic.value]
+                                                .database
+                                        "
+                                        type="checkbox"
+                                        :aria-label="`${topic.label} na aplicação`"
+                                        class="form-checkbox"
+                                    />
+                                </td>
+                                <td class="text-center">
+                                    <input
+                                        v-model="
+                                            notificationForm.topics[topic.value]
+                                                .mail
+                                        "
+                                        type="checkbox"
+                                        :aria-label="`${topic.label} por email`"
+                                        class="form-checkbox"
+                                    />
+                                </td>
+                            </tr>
+                        </DataTable>
+                    </div>
+
+                    <div
+                        class="flex items-center justify-end border-t border-[var(--ui-line)] p-6"
+                    >
+                        <AppButton
+                            variant="ink"
+                            :disabled="notificationForm.processing"
+                            @click="saveNotificationPreferences"
+                        >
+                            <LoaderCircle
+                                v-if="notificationForm.processing"
+                                class="size-4 animate-spin"
+                                aria-hidden="true"
+                            />
+                            Guardar preferências
+                        </AppButton>
                     </div>
                 </section>
             </div>

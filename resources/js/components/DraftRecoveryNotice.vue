@@ -8,7 +8,11 @@ defineEmits<{ restore: []; discard: [] }>();
 <template>
     <div
         v-if="available || message"
-        class="space-y-3 rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800"
+        :class="
+            available
+                ? 'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl surface bg-[var(--surface-raised)] py-3 ps-4 pe-3 text-sm text-[var(--ui-ink)]'
+                : 'text-xs text-[var(--ui-ink-3)]'
+        "
     >
         <p role="status">
             {{
@@ -19,11 +23,19 @@ defineEmits<{ restore: []; discard: [] }>();
                     : message
             }}
         </p>
-        <div v-if="available" class="flex flex-wrap gap-2">
-            <AppButton v-if="!conflict" type="button" @click="$emit('restore')"
+        <div v-if="available" class="flex flex-row-reverse flex-wrap gap-2">
+            <AppButton
+                v-if="!conflict"
+                size="sm"
+                type="button"
+                @click="$emit('restore')"
                 >Recuperar</AppButton
             >
-            <AppButton type="button" variant="outline" @click="$emit('discard')"
+            <AppButton
+                type="button"
+                size="sm"
+                variant="outline"
+                @click="$emit('discard')"
                 >Descartar cópia</AppButton
             >
         </div>

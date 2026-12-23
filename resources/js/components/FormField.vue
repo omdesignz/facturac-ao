@@ -16,9 +16,7 @@ const props = defineProps<{
     <div>
         <label :for="props.for" class="field-label"
             >{{ label }}
-            <span
-                v-if="optional"
-                class="font-normal text-zinc-500 dark:text-zinc-400"
+            <span v-if="optional" class="font-normal text-[var(--ui-ink-3)]"
                 >(opcional)</span
             ></label
         >

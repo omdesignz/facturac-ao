@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { CreditCard, Plug, ShieldCheck, UserCog } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, onMounted, useTemplateRef } from 'vue';
 import { show as billing } from '@/routes/billing';
 import { index as integrations } from '@/routes/integrations/settings';
 import { account, security } from '@/routes/settings';
@@ -43,12 +43,31 @@ const links = computed(() =>
             ),
     ),
 );
+
+/*
+ * On a phone the tabs run off the edge: start with the open one in view, moving
+ * only the strip and never the page.
+ */
+const strip = useTemplateRef<HTMLElement>('strip');
+
+onMounted(() => {
+    const nav = strip.value;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+
+    if (nav && current) {
+        nav.scrollLeft =
+            current.offsetLeft -
+            nav.offsetLeft -
+            (nav.clientWidth - current.offsetWidth) / 2;
+    }
+});
 </script>
 
 <template>
     <nav
+        ref="strip"
         aria-label="Definições da conta"
-        class="flex flex-wrap gap-1 border-b border-[var(--ui-line)] pb-4"
+        class="-mx-4 flex [scrollbar-width:none] gap-0.5 overflow-x-auto border-b border-[var(--ui-line)] px-4 pb-2 sm:mx-0 sm:px-0"
     >
         <Link
             v-for="link in links"
@@ -58,13 +77,13 @@ const links = computed(() =>
                 page.component === link.component ? 'page' : undefined
             "
             :class="[
-                'inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium focus-ring pointer-coarse:min-h-11',
+                'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] focus-ring transition-colors pointer-coarse:h-10',
                 page.component === link.component
-                    ? 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-control-shadow)]'
-                    : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]',
+                    ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
+                    : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]',
             ]"
         >
-            <component :is="link.icon" class="size-4" aria-hidden="true" />
+            <component :is="link.icon" class="size-3.5" aria-hidden="true" />
             {{ link.label }}
         </Link>
     </nav>

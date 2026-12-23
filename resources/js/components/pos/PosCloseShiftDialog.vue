@@ -109,14 +109,13 @@ function submit(): void {
             <div
                 class="flex items-baseline justify-between gap-4 rounded-lg bg-[var(--ui-wash)] px-4 py-3"
             >
-                <span class="text-sm text-zinc-700 dark:text-zinc-300"
+                <span class="text-sm text-[var(--ui-ink-2)]"
                     >Numerário esperado</span
                 >
-                <span
-                    class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
+                <span class="numeric text-lg font-semibold text-[var(--ui-ink)]"
                     >{{ formatMinor(expectedCashMinor)
                     }}<span
-                        class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                        class="ms-1 text-xs font-normal text-[var(--ui-ink-3)]"
                         >{{ suffix }}</span
                     ></span
                 >
@@ -125,7 +124,7 @@ function submit(): void {
             <div>
                 <label
                     for="pos-counted-cash"
-                    class="block text-sm font-medium text-zinc-900 dark:text-white"
+                    class="block text-sm font-medium text-[var(--ui-ink)]"
                     >Numerário contado</label
                 >
                 <div class="relative mt-2">
@@ -145,7 +144,7 @@ function submit(): void {
                         "
                     />
                     <span
-                        class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
+                        class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-[var(--ui-ink-3)]"
                         aria-hidden="true"
                         >{{ suffix }}</span
                     >
@@ -161,13 +160,12 @@ function submit(): void {
                     role="status"
                     :class="
                         difference === null || difference === 0
-                            ? 'text-zinc-700 dark:text-zinc-300'
-                            : 'text-amber-800 dark:text-amber-300'
+                            ? 'text-[var(--ui-ink-2)]'
+                            : 'text-[var(--ui-warning)]'
                     "
                 >
                     <template v-if="difference === null">
-                        <span
-                            class="font-normal text-zinc-600 dark:text-zinc-400"
+                        <span class="font-normal text-[var(--ui-ink-2)]"
                             >A diferença aparece quando indicar o valor.</span
                         >
                     </template>
@@ -227,7 +225,7 @@ function submit(): void {
 
             <p
                 v-if="hasUnfinishedSale"
-                class="rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                class="notice notice-warning"
                 role="alert"
             >
                 Há uma venda por terminar. Cobre-a ou limpe-a antes de fechar.

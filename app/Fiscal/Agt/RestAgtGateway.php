@@ -338,7 +338,7 @@ final readonly class RestAgtGateway implements AgtGateway
             errorCodes: $successful ? [] : ($errorCodes !== [] ? $errorCodes : ['AGT_SERIES_CONTRACT_INVALID']),
             series: $successful ? $series : [],
             safeMessage: $successful
-                ? count($series).' série(s) fiscal(is) recebida(s) da AGT.'
+                ? (count($series) === 1 ? '1 série fiscal recebida da AGT.' : count($series).' séries fiscais recebidas da AGT.')
                 : $this->safeResponseMessage($response, $errorCodes, 'consulta de séries'),
             durationMs: $this->durationMs($startedAt),
         );
@@ -385,7 +385,7 @@ final readonly class RestAgtGateway implements AgtGateway
             firstDocumentNumber: $successful ? $firstDocumentNumber : null,
             lastDocumentNumber: $successful ? $lastDocumentNumber : null,
             safeMessage: $successful
-                ? "Série {$seriesCode} autorizada pela AGT com {$authorizedQuantity} número(s)."
+                ? "Série {$seriesCode} autorizada pela AGT com {$authorizedQuantity} ".($authorizedQuantity === 1 ? 'número' : 'números').'.'
                 : $this->safeResponseMessage($response, $errorCodes, 'solicitação de série'),
             durationMs: $this->durationMs($startedAt),
         );

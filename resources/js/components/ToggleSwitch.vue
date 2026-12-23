@@ -60,7 +60,7 @@ function toggle(): void {
                 :id="labelId"
                 :for="switchId"
                 :class="[
-                    'block text-sm font-medium text-zinc-900 dark:text-white',
+                    'block text-sm font-medium text-[var(--ui-ink)]',
                     disabled
                         ? 'cursor-not-allowed opacity-60'
                         : 'cursor-pointer',
@@ -71,7 +71,7 @@ function toggle(): void {
             <p
                 v-if="slots.description"
                 :id="descriptionId"
-                class="mt-0.5 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                class="mt-0.5 text-xs/5 text-[var(--ui-ink-3)]"
             >
                 <slot name="description" />
             </p>
@@ -90,7 +90,7 @@ function toggle(): void {
                 'tap-target relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 ring-1 focus-ring ring-inset disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out forced-colors:border forced-colors:border-[ButtonText] forced-colors:bg-[Canvas]',
                 modelValue
                     ? 'bg-brand-950 ring-brand-950 dark:bg-zinc-100 dark:ring-zinc-100'
-                    : 'bg-zinc-200 ring-zinc-400 dark:bg-white/10 dark:ring-white/30',
+                    : 'bg-[var(--ui-line-strong)] ring-[var(--ui-line-strong)]',
             ]"
             @click="toggle"
         >
@@ -99,8 +99,8 @@ function toggle(): void {
                 :class="[
                     'pointer-events-none relative block size-5 rounded-full shadow-sm motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out forced-colors:bg-[ButtonText]',
                     modelValue
-                        ? 'translate-x-5 bg-white rtl:-translate-x-5 dark:bg-brand-950'
-                        : 'translate-x-0 bg-white dark:bg-zinc-300',
+                        ? 'translate-x-5 bg-[var(--surface-raised)] rtl:-translate-x-5 dark:bg-brand-950'
+                        : 'translate-x-0 bg-[var(--surface-raised)]',
                 ]"
             >
                 <span

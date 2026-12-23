@@ -15,7 +15,7 @@ defineProps<{
     <p
         v-if="message"
         :id="id"
-        class="mt-1.5 text-sm/5 font-medium text-rose-600 dark:text-rose-400"
+        class="mt-1.5 text-sm/5 font-medium text-[var(--ui-critical)]"
         role="alert"
     >
         {{ message }}

@@ -379,7 +379,7 @@ test('every working screen shares one width, so the ground never shifts between 
 
         $contents = $file->getContents();
 
-        if (str_contains($contents, 'px-4 py-6 sm:px-6 lg:px-8 lg:py-7')
+        if (str_contains($contents, 'px-4 pt-6 pb-10 sm:px-6')
             && preg_match('/mx-auto max-w-(5xl|6xl|7xl|\[100rem\])[" ]/', $contents)) {
             $stray[] = $file->getRelativePathname();
         }
@@ -443,16 +443,16 @@ test('no working screen leaves the date to the browser, so every date reads dd/m
     expect($native)->toBe([]);
 });
 
-test('the export page follows the theme through light-dark, not a dark override that can drop out', function () {
+test('the export page follows the theme through the shared palette, not a dark override that can drop out', function () {
     $page = (string) file_get_contents(resource_path('js/pages/Analytics/Export.vue'));
 
-    expect($page)->toContain('light-dark(')
+    expect($page)->toContain('var(--surface-raised)')
         ->and($page)->not->toContain(':global(.dark)');
 });
 
 test('a count agrees with its noun, never "documento(s)"', function () {
     $hedged = [];
-    $files = [...File::allFiles(resource_path('js/pages')), ...File::allFiles(app_path('Http/Controllers'))];
+    $files = [...File::allFiles(resource_path('js/pages')), ...File::allFiles(app_path('Http/Controllers')), ...File::allFiles(app_path('Actions')), ...File::allFiles(app_path('Fiscal'))];
 
     foreach ($files as $file) {
         if (preg_match('/\p{Ll}\((s|es|ões)\)/u', $file->getContents())) {
@@ -468,7 +468,9 @@ test('a count agrees with its noun, never "documento(s)"', function () {
 test('status columns are wide enough for the whole AGT and collection labels', function () {
     $documents = (string) file_get_contents(resource_path('js/pages/Documents/Index.vue'));
 
-    expect($documents)->toContain('_7.75rem_minmax(10rem,1.5fr)]')
+    expect($documents)->toContain('_7.75rem_minmax(10rem,0.8fr)]')
+        // Headings share the rows' subgrid, so they line up with their columns.
+        ->toContain('col-span-6 grid grid-cols-subgrid pe-6')
         ->and($documents)->toContain('class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"');
 });
 
@@ -486,6 +488,49 @@ test('plan cards share one surface and the button recipe, and say why checkout i
         ->and($billing)->toContain('checkoutBlockedReason')
         ->and($billing)->toContain('md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]')
         ->and(substr_count($billing, 'buttonClass('))->toBeGreaterThanOrEqual(2);
+});
+
+test('the billing page shows the paid period as a line and each package by what it adds', function () {
+    $billing = (string) file_get_contents(resource_path('js/pages/Billing/Show.vue'));
+
+    expect($billing)
+        ->toContain('periodProgress')
+        ->toContain('Tudo do {{ card.includes }}, e ainda:')
+        ->toContain('isRecommended: offer.is_featured && currentIndex < index')
+        ->and(substr_count($billing, 'verificação em dois passos'))->toBe(2);
+});
+
+test('the quote and the transport guide are filled in on one sheet', function (string $page) {
+    expect((string) file_get_contents(resource_path("js/pages/{$page}.vue")))
+        ->toContain('shadow-[var(--ui-paper-shadow)]')
+        ->toContain('xl:grid-cols-[13rem_minmax(0,1fr)]')
+        ->not->toContain('rounded-xl surface p-5')
+        ->not->toContain('SupplierID');
+})->with(['Quotes/Form', 'TransportDocuments/Form']);
+
+test('company setup shows the invoice as it is typed and never writes an old value over it', function () {
+    $setup = (string) file_get_contents(resource_path('js/pages/Onboarding.vue'));
+
+    expect($setup)
+        ->toContain('<CompanyPaperPreview')
+        ->toContain('v-model="fields.legal_name"')
+        ->not->toMatch('/\s:value="\s*company\./')
+        ->and((string) file_get_contents(resource_path('js/pages/Agt/Connection/Show.vue')))
+        ->toMatch('/v-model="\s*accessFields\.product_id\s*"/');
+});
+
+test('company setup and imports draw their progress with the same line', function () {
+    expect((string) file_get_contents(resource_path('js/components/CompanySetupProgress.vue')))->toContain('<StepLine')
+        ->and((string) file_get_contents(resource_path('js/pages/Imports/Index.vue')))
+        ->toContain('<StepLine')
+        ->not->toContain('SHA-256')
+        ->not->toContain('Em preparação');
+});
+
+test('the settings tabs open with the current one in view', function () {
+    expect((string) file_get_contents(resource_path('js/components/AccountSettingsNav.vue')))
+        ->toContain('nav.scrollLeft =')
+        ->not->toContain('scrollIntoView');
 });
 
 test('a bar chart with one category stays ink', function () {
@@ -512,17 +557,20 @@ test('lists that squeeze on a phone fold their secondary columns under the first
 
     expect(substr_count($quotes, 'max-sm:hidden'))->toBeGreaterThanOrEqual(6)
         ->and($quotes)->toContain('class="mt-0.5 truncate text-xs text-[var(--ui-ink-2)] sm:hidden"')
-        ->and($monitor)->toContain('xl:max-2xl:block')
-        ->and($monitor)->toContain('<td class="min-w-[16.5rem]">');
+        ->and($monitor)->toContain('md:max-xl:hidden 2xl:hidden')
+        ->and($monitor)->toContain('<td class="sm:min-w-[16.5rem]">');
 });
 
 test('money in a page figure carries its currency, and counters pair up on a phone', function () {
     expect((string) file_get_contents(resource_path('js/components/PageStat.vue')))->toContain('unit?: string')
         ->and(substr_count((string) file_get_contents(resource_path('js/pages/Customers/Show.vue')), ':unit="currencyLabel(props.currencyCode)"'))->toBe(4)
-        ->and((string) file_get_contents(resource_path('js/pages/Saft/Index.vue')))->toContain('grid grid-cols-2 gap-3')
+        ->and((string) file_get_contents(resource_path('js/pages/Saft/Index.vue')))->toContain('grid grid-cols-2 gap-px')
         ->and((string) file_get_contents(resource_path('js/pages/Analytics/Index.vue')))
-        ->toContain('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4')
-        ->toContain(":tone=\"summary.paid_minor > 0 ? 'good' : 'neutral'\"");
+        ->toContain('grid grid-cols-2 gap-px')
+        ->toContain(':unit="currencyLabel(currencyCode)"')
+        // Only a problem colours a figure: money overdue, never money received.
+        ->toContain('summary.overdue_minor > 0')
+        ->not->toContain("? 'good'");
 });
 
 test('a quote with no lines says so and offers the first one', function () {
@@ -585,18 +633,30 @@ test('the document filter row shows on a phone that it scrolls', function () {
 });
 
 test('every trend chart labels its value axis in amounts, and type mixes show shares in one ink', function (string $page) {
-    $source = (string) file_get_contents(resource_path("js/pages/{$page}.vue"));
+    $source = (string) file_get_contents(resource_path("js/{$page}.vue"));
 
     expect($source)
         ->toContain(':tick-format="axisAmount"')
         ->not->toContain('categorical');
-})->with(['Dashboard', 'Analytics/Index', 'Customers/Show']);
+})->with(['components/dashboard/TodayHero', 'pages/Analytics/Index', 'pages/Customers/Show']);
+
+test('Hoje opens on the brand mark: one ink hero whose line ends in the gold dot', function () {
+    $hero = (string) file_get_contents(resource_path('js/components/dashboard/TodayHero.vue'));
+
+    expect((string) file_get_contents(resource_path('js/pages/Dashboard.vue')))->toContain('<TodayHero')
+        // `.dark` gives everything inside the night tokens in both themes.
+        ->and($hero)->toContain('class="dark hero-ink viz')
+        ->toMatch('/\bsun\b\s*\/>/')
+        ->toContain('Ver tabela')
+        ->and((string) file_get_contents(resource_path('css/app.css')))
+        ->toMatch('/\.hero-ink\.viz \{[^}]*--viz-primary: var\(--color-accent-400\)/');
+});
 
 test('line chart keys come from the shared legend, which names only the lines drawn', function (string $page) {
     $source = (string) file_get_contents(resource_path("js/pages/{$page}.vue"));
 
     expect($source)
-        ->toContain('<ChartLegend :items="trendLegend" />')
+        ->toContain('<ChartLegend :items="trendLegend"')
         ->toContain('point.comparison > 0')
         ->toContain('shares');
 })->with(['Analytics/Index', 'Customers/Show']);
@@ -620,4 +680,50 @@ test('the sign-in screenshot is drawn from 2x pixels in its frame shape, and the
                 ->and($size[0] / $size[1])->toBe(1.6);
         }
     }
+});
+
+it('keeps search hits quiet and names the first page the way the sidebar does', function () {
+    $palette = (string) file_get_contents(resource_path('js/components/GlobalSearch.vue'));
+
+    expect($palette)
+        ->toContain('statusInk')
+        ->not->toContain('StatusBadge')
+        ->not->toContain('font-mono')
+        ->and(file_get_contents(resource_path('js/lib/navigation.ts')))
+        ->toContain("name: 'Hoje'")
+        ->not->toContain("name: 'Painel'")
+        ->and(file_get_contents(resource_path('css/app.css')))
+        ->toContain('background-color: var(--ui-scrim);')
+        ->toContain('box-shadow: var(--ui-dialog-shadow);');
+});
+
+it('shows money first in the till and the issue confirmation, and marks arrival with the dot', function () {
+    $payment = (string) file_get_contents(resource_path('js/components/pos/PosPaymentDialog.vue'));
+    $issue = (string) file_get_contents(resource_path('js/pages/Invoices/Create.vue'));
+
+    expect($payment)
+        ->toContain('animate-dot-arrive')
+        ->toContain('v-if="canChooseDocument"')
+        ->toContain('tenderText(props.totalMinor)')
+        ->not->toContain('font-mono')
+        ->and($issue)
+        ->toContain('animate-line-draw')
+        ->toContain('animate-line-end')
+        ->and(file_get_contents(resource_path('css/app.css')))
+        ->toMatch('/@utility animate-line-draw \{[^}]*@media \(prefers-reduced-motion: no-preference\)/s')
+        ->toMatch('/@utility animate-dot-arrive \{[^}]*@media \(prefers-reduced-motion: no-preference\)/s');
+});
+
+it('greets a company before its first document with the next step, not an empty chart', function () {
+    $dashboard = (string) file_get_contents(resource_path('js/pages/Dashboard.vue'));
+    $first = (string) file_get_contents(resource_path('js/components/dashboard/FirstInvoiceHero.vue'));
+
+    expect($dashboard)
+        ->toContain('v-if="showFigures && !focus"')
+        ->toContain('<FirstInvoiceHero')
+        ->and($first)
+        ->toContain('A sua primeira factura começa aqui')
+        ->toContain('v-if="canPrepare"')
+        ->and((string) file_get_contents(resource_path('js/components/EmptyState.vue')))
+        ->not->toContain('border-dashed');
 });

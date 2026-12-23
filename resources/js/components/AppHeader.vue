@@ -47,8 +47,19 @@ const pageName = computed(() =>
  */
 const scrolled = ref(typeof window !== 'undefined' && window.scrollY > 4);
 
+/**
+ * The page's own heading says where you are, so the bar only repeats it once
+ * that heading has gone under. A page without one keeps its name in the bar.
+ */
+const headingInView = ref(false);
+
 function trackScroll(): void {
     scrolled.value = window.scrollY > 4;
+
+    const heading = document.querySelector('main h1');
+
+    headingInView.value =
+        heading !== null && heading.getBoundingClientRect().bottom > 64;
 }
 
 onMounted(() => {
@@ -66,7 +77,7 @@ onBeforeUnmount(() => {
         class="sticky inset-bs-[var(--impersonation-bar,0px)] z-40 flex h-16 shrink-0 items-center gap-3 border-b px-4 transition-[border-color,background-color] duration-200 sm:gap-4 sm:px-6 lg:px-6"
         :class="
             scrolled
-                ? 'border-[var(--ui-hairline)] bg-[color-mix(in_srgb,var(--surface-page)_82%,transparent)] backdrop-blur-xl'
+                ? 'border-[var(--ui-hairline)] bg-[color-mix(in_srgb,var(--surface-page)_94%,transparent)] backdrop-blur-xl'
                 : 'border-transparent bg-[var(--surface-page)] lg:bg-transparent'
         "
     >
@@ -87,7 +98,8 @@ onBeforeUnmount(() => {
         <nav
             v-if="isDesktop"
             aria-label="Localização"
-            class="flex min-w-0 flex-1 items-center gap-2 text-sm text-[var(--ui-ink-2)]"
+            class="flex min-w-0 flex-1 items-center gap-2 text-sm text-[var(--ui-ink-2)] transition-[opacity,translate] duration-200"
+            :class="headingInView ? 'translate-y-1 opacity-0' : ''"
         >
             <span class="max-w-52 truncate" :title="companyName">{{
                 companyName

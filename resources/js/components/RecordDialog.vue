@@ -69,35 +69,35 @@ function afterLeave(): void {
                     <TransitionChild
                         as="template"
                         enter="transition-[opacity,translate,scale] ease-out duration-200"
-                        enter-from="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
+                        enter-from="max-sm:translate-y-full sm:scale-[0.98] sm:opacity-0"
                         enter-to="max-sm:translate-y-0 sm:scale-100 sm:opacity-100"
                         leave="transition-[opacity,translate,scale] ease-out duration-150"
                         leave-from="max-sm:translate-y-0 sm:scale-100 sm:opacity-100"
-                        leave-to="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
+                        leave-to="max-sm:translate-y-full sm:scale-[0.98] sm:opacity-0"
                     >
                         <DialogPanel
-                            class="relative w-full max-w-2xl dialog-panel p-6 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8"
+                            class="relative w-full max-w-2xl dialog-panel p-5 max-sm:rounded-b-none max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-7"
                         >
                             <p
                                 v-if="eyebrow"
-                                class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                class="eyebrow text-[var(--ui-ink-3)]"
                             >
                                 {{ eyebrow }}
                             </p>
                             <DialogTitle
-                                class="pr-12 text-[1.625rem] leading-[1.12] display text-zinc-950 dark:text-white"
+                                class="pr-12 text-xl/7 font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
                                 :class="eyebrow ? 'mt-2' : ''"
                             >
                                 {{ title }}
                             </DialogTitle>
                             <p
                                 v-if="description"
-                                class="mt-2 max-w-[34rem] text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                class="mt-1 max-w-[34rem] text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                             >
                                 {{ description }}
                             </p>
 
-                            <div class="mt-7">
+                            <div class="mt-6">
                                 <slot />
                             </div>
 
@@ -105,7 +105,7 @@ function afterLeave(): void {
                                  the first field, not on its own close button. -->
                             <button
                                 type="button"
-                                class="absolute top-5 right-5 icon-button rounded-lg text-zinc-400 focus-ring transition hover:bg-zinc-900/[0.05] hover:text-zinc-800 sm:top-6 sm:right-6 dark:hover:bg-white/10 dark:hover:text-white"
+                                class="absolute top-3.5 right-3.5 icon-button rounded-lg text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] sm:top-5 sm:right-5"
                                 @click="$emit('close')"
                             >
                                 <span class="sr-only">Fechar</span>

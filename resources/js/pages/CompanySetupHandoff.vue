@@ -11,7 +11,7 @@ defineProps<{ company: { public_id: string; name: string } }>();
 <template>
     <AuthLayout title="Continuar a configuração" :description="company.name">
         <Head title="Continuar a configuração" />
-        <p class="mb-6 text-sm/6 text-zinc-600 dark:text-zinc-400">
+        <p class="mb-6 text-sm/6 text-[var(--ui-ink-2)]">
             Esta é a empresa que abriu no iPhone. Para continuar, passe para
             {{ company.name }}. A empresa seleccionada também muda nos seus
             outros dispositivos.

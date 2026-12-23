@@ -197,13 +197,13 @@ onBeforeUnmount(() => {
             <DialogPanel class="mx-auto w-full max-w-md dialog-panel p-6">
                 <div class="flex items-center justify-between gap-3">
                     <DialogTitle
-                        class="text-lg font-normal tracking-[-0.01em] text-zinc-950 dark:text-white"
+                        class="text-lg font-normal tracking-[-0.01em] text-[var(--ui-ink)]"
                     >
                         Atalhos de teclado
                     </DialogTitle>
                     <button
                         type="button"
-                        class="grid size-8 place-items-center rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.06] hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                        class="grid size-8 place-items-center rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
                         @click="shortcutsSheetOpen = false"
                     >
                         <X class="size-4" aria-hidden="true" />
@@ -216,14 +216,14 @@ onBeforeUnmount(() => {
                     :key="section.name"
                     class="mt-5"
                 >
-                    <h3 class="eyebrow text-zinc-500 dark:text-zinc-400">
+                    <h3 class="eyebrow text-[var(--ui-ink-3)]">
                         {{ section.name }}
                     </h3>
                     <dl class="mt-2 grid gap-2">
                         <div
                             v-for="shortcut in section.shortcuts"
                             :key="shortcut.label"
-                            class="flex items-center justify-between gap-4 text-sm text-zinc-800 dark:text-zinc-200"
+                            class="flex items-center justify-between gap-4 text-sm text-[var(--ui-ink)]"
                         >
                             <dt>{{ shortcut.label }}</dt>
                             <dd class="flex items-center gap-1">

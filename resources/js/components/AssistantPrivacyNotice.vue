@@ -2,7 +2,7 @@
 defineProps<{ policy: string; noticeUrl: string | null }>();
 </script>
 <template>
-    <div class="space-y-3 text-sm/6 text-zinc-700 dark:text-zinc-300">
+    <div class="space-y-3 text-sm/6 text-[var(--ui-ink-2)]">
         <p>
             A Facturac utiliza a API comercial da Anthropic para interpretar a
             pergunta que escrever. Enviamos o texto após filtragem local
@@ -24,8 +24,8 @@ defineProps<{ policy: string; noticeUrl: string | null }>();
         <a
             v-if="noticeUrl"
             :href="noticeUrl"
-            class="inline-block rounded font-medium text-zinc-950 underline underline-offset-2 focus-ring dark:text-white"
-            >Política de privacidade — {{ policy }}</a
+            class="inline-block rounded font-medium text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
+            >Política de privacidade: {{ policy }}</a
         >
     </div>
 </template>

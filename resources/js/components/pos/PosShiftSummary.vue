@@ -43,7 +43,7 @@ function documentHref(sale: PosSaleRow): string {
 }
 
 const linkClass =
-    'rounded font-medium underline underline-offset-4 focus-ring hover:text-zinc-950 dark:hover:text-white';
+    'rounded font-medium underline underline-offset-4 focus-ring hover:text-[var(--ui-ink)]';
 </script>
 
 <template>
@@ -58,25 +58,21 @@ const linkClass =
         <div class="space-y-6">
             <dl class="grid grid-cols-2 gap-4">
                 <div>
-                    <dt class="eyebrow text-zinc-500 dark:text-zinc-400">
-                        Vendas
-                    </dt>
+                    <dt class="eyebrow text-[var(--ui-ink-3)]">Vendas</dt>
                     <dd
-                        class="mt-2 numeric text-stat leading-none tracking-[-0.03em] text-zinc-950 dark:text-white"
+                        class="mt-2 numeric text-stat leading-none tracking-[-0.03em] text-[var(--ui-ink)]"
                     >
                         {{ summary.sales_count }}
                     </dd>
                 </div>
                 <div>
-                    <dt class="eyebrow text-zinc-500 dark:text-zinc-400">
-                        Total
-                    </dt>
+                    <dt class="eyebrow text-[var(--ui-ink-3)]">Total</dt>
                     <dd
-                        class="mt-2 numeric text-stat leading-none tracking-[-0.03em] text-zinc-950 dark:text-white"
+                        class="mt-2 numeric text-stat leading-none tracking-[-0.03em] text-[var(--ui-ink)]"
                     >
                         {{ formatMinor(summary.gross_total_minor)
                         }}<span
-                            class="ms-1 text-xs font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                            class="ms-1 text-xs font-normal tracking-normal text-[var(--ui-ink-3)]"
                             >{{ suffix }}</span
                         >
                     </dd>
@@ -86,34 +82,33 @@ const linkClass =
             <section aria-labelledby="pos-summary-methods">
                 <h3
                     id="pos-summary-methods"
-                    class="mb-2 eyebrow text-zinc-500 dark:text-zinc-400"
+                    class="mb-2 eyebrow text-[var(--ui-ink-3)]"
                 >
                     Por meio de pagamento
                 </h3>
                 <p
                     v-if="summary.by_method.length === 0"
-                    class="text-sm text-zinc-600 dark:text-zinc-400"
+                    class="text-sm text-[var(--ui-ink-2)]"
                 >
                     Ainda não houve vendas neste turno.
                 </p>
                 <ul
                     v-else
-                    class="divide-y divide-zinc-900/[0.07] rounded-lg bg-[var(--ui-wash)] px-4 dark:divide-white/10"
+                    class="divide-y divide-[var(--ui-line)] rounded-lg bg-[var(--ui-wash)] px-4"
                 >
                     <li
                         v-for="row in summary.by_method"
                         :key="row.method"
                         class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
                     >
-                        <span class="min-w-0 text-zinc-800 dark:text-zinc-200"
+                        <span class="min-w-0 text-[var(--ui-ink)]"
                             >{{ row.label }}
-                            <span
-                                class="numeric text-zinc-500 dark:text-zinc-400"
+                            <span class="numeric text-[var(--ui-ink-3)]"
                                 >· {{ row.count }}</span
                             ></span
                         >
                         <span
-                            class="shrink-0 numeric font-medium text-zinc-950 dark:text-white"
+                            class="shrink-0 numeric font-medium text-[var(--ui-ink)]"
                             >{{ formatMinor(row.total_minor) }}</span
                         >
                     </li>
@@ -123,33 +118,33 @@ const linkClass =
             <section aria-labelledby="pos-summary-drawer">
                 <h3
                     id="pos-summary-drawer"
-                    class="mb-2 eyebrow text-zinc-500 dark:text-zinc-400"
+                    class="mb-2 eyebrow text-[var(--ui-ink-3)]"
                 >
                     Numerário esperado na gaveta
                 </h3>
                 <dl
-                    class="divide-y divide-zinc-900/[0.07] rounded-lg bg-[var(--ui-wash)] px-4 dark:divide-white/10"
+                    class="divide-y divide-[var(--ui-line)] rounded-lg bg-[var(--ui-wash)] px-4"
                 >
                     <div
                         v-for="row in drawerRows"
                         :key="row.label"
                         class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
                     >
-                        <dt class="text-zinc-700 dark:text-zinc-300">
+                        <dt class="text-[var(--ui-ink-2)]">
                             {{ row.label }}
                         </dt>
-                        <dd class="numeric text-zinc-950 dark:text-white">
+                        <dd class="numeric text-[var(--ui-ink)]">
                             {{ row.sign }}{{ formatMinor(row.minor) }}
                         </dd>
                     </div>
                     <div
                         class="flex items-baseline justify-between gap-4 py-3 text-base font-semibold"
                     >
-                        <dt class="text-zinc-950 dark:text-white">Esperado</dt>
-                        <dd class="numeric text-zinc-950 dark:text-white">
+                        <dt class="text-[var(--ui-ink)]">Esperado</dt>
+                        <dd class="numeric text-[var(--ui-ink)]">
                             {{ formatMinor(summary.expected_cash_minor)
                             }}<span
-                                class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                                class="ms-1 text-xs font-normal text-[var(--ui-ink-3)]"
                                 >{{ suffix }}</span
                             >
                         </dd>
@@ -163,19 +158,19 @@ const linkClass =
             >
                 <h3
                     id="pos-summary-movements"
-                    class="mb-2 eyebrow text-zinc-500 dark:text-zinc-400"
+                    class="mb-2 eyebrow text-[var(--ui-ink-3)]"
                 >
                     Movimentos de caixa
                 </h3>
                 <ul
-                    class="divide-y divide-zinc-900/[0.07] rounded-lg bg-[var(--ui-wash)] px-4 dark:divide-white/10"
+                    class="divide-y divide-[var(--ui-line)] rounded-lg bg-[var(--ui-wash)] px-4"
                 >
                     <li
                         v-for="movement in cashMovements"
                         :key="movement.public_id"
                         class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
                     >
-                        <span class="min-w-0 text-zinc-800 dark:text-zinc-200">
+                        <span class="min-w-0 text-[var(--ui-ink)]">
                             <span class="font-medium">{{
                                 movement.type_label
                             }}</span>
@@ -183,13 +178,12 @@ const linkClass =
                             <span class="[overflow-wrap:anywhere]">{{
                                 movement.reason
                             }}</span>
-                            <span
-                                class="ms-1 numeric text-zinc-500 dark:text-zinc-400"
-                                >{{ formatClock(movement.created_at) }}</span
-                            >
+                            <span class="ms-1 numeric text-[var(--ui-ink-3)]">{{
+                                formatClock(movement.created_at)
+                            }}</span>
                         </span>
                         <span
-                            class="shrink-0 numeric font-medium text-zinc-950 dark:text-white"
+                            class="shrink-0 numeric font-medium text-[var(--ui-ink)]"
                             >{{ movement.type === 'out' ? '−' : '+'
                             }}{{ formatMinor(movement.amount_minor) }}</span
                         >
@@ -203,12 +197,12 @@ const linkClass =
             >
                 <h3
                     id="pos-summary-sales"
-                    class="mb-2 eyebrow text-zinc-500 dark:text-zinc-400"
+                    class="mb-2 eyebrow text-[var(--ui-ink-3)]"
                 >
                     Últimas vendas
                 </h3>
                 <ul
-                    class="divide-y divide-zinc-900/[0.07] rounded-lg bg-[var(--ui-wash)] px-4 dark:divide-white/10"
+                    class="divide-y divide-[var(--ui-line)] rounded-lg bg-[var(--ui-wash)] px-4"
                 >
                     <li
                         v-for="sale in recentSales"
@@ -216,7 +210,7 @@ const linkClass =
                         class="flex items-start justify-between gap-4 py-3 text-sm"
                     >
                         <div class="min-w-0">
-                            <p class="numeric text-zinc-950 dark:text-white">
+                            <p class="numeric text-[var(--ui-ink)]">
                                 <a
                                     v-if="sale.document_no"
                                     :href="documentHref(sale)"
@@ -231,7 +225,7 @@ const linkClass =
                                 <span v-else>—</span>
                             </p>
                             <p
-                                class="mt-0.5 text-xs [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+                                class="mt-0.5 text-xs [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                             >
                                 {{ formatClock(sale.issued_at) }} ·
                                 {{ sale.customer_name }} ·
@@ -239,9 +233,7 @@ const linkClass =
                             </p>
                         </div>
                         <div class="shrink-0 text-end">
-                            <p
-                                class="numeric font-medium text-zinc-950 dark:text-white"
-                            >
+                            <p class="numeric font-medium text-[var(--ui-ink)]">
                                 {{ formatMinor(sale.total_minor) }}
                             </p>
                             <a
@@ -250,7 +242,7 @@ const linkClass =
                                 rel="noopener"
                                 :class="[
                                     linkClass,
-                                    'tap-target mt-0.5 inline-block text-xs text-zinc-600 dark:text-zinc-400',
+                                    'tap-target mt-0.5 inline-block text-xs text-[var(--ui-ink-2)]',
                                 ]"
                                 >Talão<span class="sr-only">
                                     de

@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
 <template>
     <div>
         <div
-            class="flex justify-end gap-4 text-[0.7rem] font-medium text-zinc-500 dark:text-zinc-400"
+            class="flex justify-end gap-4 text-[0.7rem] font-medium text-[var(--ui-ink-3)]"
             aria-hidden="true"
         >
             <span class="inline-flex items-center gap-1.5"

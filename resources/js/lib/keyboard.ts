@@ -2,7 +2,7 @@ import { ref } from 'vue';
 
 /** The key-cap recipe, wherever a key is named on screen. */
 export const keyCap =
-    'grid h-5 min-w-5 place-items-center rounded-md bg-white px-1.5 font-sans text-xs leading-none font-medium text-zinc-500 shadow-[0_0_0_1px_rgb(23_23_22/0.08)] dark:bg-white/10 dark:text-zinc-300 dark:shadow-none';
+    'grid h-5 min-w-5 place-items-center rounded-[5px] bg-[var(--ui-well)] px-1.5 font-sans text-[0.6875rem] leading-none font-medium text-[var(--ui-ink-3)] dark:bg-white/[0.08]';
 
 /** The shortcuts sheet, opened by "?" and from the palette. */
 export const shortcutsSheetOpen = ref(false);

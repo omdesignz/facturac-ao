@@ -2,13 +2,10 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
     ArrowRight,
-    Check,
     CheckCircle2,
     CircleAlert,
-    Database,
     Download,
     FileUp,
-    History,
     LoaderCircle,
     LockKeyhole,
     Package,
@@ -22,9 +19,10 @@ import DataTable from '@/components/DataTable.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FileInput from '@/components/FileInput.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import PageStat from '@/components/PageStat.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import StepLine from '@/components/StepLine.vue';
+import type { Step } from '@/components/StepLine.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { commit, destroy, index, store } from '@/routes/imports';
@@ -33,7 +31,6 @@ import { security } from '@/routes/settings';
 import type { SelectOption } from '@/types/select';
 
 type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
-type StepState = 'complete' | 'current' | 'upcoming';
 
 interface ImportTypeOption {
     value: string;
@@ -183,27 +180,15 @@ const canValidate = computed(
 const invalidRowsVisible = computed(
     () => props.selected?.rows.filter((row) => row.status === 'invalid') ?? [],
 );
-const workflowSteps = computed(() => [
-    {
-        id: 'Passo 1',
-        name: 'Ficheiro',
-        state: stepState(1),
-    },
-    {
-        id: 'Passo 2',
-        name: 'Colunas',
-        state: stepState(2),
-    },
-    {
-        id: 'Passo 3',
-        name: 'Validação',
-        state: stepState(3),
-    },
-    {
-        id: 'Passo 4',
-        name: 'Confirmação',
-        state: stepState(4),
-    },
+const hasOutcome = computed(() =>
+    ['ready', 'completed'].includes(props.selected?.status ?? ''),
+);
+
+const workflowSteps = computed<Step[]>(() => [
+    { key: 'file', label: 'Ficheiro', state: stepState(1) },
+    { key: 'columns', label: 'Colunas', state: stepState(2) },
+    { key: 'validation', label: 'Validação', state: stepState(3) },
+    { key: 'confirmation', label: 'Confirmação', state: stepState(4) },
 ]);
 
 watch(
@@ -216,7 +201,7 @@ watch(
     },
 );
 
-function stepState(step: number): StepState {
+function stepState(step: number): Step['state'] {
     const status = props.selected?.status;
 
     if (status === 'completed') {
@@ -324,8 +309,17 @@ function formatDate(value: string | null): string {
     }).format(new Date(value));
 }
 
+/** Each problem with the field it is about, so the row can be put right. */
 function fieldErrors(row: ImportRow): string[] {
-    return Object.values(row.validation_errors).flat();
+    return Object.entries(row.validation_errors).flatMap(([key, messages]) => {
+        const field = props.selected?.mapping_fields.find(
+            (candidate) => candidate.key === key,
+        );
+
+        return messages.map((message) =>
+            field ? `${field.label}: ${message}` : message,
+        );
+    });
 }
 
 function historyUrl(publicId: string): string {
@@ -337,113 +331,42 @@ function historyUrl(publicId: string): string {
     <AppLayout>
         <Head title="Importar dados" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-8">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
+            <div class="page-shell space-y-6">
                 <PageHeader
-                    eyebrow="Configuração · Importar dados"
+                    eyebrow="Configuração"
                     title="Importar dados"
                     description="Importe clientes, produtos e serviços a partir do Excel, CSV ou da exportação de outra aplicação. Mostramos tudo o que vai entrar antes de gravar seja o que for."
-                >
-                    <template #meta>
-                        <StatusBadge
-                            label="Nada é gravado sem confirmar"
-                            tone="info"
-                        />
-                        <StatusBadge
-                            label="Ficheiros privados"
-                            tone="neutral"
-                        />
-                    </template>
-                    <template #stats>
-                        <PageStat
-                            label="Limite"
-                            :value="`${guardrails.maximum_rows.toLocaleString('pt-AO')} linhas`"
-                            compact
-                        />
-                        <PageStat
-                            label="Empresa"
-                            :value="company.legal_name"
-                            compact
-                        />
-                    </template>
-                </PageHeader>
+                />
 
                 <section
                     v-if="selected"
-                    class="rounded-2xl surface p-5 sm:p-7"
+                    class="rounded-xl surface p-5 sm:px-6"
                     aria-label="Progresso da importação"
                 >
-                    <nav aria-label="Progresso">
-                        <ol
-                            role="list"
-                            class="space-y-4 md:flex md:space-y-0 md:space-x-8"
-                        >
-                            <li
-                                v-for="step in workflowSteps"
-                                :key="step.id"
-                                class="md:flex-1"
-                            >
-                                <div
-                                    v-if="step.state === 'complete'"
-                                    class="group flex flex-col border-l-4 border-emerald-600 py-2 pl-4 md:border-t-4 md:border-l-0 md:pt-4 md:pb-0 md:pl-0 dark:border-emerald-500"
-                                >
-                                    <span
-                                        class="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400"
-                                    >
-                                        <Check
-                                            class="size-3.5"
-                                            aria-hidden="true"
-                                        />
-                                        {{ step.id }}
-                                    </span>
-                                    <span
-                                        class="text-sm font-medium text-zinc-950 dark:text-white"
-                                        >{{ step.name }}</span
-                                    >
-                                </div>
-                                <div
-                                    v-else-if="step.state === 'current'"
-                                    class="flex flex-col border-l-4 border-brand-600 py-2 pl-4 md:border-t-4 md:border-l-0 md:pt-4 md:pb-0 md:pl-0 dark:border-accent-400"
-                                    aria-current="step"
-                                >
-                                    <span
-                                        class="text-sm font-medium text-brand-700 dark:text-amber-300"
-                                        >{{ step.id }}</span
-                                    >
-                                    <span
-                                        class="text-sm font-medium text-zinc-950 dark:text-white"
-                                        >{{ step.name }}</span
-                                    >
-                                </div>
-                                <div
-                                    v-else
-                                    class="flex flex-col border-l-4 border-zinc-200 py-2 pl-4 md:border-t-4 md:border-l-0 md:pt-4 md:pb-0 md:pl-0 dark:border-white/10"
-                                >
-                                    <span
-                                        class="text-sm font-medium text-zinc-400 dark:text-zinc-500"
-                                        >{{ step.id }}</span
-                                    >
-                                    <span
-                                        class="text-sm font-medium text-zinc-600 dark:text-zinc-400"
-                                        >{{ step.name }}</span
-                                    >
-                                </div>
-                            </li>
-                        </ol>
-                    </nav>
+                    <StepLine
+                        :steps="workflowSteps"
+                        label="Progresso"
+                        wide-from="sm"
+                    />
                 </section>
 
+                <!-- The second column exists only when there is something to
+                     confirm or to read about the result. -->
                 <div
                     v-if="selected"
-                    class="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(21rem,0.65fr)]"
+                    :class="[
+                        'grid items-start gap-6',
+                        hasOutcome ? 'xl:grid-cols-[minmax(0,1fr)_21rem]' : '',
+                    ]"
                 >
                     <div class="min-w-0 space-y-6">
                         <section
-                            class="overflow-hidden rounded-2xl surface"
+                            class="overflow-hidden rounded-xl surface"
                             aria-labelledby="selected-import-heading"
                         >
                             <div
-                                class="flex flex-col gap-4 border-b border-zinc-200 px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7 dark:border-white/10"
+                                class="flex flex-col gap-4 border-b border-[var(--ui-line)] px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7"
                             >
                                 <div class="min-w-0">
                                     <div
@@ -451,7 +374,7 @@ function historyUrl(publicId: string): string {
                                     >
                                         <h2
                                             id="selected-import-heading"
-                                            class="truncate text-base font-semibold text-zinc-950 dark:text-white"
+                                            class="truncate text-base font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ selected.original_name }}
                                         </h2>
@@ -464,17 +387,22 @@ function historyUrl(publicId: string): string {
                                         />
                                     </div>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         {{ selected.type_label }} ·
                                         {{ selected.source_label }} ·
-                                        {{ formatBytes(selected.file_size) }}
+                                        {{ formatBytes(selected.file_size) }} ·
+                                        carregado por
+                                        {{
+                                            selected.uploaded_by ?? 'utilizador'
+                                        }}
+                                        a {{ formatDate(selected.created_at) }}
                                     </p>
                                 </div>
                                 <button
                                     v-if="selected.permissions.cancel"
                                     type="button"
-                                    class="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full px-[1.125rem] text-sm font-semibold text-rose-700 ring-1 ring-rose-600/20 transition ring-inset hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-600 disabled:opacity-50 dark:text-rose-300 dark:ring-rose-400/20 dark:hover:bg-rose-400/10"
+                                    class="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] transition ring-inset hover:bg-[var(--ui-critical-wash)] focus-visible:outline-2 focus-visible:outline-rose-600 disabled:opacity-50 pointer-coarse:h-11"
                                     :disabled="cancelForm.processing"
                                     @click="submitCancellation"
                                 >
@@ -493,16 +421,14 @@ function historyUrl(publicId: string): string {
                             </div>
 
                             <dl
-                                class="grid divide-y divide-zinc-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-white/5"
+                                class="grid grid-cols-2 gap-y-1 py-2 sm:grid-cols-4"
                             >
-                                <div class="px-5 py-4 sm:px-6">
-                                    <dt
-                                        class="text-xs font-semibold text-[var(--ui-ink-3)]"
-                                    >
+                                <div class="px-5 py-3 sm:px-7">
+                                    <dt class="text-xs text-[var(--ui-ink-3)]">
                                         Linhas
                                     </dt>
                                     <dd
-                                        class="mt-1 text-xl font-semibold text-zinc-950 dark:text-white"
+                                        class="mt-1 numeric text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{
                                             selected.total_rows.toLocaleString(
@@ -511,93 +437,63 @@ function historyUrl(publicId: string): string {
                                         }}
                                     </dd>
                                 </div>
-                                <div class="px-5 py-4 sm:px-6">
-                                    <dt
-                                        class="text-xs font-semibold text-[var(--ui-ink-3)]"
-                                    >
+                                <div class="px-5 py-3 sm:px-7">
+                                    <dt class="text-xs text-[var(--ui-ink-3)]">
                                         Válidas
                                     </dt>
                                     <dd
-                                        class="mt-1 text-xl font-semibold text-emerald-700 dark:text-emerald-400"
+                                        class="mt-1 numeric text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.valid_rows }}
                                     </dd>
                                 </div>
-                                <div class="px-5 py-4 sm:px-6">
-                                    <dt
-                                        class="text-xs font-semibold text-[var(--ui-ink-3)]"
-                                    >
+                                <div class="px-5 py-3 sm:px-7">
+                                    <dt class="text-xs text-[var(--ui-ink-3)]">
                                         Com erros
                                     </dt>
                                     <dd
-                                        class="mt-1 text-xl font-semibold"
+                                        class="mt-1 numeric text-xl font-semibold"
                                         :class="
                                             selected.invalid_rows > 0
-                                                ? 'text-rose-700 dark:text-rose-400'
-                                                : 'text-zinc-950 dark:text-white'
+                                                ? 'text-[var(--ui-critical)]'
+                                                : 'text-[var(--ui-ink)]'
                                         "
                                     >
                                         {{ selected.invalid_rows }}
                                     </dd>
                                 </div>
-                                <div class="px-5 py-4 sm:px-6">
-                                    <dt
-                                        class="text-xs font-semibold text-[var(--ui-ink-3)]"
-                                    >
+                                <div class="px-5 py-3 sm:px-7">
+                                    <dt class="text-xs text-[var(--ui-ink-3)]">
                                         Importadas
                                     </dt>
                                     <dd
-                                        class="mt-1 text-xl font-semibold text-zinc-950 dark:text-white"
+                                        class="mt-1 numeric text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.imported_rows }}
                                     </dd>
                                 </div>
                             </dl>
-
-                            <div
-                                class="border-t border-zinc-100 px-5 py-4 sm:px-7 dark:border-white/5"
-                            >
-                                <div
-                                    class="grid gap-3 text-xs text-zinc-500 sm:grid-cols-2 dark:text-zinc-400"
-                                >
-                                    <p class="truncate">
-                                        <span class="font-semibold"
-                                            >SHA-256:</span
-                                        >
-                                        <span class="ml-1 font-mono">{{
-                                            selected.sha256
-                                        }}</span>
-                                    </p>
-                                    <p class="sm:text-right">
-                                        Carregado por
-                                        {{
-                                            selected.uploaded_by ?? 'utilizador'
-                                        }}
-                                        · {{ formatDate(selected.created_at) }}
-                                    </p>
-                                </div>
-                            </div>
                         </section>
 
                         <section
                             v-if="selected.status === 'failed'"
-                            class="rounded-md bg-red-50 p-4 dark:bg-red-500/15 dark:outline dark:outline-red-500/25"
+                            class="notice notice-critical"
                             aria-labelledby="failed-import-heading"
                         >
                             <div class="flex">
                                 <CircleAlert
-                                    class="size-5 shrink-0 text-red-400"
+                                    class="size-5 shrink-0 text-[var(--ui-critical)]"
                                     aria-hidden="true"
                                 />
                                 <div class="ml-3">
                                     <h3
                                         id="failed-import-heading"
-                                        class="text-sm font-medium text-red-800 dark:text-red-200"
+                                        class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
                                     >
                                         Não foi possível preparar este ficheiro
                                     </h3>
                                     <p
-                                        class="mt-2 text-sm text-red-700 dark:text-red-200/80"
+                                        class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                                     >
                                         {{ selected.failure_message }}
                                     </p>
@@ -607,24 +503,28 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-if="selected.status === 'has_errors'"
-                            class="rounded-md bg-red-50 p-4 dark:bg-red-500/15 dark:outline dark:outline-red-500/25"
+                            class="notice notice-critical"
                             aria-labelledby="validation-errors-heading"
                         >
                             <div class="flex">
                                 <CircleAlert
-                                    class="size-5 shrink-0 text-red-400"
+                                    class="size-5 shrink-0 text-[var(--ui-critical)]"
                                     aria-hidden="true"
                                 />
                                 <div class="ml-3">
                                     <h3
                                         id="validation-errors-heading"
-                                        class="text-sm font-medium text-red-800 dark:text-red-200"
+                                        class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
                                     >
-                                        {{ selected.invalid_rows }} linhas
-                                        precisam de correcção
+                                        {{
+                                            selected.invalid_rows === 1
+                                                ? '1 linha precisa'
+                                                : `${selected.invalid_rows} linhas precisam`
+                                        }}
+                                        de correcção
                                     </h3>
                                     <div
-                                        class="mt-2 text-sm text-red-700 dark:text-red-200/80"
+                                        class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                                     >
                                         <ul
                                             role="list"
@@ -653,61 +553,50 @@ function historyUrl(publicId: string): string {
                                     'has_errors',
                                 ].includes(selected.status)
                             "
-                            class="rounded-2xl surface p-5 sm:p-7"
+                            class="rounded-xl surface p-5 sm:p-7"
                             aria-labelledby="mapping-heading"
                         >
                             <div
                                 class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                             >
                                 <div>
-                                    <p
-                                        class="text-[0.8125rem] text-[var(--ui-ink-3)]"
-                                    >
-                                        Correspondência
-                                    </p>
                                     <h2
                                         id="mapping-heading"
-                                        class="mt-1 text-lg font-semibold text-zinc-950 dark:text-white"
+                                        class="text-base font-semibold text-[var(--ui-ink)]"
                                     >
                                         Diga-nos o que significa cada coluna
                                     </h2>
                                     <p
-                                        class="mt-1 max-w-2xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 max-w-2xl text-sm/6 text-[var(--ui-ink-3)]"
                                     >
-                                        As sugestões foram feitas pelos nomes
-                                        dos cabeçalhos. Confirme antes de
-                                        validar.
+                                        Encontrámos
+                                        {{ selected.headers.length }} colunas e
+                                        sugerimos o par de cada uma pelo nome.
+                                        Confirme antes de validar.
                                     </p>
                                 </div>
-                                <StatusBadge
-                                    :label="`${selected.headers.length} colunas detectadas`"
-                                    tone="neutral"
-                                />
                             </div>
 
-                            <form
-                                class="mt-6 space-y-4"
-                                @submit.prevent="submitMapping"
-                            >
+                            <form class="mt-3" @submit.prevent="submitMapping">
                                 <div
                                     v-for="field in selected.mapping_fields"
                                     :key="field.key"
-                                    class="grid gap-2 rounded-xl border border-zinc-200 p-4 sm:grid-cols-[minmax(12rem,0.9fr)_minmax(14rem,1.1fr)] sm:items-center dark:border-white/10"
+                                    class="grid gap-2 border-b border-[var(--ui-line)] py-3 sm:grid-cols-[minmax(12rem,0.9fr)_minmax(14rem,1.1fr)] sm:items-center"
                                 >
                                     <div>
                                         <label
                                             :for="`mapping-${field.key}`"
-                                            class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ field.label }}
                                             <span
                                                 v-if="field.required"
-                                                class="text-rose-600 dark:text-rose-400"
+                                                class="text-[var(--ui-critical)]"
                                                 >*</span
                                             >
                                         </label>
                                         <p
-                                            class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                            class="mt-0.5 text-xs text-[var(--ui-ink-3)]"
                                         >
                                             Exemplo: {{ field.example }}
                                         </p>
@@ -728,7 +617,7 @@ function historyUrl(publicId: string): string {
                                                     `mapping.${field.key}`
                                                 ]
                                             "
-                                            class="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                                            class="mt-1 text-xs text-[var(--ui-critical)]"
                                         >
                                             {{
                                                 mappingForm.errors[
@@ -741,17 +630,15 @@ function historyUrl(publicId: string): string {
 
                                 <div
                                     v-if="mappingForm.errors.mapping"
-                                    class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"
+                                    class="mt-4 rounded-lg bg-[var(--ui-critical-wash)] px-3 py-2 text-[0.8125rem] text-[var(--ui-critical)]"
                                 >
                                     {{ mappingForm.errors.mapping }}
                                 </div>
 
                                 <div
-                                    class="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between"
+                                    class="flex flex-col-reverse gap-3 pt-5 sm:flex-row sm:items-center sm:justify-between"
                                 >
-                                    <p
-                                        class="text-xs/5 text-zinc-500 dark:text-zinc-400"
-                                    >
+                                    <p class="text-xs/5 text-[var(--ui-ink-3)]">
                                         Validar não cria nem altera clientes ou
                                         artigos.
                                     </p>
@@ -773,7 +660,11 @@ function historyUrl(publicId: string): string {
                                             class="size-4"
                                             aria-hidden="true"
                                         />
-                                        Validar {{ selected.total_rows }} linhas
+                                        {{
+                                            selected.total_rows === 1
+                                                ? 'Validar 1 linha'
+                                                : `Validar ${selected.total_rows} linhas`
+                                        }}
                                     </AppButton>
                                 </div>
                             </form>
@@ -781,16 +672,16 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-if="selected.rows.length > 0"
-                            class="overflow-hidden rounded-2xl surface"
+                            class="overflow-hidden rounded-xl surface"
                             aria-labelledby="preview-heading"
                         >
                             <div
-                                class="flex flex-col gap-2 border-b border-zinc-200 px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7 dark:border-white/10"
+                                class="flex flex-col gap-2 border-b border-[var(--ui-line)] px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7"
                             >
                                 <div>
                                     <h2
                                         id="preview-heading"
-                                        class="text-base font-semibold text-zinc-950 dark:text-white"
+                                        class="text-base font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{
                                             invalidRowsVisible.length > 0
@@ -799,17 +690,13 @@ function historyUrl(publicId: string): string {
                                         }}
                                     </h2>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         Mostramos até
                                         {{ selected.visible_row_limit }} linhas;
                                         os erros aparecem primeiro.
                                     </p>
                                 </div>
-                                <StatusBadge
-                                    :label="`${selected.rows.length} visíveis`"
-                                    tone="neutral"
-                                />
                             </div>
 
                             <div class="flow-root">
@@ -846,14 +733,14 @@ function historyUrl(publicId: string): string {
                                             >
                                                 <tr>
                                                     <td
-                                                        class="text-sm font-semibold whitespace-nowrap text-zinc-900 dark:text-white"
+                                                        class="text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                                     >
                                                         {{ row.row_number }}
                                                     </td>
                                                     <td
                                                         v-for="header in selected.headers"
                                                         :key="header"
-                                                        class="max-w-72 truncate text-sm whitespace-nowrap text-zinc-600 dark:text-zinc-300"
+                                                        class="max-w-72 truncate text-sm whitespace-nowrap text-[var(--ui-ink-2)]"
                                                         :title="
                                                             row.source_values[
                                                                 header
@@ -870,6 +757,7 @@ function historyUrl(publicId: string): string {
                                                         class="text-right whitespace-nowrap"
                                                     >
                                                         <StatusBadge
+                                                            quiet
                                                             :label="
                                                                 row.status_label
                                                             "
@@ -880,10 +768,7 @@ function historyUrl(publicId: string): string {
                                                                     : row.status ===
                                                                         'imported'
                                                                       ? 'success'
-                                                                      : row.status ===
-                                                                          'valid'
-                                                                        ? 'info'
-                                                                        : 'neutral'
+                                                                      : 'neutral'
                                                             "
                                                         />
                                                     </td>
@@ -892,14 +777,14 @@ function historyUrl(publicId: string): string {
                                                     v-if="
                                                         row.status === 'invalid'
                                                     "
-                                                    class="bg-rose-50/70 dark:bg-rose-400/5"
+                                                    class="bg-[var(--ui-critical-wash)]"
                                                 >
                                                     <td
                                                         :colspan="
                                                             selected.headers
                                                                 .length + 2
                                                         "
-                                                        class="text-sm text-rose-700 dark:text-rose-300"
+                                                        class="text-sm text-[var(--ui-critical)]"
                                                     >
                                                         <ul
                                                             role="list"
@@ -929,24 +814,16 @@ function historyUrl(publicId: string): string {
                         </section>
                     </div>
 
-                    <aside class="space-y-6">
+                    <aside v-if="hasOutcome" class="space-y-6">
                         <section
                             v-if="selected.status === 'ready'"
                             class="overflow-hidden rounded-xl bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]"
                             aria-labelledby="commit-heading"
                         >
                             <div class="p-6">
-                                <div
-                                    class="flex size-11 items-center justify-center rounded-xl bg-accent-400 text-brand-950"
-                                >
-                                    <Database
-                                        class="size-5"
-                                        aria-hidden="true"
-                                    />
-                                </div>
                                 <h2
                                     id="commit-heading"
-                                    class="mt-5 text-lg font-semibold"
+                                    class="text-lg font-semibold"
                                 >
                                     Pronto para gravar
                                 </h2>
@@ -954,33 +831,26 @@ function historyUrl(publicId: string): string {
                                     class="mt-2 text-sm/6 text-[var(--ui-ink-2)]"
                                 >
                                     {{ selected.valid_rows }} linhas estão
-                                    válidas. Registos com o mesmo NIF ou código
-                                    serão actualizados; os restantes serão
-                                    criados.
+                                    válidas. Quem já tem o mesmo NIF ou código é
+                                    actualizado; o resto entra como novo.
                                 </p>
-                                <div
-                                    class="mt-5 rounded-xl border border-[var(--ui-line)] bg-[var(--surface-raised)] p-4"
+                                <p
+                                    class="mt-4 flex gap-2 text-xs/5 text-[var(--ui-ink-3)]"
                                 >
-                                    <div class="flex gap-3">
-                                        <LockKeyhole
-                                            class="mt-0.5 size-4 shrink-0 text-[var(--ui-gold-ink)]"
-                                            aria-hidden="true"
-                                        />
-                                        <p
-                                            class="text-xs/5 text-[var(--ui-ink-2)]"
-                                        >
-                                            A confirmação exige palavra-passe e
-                                            MFA. É uma operação auditada e
-                                            idempotente.
-                                        </p>
-                                    </div>
-                                </div>
+                                    <LockKeyhole
+                                        class="mt-0.5 size-3.5 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    Vamos pedir a palavra-passe e o código de
+                                    dois passos. Clicar duas vezes não grava
+                                    duas vezes.
+                                </p>
                                 <Link
                                     v-if="!guardrails.mfa_enabled"
                                     :href="security.url()"
                                     class="mt-4 inline-flex text-sm font-semibold text-[var(--ui-gold-ink)] underline underline-offset-4 hover:no-underline"
                                 >
-                                    Activar MFA primeiro
+                                    Activar a verificação em dois passos
                                 </Link>
                                 <AppButton
                                     variant="gold"
@@ -1009,137 +879,85 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-else-if="selected.status === 'completed'"
-                            class="rounded-2xl bg-emerald-50 p-6 ring-1 ring-emerald-600/15 dark:bg-emerald-400/10 dark:ring-emerald-400/20"
+                            class="rounded-xl surface p-6"
                             aria-labelledby="completed-heading"
                         >
                             <CheckCircle2
-                                class="size-9 text-emerald-600 dark:text-emerald-400"
+                                class="size-9 text-[var(--ui-positive)]"
                                 aria-hidden="true"
                             />
                             <h2
                                 id="completed-heading"
-                                class="mt-4 text-lg font-semibold text-emerald-950 dark:text-emerald-100"
+                                class="mt-4 text-lg font-semibold text-[var(--ui-ink)]"
                             >
                                 Importação concluída
                             </h2>
-                            <p
-                                class="mt-2 text-sm/6 text-emerald-800/80 dark:text-emerald-100/75"
-                            >
-                                O original foi eliminado do armazenamento
-                                privado. O hash e a evidência de validação foram
-                                preservados.
+                            <p class="mt-2 text-sm/6 text-[var(--ui-ink-2)]">
+                                Os registos já estão na sua empresa. Apagámos o
+                                ficheiro original.
                             </p>
                             <dl
-                                class="mt-5 grid grid-cols-2 gap-3 border-t border-emerald-600/15 pt-5 dark:border-emerald-300/15"
+                                class="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--ui-line)] pt-5"
                             >
                                 <div>
-                                    <dt
-                                        class="text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-                                    >
+                                    <dt class="text-xs text-[var(--ui-ink-2)]">
                                         Novos
                                     </dt>
                                     <dd
-                                        class="mt-1 text-2xl font-semibold text-emerald-950 dark:text-white"
+                                        class="mt-1 numeric text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.created_rows }}
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt
-                                        class="text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-                                    >
+                                    <dt class="text-xs text-[var(--ui-ink-2)]">
                                         Actualizados
                                     </dt>
                                     <dd
-                                        class="mt-1 text-2xl font-semibold text-emerald-950 dark:text-white"
+                                        class="mt-1 numeric text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.updated_rows }}
                                     </dd>
                                 </div>
                             </dl>
                         </section>
-
-                        <section
-                            class="rounded-2xl surface p-6"
-                            aria-labelledby="privacy-heading"
-                        >
-                            <div class="flex items-center gap-3">
-                                <div
-                                    class="grid size-9 place-items-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300"
-                                >
-                                    <ShieldCheck
-                                        class="size-4.5"
-                                        aria-hidden="true"
-                                    />
-                                </div>
-                                <h2
-                                    id="privacy-heading"
-                                    class="text-sm font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    Controlos de privacidade
-                                </h2>
-                            </div>
-                            <ul
-                                role="list"
-                                class="mt-4 space-y-3 text-sm/6 text-zinc-600 dark:text-zinc-300"
-                            >
-                                <li class="flex gap-2.5">
-                                    <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                        aria-hidden="true"
-                                    />
-                                    Ficheiro fora da pasta pública
-                                </li>
-                                <li class="flex gap-2.5">
-                                    <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                        aria-hidden="true"
-                                    />
-                                    Conteúdo das linhas cifrado
-                                </li>
-                                <li class="flex gap-2.5">
-                                    <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                        aria-hidden="true"
-                                    />
-                                    Isolamento por empresa e NIF
-                                </li>
-                                <li class="flex gap-2.5">
-                                    <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                        aria-hidden="true"
-                                    />
-                                    Original removido após confirmação
-                                </li>
-                            </ul>
-                        </section>
                     </aside>
                 </div>
+
+                <p
+                    v-if="selected"
+                    class="flex max-w-3xl gap-2.5 px-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                >
+                    <ShieldCheck
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span
+                        >O ficheiro fica em privado, as linhas são guardadas
+                        cifradas e só esta empresa as vê. Apagamos o original
+                        assim que confirmar.</span
+                    >
+                </p>
 
                 <div
                     class="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(22rem,0.8fr)]"
                 >
                     <section
-                        class="rounded-2xl surface p-5 sm:p-7"
+                        class="rounded-xl surface p-5 sm:p-7"
                         aria-labelledby="new-import-heading"
                     >
                         <div
                             class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                         >
                             <div>
-                                <p
-                                    class="text-[0.8125rem] text-[var(--ui-ink-3)]"
-                                >
-                                    Nova importação
-                                </p>
                                 <h2
                                     id="new-import-heading"
-                                    class="mt-1 text-lg font-semibold text-zinc-950 dark:text-white"
+                                    class="text-base font-semibold text-[var(--ui-ink)]"
                                 >
                                     Escolha a origem e o ficheiro
                                 </h2>
                                 <p
-                                    class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Use o nosso modelo para reduzir correcções.
                                 </p>
@@ -1147,7 +965,7 @@ function historyUrl(publicId: string): string {
                             <a
                                 v-if="selectedTemplate"
                                 :href="selectedTemplate.template_url"
-                                class="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-600 dark:text-amber-300 dark:hover:text-amber-200 pointer-coarse:min-h-11"
+                                class="inline-flex shrink-0 items-center gap-2 rounded text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
                             >
                                 <Download class="size-4" aria-hidden="true" />
                                 Descarregar modelo
@@ -1161,7 +979,7 @@ function historyUrl(publicId: string): string {
                             <div class="grid gap-4 sm:grid-cols-2">
                                 <label class="block">
                                     <span
-                                        class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >O que vai importar?</span
                                     >
                                     <SelectInput
@@ -1173,7 +991,7 @@ function historyUrl(publicId: string): string {
                                 </label>
                                 <label class="block">
                                     <span
-                                        class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >De onde vem?</span
                                     >
                                     <SelectInput
@@ -1188,19 +1006,25 @@ function historyUrl(publicId: string): string {
                             <div>
                                 <FileInput
                                     ref="fileField"
+                                    zone
                                     aria-label="Escolher o ficheiro a importar"
                                     accept=".xlsx,.xls,.csv"
                                     @change="chooseFile"
-                                />
-                                <p class="field-hint">
-                                    XLSX, XLS ou CSV · até
-                                    {{ guardrails.maximum_file_size_mb }} MB
-                                </p>
+                                >
+                                    XLSX, XLS ou CSV, até
+                                    {{ guardrails.maximum_file_size_mb }} MB e
+                                    {{
+                                        guardrails.maximum_rows.toLocaleString(
+                                            'pt-AO',
+                                        )
+                                    }}
+                                    linhas
+                                </FileInput>
                             </div>
 
                             <p
                                 v-if="uploadForm.errors.file"
-                                class="text-sm text-rose-600 dark:text-rose-400"
+                                class="text-sm text-[var(--ui-critical)]"
                             >
                                 {{ uploadForm.errors.file }}
                             </p>
@@ -1209,13 +1033,13 @@ function historyUrl(publicId: string): string {
                                 class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
                             >
                                 <p
-                                    class="flex items-start gap-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                    class="flex items-start gap-2 text-xs/5 text-[var(--ui-ink-3)]"
                                 >
                                     <LockKeyhole
                                         class="mt-0.5 size-3.5 shrink-0"
                                         aria-hidden="true"
                                     />
-                                    O ficheiro nunca recebe um endereço público.
+                                    O ficheiro fica privado e é apagado no fim.
                                 </p>
                                 <AppButton
                                     variant="ink"
@@ -1243,31 +1067,26 @@ function historyUrl(publicId: string): string {
                     </section>
 
                     <section
-                        class="overflow-hidden rounded-2xl surface"
+                        class="overflow-hidden rounded-xl surface"
                         aria-labelledby="history-heading"
                     >
                         <div
-                            class="flex items-center justify-between border-b border-zinc-200 px-5 py-5 sm:px-6 dark:border-white/10"
+                            class="border-b border-[var(--ui-line)] px-5 py-4 sm:px-6"
                         >
                             <div>
-                                <p class="eyebrow text-zinc-400">Histórico</p>
                                 <h2
                                     id="history-heading"
-                                    class="mt-1 text-base font-semibold text-zinc-950 dark:text-white"
+                                    class="text-base font-semibold text-[var(--ui-ink)]"
                                 >
                                     Importações recentes
                                 </h2>
                             </div>
-                            <History
-                                class="size-5 text-zinc-400"
-                                aria-hidden="true"
-                            />
                         </div>
 
                         <ul
                             v-if="imports.length > 0"
                             role="list"
-                            class="divide-y divide-zinc-100 dark:divide-white/5"
+                            class="divide-y divide-[var(--ui-line)]"
                         >
                             <li
                                 v-for="dataImport in imports"
@@ -1277,10 +1096,10 @@ function historyUrl(publicId: string): string {
                                     data-nav-row
                                     :href="historyUrl(dataImport.public_id)"
                                     preserve-scroll
-                                    class="group flex items-start gap-3 px-5 py-4 transition hover:bg-zinc-50 sm:px-6 dark:hover:bg-white/[0.03]"
+                                    class="group flex items-start gap-3 px-5 py-4 transition hover:bg-[var(--ui-wash)] sm:px-6"
                                 >
                                     <div
-                                        class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
+                                        class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                     >
                                         <Users
                                             v-if="
@@ -1300,12 +1119,12 @@ function historyUrl(publicId: string): string {
                                             class="flex items-start justify-between gap-3"
                                         >
                                             <p
-                                                class="truncate text-sm font-semibold text-zinc-900 dark:text-white"
+                                                class="truncate text-sm font-semibold text-[var(--ui-ink)]"
                                             >
                                                 {{ dataImport.original_name }}
                                             </p>
                                             <ArrowRight
-                                                class="mt-0.5 size-4 shrink-0 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-zinc-600 dark:group-hover:text-accent-400"
+                                                class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-3)] transition group-hover:translate-x-0.5 group-hover:text-[var(--ui-ink)]"
                                                 aria-hidden="true"
                                             />
                                         </div>
@@ -1313,11 +1132,12 @@ function historyUrl(publicId: string): string {
                                             class="mt-1 flex flex-wrap items-center gap-2"
                                         >
                                             <StatusBadge
+                                                quiet
                                                 :label="dataImport.status_label"
                                                 :tone="dataImport.status_tone"
                                             />
                                             <span
-                                                class="text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="text-xs text-[var(--ui-ink-3)]"
                                             >
                                                 {{ dataImport.total_rows }}
                                                 linhas
@@ -1333,44 +1153,10 @@ function historyUrl(publicId: string): string {
                             bare
                             :icon="FileUp"
                             title="Ainda não há importações"
-                            description="A primeira aparecerá aqui com o seu estado e evidência."
+                            description="A primeira aparece aqui, com o que entrou e o que ficou por corrigir."
                         />
                     </section>
                 </div>
-
-                <section
-                    class="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-5 sm:p-6 dark:border-white/10 dark:bg-white/[0.02]"
-                    aria-labelledby="saft-heading"
-                >
-                    <div
-                        class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <div class="flex items-start gap-3">
-                            <div
-                                class="grid size-10 shrink-0 place-items-center rounded-xl surface text-zinc-500 dark:text-zinc-300"
-                            >
-                                <Database class="size-4.5" aria-hidden="true" />
-                            </div>
-                            <div>
-                                <h2
-                                    id="saft-heading"
-                                    class="text-sm font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    SAF-T (AO) terá um fluxo dedicado
-                                </h2>
-                                <p
-                                    class="mt-1 max-w-3xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Um SAF-T não é uma folha de cálculo
-                                    qualquer. Estamos a preparar a validação do
-                                    esquema, das contas e a entrega controlada à
-                                    AGT.
-                                </p>
-                            </div>
-                        </div>
-                        <StatusBadge label="Em preparação" tone="neutral" />
-                    </div>
-                </section>
             </div>
         </div>
     </AppLayout>

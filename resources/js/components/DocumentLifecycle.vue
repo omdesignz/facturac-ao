@@ -79,7 +79,7 @@ function trailing(step: LifecycleStep): string {
                     :class="
                         index <= reachedIndex(steps)
                             ? 'bg-brand-950 dark:bg-zinc-100'
-                            : 'bg-zinc-900/10 dark:bg-white/10'
+                            : 'bg-[var(--ui-well)]'
                     "
                     aria-hidden="true"
                 />
@@ -89,7 +89,7 @@ function trailing(step: LifecycleStep): string {
                     :class="
                         index + 1 <= reachedIndex(steps)
                             ? 'bg-brand-950 dark:bg-zinc-100'
-                            : 'bg-zinc-900/10 dark:bg-white/10'
+                            : 'bg-[var(--ui-well)]'
                     "
                     aria-hidden="true"
                 />
@@ -101,13 +101,13 @@ function trailing(step: LifecycleStep): string {
                     <span
                         class="rounded-full"
                         :class="{
-                            'size-2.5 bg-brand-950 ring-[3px] ring-zinc-100 dark:bg-zinc-100 dark:ring-zinc-900':
+                            'size-2.5 bg-brand-950 ring-[3px] ring-[var(--ui-line)] dark:bg-zinc-100':
                                 step.state === 'done',
                             'size-4 bg-accent-400 ring-4 ring-accent-400/25':
                                 step.state === 'current',
-                            'size-4 bg-white ring-4 [box-shadow:inset_0_0_0_4px_var(--color-rose-500)] ring-rose-500/25 dark:bg-zinc-900':
+                            'size-4 bg-[var(--surface-raised)] ring-4 [box-shadow:inset_0_0_0_4px_var(--color-rose-500)] ring-rose-500/25':
                                 step.state === 'error',
-                            'size-2.5 bg-zinc-100 ring-2 ring-zinc-300 dark:bg-zinc-900 dark:ring-zinc-600':
+                            'size-2.5 bg-[var(--ui-well)] ring-2 ring-[var(--ui-line-strong)]':
                                 step.state === 'todo',
                         }"
                     />
@@ -117,10 +117,10 @@ function trailing(step: LifecycleStep): string {
                     class="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-xs/5 font-semibold @lg:mt-2 @lg:block @lg:flex-none @lg:px-1 @lg:text-center @lg:text-xs/4"
                     :class="
                         step.state === 'error'
-                            ? 'text-rose-600 dark:text-rose-400'
+                            ? 'text-[var(--ui-critical)]'
                             : step.state === 'todo'
-                              ? 'text-zinc-500 dark:text-zinc-400'
-                              : 'text-zinc-950 dark:text-white'
+                              ? 'text-[var(--ui-ink-3)]'
+                              : 'text-[var(--ui-ink)]'
                     "
                 >
                     <span class="min-w-0"
@@ -133,8 +133,8 @@ function trailing(step: LifecycleStep): string {
                         class="min-w-0 text-end font-normal @lg:mt-0.5 @lg:block @lg:text-center"
                         :class="
                             step.state === 'error'
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-zinc-500 dark:text-zinc-400'
+                                ? 'text-[var(--ui-critical)]'
+                                : 'text-[var(--ui-ink-3)]'
                         "
                         >{{ trailing(step) }}</span
                     >

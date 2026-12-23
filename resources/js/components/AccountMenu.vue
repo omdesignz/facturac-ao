@@ -61,7 +61,7 @@ const links = [
     <Menu as="div" class="relative">
         <MenuButton
             v-if="props.placement === 'sidebar'"
-            class="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-start focus-ring transition-colors hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.04]"
+            class="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-start focus-ring transition-colors hover:bg-[var(--ui-wash)]"
         >
             <span
                 class="grid size-[1.625rem] shrink-0 place-items-center rounded-full bg-accent-100 text-[0.65625rem] font-bold text-[#8a5a00] dark:bg-accent-400/15 dark:text-accent-400"
@@ -70,17 +70,17 @@ const links = [
             >
             <span class="min-w-0 flex-1">
                 <span
-                    class="block truncate text-[0.78125rem] leading-tight font-semibold text-zinc-950 dark:text-white"
+                    class="block truncate text-[0.78125rem] leading-tight font-semibold text-[var(--ui-ink)]"
                     >{{ currentUser?.name }}</span
                 >
                 <span
-                    class="block truncate text-[0.71875rem] leading-tight text-zinc-500 dark:text-zinc-400"
+                    class="block truncate text-[0.71875rem] leading-tight text-[var(--ui-ink-3)]"
                     >{{ currentUser?.email }}</span
                 >
             </span>
             <span class="sr-only">Abrir menu da conta</span>
             <ChevronDown
-                class="size-3.5 shrink-0 rotate-180 text-zinc-400"
+                class="size-3.5 shrink-0 rotate-180 text-[var(--ui-ink-3)]"
                 aria-hidden="true"
             />
         </MenuButton>
@@ -97,7 +97,7 @@ const links = [
         </MenuButton>
         <MenuButton
             v-else
-            class="flex items-center gap-2.5 rounded-full p-1 text-left focus-ring transition hover:bg-zinc-900/[0.05] 2xl:pr-3 dark:hover:bg-white/10"
+            class="flex items-center gap-2.5 rounded-full p-1 text-left focus-ring transition hover:bg-[var(--ui-wash)] 2xl:pr-3"
         >
             <span
                 class="grid size-8 place-items-center rounded-full bg-brand-950 text-xs font-semibold tracking-[0.02em] text-white dark:bg-zinc-100 dark:text-brand-950"
@@ -106,17 +106,17 @@ const links = [
             >
             <span class="hidden min-w-0 2xl:block">
                 <span
-                    class="block max-w-40 truncate text-[0.8125rem] leading-tight font-semibold text-zinc-950 dark:text-white"
+                    class="block max-w-40 truncate text-[0.8125rem] leading-tight font-semibold text-[var(--ui-ink)]"
                     >{{ currentUser?.name }}</span
                 >
                 <span
-                    class="block max-w-40 truncate text-xs leading-tight text-zinc-500 dark:text-zinc-400"
+                    class="block max-w-40 truncate text-xs leading-tight text-[var(--ui-ink-3)]"
                     >{{ currentWorkspace?.role_label ?? 'Utilizador' }}</span
                 >
             </span>
             <span class="sr-only 2xl:hidden">Abrir menu da conta</span>
             <ChevronDown
-                class="hidden size-4 text-zinc-400 2xl:block"
+                class="hidden size-4 text-[var(--ui-ink-3)] 2xl:block"
                 aria-hidden="true"
             />
         </MenuButton>
@@ -142,20 +142,17 @@ const links = [
                     <p class="truncate text-sm font-semibold">
                         {{ currentUser?.name }}
                     </p>
-                    <p
-                        class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400"
-                    >
+                    <p class="mt-0.5 truncate text-xs text-[var(--ui-ink-3)]">
                         {{ currentUser?.email }}
                     </p>
                     <p
                         v-if="currentWorkspace"
-                        class="mt-2 truncate text-xs text-zinc-500 dark:text-zinc-400"
+                        class="mt-2 truncate text-xs text-[var(--ui-ink-3)]"
                     >
                         {{ currentWorkspace.role_label }} em
-                        <span
-                            class="font-medium text-zinc-800 dark:text-zinc-200"
-                            >{{ currentWorkspace.name }}</span
-                        >
+                        <span class="font-medium text-[var(--ui-ink)]">{{
+                            currentWorkspace.name
+                        }}</span>
                     </p>
                 </div>
 
@@ -167,32 +164,26 @@ const links = [
                     <Link
                         :href="link.href"
                         :class="[
-                            active
-                                ? 'bg-zinc-900/[0.04] dark:bg-white/[0.06]'
-                                : '',
-                            'flex w-full items-center gap-2.5 menu-item py-2 text-sm text-zinc-700 dark:text-zinc-200',
+                            active ? 'bg-[var(--ui-well)]' : '',
+                            'flex w-full items-center gap-2.5 menu-item py-2 text-sm text-[var(--ui-ink-2)]',
                         ]"
                     >
                         <component
                             :is="link.icon"
-                            class="size-4 text-zinc-400"
+                            class="size-4 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         {{ link.label }}
                     </Link>
                 </MenuItem>
 
-                <div
-                    class="mx-1.5 my-1.5 border-t border-zinc-900/[0.06] dark:border-white/10"
-                />
+                <div class="mx-1.5 my-1.5 border-t border-[var(--ui-line)]" />
 
-                <p
-                    class="px-3 pt-1 pb-2 eyebrow text-zinc-500 dark:text-zinc-400"
-                >
+                <p class="px-3 pt-1 pb-2 eyebrow text-[var(--ui-ink-3)]">
                     Aparência
                 </p>
                 <div
-                    class="mx-1.5 mb-1.5 grid grid-cols-3 gap-1 rounded-full bg-zinc-900/[0.04] p-1 dark:bg-white/[0.06]"
+                    class="mx-1.5 mb-1.5 grid grid-cols-3 gap-1 rounded-full bg-[var(--ui-well)] p-1"
                     role="group"
                     aria-label="Aparência"
                 >
@@ -206,10 +197,10 @@ const links = [
                             :aria-pressed="appearance === option.value"
                             :class="[
                                 appearance === option.value
-                                    ? 'bg-white text-zinc-950 shadow-[0_0_0_1px_rgb(23_23_22/0.06),0_1px_2px_rgb(23_23_22/0.08)] dark:bg-white/15 dark:text-white dark:shadow-none'
-                                    : 'text-zinc-500 dark:text-zinc-400',
+                                    ? 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[0_0_0_1px_rgb(23_23_22/0.06),0_1px_2px_rgb(23_23_22/0.08)] dark:shadow-none'
+                                    : 'text-[var(--ui-ink-3)]',
                                 active && appearance !== option.value
-                                    ? 'text-zinc-900 dark:text-white'
+                                    ? 'text-[var(--ui-ink)]'
                                     : '',
                                 'tap-target flex h-8 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition',
                             ]"
@@ -225,9 +216,7 @@ const links = [
                     </MenuItem>
                 </div>
 
-                <div
-                    class="mx-1.5 my-1.5 border-t border-zinc-900/[0.06] dark:border-white/10"
-                />
+                <div class="mx-1.5 my-1.5 border-t border-[var(--ui-line)]" />
 
                 <MenuItem v-slot="{ active }">
                     <Link
@@ -235,14 +224,12 @@ const links = [
                         method="post"
                         :href="logout.url()"
                         :class="[
-                            active
-                                ? 'bg-zinc-900/[0.04] dark:bg-white/[0.06]'
-                                : '',
-                            'flex w-full items-center gap-2.5 menu-item py-2 text-left text-sm text-zinc-700 dark:text-zinc-200',
+                            active ? 'bg-[var(--ui-well)]' : '',
+                            'flex w-full items-center gap-2.5 menu-item py-2 text-left text-sm text-[var(--ui-ink-2)]',
                         ]"
                     >
                         <LogOut
-                            class="size-4 text-zinc-400"
+                            class="size-4 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         Terminar sessão

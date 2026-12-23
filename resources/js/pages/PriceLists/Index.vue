@@ -72,6 +72,11 @@ const moneyFormatter = new Intl.NumberFormat('pt-AO', {
     maximumFractionDigits: 2,
 });
 
+/** A catalogue price as it would be typed: no currency, only the figure. */
+function amount(minor: number): string {
+    return moneyFormatter.format(minor / 100);
+}
+
 function money(minor: number): string {
     return `${moneyFormatter.format(minor / 100)} ${currencyLabel(props.currencyCode)}`;
 }
@@ -183,7 +188,7 @@ function difference(row: PriceRow): { label: string; tone: string } | null {
     if (Math.abs(delta) < 0.05) {
         return {
             label: 'igual',
-            tone: 'text-zinc-400 dark:text-zinc-500',
+            tone: 'text-[var(--ui-ink-3)]',
         };
     }
 
@@ -191,8 +196,8 @@ function difference(row: PriceRow): { label: string; tone: string } | null {
         label: `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)}%`,
         tone:
             delta > 0
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-emerald-700 dark:text-emerald-400',
+                ? 'text-[var(--ui-warning)]'
+                : 'text-[var(--ui-positive)]',
     };
 }
 
@@ -265,7 +270,7 @@ function toggleDefault(): void {
     <AppLayout>
         <Head title="Tabelas de preços" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-6">
                 <FlashBanner />
 
@@ -291,7 +296,7 @@ function toggleDefault(): void {
                     v-if="lists.length === 0"
                     :icon="Tags"
                     title="Ainda não há tabelas"
-                    description="Crie uma para o preço que pratica com um grupo de clientes — revenda, grossista, contrato. Depois basta pôr cada cliente na sua."
+                    description="Crie uma para o preço que pratica com um grupo de clientes: revenda, grossista ou contrato. Depois basta pôr cada cliente na sua."
                 >
                     <AppButton
                         variant="gold"
@@ -303,18 +308,21 @@ function toggleDefault(): void {
                     </AppButton>
                 </EmptyState>
 
-                <div v-else class="grid gap-6 lg:grid-cols-[18rem_1fr]">
-                    <nav class="space-y-2" aria-label="Tabelas">
+                <div
+                    v-else
+                    class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]"
+                >
+                    <nav class="space-y-1" aria-label="Tabelas">
                         <button
                             v-for="list in lists"
                             :key="list.public_id"
                             data-nav-row
                             type="button"
-                            class="w-full rounded-2xl px-4 py-3 text-left ring-1 focus-ring transition"
+                            class="w-full rounded-lg px-3 py-2.5 text-left focus-ring transition-colors"
                             :class="
                                 selected?.public_id === list.public_id
-                                    ? 'bg-white ring-brand-600 dark:bg-white/10 dark:ring-accent-400'
-                                    : 'ring-zinc-200 hover:bg-white dark:ring-white/10 dark:hover:bg-white/5'
+                                    ? 'surface bg-[var(--surface-raised)]'
+                                    : 'hover:bg-[var(--ui-wash)]'
                             "
                             :aria-current="
                                 selected?.public_id === list.public_id
@@ -325,17 +333,17 @@ function toggleDefault(): void {
                         >
                             <span class="flex items-center gap-2">
                                 <span
-                                    class="truncate text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="truncate text-sm font-semibold text-[var(--ui-ink)]"
                                     >{{ list.name }}</span
                                 >
-                                <Star
+                                <span
                                     v-if="list.is_default"
-                                    class="size-3.5 shrink-0 text-amber-500"
-                                    aria-label="Tabela por omissão"
-                                />
+                                    class="ms-auto shrink-0 text-xs text-[var(--ui-ink-3)]"
+                                    >por omissão</span
+                                >
                             </span>
                             <span
-                                class="mt-1 flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400"
+                                class="mt-1 flex items-center gap-3 text-xs text-[var(--ui-ink-3)]"
                             >
                                 <span class="numeric">{{
                                     plural(list.item_count, 'artigo', 'artigos')
@@ -350,7 +358,7 @@ function toggleDefault(): void {
                             </span>
                             <span
                                 v-if="!list.is_active"
-                                class="mt-1 block text-xs text-zinc-400 dark:text-zinc-500"
+                                class="mt-1 block text-xs text-[var(--ui-ink-3)]"
                                 >Inactiva</span
                             >
                         </button>
@@ -358,135 +366,129 @@ function toggleDefault(): void {
 
                     <section v-if="selected" class="space-y-4">
                         <div
-                            class="rounded-xl bg-[var(--surface-raised)] p-5 shadow-[var(--ui-card-shadow)]"
+                            class="overflow-hidden rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
                         >
-                            <div
-                                class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
-                            >
-                                <div class="min-w-0">
-                                    <h2
-                                        class="text-lg font-semibold text-zinc-950 dark:text-white"
-                                    >
-                                        {{ selected.name }}
-                                    </h2>
-                                    <p
-                                        v-if="selected.description"
-                                        class="mt-1 text-sm/6 text-zinc-600 dark:text-zinc-400"
-                                    >
-                                        {{ selected.description }}
-                                    </p>
-                                    <p
-                                        class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        <span
-                                            class="inline-flex items-center gap-1.5"
+                            <div class="p-5">
+                                <div
+                                    class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                                >
+                                    <div class="min-w-0">
+                                        <h2
+                                            class="text-lg font-semibold text-[var(--ui-ink)]"
                                         >
-                                            <Users
+                                            {{ selected.name }}
+                                        </h2>
+                                        <p
+                                            v-if="selected.description"
+                                            class="mt-1 text-sm/6 text-[var(--ui-ink-2)]"
+                                        >
+                                            {{ selected.description }}
+                                        </p>
+                                        <p
+                                            class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ui-ink-3)]"
+                                        >
+                                            <span
+                                                class="inline-flex items-center gap-1.5"
+                                            >
+                                                <Users
+                                                    class="size-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                                {{
+                                                    plural(
+                                                        selected.customers
+                                                            .length,
+                                                        'cliente',
+                                                        'clientes',
+                                                    )
+                                                }}
+                                                nesta tabela
+                                            </span>
+                                            <span class="numeric"
+                                                >{{ pricedCount }} de
+                                                {{ selected.rows.length }}
+                                                artigos com preço</span
+                                            >
+                                        </p>
+                                    </div>
+
+                                    <div
+                                        v-if="canManage"
+                                        class="flex shrink-0 items-center gap-2"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium ring-1 focus-ring transition ring-inset"
+                                            :class="
+                                                selected.is_default
+                                                    ? 'text-[var(--ui-gold-ink)] ring-[color-mix(in_oklch,var(--ui-gold-ink)_30%,transparent)]'
+                                                    : 'text-[var(--ui-ink-2)] ring-[var(--ui-line)] hover:bg-[var(--ui-wash)]'
+                                            "
+                                            @click="toggleDefault"
+                                        >
+                                            <Star
                                                 class="size-3.5"
                                                 aria-hidden="true"
                                             />
                                             {{
-                                                plural(
-                                                    selected.customers.length,
-                                                    'cliente',
-                                                    'clientes',
-                                                )
+                                                selected.is_default
+                                                    ? 'Por omissão'
+                                                    : 'Tornar por omissão'
                                             }}
-                                            nesta tabela
-                                        </span>
-                                        <span class="numeric"
-                                            >{{ pricedCount }} de
-                                            {{ selected.rows.length }} artigos
-                                            com preço</span
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                            @click="removeList"
                                         >
-                                    </p>
-                                </div>
-
-                                <div
-                                    v-if="canManage"
-                                    class="flex shrink-0 items-center gap-2"
-                                >
-                                    <button
-                                        type="button"
-                                        class="inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold ring-1 focus-ring transition ring-inset"
-                                        :class="
-                                            selected.is_default
-                                                ? 'text-amber-700 ring-amber-300 dark:text-amber-300 dark:ring-amber-400/30'
-                                                : 'text-zinc-700 ring-zinc-900/10 hover:bg-zinc-50 dark:text-zinc-300 dark:ring-white/15 dark:hover:bg-white/5'
-                                        "
-                                        @click="toggleDefault"
-                                    >
-                                        <Star
-                                            class="size-3.5"
-                                            aria-hidden="true"
-                                        />
-                                        {{
-                                            selected.is_default
-                                                ? 'Por omissão'
-                                                : 'Tornar por omissão'
-                                        }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="rounded-xl p-2 text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                                        @click="removeList"
-                                    >
-                                        <span class="sr-only"
-                                            >Remover tabela</span
-                                        >
-                                        <Trash2
-                                            class="size-4"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
+                                            <span class="sr-only"
+                                                >Remover tabela</span
+                                            >
+                                            <Trash2
+                                                class="size-4"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
 
-                        <div
-                            class="overflow-hidden rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
-                        >
                             <header
-                                class="flex flex-col gap-3 border-b border-zinc-900/[0.07] p-5 sm:flex-row sm:items-end sm:justify-between dark:border-white/10"
+                                class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-y border-[var(--ui-line)] bg-[var(--ui-head)] px-5 py-3"
                             >
-                                <div>
-                                    <h3
-                                        class="text-sm font-semibold text-zinc-950 dark:text-white"
-                                    >
-                                        Preços
-                                    </h3>
-                                    <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Deixe em branco o que não entra nesta
-                                        tabela — esses artigos ficam ao preço do
-                                        catálogo.
-                                    </p>
-                                </div>
+                                <h3 class="sr-only">Preços</h3>
+                                <p
+                                    class="max-w-sm text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                >
+                                    O que ficar em branco vende-se ao preço do
+                                    catálogo.
+                                </p>
 
                                 <label
                                     v-if="canManage && selected.rows.length > 0"
-                                    class="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400"
+                                    class="flex flex-wrap items-center gap-2 text-[0.8125rem] whitespace-nowrap text-[var(--ui-ink-2)]"
                                 >
                                     Desconto sobre o catálogo
                                     <span
-                                        class="flex items-center gap-1 rounded-lg ring-1 ring-zinc-200 focus-within:ring-brand-600 dark:ring-white/15"
+                                        class="flex items-center gap-1 rounded-lg bg-[var(--surface-raised)] shadow-[var(--ui-control-shadow)] focus-within:shadow-[0_0_0_1.5px_var(--ui-ink)]"
                                     >
                                         <input
                                             v-model="bulkDiscount"
                                             inputmode="decimal"
                                             placeholder="0"
-                                            class="w-14 rounded-lg border-0 bg-transparent px-2 py-1.5 text-right numeric text-sm text-zinc-950 focus:outline-none dark:text-white"
+                                            class="w-14 rounded-lg border-0 bg-transparent px-2 py-1.5 text-right numeric text-sm text-[var(--ui-ink)] focus:outline-none"
                                             @keydown.enter.prevent="
                                                 applyBulkDiscount
                                             "
                                         />
-                                        <span class="pr-2 text-zinc-400"
+                                        <span
+                                            class="pr-2 text-[var(--ui-ink-3)]"
                                             >%</span
                                         >
                                     </span>
                                     <AppButton
                                         variant="outline"
+                                        size="sm"
                                         @click="applyBulkDiscount"
                                     >
                                         Aplicar a tudo
@@ -496,7 +498,7 @@ function toggleDefault(): void {
 
                             <p
                                 v-if="selected.rows.length === 0"
-                                class="px-5 py-14 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                class="px-5 py-14 text-center text-sm/6 text-[var(--ui-ink-3)]"
                             >
                                 Não há artigos activos no catálogo. Crie artigos
                                 primeiro e voltam a aparecer aqui.
@@ -520,19 +522,19 @@ function toggleDefault(): void {
                                     >
                                         <td>
                                             <p
-                                                class="font-medium text-zinc-950 dark:text-white"
+                                                class="font-medium text-[var(--ui-ink)]"
                                             >
                                                 {{ row.name }}
                                             </p>
                                             <p
-                                                class="numeric text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="numeric text-xs text-[var(--ui-ink-3)]"
                                             >
                                                 {{ row.code }} ·
                                                 {{ row.unit_of_measure }}
                                             </p>
                                         </td>
                                         <td
-                                            class="hidden text-right numeric whitespace-nowrap text-zinc-500 sm:table-cell dark:text-zinc-400"
+                                            class="hidden text-right numeric whitespace-nowrap text-[var(--ui-ink-3)] sm:table-cell"
                                         >
                                             {{ money(row.list_price_minor) }}
                                         </td>
@@ -542,10 +544,12 @@ function toggleDefault(): void {
                                                     draft[row.catalogue_item]
                                                 "
                                                 inputmode="decimal"
-                                                placeholder="—"
+                                                :placeholder="
+                                                    amount(row.list_price_minor)
+                                                "
                                                 :disabled="!canManage"
                                                 :aria-label="`Preço de ${row.name} nesta tabela`"
-                                                class="form-input w-28 form-input-sm text-right numeric text-sm"
+                                                class="form-input w-32 form-input-sm text-right numeric text-sm placeholder:text-[var(--ui-ink-3)]/60"
                                             />
                                         </td>
                                         <td
@@ -560,8 +564,8 @@ function toggleDefault(): void {
                                             >
                                             <span
                                                 v-else
-                                                class="text-zinc-300 dark:text-zinc-600"
-                                                >—</span
+                                                class="text-[var(--ui-ink-3)]"
+                                                >igual</span
                                             >
                                         </td>
                                     </tr>
@@ -570,7 +574,7 @@ function toggleDefault(): void {
 
                             <div
                                 v-if="canManage && selected.rows.length > 0"
-                                class="flex items-center justify-end gap-3 border-t border-zinc-900/[0.07] p-4 dark:border-white/10"
+                                class="flex items-center justify-end gap-3 border-t border-[var(--ui-line)] p-4"
                             >
                                 <AppButton
                                     variant="ink"
@@ -597,13 +601,11 @@ function toggleDefault(): void {
                             class="rounded-xl bg-[var(--surface-raised)] p-5 shadow-[var(--ui-card-shadow)]"
                         >
                             <h3
-                                class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
                             >
                                 Clientes nesta tabela
                             </h3>
-                            <p
-                                class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                                 Mude a tabela de um cliente na ficha dele.
                             </p>
                             <ul class="mt-3 flex flex-wrap gap-2">
@@ -613,7 +615,7 @@ function toggleDefault(): void {
                                 >
                                     <a
                                         :href="`/customers/${customer.public_id}`"
-                                        class="inline-flex rounded-lg bg-zinc-100 px-2.5 py-1.5 text-xs font-medium text-zinc-700 focus-ring transition hover:bg-zinc-200 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10"
+                                        class="inline-flex rounded-lg bg-[var(--ui-well)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-ink-2)] focus-ring transition hover:bg-[var(--ui-line-strong)]"
                                         >{{ customer.name }}</a
                                     >
                                 </li>
@@ -628,7 +630,7 @@ function toggleDefault(): void {
             eyebrow="Tabelas de preços"
             :open="dialogOpen"
             title="Nova tabela de preços"
-            description="Dê-lhe o nome por que a conhece — revenda, grossista, o nome do contrato."
+            description="Dê-lhe o nome por que a conhece: revenda, grossista, o nome do contrato."
             @close="dialogOpen = false"
         >
             <form class="space-y-5" @submit.prevent="createList">

@@ -1031,14 +1031,14 @@ function submit(): void {
 }
 
 const iconButton =
-    'icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.06] hover:text-zinc-900 disabled:pointer-events-none disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white';
+    'icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] disabled:pointer-events-none disabled:opacity-40';
 </script>
 
 <template>
     <AppLayout>
         <Head title="Pacotes de subscrição" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="max-w-4xl space-y-6">
                 <FlashBanner />
 
@@ -1065,14 +1065,14 @@ const iconButton =
                     :class="[wellSection, 'px-6 py-14 text-center']"
                 >
                     <Layers
-                        class="mx-auto size-8 text-zinc-400 dark:text-zinc-500"
+                        class="mx-auto size-8 text-[var(--ui-ink-3)]"
                         aria-hidden="true"
                     />
-                    <p class="mt-4 font-semibold text-zinc-900 dark:text-white">
+                    <p class="mt-4 font-semibold text-[var(--ui-ink)]">
                         Ainda não há pacotes.
                     </p>
                     <p
-                        class="mx-auto mt-1 max-w-sm text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="mx-auto mt-1 max-w-sm text-sm/6 text-[var(--ui-ink-2)]"
                     >
                         Crie o primeiro para os clientes terem o que escolher.
                     </p>
@@ -1100,7 +1100,7 @@ const iconButton =
                                     class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
                                 >
                                     <span
-                                        class="font-semibold [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
+                                        class="font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
                                         >{{ row.name }}</span
                                     >
                                     <StatusBadge
@@ -1117,12 +1117,12 @@ const iconButton =
                                     />
                                     <span
                                         v-if="row.is_featured"
-                                        class="inline-flex h-[1.375rem] items-center rounded-full px-2 text-xs font-semibold whitespace-nowrap text-zinc-800 ring-1 ring-accent-500 ring-inset dark:text-accent-300 dark:ring-accent-400/60"
+                                        class="inline-flex h-[1.375rem] items-center rounded-md px-2 text-xs font-medium whitespace-nowrap text-[var(--ui-ink)] ring-1 ring-accent-500 ring-inset dark:text-accent-300 dark:ring-accent-400/60"
                                         >Em destaque</span
                                     >
                                 </p>
                                 <p
-                                    class="mt-1 font-mono text-xs [overflow-wrap:anywhere] text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 font-mono text-xs [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
                                 >
                                     {{ row.code }}
                                 </p>
@@ -1145,7 +1145,7 @@ const iconButton =
                                 <button
                                     v-if="row.can_delete"
                                     type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                     @click="remove(row)"
                                 >
                                     <span class="sr-only"
@@ -1158,7 +1158,7 @@ const iconButton =
 
                         <p
                             v-if="row.summary"
-                            class="mt-3 max-w-prose text-sm/6 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
+                            class="mt-3 max-w-prose text-sm/6 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                         >
                             {{ row.summary }}
                         </p>
@@ -1168,10 +1168,10 @@ const iconButton =
                                 v-for="period in row.periods"
                                 :key="period.interval"
                                 :class="[
-                                    'inline-flex min-h-7 items-center rounded-full bg-white px-3 py-1 numeric text-xs ring-1 ring-zinc-900/10 ring-inset dark:bg-white/5 dark:ring-white/10',
+                                    'inline-flex min-h-7 items-center rounded-md bg-[var(--surface-raised)] px-2.5 py-1 numeric text-xs ring-1 ring-[var(--ui-line)] ring-inset',
                                     period.is_active
-                                        ? 'font-medium text-zinc-800 dark:text-zinc-100'
-                                        : 'text-zinc-500 line-through dark:text-zinc-400',
+                                        ? 'font-medium text-[var(--ui-ink)]'
+                                        : 'text-[var(--ui-ink-3)] line-through',
                                 ]"
                             >
                                 {{ chipText(row, period) }}
@@ -1183,7 +1183,7 @@ const iconButton =
 
                         <ul
                             v-if="row.features.length > 0"
-                            class="mt-3.5 grid gap-1.5 text-sm/5 text-zinc-700 dark:text-zinc-300"
+                            class="mt-3.5 grid gap-1.5 text-sm/5 text-[var(--ui-ink-2)]"
                         >
                             <li
                                 v-for="feature in shownFeatures(row)"
@@ -1191,7 +1191,7 @@ const iconButton =
                                 class="flex items-start gap-2"
                             >
                                 <Check
-                                    class="mt-0.5 size-4 shrink-0 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-3)]"
                                     aria-hidden="true"
                                 />
                                 <span
@@ -1201,14 +1201,14 @@ const iconButton =
                             </li>
                             <li
                                 v-if="row.features.length > 4"
-                                class="ps-6 text-zinc-500 dark:text-zinc-400"
+                                class="ps-6 text-[var(--ui-ink-3)]"
                             >
                                 mais {{ row.features.length - 4 }}
                             </li>
                         </ul>
 
                         <p
-                            class="mt-3.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400"
+                            class="mt-3.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ui-ink-2)]"
                         >
                             <span v-if="row.trial_days > 0">{{
                                 trialText(row.trial_days)
@@ -1238,7 +1238,7 @@ const iconButton =
                 <p
                     v-if="restoredDraft"
                     id="package-restored-note"
-                    class="text-sm/6 text-zinc-600 dark:text-zinc-400"
+                    class="text-sm/6 text-[var(--ui-ink-2)]"
                 >
                     Confirmou a palavra-passe. Reveja e guarde outra vez.
                 </p>
@@ -1432,8 +1432,8 @@ const iconButton =
                                 :class="[
                                     'min-w-0 text-xs/5 @lg:pt-2.5',
                                     rowNote(row)?.warning
-                                        ? 'font-medium text-orange-700 dark:text-orange-300'
-                                        : 'text-zinc-600 dark:text-zinc-400',
+                                        ? 'font-medium text-[var(--ui-warning)]'
+                                        : 'text-[var(--ui-ink-2)]',
                                 ]"
                             >
                                 <TriangleAlert
@@ -1573,7 +1573,7 @@ const iconButton =
                         </AppButton>
                         <p
                             v-if="featureCounterVisible"
-                            class="numeric text-xs text-zinc-600 dark:text-zinc-400"
+                            class="numeric text-xs text-[var(--ui-ink-2)]"
                         >
                             {{ form.features.length }} de {{ MAXIMUM_FEATURES }}
                             linhas
@@ -1722,7 +1722,7 @@ const iconButton =
                 <div role="status">
                     <p
                         v-if="priceChangeNote"
-                        class="text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="text-sm/6 text-[var(--ui-ink-2)]"
                     >
                         O novo preço só se aplica a novos pagamentos. Quem já
                         pagou mantém o período que comprou.

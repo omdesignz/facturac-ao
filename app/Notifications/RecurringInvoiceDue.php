@@ -53,7 +53,7 @@ class RecurringInvoiceDue extends WorkspaceNotification
         $whole = number_format(intdiv($this->estimatedTotalMinor, 100), 0, '', ' ');
         $cents = $this->estimatedTotalMinor % 100;
         $amount = ($cents === 0 ? $whole : $whole.','.str_pad((string) $cents, 2, '0', STR_PAD_LEFT))
-            .' '.($this->currencyCode === 'AOA' ? 'Kz' : $this->currencyCode);
+            .' '.$this->currencyLabel($this->currencyCode);
 
         return "{$this->customerName} · {$amount}, ".CarbonImmutable::parse($this->runOn)->format('d/m')
             .'. Pode saltar desta vez ou gerar já.';

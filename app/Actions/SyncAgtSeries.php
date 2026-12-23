@@ -134,7 +134,9 @@ final readonly class SyncAgtSeries
                     return [
                         'successful' => true,
                         'synchronized' => $synchronized,
-                        'message' => "{$synchronized} série(s) fiscal(is) sincronizada(s) com a AGT.",
+                        'message' => $synchronized === 1
+                            ? '1 série fiscal sincronizada com a AGT.'
+                            : "{$synchronized} séries fiscais sincronizadas com a AGT.",
                     ];
                 }, 3);
             });

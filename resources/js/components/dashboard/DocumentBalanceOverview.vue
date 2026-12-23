@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ArrowUpRight } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 export interface DocumentOverview {
     from: string;
@@ -14,13 +14,21 @@ export interface DocumentOverview {
     total: number;
 }
 
+interface Group {
+    key: string;
+    label: string;
+    count: number;
+    colour: string;
+    hollow?: boolean;
+}
+
 const props = defineProps<{
     summary: DocumentOverview;
     period: string;
     href: string;
 }>();
 
-const groups = computed(() => [
+const groups = computed<Group[]>(() => [
     {
         key: 'cleared',
         label: 'Sem saldo',
@@ -44,19 +52,37 @@ const groups = computed(() => [
         label: 'Rascunhos',
         count: props.summary.drafts,
         colour: 'var(--ui-ink-3)',
+        /** Not issued yet, so an outline waiting to be filled. */
+        hollow: true,
     },
 ]);
 
-/** A bounded plot, with one common scale across the four groups. */
-const capacity = 80;
+/**
+ * One dot per document, up to a bounded plot; past that each dot stands for the
+ * same number of documents in every group, so the shares stay comparable.
+ */
+const capacity = 240;
 const unit = computed(() =>
-    Math.max(
-        1,
-        Math.ceil(
-            Math.max(...groups.value.map((group) => group.count)) / capacity,
+    Math.max(1, Math.ceil(props.summary.total / capacity)),
+);
+const dots = computed(() =>
+    groups.value.flatMap((group) =>
+        Array.from(
+            { length: Math.ceil(group.count / unit.value) },
+            (_, at) => ({
+                id: `${group.key}-${at}`,
+                group: group.key,
+                style: group.hollow
+                    ? { boxShadow: `inset 0 0 0 1.5px ${group.colour}` }
+                    : { background: group.colour },
+            }),
         ),
     ),
 );
+
+/** The state the pointer is on; the other dots step back. */
+const picked = ref<string | null>(null);
+
 const number = (value: number): string =>
     new Intl.NumberFormat('pt-AO').format(value);
 </script>
@@ -66,9 +92,7 @@ const number = (value: number): string =>
         class="flex min-w-0 flex-col gap-5 rounded-xl bg-[var(--surface-raised)] p-5 shadow-[var(--ui-card-shadow)]"
         aria-labelledby="document-overview-title"
     >
-        <header
-            class="flex flex-wrap items-center gap-2 border-b border-[var(--ui-line)] pb-4"
-        >
+        <header class="flex flex-wrap items-center gap-2">
             <h2 id="document-overview-title" class="text-sm font-semibold">
                 Documentos de venda de {{ period }}
             </h2>
@@ -77,68 +101,75 @@ const number = (value: number): string =>
             }}</span>
             <Link
                 :href="href"
-                class="ms-auto inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)] active:bg-[var(--ui-well)]"
+                class="-my-1 ms-auto -me-2 inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)] active:bg-[var(--ui-well)]"
             >
                 Ver documentos
                 <ArrowUpRight class="size-3.5" aria-hidden="true" />
             </Link>
         </header>
 
-        <dl class="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+        <p
+            v-if="summary.total === 0"
+            class="text-[0.8125rem] text-[var(--ui-ink-3)]"
+        >
+            Ainda não há documentos de venda neste mês.
+        </p>
+        <div v-else class="flex flex-wrap gap-2" aria-hidden="true">
+            <span
+                v-for="dot in dots"
+                :key="dot.id"
+                class="size-3 rounded-full transition-opacity"
+                :class="picked && picked !== dot.group ? 'opacity-20' : ''"
+                :style="dot.style"
+            />
+        </div>
+
+        <dl
+            class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"
+            @pointerleave="picked = null"
+        >
             <div
                 v-for="group in groups"
                 :key="group.key"
-                class="flex min-w-0 flex-col gap-4"
+                class="flex min-w-0 flex-col-reverse gap-1"
+                @pointerenter="picked = group.count > 0 ? group.key : null"
             >
-                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <dt class="flex items-center gap-1.5 text-xs font-medium">
-                        <span
-                            class="size-1.5 shrink-0 rounded-full sm:hidden"
-                            :style="{ background: group.colour }"
-                            aria-hidden="true"
-                        />
-                        {{ group.label }}
-                    </dt>
-                    <dd class="numeric text-sm text-[var(--ui-ink-2)]">
-                        {{ number(group.count) }}
-                    </dd>
-                </div>
-                <div
-                    class="hidden grid-cols-10 justify-items-start gap-x-1 gap-y-1.5 sm:grid"
-                    aria-hidden="true"
+                <dt
+                    class="flex items-center gap-1.5 text-xs text-[var(--ui-ink-2)]"
                 >
                     <span
-                        v-for="dot in capacity"
-                        :key="dot"
-                        class="size-[5px] rounded-full"
-                        :style="{
-                            background:
-                                dot <= Math.ceil(group.count / unit)
-                                    ? group.colour
-                                    : 'var(--ui-line-strong)',
-                            opacity:
-                                dot <= Math.ceil(group.count / unit) ? 1 : 0.45,
-                        }"
+                        class="size-2 shrink-0 rounded-full"
+                        :style="
+                            group.hollow
+                                ? {
+                                      boxShadow: `inset 0 0 0 1.5px ${group.colour}`,
+                                  }
+                                : { background: group.colour }
+                        "
+                        aria-hidden="true"
                     />
-                </div>
+                    {{ group.label }}
+                </dt>
+                <dd
+                    class="numeric text-lg leading-none font-semibold tracking-[-0.02em]"
+                    :class="
+                        group.count === 0
+                            ? 'text-[var(--ui-ink-3)]'
+                            : 'text-[var(--ui-ink)]'
+                    "
+                >
+                    {{ number(group.count) }}
+                </dd>
             </div>
         </dl>
 
-        <div class="flex flex-col gap-1 text-xs/5 text-[var(--ui-ink-3)]">
-            <p v-if="summary.total === 0">
-                Ainda não há documentos de venda neste mês.
-            </p>
-            <p v-else class="hidden sm:block">
-                {{
-                    unit === 1
-                        ? 'Cada ponto colorido corresponde a um documento.'
-                        : `Cada ponto colorido representa até ${number(unit)} documentos.`
-                }}
-            </p>
-            <p>
-                Sem saldo inclui pagamentos, compensações e documentos sem
-                cobrança. Saldos actuais na moeda da empresa.
-            </p>
-        </div>
+        <p class="text-xs/5 text-[var(--ui-ink-3)]">
+            <template v-if="summary.total > 0">{{
+                unit === 1
+                    ? 'Cada ponto é um documento.'
+                    : `Cada ponto representa até ${number(unit)} documentos.`
+            }}</template>
+            Sem saldo inclui pagamentos, compensações e documentos sem cobrança.
+        </p>
     </section>
 </template>

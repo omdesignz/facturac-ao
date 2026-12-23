@@ -71,7 +71,7 @@ import { store as passwordConfirmStore } from '@/routes/password/confirm';
             <p class="text-center">
                 <Link
                     :href="dashboard.url()"
-                    class="inline-flex min-h-11 items-center gap-2 rounded px-2 font-semibold text-brand-700 focus-ring hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-100"
+                    class="inline-flex min-h-11 items-center gap-2 rounded px-2 font-semibold text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                 >
                     <ArrowLeft class="size-4" aria-hidden="true" />
                     Voltar à app

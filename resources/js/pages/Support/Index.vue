@@ -124,14 +124,12 @@ const endedByLabel: Record<string, string> = {
     <AppLayout>
         <Head title="Apoio" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-6">
                 <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Interno
-                    </p>
+                    <p class="sr-only">Interno</p>
                     <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
+                        class="text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
                     >
                         Apoio ao cliente
                     </h1>
@@ -147,9 +145,7 @@ const endedByLabel: Record<string, string> = {
                     </p>
                 </header>
 
-                <div
-                    class="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
-                >
+                <div class="flex items-start gap-3 notice notice-warning">
                     <ShieldAlert
                         class="mt-0.5 size-5 shrink-0"
                         aria-hidden="true"
@@ -158,26 +154,24 @@ const endedByLabel: Record<string, string> = {
                         Está a ver dados reais de um cliente. Ele recebe um
                         email com o motivo que escrever, por isso escreva-o a
                         pensar em quem o vai ler. Emitir documentos, mexer em
-                        pagamentos ou alterar credenciais fica bloqueado — para
+                        pagamentos ou alterar credenciais fica bloqueado. Para
                         isso, oriente o cliente.
                     </p>
                 </div>
 
-                <div class="overflow-hidden rounded-2xl surface">
-                    <div
-                        class="border-b border-zinc-100 p-4 dark:border-white/10"
-                    >
+                <div class="overflow-hidden rounded-xl surface">
+                    <div class="border-b border-[var(--ui-line)] p-4">
                         <label class="relative block w-full sm:max-w-md">
                             <span class="sr-only">Procurar cliente</span>
                             <Search
-                                class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                                class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--ui-ink-3)]"
                                 aria-hidden="true"
                             />
                             <input
                                 v-model="search"
                                 type="search"
                                 placeholder="Email ou nome do cliente"
-                                class="w-full rounded-xl border-0 bg-zinc-50 py-2.5 pr-3 pl-9 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset placeholder:text-zinc-400 dark:bg-white/5 dark:text-white dark:ring-white/10"
+                                class="w-full rounded-xl border-0 bg-[var(--ui-head)] py-2.5 pr-3 pl-9 text-sm text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] focus-ring ring-inset placeholder:text-[var(--ui-ink-3)]"
                             />
                         </label>
                     </div>
@@ -187,10 +181,10 @@ const endedByLabel: Record<string, string> = {
                         class="flex flex-col items-center gap-2 px-4 py-12 text-center"
                     >
                         <UserRoundSearch
-                            class="size-8 text-zinc-300 dark:text-zinc-600"
+                            class="size-8 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
-                        <p class="text-sm/6 text-zinc-500 dark:text-zinc-400">
+                        <p class="text-sm/6 text-[var(--ui-ink-3)]">
                             Procure pelo email que o cliente usou para o
                             contactar.
                         </p>
@@ -198,15 +192,12 @@ const endedByLabel: Record<string, string> = {
 
                     <div
                         v-else-if="results.length === 0"
-                        class="px-4 py-12 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
+                        class="px-4 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
                     >
                         Nenhuma conta corresponde a “{{ filters.search }}”.
                     </div>
 
-                    <ul
-                        v-else
-                        class="divide-y divide-zinc-100 dark:divide-white/10"
-                    >
+                    <ul v-else class="divide-y divide-[var(--ui-line)]">
                         <li
                             v-for="user in results"
                             :key="user.id"
@@ -214,12 +205,12 @@ const endedByLabel: Record<string, string> = {
                         >
                             <div class="min-w-0 flex-1">
                                 <p
-                                    class="truncate text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="truncate text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     {{ user.name }}
                                 </p>
                                 <p
-                                    class="truncate text-sm text-zinc-500 dark:text-zinc-400"
+                                    class="truncate text-sm text-[var(--ui-ink-3)]"
                                 >
                                     {{ user.email }}
                                     <span v-if="user.workspace">
@@ -230,7 +221,7 @@ const endedByLabel: Record<string, string> = {
 
                             <span
                                 v-if="user.last_impersonated_at"
-                                class="text-xs text-zinc-400 dark:text-zinc-500"
+                                class="text-xs text-[var(--ui-ink-3)]"
                             >
                                 Último diagnóstico
                                 {{ formatMoment(user.last_impersonated_at) }}
@@ -244,18 +235,12 @@ const endedByLabel: Record<string, string> = {
                     </ul>
                 </div>
 
-                <section class="overflow-hidden rounded-2xl surface">
-                    <header
-                        class="border-b border-zinc-100 p-4 dark:border-white/10"
-                    >
-                        <h2
-                            class="text-sm font-semibold text-zinc-950 dark:text-white"
-                        >
+                <section class="overflow-hidden rounded-xl surface">
+                    <header class="border-b border-[var(--ui-line)] p-4">
+                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Sessões recentes
                         </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                             O registo completo fica no histórico de actividade;
                             aqui ficam as últimas 25.
                         </p>
@@ -263,7 +248,7 @@ const endedByLabel: Record<string, string> = {
 
                     <div
                         v-if="sessions.length === 0"
-                        class="px-4 py-12 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
+                        class="px-4 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
                     >
                         Ainda não houve nenhuma sessão de diagnóstico.
                     </div>
@@ -284,42 +269,36 @@ const endedByLabel: Record<string, string> = {
                                 :key="session.public_id"
                             >
                                 <td class="align-top">
-                                    <p
-                                        class="font-medium text-zinc-950 dark:text-white"
-                                    >
+                                    <p class="font-medium text-[var(--ui-ink)]">
                                         {{ session.subject }}
                                     </p>
-                                    <p
-                                        class="text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
+                                    <p class="text-xs text-[var(--ui-ink-3)]">
                                         {{ session.subject_email }}
                                     </p>
                                 </td>
-                                <td
-                                    class="align-top text-zinc-700 dark:text-zinc-300"
-                                >
+                                <td class="align-top text-[var(--ui-ink-2)]">
                                     {{ session.impersonator }}
                                     <p
                                         v-if="session.ip_address"
-                                        class="text-xs text-zinc-400 dark:text-zinc-500"
+                                        class="text-xs text-[var(--ui-ink-3)]"
                                     >
                                         {{ session.ip_address }}
                                     </p>
                                 </td>
                                 <td
-                                    class="max-w-xs align-top text-zinc-600 dark:text-zinc-400"
+                                    class="max-w-xs align-top text-[var(--ui-ink-2)]"
                                 >
                                     {{ session.reason }}
                                 </td>
                                 <td
-                                    class="align-top whitespace-nowrap text-zinc-600 tabular-nums dark:text-zinc-400"
+                                    class="align-top whitespace-nowrap text-[var(--ui-ink-2)] tabular-nums"
                                 >
                                     {{ formatMoment(session.started_at) }}
                                 </td>
                                 <td class="align-top">
                                     <span
                                         v-if="session.subject_notified"
-                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ui-positive)]"
                                         title="O cliente recebeu o email de aviso"
                                     >
                                         <BellRing
@@ -330,7 +309,7 @@ const endedByLabel: Record<string, string> = {
                                     </span>
                                     <span
                                         v-else
-                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ui-warning)]"
                                         title="O email de aviso ainda não saiu"
                                     >
                                         <BellOff
@@ -343,7 +322,7 @@ const endedByLabel: Record<string, string> = {
                                 <td class="align-top">
                                     <span
                                         v-if="session.open"
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+                                        class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-positive-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-positive)]"
                                     >
                                         <CircleDot
                                             class="size-3"
@@ -353,7 +332,7 @@ const endedByLabel: Record<string, string> = {
                                     </span>
                                     <template v-else>
                                         <span
-                                            class="whitespace-nowrap text-zinc-700 tabular-nums dark:text-zinc-300"
+                                            class="whitespace-nowrap text-[var(--ui-ink-2)] tabular-nums"
                                         >
                                             {{
                                                 formatDuration(
@@ -363,7 +342,7 @@ const endedByLabel: Record<string, string> = {
                                         </span>
                                         <p
                                             v-if="session.ended_by"
-                                            class="text-xs text-zinc-400 dark:text-zinc-500"
+                                            class="text-xs text-[var(--ui-ink-3)]"
                                         >
                                             {{
                                                 endedByLabel[
@@ -375,17 +354,17 @@ const endedByLabel: Record<string, string> = {
                                 </td>
                                 <td class="align-top">
                                     <span
-                                        class="inline-flex items-center gap-1.5 text-zinc-700 tabular-nums dark:text-zinc-300"
+                                        class="inline-flex items-center gap-1.5 text-[var(--ui-ink-2)] tabular-nums"
                                     >
                                         <Pencil
-                                            class="size-3.5 text-zinc-400"
+                                            class="size-3.5 text-[var(--ui-ink-3)]"
                                             aria-hidden="true"
                                         />
                                         {{ session.writes }}
                                     </span>
                                     <p
                                         v-if="session.blocked > 0"
-                                        class="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300"
+                                        class="mt-1 inline-flex items-center gap-1.5 text-xs text-[var(--ui-warning)]"
                                     >
                                         <Ban
                                             class="size-3.5"
@@ -427,7 +406,7 @@ const endedByLabel: Record<string, string> = {
                         rows="3"
                         :minlength="reasonMinLength"
                         placeholder="Ex.: cliente não consegue guardar o rascunho da factura FT 2026/14."
-                        class="w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset placeholder:text-zinc-400 dark:bg-white/5 dark:text-white dark:ring-white/10"
+                        class="w-full rounded-xl border-0 bg-[var(--surface-raised)] px-3 py-2.5 text-sm text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] focus-ring ring-inset placeholder:text-[var(--ui-ink-3)]"
                     />
                 </FormField>
 

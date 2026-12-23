@@ -93,12 +93,12 @@ export interface NavigationGroup {
 const baseGroups: NavigationGroup[] = [
     {
         key: 'dashboard',
-        name: 'Painel',
+        name: 'Hoje',
         icon: LayoutDashboard,
         href: dashboard.url(),
         items: [
             {
-                name: 'Painel',
+                name: 'Hoje',
                 href: dashboard.url(),
                 match: '/dashboard',
                 icon: LayoutDashboard,

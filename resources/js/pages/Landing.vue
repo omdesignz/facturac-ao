@@ -357,7 +357,7 @@ function moveMoment(event: KeyboardEvent, index: number): void {
 
 function proofToneClasses(tone: 'valid' | 'pending' | 'neutral'): string {
     if (tone === 'valid') {
-        return 'bg-lime-300 text-lime-950 dark:bg-lime-300/90';
+        return 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]';
     }
 
     if (tone === 'pending') {
@@ -701,7 +701,7 @@ const questions: { question: string; answer: string }[] = [
                                 time="18:54"
                                 loading="eager"
                                 fetchpriority="high"
-                                alt="O ecrã Hoje num iPhone, com o total facturado no dia, o valor por receber e a barra de navegação da aplicação."
+                                alt="O ecrã Hoje num iPhone, com o total facturado nos últimos 30 dias, a linha de cada dia e a barra de navegação da aplicação."
                             />
                         </div>
                     </div>
@@ -890,7 +890,7 @@ const questions: { question: string; answer: string }[] = [
                         loading="lazy"
                         decoding="async"
                         class="block h-auto w-full"
-                        alt="O ecrã Hoje da aplicação: total facturado no dia, valor por receber e um lembrete de pagamento pronto a enviar."
+                        alt="O ecrã Hoje da aplicação: total facturado nos últimos 30 dias, valor por receber e um lembrete de pagamento pronto a enviar."
                     />
                 </div>
             </section>
@@ -940,7 +940,7 @@ const questions: { question: string; answer: string }[] = [
                                     :width="786"
                                     :height="1554"
                                     time="18:54"
-                                    alt="O ecrã Hoje num iPhone, com o total facturado no dia e o valor por receber."
+                                    alt="O ecrã Hoje num iPhone, com o total facturado nos últimos 30 dias e a linha de cada dia."
                                 />
                             </div>
                             <div class="w-[47%] max-w-[15.5rem]">
@@ -950,7 +950,7 @@ const questions: { question: string; answer: string }[] = [
                                     :width="824"
                                     :height="1720"
                                     time="18:54"
-                                    alt="O ecrã Dívidas num telemóvel Android, com o total por receber e os clientes em atraso."
+                                    alt="O ecrã Quem me deve num telemóvel Android, com o total por receber e os clientes em atraso."
                                 />
                             </div>
                         </div>
@@ -1588,7 +1588,7 @@ const questions: { question: string; answer: string }[] = [
                             <h3 class="font-semibold">{{ plan.name }}</h3>
                             <span
                                 v-if="plan.trial_days > 0"
-                                class="rounded-full bg-lime-300 px-2.5 py-1 text-xs font-semibold text-lime-950"
+                                class="rounded-full bg-[var(--ui-positive-wash)] px-2.5 py-1 text-xs font-semibold text-[var(--ui-positive)]"
                                 >{{ plan.trial_days }} dias grátis</span
                             >
                         </div>

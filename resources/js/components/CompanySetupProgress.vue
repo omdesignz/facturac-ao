@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Check, CircleDashed } from '@lucide/vue';
 import { computed } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import StepLine from '@/components/StepLine.vue';
+import type { Step } from '@/components/StepLine.vue';
 import { onboarding } from '@/routes';
 import { show as connectionShow } from '@/routes/agt/connection';
 import { create as createInvoice } from '@/routes/invoices';
@@ -20,6 +21,18 @@ const props = defineProps<{
     onCompanyPage?: boolean;
     onConnectionPage?: boolean;
 }>();
+const steps = computed<Step[]>(() =>
+    props.progress.items.map((item) => ({
+        key: item.key,
+        label: item.label,
+        detail: item.detail,
+        state: item.done
+            ? 'complete'
+            : item.key === props.progress.next_step
+              ? 'current'
+              : 'upcoming',
+    })),
+);
 const nextItem = computed(() =>
     props.progress.items.find((item) => item.key === props.progress.next_step),
 );
@@ -65,67 +78,42 @@ const nextLink = computed(() => {
 
 <template>
     <section
-        class="rounded-2xl surface p-5 sm:p-7"
+        class="rounded-xl surface p-5 sm:p-6"
         aria-labelledby="setup-heading"
     >
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
-                <p class="eyebrow text-zinc-500 dark:text-zinc-400">
+                <p class="eyebrow text-[var(--ui-ink-3)]">
                     Da empresa à primeira factura
                 </p>
-                <h2 id="setup-heading" class="mt-1 text-xl font-semibold">
+                <h2
+                    id="setup-heading"
+                    class="mt-1 text-lg font-semibold tracking-[-0.015em]"
+                >
                     {{
                         progress.ready_for_draft
                             ? 'Pode preparar a sua factura de teste'
                             : 'Vamos preparar a sua empresa'
                     }}
                 </h2>
-                <p
-                    class="mt-2 max-w-2xl text-sm/6 text-zinc-600 dark:text-zinc-400"
-                >
+                <p class="mt-2 max-w-2xl text-sm/6 text-[var(--ui-ink-2)]">
                     Ambiente de testes. Estes passos não activam a emissão em
-                    produção. A homologação do software é responsabilidade do
-                    produtor Facturac.
+                    produção. O software já está certificado pela AGT, não
+                    precisa de o homologar.
                 </p>
             </div>
             <span
-                class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
+                class="rounded-md bg-[var(--ui-gold-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-gold-ink)]"
                 >Produção por autorizar</span
             >
         </div>
-        <ol
-            class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
-            aria-label="Progresso de configuração"
-        >
-            <li
-                v-for="item in progress.items"
-                :key="item.key"
-                :aria-current="
-                    item.key === progress.next_step ? 'step' : undefined
-                "
-                class="flex gap-3"
-            >
-                <component
-                    :is="item.done ? Check : CircleDashed"
-                    class="mt-0.5 size-5 shrink-0"
-                    :class="item.done ? 'text-emerald-600' : 'text-zinc-400'"
-                    aria-hidden="true"
-                />
-                <div>
-                    <p class="text-sm font-semibold">
-                        {{ item.label
-                        }}<span class="sr-only">{{
-                            item.done ? ': concluído' : ': por concluir'
-                        }}</span>
-                    </p>
-                    <p class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400">
-                        {{ item.detail }}
-                    </p>
-                </div>
-            </li>
-        </ol>
+        <StepLine
+            class="mt-6"
+            :steps="steps"
+            label="Progresso de configuração"
+        />
         <div
-            class="mt-6 flex flex-wrap items-center gap-4 border-t border-zinc-100 pt-5 dark:border-white/10"
+            class="mt-6 flex flex-wrap items-center gap-4 border-t border-[var(--ui-line)] pt-5"
         >
             <AppButton
                 variant="gold"
@@ -138,7 +126,7 @@ const nextLink = computed(() => {
             <AppButton variant="gold" size="lg" v-else :href="nextLink.href">{{
                 nextLink.label
             }}</AppButton>
-            <p class="max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400">
+            <p class="max-w-xl text-sm/6 text-[var(--ui-ink-3)]">
                 {{
                     nextItem
                         ? `Próximo passo: ${nextItem.label.toLowerCase()}.`

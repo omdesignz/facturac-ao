@@ -7,13 +7,7 @@ import {
     TransitionRoot,
 } from '@headlessui/vue';
 import { useHttp } from '@inertiajs/vue3';
-import {
-    ChevronDown,
-    CircleAlert,
-    CircleCheck,
-    LoaderCircle,
-    Printer,
-} from '@lucide/vue';
+import { ChevronDown, CircleAlert, LoaderCircle, Printer } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
@@ -25,7 +19,6 @@ import {
     formatWholeMinor,
     MAX_CHANGE_MINOR,
     MAX_TOTAL_MINOR,
-    minorToInputString,
     parseMoneyToMinor,
     quickTenders,
     saleSignature,
@@ -108,6 +101,10 @@ const documentType = ref<'FR' | 'TV'>('FR');
 const tvBasis = ref<string | null>(null);
 const tvConditionsConfirmed = ref(false);
 const documentChoiceLocked = ref(false);
+/** One possible document is not a choice; a restored TV still has to be shown. */
+const canChooseDocument = computed(
+    () => props.salesTicketSeriesAvailable || documentType.value === 'TV',
+);
 const tenderedText = ref('');
 const failure = ref<SaleFailure | null>(null);
 const mismatch = ref(false);
@@ -254,7 +251,7 @@ watch(
             customerLabel: props.customerLabel,
         };
         // The exact amount, selected: a customer who pays exactly needs only Enter.
-        tenderedText.value = minorToInputString(props.totalMinor);
+        tenderedText.value = tenderText(props.totalMinor);
 
         const previous = readAttempt();
         const choice = previous?.unanswered ? previous.documentChoice : null;
@@ -457,7 +454,7 @@ function chooseMethod(value: string): void {
 }
 
 function chooseTender(amount: number): void {
-    tenderedText.value = minorToInputString(amount);
+    tenderedText.value = tenderText(amount);
     tenderField.value?.focus({ preventScroll: true });
 }
 
@@ -495,7 +492,12 @@ function reload(): void {
 }
 
 const methodPill =
-    'flex min-h-10 cursor-pointer items-center justify-center rounded-full px-4 py-2 text-center text-sm font-medium text-zinc-700 ring-1 ring-zinc-900/10 ring-inset select-none hover:bg-zinc-900/[0.04] has-checked:bg-brand-950 has-checked:text-white has-checked:ring-brand-950 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 pointer-coarse:min-h-11 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5 dark:has-checked:bg-zinc-100 dark:has-checked:text-brand-950 dark:has-checked:ring-zinc-100';
+    'flex min-h-11 grow basis-[8.5rem] cursor-pointer items-center justify-center rounded-lg px-3 py-2 text-center text-[0.8125rem]/5 font-medium text-[var(--ui-ink)] shadow-[var(--ui-control-shadow)] transition-colors select-none hover:bg-[var(--ui-wash)] has-checked:bg-[var(--ui-ink)] has-checked:text-[var(--surface-page)] has-checked:shadow-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--ui-ink)]';
+
+/** What goes in the tendered field, grouped the way the figure above it is. */
+function tenderText(minor: number): string {
+    return minor % 100 === 0 ? formatWholeMinor(minor) : formatMinor(minor);
+}
 </script>
 
 <template>
@@ -528,14 +530,14 @@ const methodPill =
                     <TransitionChild
                         as="template"
                         enter="transition-[opacity,translate,scale] ease-out duration-200"
-                        enter-from="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
+                        enter-from="max-sm:translate-y-full sm:scale-[0.98] sm:opacity-0"
                         enter-to="max-sm:translate-y-0 sm:scale-100 sm:opacity-100"
                         leave="transition-[opacity,translate,scale] ease-out duration-150"
                         leave-from="max-sm:translate-y-0 sm:scale-100 sm:opacity-100"
-                        leave-to="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
+                        leave-to="max-sm:translate-y-full sm:scale-[0.98] sm:opacity-0"
                     >
                         <DialogPanel
-                            class="relative w-full max-w-xl dialog-panel p-6 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8"
+                            class="relative w-full max-w-xl dialog-panel p-5 max-sm:rounded-b-none max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-7"
                         >
                             <p class="sr-only" role="status" aria-live="polite">
                                 {{ announcement }}
@@ -548,19 +550,17 @@ const methodPill =
                             <div v-if="stage === 'done' && result">
                                 <div class="flex items-center gap-3">
                                     <span
-                                        class="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]"
-                                    >
-                                        <CircleCheck
-                                            class="size-6"
-                                            aria-hidden="true"
-                                        />
-                                    </span>
+                                        class="grid size-10 shrink-0 place-items-center rounded-[10px] bg-[#161616] dark:shadow-[inset_0_0_0_1px_var(--ui-line-strong)]"
+                                        aria-hidden="true"
+                                        ><span
+                                            class="size-3.5 animate-dot-arrive rounded-full bg-accent-400"
+                                    /></span>
                                     <DialogTitle
-                                        class="min-w-0 text-base font-semibold text-zinc-950 dark:text-white"
+                                        class="min-w-0 text-base font-semibold text-[var(--ui-ink)]"
                                     >
                                         <span
                                             v-if="result.sale.document_no"
-                                            class="font-mono [overflow-wrap:anywhere]"
+                                            class="numeric [overflow-wrap:anywhere]"
                                             >{{ result.sale.document_no }}</span
                                         >
                                         <span v-else>Venda</span>
@@ -575,24 +575,24 @@ const methodPill =
                                         "
                                     >
                                         <p
-                                            class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                            class="eyebrow text-[var(--ui-ink-3)]"
                                         >
                                             Troco
                                         </p>
                                         <p
-                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
+                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 formatMinor(
                                                     result.sale.change_minor,
                                                 )
                                             }}<span
-                                                class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                                                class="ms-2 text-base font-normal tracking-normal text-[var(--ui-ink-3)]"
                                                 >{{ suffix }}</span
                                             >
                                         </p>
                                         <p
-                                            class="mt-3 numeric text-sm text-zinc-600 dark:text-zinc-400"
+                                            class="mt-3 numeric text-sm text-[var(--ui-ink-2)]"
                                         >
                                             Total
                                             {{
@@ -611,28 +611,28 @@ const methodPill =
                                     </template>
                                     <template v-else>
                                         <p
-                                            class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                            class="eyebrow text-[var(--ui-ink-3)]"
                                         >
                                             {{
                                                 result.sale.payment_method_label
                                             }}
                                         </p>
                                         <p
-                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
+                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 formatMinor(
                                                     result.sale.total_minor,
                                                 )
                                             }}<span
-                                                class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                                                class="ms-2 text-base font-normal tracking-normal text-[var(--ui-ink-3)]"
                                                 >{{ suffix }}</span
                                             >
                                         </p>
                                     </template>
                                     <p
                                         v-if="result.sale.replayed"
-                                        class="mt-4 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-4 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         Esta venda já tinha sido emitida. Não
                                         foi cobrada outra vez.
@@ -667,21 +667,21 @@ const methodPill =
                             <form v-else novalidate @submit.prevent="confirm">
                                 <div :inert="isSending">
                                     <DialogTitle
-                                        class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                        class="eyebrow text-[var(--ui-ink-3)]"
                                     >
                                         Cobrar
                                     </DialogTitle>
                                     <p
-                                        class="mt-2 numeric text-[clamp(1.875rem,9vw,2.5rem)] leading-none font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
+                                        class="mt-2 numeric text-[clamp(1.875rem,9vw,2.5rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--ui-ink)]"
                                     >
                                         {{ formatMinor(snapshot.total)
                                         }}<span
-                                            class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                                            class="ms-2 text-base font-normal tracking-normal text-[var(--ui-ink-3)]"
                                             >{{ suffix }}</span
                                         >
                                     </p>
                                     <p
-                                        class="mt-2 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+                                        class="mt-2 text-sm [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                                     >
                                         {{ snapshot.customerLabel }} ·
                                         {{ snapshot.units }}
@@ -693,12 +693,15 @@ const methodPill =
                                     </p>
 
                                     <fieldset
-                                        class="[margin-block-start:1.5rem] flex flex-col gap-3"
+                                        v-if="canChooseDocument"
+                                        class="mt-6"
                                         :disabled="
                                             isSending || documentChoiceLocked
                                         "
                                     >
-                                        <legend class="eyebrow">
+                                        <legend
+                                            class="mb-2 text-[0.8125rem] font-medium text-[var(--ui-ink)]"
+                                        >
                                             Documento
                                         </legend>
                                         <div class="flex flex-wrap gap-2">
@@ -742,17 +745,14 @@ const methodPill =
                                                 Talão de venda
                                             </label>
                                         </div>
-                                        <p
-                                            v-if="!salesTicketSeriesAvailable"
-                                            class="text-sm"
+
+                                        <div
+                                            v-if="documentType === 'TV'"
+                                            class="mt-4 space-y-3"
                                         >
-                                            TV requer uma série autorizada neste
-                                            estabelecimento.
-                                        </p>
-                                        <template v-if="documentType === 'TV'">
                                             <label
                                                 for="pos-tv-basis"
-                                                class="text-sm font-medium"
+                                                class="block text-[0.8125rem] font-medium text-[var(--ui-ink)]"
                                                 >Operação abrangida pelo artigo
                                                 5.º</label
                                             >
@@ -804,18 +804,18 @@ const methodPill =
                                                     factura-recibo.</span
                                                 >
                                             </label>
-                                            <p class="text-sm">
+                                            <p class="field-hint">
                                                 Se o cliente solicitar
                                                 factura-recibo, ou a operação
                                                 não estiver abrangida, escolha
                                                 Factura-recibo.
                                             </p>
-                                        </template>
+                                        </div>
                                     </fieldset>
 
                                     <fieldset class="mt-6">
                                         <legend
-                                            class="mb-2.5 eyebrow text-zinc-500 dark:text-zinc-400"
+                                            class="mb-2 text-[0.8125rem] font-medium text-[var(--ui-ink)]"
                                         >
                                             Meio de pagamento
                                         </legend>
@@ -873,7 +873,7 @@ const methodPill =
                                                 @focus="selectAll"
                                             />
                                             <span
-                                                class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
+                                                class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-[var(--ui-ink-3)]"
                                                 aria-hidden="true"
                                                 >{{ suffix }}</span
                                             >
@@ -881,7 +881,7 @@ const methodPill =
 
                                         <div
                                             v-if="tenders.length > 1"
-                                            class="mt-3 flex flex-wrap gap-2"
+                                            class="mt-3 flex flex-wrap gap-2 max-sm:*:grow"
                                         >
                                             <button
                                                 v-for="(
@@ -907,7 +907,7 @@ const methodPill =
 
                                         <div
                                             id="pos-change"
-                                            class="mt-4 flex min-h-12 items-center justify-between gap-4 rounded-lg bg-[var(--ui-wash)] px-4 py-2"
+                                            class="mt-5 flex min-h-14 items-center justify-between gap-4 border-t border-[var(--ui-line)] pt-3"
                                         >
                                             <template
                                                 v-if="
@@ -916,7 +916,7 @@ const methodPill =
                                                 "
                                             >
                                                 <span
-                                                    class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
+                                                    class="flex items-center gap-2 text-sm font-medium text-[var(--ui-critical)]"
                                                 >
                                                     <CircleAlert
                                                         class="size-4 shrink-0"
@@ -925,7 +925,7 @@ const methodPill =
                                                     Faltam
                                                 </span>
                                                 <span
-                                                    class="numeric text-lg font-semibold text-rose-700 dark:text-rose-400"
+                                                    class="numeric text-2xl font-semibold tracking-[-0.02em] text-[var(--ui-critical)]"
                                                     >{{
                                                         formatMinor(
                                                             -changeMinor,
@@ -938,7 +938,7 @@ const methodPill =
                                             </template>
                                             <template v-else-if="tenderTooHigh">
                                                 <span
-                                                    class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
+                                                    class="flex items-center gap-2 text-sm font-medium text-[var(--ui-critical)]"
                                                 >
                                                     <CircleAlert
                                                         class="size-4 shrink-0"
@@ -952,24 +952,24 @@ const methodPill =
                                                 v-else-if="changeMinor === null"
                                             >
                                                 <span
-                                                    class="text-sm text-zinc-600 dark:text-zinc-400"
+                                                    class="text-sm text-[var(--ui-ink-2)]"
                                                     >Indique o valor recebido,
                                                     por exemplo 5 000.</span
                                                 >
                                             </template>
                                             <template v-else>
                                                 <span
-                                                    class="text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                    class="text-sm font-medium text-[var(--ui-ink-2)]"
                                                     >Troco</span
                                                 >
                                                 <span
-                                                    class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
+                                                    class="numeric text-2xl font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
                                                     >{{
                                                         formatMinor(
                                                             changeMinor,
                                                         )
                                                     }}<span
-                                                        class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                                                        class="ms-1 text-xs font-normal text-[var(--ui-ink-3)]"
                                                         >{{ suffix }}</span
                                                     ></span
                                                 >
@@ -978,16 +978,25 @@ const methodPill =
                                     >
                                     <p
                                         v-else
-                                        class="mt-6 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-6 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         Confirme o pagamento no terminal antes
                                         de emitir.
+                                    </p>
+                                    <p
+                                        v-if="!canChooseDocument"
+                                        class="mt-4 text-xs/5 text-[var(--ui-ink-3)]"
+                                    >
+                                        Sai como factura-recibo. O talão de
+                                        venda fica disponível quando a AGT
+                                        autorizar a série TV neste
+                                        estabelecimento.
                                     </p>
                                 </div>
 
                                 <p
                                     v-if="doubt"
-                                    class="mt-4 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                                    class="mt-4 notice notice-warning"
                                 >
                                     A tentativa anterior ficou sem resposta.
                                     Antes de cobrar, veja no resumo do turno se
@@ -999,7 +1008,7 @@ const methodPill =
                                     ref="failureWell"
                                     tabindex="-1"
                                     role="alert"
-                                    class="mt-4 flex gap-3 rounded-2xl bg-rose-50 p-4 text-sm/6 text-rose-800 ring-1 ring-rose-200 outline-hidden dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20"
+                                    class="mt-4 flex gap-3 notice outline-hidden notice-critical"
                                 >
                                     <CircleAlert
                                         class="mt-0.5 size-5 shrink-0"

@@ -63,30 +63,30 @@ function saveSelection(): void {
             aria-label="Consentimento de cookies"
         >
             <div
-                class="mx-auto max-h-[calc(100dvh-1rem-max(1rem,env(safe-area-inset-bottom)))] max-w-3xl overflow-y-auto overscroll-contain rounded-2xl bg-white p-3.5 shadow-2xl ring-1 ring-zinc-900/10 sm:max-h-[calc(100dvh-1.5rem-max(1.5rem,env(safe-area-inset-bottom)))] sm:p-5 dark:bg-zinc-900 dark:ring-white/10"
+                class="mx-auto max-h-[calc(100dvh-1rem-max(1rem,env(safe-area-inset-bottom)))] max-w-3xl overflow-y-auto overscroll-contain rounded-2xl bg-[var(--surface-raised)] p-3.5 shadow-2xl ring-1 ring-[var(--ui-line)] sm:max-h-[calc(100dvh-1.5rem-max(1.5rem,env(safe-area-inset-bottom)))] sm:p-5"
             >
                 <div class="flex items-start gap-3">
                     <span
-                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 max-sm:hidden dark:bg-accent-400/10 dark:text-accent-300"
+                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)] max-sm:hidden"
                     >
                         <Cookie class="size-5" aria-hidden="true" />
                     </span>
 
                     <div class="min-w-0 flex-1">
                         <p
-                            class="text-sm font-semibold text-zinc-950 max-sm:hidden dark:text-white"
+                            class="text-sm font-semibold text-[var(--ui-ink)] max-sm:hidden"
                         >
                             Cookies
                         </p>
                         <p
-                            class="text-[0.8125rem]/5 text-zinc-600 sm:mt-1 sm:text-sm/6 dark:text-zinc-400"
+                            class="text-[0.8125rem]/5 text-[var(--ui-ink-2)] sm:mt-1 sm:text-sm/6"
                         >
                             Usamos cookies essenciais para manter a sua sessão
                             iniciada. Os restantes só com a sua autorização, e
                             nenhum é de publicidade.
                             <Link
                                 href="/cookies"
-                                class="font-medium text-brand-700 underline underline-offset-4 dark:text-accent-300"
+                                class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                             >
                                 Ler a política
                             </Link>
@@ -94,7 +94,7 @@ function saveSelection(): void {
 
                         <div v-if="showChoices" class="mt-4 space-y-3">
                             <label
-                                class="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"
+                                class="flex items-start gap-3 rounded-xl bg-[var(--ui-head)] p-3"
                             >
                                 <input
                                     type="checkbox"
@@ -104,11 +104,10 @@ function saveSelection(): void {
                                 />
                                 <span class="text-sm">
                                     <span
-                                        class="font-medium text-zinc-950 dark:text-white"
+                                        class="font-medium text-[var(--ui-ink)]"
                                         >Essenciais</span
                                     >
-                                    <span
-                                        class="block text-zinc-500 dark:text-zinc-400"
+                                    <span class="block text-[var(--ui-ink-3)]"
                                         >Sessão e segurança. Sempre
                                         activos.</span
                                     >
@@ -116,7 +115,7 @@ function saveSelection(): void {
                             </label>
 
                             <label
-                                class="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"
+                                class="flex items-start gap-3 rounded-xl bg-[var(--ui-head)] p-3"
                             >
                                 <input
                                     v-model="preferences"
@@ -125,11 +124,10 @@ function saveSelection(): void {
                                 />
                                 <span class="text-sm">
                                     <span
-                                        class="font-medium text-zinc-950 dark:text-white"
+                                        class="font-medium text-[var(--ui-ink)]"
                                         >Preferências</span
                                     >
-                                    <span
-                                        class="block text-zinc-500 dark:text-zinc-400"
+                                    <span class="block text-[var(--ui-ink-3)]"
                                         >Tema e barra lateral como os
                                         deixou.</span
                                     >
@@ -137,7 +135,7 @@ function saveSelection(): void {
                             </label>
 
                             <label
-                                class="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"
+                                class="flex items-start gap-3 rounded-xl bg-[var(--ui-head)] p-3"
                             >
                                 <input
                                     v-model="analytics"
@@ -146,11 +144,10 @@ function saveSelection(): void {
                                 />
                                 <span class="text-sm">
                                     <span
-                                        class="font-medium text-zinc-950 dark:text-white"
+                                        class="font-medium text-[var(--ui-ink)]"
                                         >Análise de utilização</span
                                     >
-                                    <span
-                                        class="block text-zinc-500 dark:text-zinc-400"
+                                    <span class="block text-[var(--ui-ink-3)]"
                                         >Ajuda-nos a perceber o que
                                         melhorar.</span
                                     >
@@ -178,7 +175,7 @@ function saveSelection(): void {
                             <button
                                 v-if="!showChoices"
                                 type="button"
-                                class="tap-target rounded-xl px-4 py-2 text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+                                class="tap-target rounded-xl px-4 py-2 text-sm font-medium text-[var(--ui-ink-2)] focus-ring transition hover:text-[var(--ui-ink)]"
                                 @click="showChoices = true"
                             >
                                 Escolher
@@ -187,7 +184,7 @@ function saveSelection(): void {
                                 v-else
                                 type="button"
                                 :disabled="saving"
-                                class="tap-target rounded-xl px-4 py-2 text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 disabled:opacity-60 dark:text-zinc-400 dark:hover:text-white"
+                                class="tap-target rounded-xl px-4 py-2 text-sm font-medium text-[var(--ui-ink-2)] focus-ring transition hover:text-[var(--ui-ink)] disabled:opacity-60"
                                 @click="saveSelection"
                             >
                                 Guardar escolha

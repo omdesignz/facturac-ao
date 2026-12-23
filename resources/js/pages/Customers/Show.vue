@@ -34,6 +34,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { axisAmount } from '@/lib/chart-axis';
 import type { CollectionFollowUp } from '@/lib/collection-follow-ups';
 import { confirmAction } from '@/lib/confirm';
+import { statusTone } from '@/lib/document-status';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
 import { index as customersIndex } from '@/routes/customers';
@@ -110,6 +111,7 @@ const props = defineProps<{
         movement_minor: number;
         balance_minor: number;
         days_past_due: number;
+        outstanding_minor: number;
     }[];
     summary: {
         billed_minor: number;
@@ -327,27 +329,16 @@ async function removePrice(id: number, item: string): Promise<void> {
         { preserveScroll: true },
     );
 }
-
-const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
-    {
-        draft: 'neutral',
-        issued: 'warning',
-        received: 'warning',
-        processing: 'warning',
-        valid: 'success',
-        invalid: 'danger',
-        contingency: 'warning',
-    };
 </script>
 
 <template>
     <AppLayout>
         <Head :title="customer.name" />
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell min-w-0 space-y-6">
                 <Link
                     :href="customersIndex.url()"
-                    class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+                    class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-[var(--ui-ink-2)] focus-ring transition hover:text-[var(--ui-ink)]"
                 >
                     <ArrowLeft class="size-4" aria-hidden="true" />
                     Clientes
@@ -420,94 +411,6 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     </template>
                 </PageHeader>
 
-                <section
-                    aria-label="Contactos e condições"
-                    class="flex flex-wrap gap-x-6 gap-y-2 border-b border-[var(--ui-line)] pb-3.5 text-[0.8125rem]"
-                >
-                    <a
-                        v-if="customer.email"
-                        :href="`mailto:${customer.email}`"
-                        class="inline-flex min-w-0 items-center gap-2 rounded [overflow-wrap:anywhere] text-zinc-700 focus-ring hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
-                    >
-                        <Mail
-                            class="size-4 shrink-0 text-zinc-400"
-                            aria-hidden="true"
-                        />
-                        {{ customer.email }}
-                    </a>
-                    <a
-                        v-if="customer.phone"
-                        :href="`tel:${customer.phone}`"
-                        class="inline-flex min-w-0 items-center gap-2 rounded [overflow-wrap:anywhere] text-zinc-700 focus-ring hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
-                    >
-                        <Phone
-                            class="size-4 shrink-0 text-zinc-400"
-                            aria-hidden="true"
-                        />
-                        {{ customer.phone }}
-                    </a>
-                    <span
-                        v-if="customer.address_line"
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
-                    >
-                        <MapPin
-                            class="size-4 shrink-0 text-zinc-400"
-                            aria-hidden="true"
-                        />
-                        {{ customer.address_line }}
-                    </span>
-                    <span
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-500 dark:text-zinc-400"
-                    >
-                        <Clock
-                            class="size-4 shrink-0 text-zinc-400"
-                            aria-hidden="true"
-                        />
-                        Cliente desde {{ formatInstant(customer.created_at) }}
-                    </span>
-
-                    <span
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
-                    >
-                        <CalendarClock
-                            class="size-4 shrink-0 text-zinc-400"
-                            aria-hidden="true"
-                        />
-                        {{
-                            customer.payment_terms_days === 0
-                                ? 'Pronto pagamento'
-                                : `Paga a ${customer.payment_terms_days} dias`
-                        }}
-                    </span>
-
-                    <span
-                        v-if="customer.credit_limit_minor !== null"
-                        :class="[
-                            overLimit
-                                ? 'text-rose-700 dark:text-rose-400'
-                                : 'text-zinc-700 dark:text-zinc-300',
-                            'inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]',
-                        ]"
-                    >
-                        <Gauge
-                            class="size-4 shrink-0 text-zinc-400"
-                            aria-hidden="true"
-                        />
-                        Limite {{ money(customer.credit_limit_minor) }}
-                    </span>
-
-                    <span
-                        v-if="customer.auto_send_documents"
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
-                    >
-                        <Send
-                            class="size-4 shrink-0 text-zinc-400"
-                            aria-hidden="true"
-                        />
-                        Documentos enviados por email
-                    </span>
-                </section>
-
                 <div
                     v-if="overLimit"
                     class="flex items-start gap-2.5 rounded-lg bg-[color-mix(in_oklch,var(--ui-warning)_10%,transparent)] px-3.5 py-3 text-[0.8125rem]/5 text-[var(--ui-ink)]"
@@ -541,581 +444,840 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     </p>
                 </div>
 
-                <p class="max-w-3xl text-xs/5 text-[var(--ui-ink-3)]">
-                    Valores e documentos limitados à moeda da empresa; saldos
-                    actuais, sem conversão cambial.
-                </p>
-
-                <CollectionFollowUpForm
-                    :key="customer.public_id"
-                    :customer-public-id="customer.public_id"
-                    :follow-up="followUp"
-                    :can-update="canUpdateFollowUp"
-                    :recovery-scope="[
-                        page.props.auth.user?.id ?? '',
-                        page.props.currentWorkspace?.public_id ?? '',
-                    ]"
-                />
-
-                <ChartFrame
-                    title="Facturação mensal"
-                    :subtitle="
-                        trendLegend.length > 1
-                            ? 'Últimos 12 meses, contra os mesmos meses do ano anterior.'
-                            : 'Últimos 12 meses.'
-                    "
-                    :columns="['Mês', 'Este ano', 'Ano anterior']"
-                    :rows="trendRows"
-                    :empty="summary.document_count === 0"
-                    empty-message="Ainda não emitiu documentos a este cliente."
+                <div
+                    class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]"
                 >
-                    <template #legend>
-                        <ChartLegend :items="trendLegend" />
-                    </template>
-
-                    <ChartTrend
-                        :points="trend"
-                        :format="money"
-                        :tick-format="axisAmount"
-                        series-label="Este ano"
-                        comparison-label="Ano anterior"
-                    />
-                </ChartFrame>
-
-                <section
-                    v-if="statement.length > 0"
-                    class="viz min-w-0 overflow-hidden rounded-2xl surface"
-                >
-                    <header
-                        class="border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
-                        <h2
-                            class="text-sm font-semibold text-zinc-950 dark:text-white"
+                    <div class="min-w-0 space-y-6">
+                        <ChartFrame
+                            title="Facturação mensal"
+                            :subtitle="
+                                trendLegend.length > 1
+                                    ? 'Últimos 12 meses, contra os mesmos meses do ano anterior.'
+                                    : 'Últimos 12 meses.'
+                            "
+                            :columns="['Mês', 'Este ano', 'Ano anterior']"
+                            :rows="trendRows"
+                            :empty="summary.document_count === 0"
+                            empty-message="Ainda não emitiu documentos a este cliente."
                         >
-                            Conta corrente
-                        </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
-                            Cada movimento e o saldo depois dele, do mais antigo
-                            para o mais recente.
-                        </p>
-                    </header>
-
-                    <div class="relative overflow-x-auto overscroll-x-contain">
-                        <DataTable
-                            ><template #head>
-                                <th>Documento</th>
-                                <th>Data</th>
-                                <th class="text-right whitespace-nowrap">
-                                    Movimento ({{
-                                        currencyLabel(currencyCode)
-                                    }})
-                                </th>
-                                <th class="text-right whitespace-nowrap">
-                                    Saldo ({{ currencyLabel(currencyCode) }})
-                                </th>
+                            <template #legend>
+                                <ChartLegend :items="trendLegend" />
                             </template>
-                            <tr
-                                v-for="entry in statement"
-                                :key="entry.public_id"
+
+                            <ChartTrend
+                                columns
+                                highlight-last
+                                :points="trend"
+                                :format="money"
+                                :tick-format="axisAmount"
+                                series-label="Este ano"
+                                comparison-label="Ano anterior"
+                            />
+                        </ChartFrame>
+
+                        <section
+                            class="viz min-w-0 overflow-hidden rounded-xl surface"
+                        >
+                            <header
+                                class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] p-5"
                             >
-                                <td>
-                                    <p
-                                        class="numeric font-medium text-zinc-950 dark:text-white"
+                                <div>
+                                    <h2
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                     >
-                                        {{ entry.document_no ?? '—' }}
-                                    </p>
+                                        Documentos emitidos
+                                    </h2>
                                     <p
-                                        class="text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                                     >
-                                        {{ entry.document_type_label }}
+                                        Cada documento com o que já foi pago e o
+                                        que falta.
                                     </p>
-                                </td>
-                                <td
-                                    class="whitespace-nowrap text-zinc-600 dark:text-zinc-400"
-                                >
-                                    {{ formatDate(entry.document_date) }}
-                                    <p
-                                        v-if="entry.days_past_due > 0"
-                                        class="text-xs text-rose-700 dark:text-rose-400"
-                                    >
-                                        {{ entry.days_past_due }} dias em atraso
-                                    </p>
-                                </td>
-                                <td
-                                    class="text-right numeric whitespace-nowrap"
-                                    :class="
-                                        entry.movement_minor < 0
-                                            ? 'text-emerald-700 dark:text-emerald-400'
-                                            : 'text-zinc-950 dark:text-white'
-                                    "
-                                >
-                                    {{ entry.movement_minor < 0 ? '−' : '+'
-                                    }}{{
-                                        amount(Math.abs(entry.movement_minor))
-                                    }}
-                                </td>
-                                <td
-                                    class="text-right numeric font-medium whitespace-nowrap text-zinc-950 dark:text-white"
-                                >
-                                    {{ amount(entry.balance_minor) }}
-                                </td>
-                            </tr>
-                        </DataTable>
-                    </div>
-                </section>
+                                </div>
+                            </header>
 
-                <section
-                    class="viz min-w-0 overflow-hidden rounded-2xl surface"
-                >
-                    <header
-                        class="border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
-                        <h2
-                            class="text-sm font-semibold text-zinc-950 dark:text-white"
-                        >
-                            Preços acordados
-                        </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
-                            <template v-if="customer.price_list">
-                                Valem mais que a tabela
-                                <Link
-                                    :href="
-                                        priceListsIndex.url({
-                                            query: {
-                                                tabela: customer.price_list
-                                                    .public_id,
-                                            },
-                                        })
-                                    "
-                                    class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
-                                    >{{ customer.price_list.name }}</Link
-                                >, em que este cliente está.
-                            </template>
-                            <template v-else>
-                                Substituem o preço do catálogo quando facturar a
-                                este cliente. Não está em nenhuma
-                                <Link
-                                    :href="priceListsIndex.url()"
-                                    class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
-                                    >tabela de preços</Link
-                                >.
-                            </template>
-                        </p>
-                    </header>
-
-                    <ul
-                        v-if="agreedPrices.length > 0"
-                        class="divide-y divide-zinc-100 dark:divide-white/10"
-                    >
-                        <li
-                            v-for="price in agreedPrices"
-                            :key="price.id"
-                            class="flex flex-wrap items-center gap-x-4 gap-y-1 p-4"
-                        >
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-medium text-zinc-950 dark:text-white"
-                                >
-                                    {{ price.item }}
-                                </p>
-                                <p
-                                    class="numeric text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    {{ price.code
-                                    }}<span v-if="price.note">
-                                        · {{ price.note }}</span
-                                    >
-                                </p>
+                            <div
+                                v-if="documents.total === 0"
+                                class="px-5 py-14 text-center text-sm/6 text-[var(--ui-ink-3)]"
+                            >
+                                Ainda não há documentos emitidos a este cliente.
                             </div>
 
-                            <p class="text-right">
-                                <span
-                                    class="numeric text-sm font-medium text-zinc-950 dark:text-white"
-                                    >{{ money(price.unit_price_minor) }}</span
+                            <div
+                                v-else
+                                class="relative overflow-x-auto overscroll-x-contain"
+                            >
+                                <DataTable
+                                    ><template #head>
+                                        <th>Documento</th>
+                                        <th class="max-md:hidden">Data</th>
+                                        <th class="max-md:hidden">
+                                            Estado fiscal
+                                        </th>
+                                        <th
+                                            class="text-right whitespace-nowrap"
+                                        >
+                                            Total ({{
+                                                currencyLabel(currencyCode)
+                                            }})
+                                        </th>
+                                        <th
+                                            class="hidden text-right whitespace-nowrap md:table-cell xl:max-2xl:hidden"
+                                        >
+                                            Pago ({{
+                                                currencyLabel(currencyCode)
+                                            }})
+                                        </th>
+                                        <th
+                                            class="text-right whitespace-nowrap max-md:hidden"
+                                        >
+                                            Em dívida ({{
+                                                currencyLabel(currencyCode)
+                                            }})
+                                        </th>
+                                        <th>
+                                            <span class="sr-only">Enviar</span>
+                                        </th>
+                                    </template>
+                                    <tr
+                                        v-for="document in documents.data"
+                                        :key="document.public_id"
+                                    >
+                                        <td>
+                                            <a
+                                                v-if="document.can_send"
+                                                :href="
+                                                    printDocument.url({
+                                                        fiscalDocument:
+                                                            document.public_id,
+                                                    })
+                                                "
+                                                target="_blank"
+                                                rel="noopener"
+                                                class="inline-flex items-center gap-1.5 numeric font-medium whitespace-nowrap text-[var(--ui-ink)] underline-offset-2 focus-ring hover:underline"
+                                            >
+                                                {{ document.document_no }}
+                                                <FileText
+                                                    class="size-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                            </a>
+                                            <p
+                                                v-else
+                                                class="numeric font-medium text-[var(--ui-ink)]"
+                                            >
+                                                {{
+                                                    document.document_no ?? '—'
+                                                }}
+                                            </p>
+                                            <p
+                                                class="text-xs text-[var(--ui-ink-3)]"
+                                            >
+                                                {{ document.document_type_label
+                                                }}<span class="md:hidden">
+                                                    ·
+                                                    {{
+                                                        formatDate(
+                                                            document.document_date,
+                                                        )
+                                                    }}</span
+                                                >
+                                            </p>
+                                            <StatusBadge
+                                                class="mt-1 md:hidden"
+                                                :tone="
+                                                    statusTone(document.status)
+                                                "
+                                                quiet
+                                                :label="document.status_label"
+                                            />
+                                        </td>
+                                        <td
+                                            class="whitespace-nowrap text-[var(--ui-ink-2)] max-md:hidden"
+                                        >
+                                            {{
+                                                formatDate(
+                                                    document.document_date,
+                                                )
+                                            }}
+                                            <p
+                                                v-if="document.due_date"
+                                                :class="[
+                                                    document.overdue
+                                                        ? 'text-[var(--ui-critical)]'
+                                                        : 'text-[var(--ui-ink-3)]',
+                                                    'text-xs',
+                                                ]"
+                                            >
+                                                vence
+                                                {{
+                                                    formatDate(
+                                                        document.due_date,
+                                                    )
+                                                }}
+                                            </p>
+                                        </td>
+                                        <td class="max-md:hidden">
+                                            <StatusBadge
+                                                :tone="
+                                                    statusTone(document.status)
+                                                "
+                                                quiet
+                                                :label="document.status_label"
+                                            />
+                                        </td>
+                                        <td
+                                            class="text-right numeric whitespace-nowrap"
+                                            :class="
+                                                document.is_credit
+                                                    ? 'text-[var(--ui-ink-3)]'
+                                                    : 'text-[var(--ui-ink)]'
+                                            "
+                                        >
+                                            {{ document.is_credit ? '−' : ''
+                                            }}{{
+                                                amount(
+                                                    document.gross_total_minor,
+                                                )
+                                            }}
+                                            <p
+                                                v-if="
+                                                    document.is_billable &&
+                                                    document.outstanding_minor >
+                                                        0
+                                                "
+                                                class="mt-0.5 text-xs whitespace-nowrap md:hidden"
+                                                :class="
+                                                    document.overdue
+                                                        ? 'text-[var(--ui-critical)]'
+                                                        : 'text-[var(--ui-ink-3)]'
+                                                "
+                                            >
+                                                falta
+                                                {{
+                                                    amount(
+                                                        document.outstanding_minor,
+                                                    )
+                                                }}
+                                            </p>
+                                        </td>
+                                        <td
+                                            class="hidden text-right numeric whitespace-nowrap text-[var(--ui-ink-2)] md:table-cell xl:max-2xl:hidden"
+                                        >
+                                            {{
+                                                document.is_billable
+                                                    ? amount(
+                                                          document.paid_minor,
+                                                      )
+                                                    : '—'
+                                            }}
+                                        </td>
+                                        <td
+                                            class="text-right numeric whitespace-nowrap max-md:hidden"
+                                            :class="
+                                                document.overdue
+                                                    ? 'font-medium text-[var(--ui-critical)]'
+                                                    : document.outstanding_minor >
+                                                        0
+                                                      ? 'text-[var(--ui-ink)]'
+                                                      : 'text-[var(--ui-ink-3)]'
+                                            "
+                                        >
+                                            {{
+                                                document.is_billable
+                                                    ? amount(
+                                                          document.outstanding_minor,
+                                                      )
+                                                    : '—'
+                                            }}
+                                        </td>
+                                        <td class="text-right">
+                                            <AppButton
+                                                variant="quiet"
+                                                size="sm"
+                                                v-if="document.can_send"
+                                                :disabled="
+                                                    sendingDocument ===
+                                                    document.public_id
+                                                "
+                                                @click="
+                                                    sendDocument(
+                                                        document.public_id,
+                                                        document.document_no,
+                                                    )
+                                                "
+                                            >
+                                                <LoaderCircle
+                                                    v-if="
+                                                        sendingDocument ===
+                                                        document.public_id
+                                                    "
+                                                    class="size-3.5 animate-spin-delayed"
+                                                    aria-hidden="true"
+                                                />
+                                                <Send
+                                                    v-else
+                                                    class="size-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                                <span class="max-md:sr-only">{{
+                                                    document.sent_at
+                                                        ? 'Reenviar'
+                                                        : 'Enviar'
+                                                }}</span>
+                                            </AppButton>
+                                            <p
+                                                v-if="
+                                                    document.can_send &&
+                                                    document.sent_at
+                                                "
+                                                class="mt-1 ml-auto max-w-40 text-xs text-[var(--ui-ink-3)] max-md:hidden"
+                                            >
+                                                Último envio a
+                                                {{
+                                                    formatInstant(
+                                                        document.sent_at,
+                                                    )
+                                                }}
+                                                · {{ document.send_count }}×
+                                                <template
+                                                    v-if="document.opened_at"
+                                                    >· aberto a
+                                                    {{
+                                                        formatInstant(
+                                                            document.opened_at,
+                                                        )
+                                                    }}</template
+                                                >
+                                            </p>
+                                        </td>
+                                    </tr>
+                                </DataTable>
+                            </div>
+
+                            <div
+                                v-if="documents.links.length > 3"
+                                class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-line)] p-4"
+                            >
+                                <p class="text-xs text-[var(--ui-ink-3)]">
+                                    {{ documents.from }}–{{ documents.to }} de
+                                    {{ documents.total }}
+                                </p>
+
+                                <nav
+                                    class="flex flex-wrap gap-1"
+                                    aria-label="Paginação"
                                 >
+                                    <template
+                                        v-for="link in documents.links"
+                                        :key="link.label"
+                                    >
+                                        <Link
+                                            v-if="link.url"
+                                            :href="link.url"
+                                            preserve-scroll
+                                            :aria-current="
+                                                link.active ? 'page' : undefined
+                                            "
+                                            class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium focus-ring transition"
+                                            :class="
+                                                link.active
+                                                    ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
+                                                    : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]'
+                                            "
+                                            >{{
+                                                decodeEntities(link.label)
+                                            }}</Link
+                                        >
+                                        <span
+                                            v-else
+                                            aria-disabled="true"
+                                            class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-[var(--ui-ink-3)]"
+                                            >{{
+                                                decodeEntities(link.label)
+                                            }}</span
+                                        >
+                                    </template>
+                                </nav>
+                            </div>
+                        </section>
+
+                        <section
+                            v-if="statement.length > 0"
+                            class="viz min-w-0 overflow-hidden rounded-xl surface"
+                        >
+                            <header
+                                class="border-b border-[var(--ui-line)] px-5 py-4"
+                            >
+                                <h2
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
+                                >
+                                    Conta corrente
+                                </h2>
+                                <p
+                                    class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                >
+                                    Cada movimento e o saldo depois dele, do
+                                    mais antigo para o mais recente.
+                                </p>
+                            </header>
+
+                            <div
+                                class="relative overflow-x-auto overscroll-x-contain"
+                            >
+                                <DataTable
+                                    ><template #head>
+                                        <th>Documento</th>
+                                        <th class="max-md:hidden">Data</th>
+                                        <th
+                                            class="text-right whitespace-nowrap"
+                                        >
+                                            Movimento ({{
+                                                currencyLabel(currencyCode)
+                                            }})
+                                        </th>
+                                        <th
+                                            class="text-right whitespace-nowrap max-sm:hidden"
+                                        >
+                                            Saldo ({{
+                                                currencyLabel(currencyCode)
+                                            }})
+                                        </th>
+                                    </template>
+                                    <tr
+                                        v-for="entry in statement"
+                                        :key="entry.public_id"
+                                    >
+                                        <td>
+                                            <p
+                                                class="numeric font-medium whitespace-nowrap text-[var(--ui-ink)]"
+                                            >
+                                                {{ entry.document_no ?? '—' }}
+                                            </p>
+                                            <p
+                                                class="text-xs text-[var(--ui-ink-3)]"
+                                            >
+                                                {{ entry.document_type_label
+                                                }}<span class="md:hidden">
+                                                    ·
+                                                    {{
+                                                        formatDate(
+                                                            entry.document_date,
+                                                        )
+                                                    }}</span
+                                                >
+                                            </p>
+                                        </td>
+                                        <td
+                                            class="whitespace-nowrap text-[var(--ui-ink-2)] max-md:hidden"
+                                        >
+                                            {{
+                                                formatDate(entry.document_date)
+                                            }}
+                                            <p
+                                                v-if="
+                                                    entry.days_past_due > 0 &&
+                                                    entry.outstanding_minor > 0
+                                                "
+                                                class="text-xs text-[var(--ui-critical)]"
+                                            >
+                                                {{
+                                                    plural(
+                                                        entry.days_past_due,
+                                                        'dia',
+                                                        'dias',
+                                                    )
+                                                }}
+                                                em atraso
+                                            </p>
+                                        </td>
+                                        <td
+                                            class="text-right numeric whitespace-nowrap"
+                                            :class="
+                                                entry.movement_minor < 0
+                                                    ? 'text-[var(--ui-positive)]'
+                                                    : 'text-[var(--ui-ink)]'
+                                            "
+                                        >
+                                            {{
+                                                entry.movement_minor < 0
+                                                    ? '−'
+                                                    : '+'
+                                            }}{{
+                                                amount(
+                                                    Math.abs(
+                                                        entry.movement_minor,
+                                                    ),
+                                                )
+                                            }}
+                                            <p
+                                                class="mt-0.5 text-xs text-[var(--ui-ink-3)] sm:hidden"
+                                            >
+                                                saldo
+                                                {{
+                                                    amount(entry.balance_minor)
+                                                }}
+                                            </p>
+                                        </td>
+                                        <td
+                                            class="text-right numeric font-medium whitespace-nowrap text-[var(--ui-ink)] max-sm:hidden"
+                                        >
+                                            {{ amount(entry.balance_minor) }}
+                                        </td>
+                                    </tr>
+                                </DataTable>
+                            </div>
+                        </section>
+                    </div>
+
+                    <aside class="min-w-0 max-xl:contents xl:space-y-6">
+                        <!-- On a phone the contacts and the follow-up come before the figures. -->
+                        <div class="space-y-6 max-xl:order-first">
+                            <section
+                                aria-label="Contactos e condições"
+                                class="flex flex-col gap-2.5 rounded-xl surface p-5 text-[0.8125rem]"
+                            >
+                                <a
+                                    v-if="customer.email"
+                                    :href="`mailto:${customer.email}`"
+                                    class="inline-flex min-w-0 items-start gap-2.5 rounded [overflow-wrap:anywhere] text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
+                                >
+                                    <Mail
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    {{ customer.email }}
+                                </a>
+                                <a
+                                    v-if="customer.phone"
+                                    :href="`tel:${customer.phone}`"
+                                    class="inline-flex min-w-0 items-start gap-2.5 rounded [overflow-wrap:anywhere] text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
+                                >
+                                    <Phone
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    {{ customer.phone }}
+                                </a>
+                                <span
+                                    v-if="customer.address_line"
+                                    class="inline-flex min-w-0 items-start gap-2.5 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
+                                >
+                                    <MapPin
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    {{ customer.address_line }}
+                                </span>
+                                <span
+                                    class="inline-flex min-w-0 items-start gap-2.5 [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
+                                >
+                                    <Clock
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    Cliente desde
+                                    {{ formatInstant(customer.created_at) }}
+                                </span>
+
+                                <span
+                                    class="inline-flex min-w-0 items-start gap-2.5 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
+                                >
+                                    <CalendarClock
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    {{
+                                        customer.payment_terms_days === 0
+                                            ? 'Pronto pagamento'
+                                            : `Paga a ${customer.payment_terms_days} dias`
+                                    }}
+                                </span>
+
+                                <span
+                                    v-if="customer.credit_limit_minor !== null"
+                                    :class="[
+                                        overLimit
+                                            ? 'text-[var(--ui-critical)]'
+                                            : 'text-[var(--ui-ink-2)]',
+                                        'inline-flex min-w-0 items-start gap-2.5 [overflow-wrap:anywhere]',
+                                    ]"
+                                >
+                                    <Gauge
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    Limite
+                                    {{ money(customer.credit_limit_minor) }}
+                                </span>
+
                                 <span
                                     v-if="
-                                        price.list_price_minor !==
-                                        price.unit_price_minor
+                                        summary.average_days_to_settle !== null
                                     "
-                                    class="block numeric text-xs text-zinc-500 line-through dark:text-zinc-400"
-                                    >{{ money(price.list_price_minor) }}</span
+                                    class="inline-flex min-w-0 items-start gap-2.5 text-[var(--ui-ink-2)]"
                                 >
-                            </p>
-
-                            <button
-                                type="button"
-                                class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
-                                :title="`Remover o preço acordado de ${price.item}`"
-                                @click="removePrice(price.id, price.item)"
-                            >
-                                <span class="sr-only"
-                                    >Remover preço de {{ price.item }}</span
-                                >
-                                <Trash2 class="size-4" aria-hidden="true" />
-                            </button>
-                        </li>
-                    </ul>
-
-                    <p
-                        v-else
-                        class="px-5 py-10 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
-                        Sem preços acordados. Este cliente paga o preço de
-                        tabela.
-                    </p>
-
-                    <form
-                        v-if="catalogueOptions.length > 0"
-                        class="flex flex-col gap-3 border-t border-zinc-100 p-4 sm:flex-row sm:items-start dark:border-white/10"
-                        @submit.prevent="addPrice"
-                    >
-                        <FormField
-                            class="min-w-0 flex-1"
-                            for="agreed-catalogue"
-                            label="Artigo"
-                            :error="priceForm.errors.catalogue_item"
-                            error-id="agreed-catalogue-error"
-                            ><div>
-                                <SelectInput
-                                    id="agreed-catalogue"
-                                    v-model="priceForm.catalogue_item"
-                                    :options="catalogueOptions"
-                                    :invalid="!!priceForm.errors.catalogue_item"
-                                    :describedby="
-                                        priceForm.errors.catalogue_item
-                                            ? 'agreed-catalogue-error'
-                                            : undefined
-                                    "
-                                /></div
-                        ></FormField>
-
-                        <FormField
-                            class="sm:w-40"
-                            for="agreed-price"
-                            label="Preço"
-                            :error="priceForm.errors.unit_price"
-                            error-id="agreed-price-error"
-                            ><input
-                                id="agreed-price"
-                                v-model="priceForm.unit_price"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="0,00"
-                                :aria-invalid="
-                                    priceForm.errors.unit_price
-                                        ? 'true'
-                                        : undefined
-                                "
-                                :aria-describedby="
-                                    priceForm.errors.unit_price
-                                        ? 'agreed-price-error'
-                                        : undefined
-                                "
-                                class="form-input numeric"
-                        /></FormField>
-
-                        <AppButton
-                            variant="ink"
-                            type="submit"
-                            :disabled="priceForm.processing"
-                            class="sm:mt-7"
-                        >
-                            <LoaderCircle
-                                v-if="priceForm.processing"
-                                class="size-4 animate-spin"
-                                aria-hidden="true"
-                            />
-                            <Plus v-else class="size-4" aria-hidden="true" />
-                            Acordar
-                        </AppButton>
-                    </form>
-                </section>
-
-                <ChartFrame
-                    v-if="typeMix.length > 0"
-                    title="Por tipo de documento"
-                    subtitle="Valor total emitido a este cliente, por tipo."
-                    :columns="['Tipo', 'Quantidade', 'Valor']"
-                    :rows="mixRows"
-                >
-                    <ChartBars :bars="typeMix" :format="compactMoney" shares />
-                </ChartFrame>
-
-                <section
-                    class="viz min-w-0 overflow-hidden rounded-2xl surface"
-                >
-                    <header
-                        class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
-                        <div>
-                            <h2
-                                class="text-sm font-semibold text-zinc-950 dark:text-white"
-                            >
-                                Documentos emitidos
-                            </h2>
-                            <p
-                                class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
-                                Cada documento com o que já foi pago e o que
-                                falta.
-                            </p>
-                        </div>
-
-                        <p
-                            v-if="summary.average_days_to_settle !== null"
-                            class="inline-flex items-center gap-2 rounded-lg bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
-                        >
-                            <CircleCheck
-                                class="size-3.5 text-emerald-600 dark:text-emerald-400"
-                                aria-hidden="true"
-                            />
-                            Paga em média em
-                            {{
-                                plural(
-                                    summary.average_days_to_settle,
-                                    'dia',
-                                    'dias',
-                                )
-                            }}
-                        </p>
-                    </header>
-
-                    <div
-                        v-if="documents.total === 0"
-                        class="px-5 py-14 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
-                        Ainda não há documentos emitidos a este cliente.
-                    </div>
-
-                    <div
-                        v-else
-                        class="relative overflow-x-auto overscroll-x-contain"
-                    >
-                        <DataTable
-                            ><template #head>
-                                <th>Documento</th>
-                                <th>Data</th>
-                                <th>Estado fiscal</th>
-                                <th class="text-right whitespace-nowrap">
-                                    Total ({{ currencyLabel(currencyCode) }})
-                                </th>
-                                <th
-                                    class="hidden text-right whitespace-nowrap sm:table-cell"
-                                >
-                                    Pago ({{ currencyLabel(currencyCode) }})
-                                </th>
-                                <th class="text-right whitespace-nowrap">
-                                    Em dívida ({{
-                                        currencyLabel(currencyCode)
-                                    }})
-                                </th>
-                                <th>
-                                    <span class="sr-only">Enviar</span>
-                                </th>
-                            </template>
-                            <tr
-                                v-for="document in documents.data"
-                                :key="document.public_id"
-                            >
-                                <td>
-                                    <a
-                                        v-if="document.can_send"
-                                        :href="
-                                            printDocument.url({
-                                                fiscalDocument:
-                                                    document.public_id,
-                                            })
-                                        "
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="inline-flex items-center gap-1.5 numeric font-medium text-brand-700 underline-offset-2 focus-ring hover:underline dark:text-brand-300"
-                                    >
-                                        {{ document.document_no }}
-                                        <FileText
-                                            class="size-3.5"
-                                            aria-hidden="true"
-                                        />
-                                    </a>
-                                    <p
-                                        v-else
-                                        class="numeric font-medium text-zinc-950 dark:text-white"
-                                    >
-                                        {{ document.document_no ?? '—' }}
-                                    </p>
-                                    <p
-                                        class="text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        {{ document.document_type_label }}
-                                    </p>
-                                </td>
-                                <td
-                                    class="whitespace-nowrap text-zinc-600 dark:text-zinc-400"
-                                >
-                                    {{ formatDate(document.document_date) }}
-                                    <p
-                                        v-if="document.due_date"
-                                        :class="[
-                                            document.overdue
-                                                ? 'text-rose-700 dark:text-rose-400'
-                                                : 'text-zinc-500 dark:text-zinc-400',
-                                            'text-xs',
-                                        ]"
-                                    >
-                                        vence
-                                        {{ formatDate(document.due_date) }}
-                                    </p>
-                                </td>
-                                <td>
-                                    <StatusBadge
-                                        :tone="
-                                            statusTone[document.status] ??
-                                            'neutral'
-                                        "
-                                        :label="document.status_label"
+                                    <CircleCheck
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
                                     />
-                                </td>
-                                <td
-                                    class="text-right numeric whitespace-nowrap"
-                                    :class="
-                                        document.is_credit
-                                            ? 'text-zinc-500 dark:text-zinc-400'
-                                            : 'text-zinc-950 dark:text-white'
-                                    "
-                                >
-                                    {{ document.is_credit ? '−' : ''
-                                    }}{{ amount(document.gross_total_minor) }}
-                                </td>
-                                <td
-                                    class="hidden text-right numeric whitespace-nowrap text-zinc-600 sm:table-cell dark:text-zinc-400"
-                                >
+                                    Paga em média em
                                     {{
-                                        document.is_billable
-                                            ? amount(document.paid_minor)
-                                            : '—'
+                                        plural(
+                                            summary.average_days_to_settle,
+                                            'dia',
+                                            'dias',
+                                        )
                                     }}
-                                </td>
-                                <td
-                                    class="text-right numeric whitespace-nowrap"
-                                    :class="
-                                        document.overdue
-                                            ? 'font-medium text-rose-700 dark:text-rose-400'
-                                            : document.outstanding_minor > 0
-                                              ? 'text-amber-700 dark:text-amber-400'
-                                              : 'text-zinc-500 dark:text-zinc-400'
-                                    "
+                                </span>
+
+                                <span
+                                    v-if="customer.auto_send_documents"
+                                    class="inline-flex min-w-0 items-start gap-2.5 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                                 >
-                                    {{
-                                        document.is_billable
-                                            ? amount(document.outstanding_minor)
-                                            : '—'
-                                    }}
-                                </td>
-                                <td class="text-right">
+                                    <Send
+                                        class="mt-0.5 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    Documentos enviados por email
+                                </span>
+                            </section>
+
+                            <CollectionFollowUpForm
+                                :key="customer.public_id"
+                                :customer-public-id="customer.public_id"
+                                :follow-up="followUp"
+                                :can-update="canUpdateFollowUp"
+                                :recovery-scope="[
+                                    page.props.auth.user?.id ?? '',
+                                    page.props.currentWorkspace?.public_id ??
+                                        '',
+                                ]"
+                            />
+                        </div>
+                        <div class="min-w-0 space-y-6">
+                            <section
+                                class="viz min-w-0 overflow-hidden rounded-xl surface"
+                            >
+                                <header
+                                    class="border-b border-[var(--ui-line)] px-5 py-4"
+                                >
+                                    <h2
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        Preços acordados
+                                    </h2>
+                                    <p
+                                        class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                    >
+                                        <template v-if="customer.price_list">
+                                            Valem mais que a tabela
+                                            <Link
+                                                :href="
+                                                    priceListsIndex.url({
+                                                        query: {
+                                                            tabela: customer
+                                                                .price_list
+                                                                .public_id,
+                                                        },
+                                                    })
+                                                "
+                                                class="font-medium text-[var(--ui-ink-2)] underline-offset-2 hover:underline"
+                                                >{{
+                                                    customer.price_list.name
+                                                }}</Link
+                                            >, em que este cliente está.
+                                        </template>
+                                        <template v-else>
+                                            Substituem o preço do catálogo
+                                            quando facturar a este cliente. Não
+                                            está em nenhuma
+                                            <Link
+                                                :href="priceListsIndex.url()"
+                                                class="font-medium text-[var(--ui-ink-2)] underline-offset-2 hover:underline"
+                                                >tabela de preços</Link
+                                            >.
+                                        </template>
+                                    </p>
+                                </header>
+
+                                <ul
+                                    v-if="agreedPrices.length > 0"
+                                    class="divide-y divide-[var(--ui-line)]"
+                                >
+                                    <li
+                                        v-for="price in agreedPrices"
+                                        :key="price.id"
+                                        class="flex flex-wrap items-center gap-x-4 gap-y-1 p-4"
+                                    >
+                                        <div class="min-w-0 flex-1">
+                                            <p
+                                                class="truncate text-sm font-medium text-[var(--ui-ink)]"
+                                            >
+                                                {{ price.item }}
+                                            </p>
+                                            <p
+                                                class="numeric text-xs text-[var(--ui-ink-3)]"
+                                            >
+                                                {{ price.code
+                                                }}<span v-if="price.note">
+                                                    · {{ price.note }}</span
+                                                >
+                                            </p>
+                                        </div>
+
+                                        <p class="text-right">
+                                            <span
+                                                class="numeric text-sm font-medium text-[var(--ui-ink)]"
+                                                >{{
+                                                    money(
+                                                        price.unit_price_minor,
+                                                    )
+                                                }}</span
+                                            >
+                                            <span
+                                                v-if="
+                                                    price.list_price_minor !==
+                                                    price.unit_price_minor
+                                                "
+                                                class="block numeric text-xs text-[var(--ui-ink-3)] line-through"
+                                                >{{
+                                                    money(
+                                                        price.list_price_minor,
+                                                    )
+                                                }}</span
+                                            >
+                                        </p>
+
+                                        <button
+                                            type="button"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                            :title="`Remover o preço acordado de ${price.item}`"
+                                            @click="
+                                                removePrice(
+                                                    price.id,
+                                                    price.item,
+                                                )
+                                            "
+                                        >
+                                            <span class="sr-only"
+                                                >Remover preço de
+                                                {{ price.item }}</span
+                                            >
+                                            <Trash2
+                                                class="size-4"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                    </li>
+                                </ul>
+
+                                <p
+                                    v-else
+                                    class="px-5 py-6 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                >
+                                    Sem preços acordados. Este cliente paga o
+                                    preço de tabela.
+                                </p>
+
+                                <form
+                                    v-if="catalogueOptions.length > 0"
+                                    class="flex flex-col gap-3 border-t border-[var(--ui-line)] p-4 sm:max-xl:flex-row sm:max-xl:items-start"
+                                    @submit.prevent="addPrice"
+                                >
+                                    <FormField
+                                        class="min-w-0 flex-1"
+                                        for="agreed-catalogue"
+                                        label="Artigo"
+                                        :error="priceForm.errors.catalogue_item"
+                                        error-id="agreed-catalogue-error"
+                                        ><div>
+                                            <SelectInput
+                                                id="agreed-catalogue"
+                                                v-model="
+                                                    priceForm.catalogue_item
+                                                "
+                                                :options="catalogueOptions"
+                                                :invalid="
+                                                    !!priceForm.errors
+                                                        .catalogue_item
+                                                "
+                                                :describedby="
+                                                    priceForm.errors
+                                                        .catalogue_item
+                                                        ? 'agreed-catalogue-error'
+                                                        : undefined
+                                                "
+                                            /></div
+                                    ></FormField>
+
+                                    <FormField
+                                        class="sm:max-xl:w-40"
+                                        for="agreed-price"
+                                        label="Preço"
+                                        :error="priceForm.errors.unit_price"
+                                        error-id="agreed-price-error"
+                                        ><input
+                                            id="agreed-price"
+                                            v-model="priceForm.unit_price"
+                                            type="text"
+                                            inputmode="decimal"
+                                            placeholder="0,00"
+                                            :aria-invalid="
+                                                priceForm.errors.unit_price
+                                                    ? 'true'
+                                                    : undefined
+                                            "
+                                            :aria-describedby="
+                                                priceForm.errors.unit_price
+                                                    ? 'agreed-price-error'
+                                                    : undefined
+                                            "
+                                            class="form-input numeric"
+                                    /></FormField>
+
                                     <AppButton
-                                        variant="outline"
-                                        size="sm"
-                                        v-if="document.can_send"
-                                        :disabled="
-                                            sendingDocument ===
-                                            document.public_id
-                                        "
-                                        @click="
-                                            sendDocument(
-                                                document.public_id,
-                                                document.document_no,
-                                            )
-                                        "
+                                        variant="ink"
+                                        type="submit"
+                                        :disabled="priceForm.processing"
+                                        class="sm:max-xl:mt-7"
                                     >
                                         <LoaderCircle
-                                            v-if="
-                                                sendingDocument ===
-                                                document.public_id
-                                            "
-                                            class="size-3.5 animate-spin-delayed"
+                                            v-if="priceForm.processing"
+                                            class="size-4 animate-spin"
                                             aria-hidden="true"
                                         />
-                                        <Send
+                                        <Plus
                                             v-else
-                                            class="size-3.5"
+                                            class="size-4"
                                             aria-hidden="true"
                                         />
-                                        {{
-                                            document.sent_at
-                                                ? 'Reenviar'
-                                                : 'Enviar'
-                                        }}
+                                        Acordar
                                     </AppButton>
-                                    <p
-                                        v-if="
-                                            document.can_send &&
-                                            document.sent_at
-                                        "
-                                        class="mt-1 ml-auto max-w-40 text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Último envio a
-                                        {{ formatInstant(document.sent_at) }}
-                                        · {{ document.send_count }}×
-                                        <template v-if="document.opened_at"
-                                            >· aberto a
-                                            {{
-                                                formatInstant(
-                                                    document.opened_at,
-                                                )
-                                            }}</template
-                                        >
-                                    </p>
-                                </td>
-                            </tr>
-                        </DataTable>
-                    </div>
+                                </form>
+                            </section>
 
-                    <div
-                        v-if="documents.links.length > 3"
-                        class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 p-4 dark:border-white/10"
-                    >
-                        <p class="text-xs text-zinc-500 dark:text-zinc-400">
-                            {{ documents.from }}–{{ documents.to }} de
-                            {{ documents.total }}
-                        </p>
-
-                        <nav
-                            class="flex flex-wrap gap-1"
-                            aria-label="Paginação"
-                        >
-                            <template
-                                v-for="link in documents.links"
-                                :key="link.label"
+                            <ChartFrame
+                                v-if="typeMix.length > 0"
+                                title="Por tipo de documento"
+                                subtitle="Valor total emitido a este cliente, por tipo."
+                                :columns="['Tipo', 'Quantidade', 'Valor']"
+                                :rows="mixRows"
                             >
-                                <Link
-                                    v-if="link.url"
-                                    :href="link.url"
-                                    preserve-scroll
-                                    :aria-current="
-                                        link.active ? 'page' : undefined
-                                    "
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold focus-ring transition"
-                                    :class="
-                                        link.active
-                                            ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
-                                            : 'text-zinc-600 hover:bg-zinc-900/[0.05] dark:text-zinc-300 dark:hover:bg-white/5'
-                                    "
-                                    >{{ decodeEntities(link.label) }}</Link
-                                >
-                                <span
-                                    v-else
-                                    aria-disabled="true"
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold text-zinc-300 dark:text-zinc-600"
-                                    >{{ decodeEntities(link.label) }}</span
-                                >
-                            </template>
-                        </nav>
-                    </div>
-                </section>
+                                <ChartBars
+                                    :bars="typeMix"
+                                    :format="compactMoney"
+                                    shares
+                                />
+                            </ChartFrame>
+
+                            <p class="px-1 text-xs/5 text-[var(--ui-ink-3)]">
+                                Valores e documentos limitados à moeda da
+                                empresa; saldos actuais, sem conversão cambial.
+                            </p>
+                        </div>
+                    </aside>
+                </div>
             </div>
         </div>
     </AppLayout>

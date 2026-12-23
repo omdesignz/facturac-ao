@@ -53,6 +53,12 @@ abstract class WorkspaceNotification extends Notification implements ShouldQueue
         return null;
     }
 
+    /** People say kwanzas, not the ISO code. */
+    protected function currencyLabel(string $currencyCode): string
+    {
+        return $currencyCode === 'AOA' ? 'Kz' : $currencyCode;
+    }
+
     /**
      * @return list<string>
      */

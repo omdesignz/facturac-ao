@@ -73,6 +73,29 @@ test('the trend chart labels its value axis and can be read from the keyboard', 
     assert.match(html, /var\(--viz-comparison\)/);
 });
 
+test('amounts that stand alone day by day are columns, never a line between them', async () => {
+    const html = await render(
+        '/resources/js/components/charts/ChartTrend.vue',
+        {
+            points: [
+                { label: '1', value: 500, comparison: 300 },
+                { label: '2', value: 0, comparison: 200 },
+                { label: '3', value: 900, comparison: 0 },
+            ],
+            format: (value) => `${value}`,
+            seriesLabel: 'Este mês',
+            comparisonLabel: 'Mês anterior',
+            columns: true,
+            highlightLast: true,
+        },
+    );
+
+    assert.doesNotMatch(html, /stroke-linejoin/);
+    assert.match(html, /var\(--viz-column-before\)/);
+    // Today is the gold one.
+    assert.equal(html.split('fill="var(--color-accent-400)"').length - 1, 1);
+});
+
 test('a lone bar is shown as its figure, without a full bar that compares to nothing', async () => {
     const html = await render('/resources/js/components/charts/ChartBars.vue', {
         bars: [{ label: 'Factura', value: 290_000, detail: '5×' }],
@@ -156,8 +179,9 @@ test('a stat tile signs its change so it reads without colour', async () => {
     });
 
     assert.match(text(down), /−92%/);
-    assert.match(text(down), /vs mês anterior/);
-    assert.match(down, /--ui-critical-wash/);
+    // Said once by the page, and heard with each figure by a screen reader.
+    assert.match(text(down), /face a mês anterior/);
+    assert.match(down, /--ui-critical\)/);
     assert.match(text(up), /\+12%/);
-    assert.match(up, /--ui-positive-wash/);
+    assert.match(up, /--ui-positive\)/);
 });

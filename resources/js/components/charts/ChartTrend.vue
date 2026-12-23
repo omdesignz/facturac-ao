@@ -2,6 +2,7 @@
 import { onClickOutside, useElementSize } from '@vueuse/core';
 import { computed, ref, useId, watch } from 'vue';
 import { axisNumber, niceTicks } from '@/lib/chart-axis';
+import { monotonePath, straightPath } from '@/lib/chart-path';
 
 export interface TrendPoint {
     label: string;
@@ -21,6 +22,15 @@ const props = withDefaults(
         height?: number;
         highlightLast?: boolean;
         area?: boolean;
+        /** A curve that never overshoots its points, for totals that only climb. */
+        smooth?: boolean;
+        /** The last point is the brand's gold dot, with its light around it. */
+        sun?: boolean;
+        /**
+         * Columns instead of a line, for amounts that stand on their own day by
+         * day: a line between two busy days would draw sales that never happened.
+         */
+        columns?: boolean;
     }>(),
     {
         height: 220,
@@ -28,6 +38,9 @@ const props = withDefaults(
         tickFormat: axisNumber,
         highlightLast: false,
         area: true,
+        smooth: false,
+        sun: false,
+        columns: false,
     },
 );
 
@@ -48,6 +61,7 @@ const TOOLTIP_MIN = 160;
 const box = ref<HTMLElement | null>(null);
 const tooltip = ref<HTMLElement | null>(null);
 const fillId = `trend-fill-${useId()}`;
+const sunId = `trend-sun-${useId()}`;
 
 /**
  * The viewBox follows the container's real pixel width, so a phone gets a
@@ -103,7 +117,18 @@ const left = computed(
 
 const plotWidth = computed(() => WIDTH.value - left.value - PADDING.right);
 
+/** Each point's own share of the width when drawn as columns. */
+const band = computed(() => plotWidth.value / Math.max(1, props.points.length));
+
+const columnWidth = computed(() =>
+    Math.max(3, Math.min(28, band.value * 0.56)),
+);
+
 function x(index: number): number {
+    if (props.columns) {
+        return left.value + band.value * (index + 0.5);
+    }
+
     if (props.points.length <= 1) {
         return left.value + plotWidth.value / 2;
     }
@@ -115,13 +140,29 @@ function y(value: number): number {
     return PADDING.top + plotHeight.value * (1 - value / maxValue.value);
 }
 
+/** A column with a square foot and a softly rounded head; nothing sold draws nothing. */
+function columnPath(index: number, value: number, width: number): string {
+    const base = y(0);
+    const top = Math.min(y(value), value > 0 ? base - 1.5 : base);
+
+    if (value <= 0) {
+        return '';
+    }
+
+    const start = x(index) - width / 2;
+    const end = start + width;
+    const radius = Math.min(4, width / 2, base - top);
+
+    return `M${start},${base} V${top + radius} Q${start},${top} ${start + radius},${top} H${end - radius} Q${end},${top} ${end},${top + radius} V${base} Z`;
+}
+
 function path(pick: (point: TrendPoint) => number): string {
-    return props.points
-        .map(
-            (point, index) =>
-                `${index === 0 ? 'M' : 'L'}${x(index).toFixed(1)},${y(pick(point)).toFixed(1)}`,
-        )
-        .join(' ');
+    const spots = props.points.map((point, index): [number, number] => [
+        x(index),
+        y(pick(point)),
+    ]);
+
+    return props.smooth ? monotonePath(spots) : straightPath(spots);
 }
 
 const linePath = computed(() => path((point) => point.value));
@@ -303,7 +344,7 @@ const summary = computed(() => {
     <div ref="box" class="relative w-full min-w-0">
         <svg
             :viewBox="`0 0 ${WIDTH} ${height}`"
-            class="block w-full touch-pan-y rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent-400"
+            class="block w-full touch-pan-y overflow-visible rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent-400"
             :style="{ height: `${height}px` }"
             role="img"
             tabindex="0"
@@ -328,6 +369,23 @@ const summary = computed(() => {
                         stop-opacity="0"
                     />
                 </linearGradient>
+                <radialGradient v-if="sun" :id="sunId">
+                    <stop
+                        offset="0"
+                        stop-color="var(--color-accent-400)"
+                        stop-opacity="0.5"
+                    />
+                    <stop
+                        offset="0.35"
+                        stop-color="var(--color-accent-400)"
+                        stop-opacity="0.16"
+                    />
+                    <stop
+                        offset="1"
+                        stop-color="var(--color-accent-400)"
+                        stop-opacity="0"
+                    />
+                </radialGradient>
             </defs>
 
             <!-- Solid hairlines one step off the surface, the baseline one
@@ -358,8 +416,40 @@ const summary = computed(() => {
                 </template>
             </g>
 
+            <!-- The earlier period stands behind, wider and paler, so each
+                 column is read against its own day. -->
+            <g v-if="columns" aria-hidden="true">
+                <template v-for="(point, index) in points" :key="index">
+                    <path
+                        v-if="hasComparison"
+                        :d="
+                            columnPath(
+                                index,
+                                point.comparison ?? 0,
+                                Math.min(band - 2, columnWidth * 1.5),
+                            )
+                        "
+                        fill="var(--viz-column-before)"
+                    />
+                    <path
+                        :d="columnPath(index, point.value, columnWidth)"
+                        :fill="
+                            highlightLast && index === lastIndex
+                                ? 'var(--color-accent-400)'
+                                : 'var(--viz-primary)'
+                        "
+                        class="transition-opacity duration-150"
+                        :opacity="
+                            hoverIndex === null || hoverIndex === index
+                                ? 1
+                                : 0.45
+                        "
+                    />
+                </template>
+            </g>
+
             <path
-                v-if="hasComparison"
+                v-if="hasComparison && !columns"
                 :d="comparisonPath"
                 fill="none"
                 stroke="var(--viz-comparison)"
@@ -368,8 +458,13 @@ const summary = computed(() => {
                 stroke-linecap="round"
             />
 
-            <path v-if="area" :d="areaPath" :fill="`url(#${fillId})`" />
             <path
+                v-if="area && !columns"
+                :d="areaPath"
+                :fill="`url(#${fillId})`"
+            />
+            <path
+                v-if="!columns"
                 :d="linePath"
                 fill="none"
                 stroke="var(--viz-primary)"
@@ -378,7 +473,26 @@ const summary = computed(() => {
                 stroke-linecap="round"
             />
 
-            <template v-if="highlightLast && endLabel && hoverIndex === null">
+            <g v-if="sun && points.length > 0" aria-hidden="true">
+                <circle
+                    :cx="x(lastIndex)"
+                    :cy="y(points[lastIndex].value)"
+                    r="72"
+                    :fill="`url(#${sunId})`"
+                />
+                <circle
+                    :cx="x(lastIndex)"
+                    :cy="y(points[lastIndex].value)"
+                    r="7"
+                    fill="var(--color-accent-400)"
+                />
+            </g>
+
+            <template
+                v-if="
+                    highlightLast && !columns && endLabel && hoverIndex === null
+                "
+            >
                 <circle
                     :cx="x(lastIndex)"
                     :cy="y(points[lastIndex].value)"
@@ -401,7 +515,7 @@ const summary = computed(() => {
                 </text>
             </template>
 
-            <template v-if="hoverIndex !== null">
+            <template v-if="hoverIndex !== null && !columns">
                 <line
                     :x1="x(hoverIndex)"
                     :x2="x(hoverIndex)"

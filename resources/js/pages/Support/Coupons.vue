@@ -227,7 +227,7 @@ async function remove(row: CouponRow): Promise<void> {
     <AppLayout>
         <Head title="Códigos de desconto" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="max-w-5xl space-y-6">
                 <FlashBanner />
 
@@ -254,7 +254,7 @@ async function remove(row: CouponRow): Promise<void> {
                     :class="[wellSection, 'px-6 py-14 text-center']"
                 >
                     <TicketPercent
-                        class="mx-auto size-8 text-zinc-400 dark:text-zinc-500"
+                        class="mx-auto size-8 text-[var(--ui-ink-3)]"
                         aria-hidden="true"
                     />
                     <p class="mt-4 font-semibold text-[var(--ui-ink)]">
@@ -335,7 +335,7 @@ async function remove(row: CouponRow): Promise<void> {
                                 <button
                                     v-if="row.can_delete"
                                     type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                     @click="remove(row)"
                                 >
                                     <span class="sr-only"
@@ -377,7 +377,7 @@ async function remove(row: CouponRow): Promise<void> {
                         autocomplete="off"
                         autocapitalize="characters"
                         spellcheck="false"
-                        class="block form-input font-mono uppercase"
+                        class="block form-input numeric uppercase"
                         :aria-invalid="form.errors.code ? 'true' : undefined"
                         :aria-describedby="
                             form.errors.code

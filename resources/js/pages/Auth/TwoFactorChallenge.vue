@@ -138,7 +138,7 @@ function onError(): void {
             <p class="text-center">
                 <button
                     type="button"
-                    class="rounded font-semibold text-brand-700 focus-ring hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-100"
+                    class="rounded font-semibold text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                     @click="useRecoveryCode = !useRecoveryCode"
                 >
                     {{

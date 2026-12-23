@@ -445,6 +445,7 @@ async function deactivate(customer: Customer): Promise<void> {
                                     :tone="
                                         customer.is_active ? 'neutral' : 'draft'
                                     "
+                                    quiet
                                 />
                             </td>
                             <td class="text-right">
@@ -536,7 +537,7 @@ async function deactivate(customer: Customer): Promise<void> {
                             autocomplete="off"
                             autocapitalize="characters"
                             spellcheck="false"
-                            class="block form-input font-mono uppercase"
+                            class="block form-input numeric uppercase"
                             :aria-invalid="
                                 form.errors.tax_identification_number
                                     ? 'true'
@@ -569,7 +570,7 @@ async function deactivate(customer: Customer): Promise<void> {
                     <div class="sm:col-span-2">
                         <label for="customer-address" class="field-label"
                             >Morada
-                            <span class="text-zinc-500 dark:text-zinc-400"
+                            <span class="text-[var(--ui-ink-3)]"
                                 >(opcional)</span
                             ></label
                         >
@@ -597,7 +598,7 @@ async function deactivate(customer: Customer): Promise<void> {
                     <div>
                         <label for="customer-email" class="field-label"
                             >Email
-                            <span class="text-zinc-500 dark:text-zinc-400"
+                            <span class="text-[var(--ui-ink-3)]"
                                 >(opcional)</span
                             ></label
                         >
@@ -627,7 +628,7 @@ async function deactivate(customer: Customer): Promise<void> {
                     <div>
                         <label for="customer-phone" class="field-label"
                             >Telefone
-                            <span class="text-zinc-500 dark:text-zinc-400"
+                            <span class="text-[var(--ui-ink-3)]"
                                 >(opcional)</span
                             ></label
                         >
@@ -653,13 +654,11 @@ async function deactivate(customer: Customer): Promise<void> {
                     </div>
                 </div>
 
-                <div class="rounded-xl bg-zinc-50 p-4 dark:bg-white/5">
-                    <p
-                        class="text-sm font-medium text-zinc-900 dark:text-zinc-100"
-                    >
+                <div class="border-t border-[var(--ui-line)] pt-6">
+                    <p class="text-sm font-semibold text-[var(--ui-ink)]">
                         Conta corrente
                     </p>
-                    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    <p class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]">
                         O que foi acordado com este cliente sobre pagar mais
                         tarde. O vencimento das facturas passa a sair daqui.
                     </p>
@@ -689,8 +688,7 @@ async function deactivate(customer: Customer): Promise<void> {
                                             : undefined
                                     "
                                 />
-                                <span
-                                    class="text-sm text-zinc-500 dark:text-zinc-400"
+                                <span class="text-sm text-[var(--ui-ink-3)]"
                                     >dias</span
                                 >
                             </div>
@@ -702,7 +700,7 @@ async function deactivate(customer: Customer): Promise<void> {
                         <div>
                             <label for="customer-limit" class="field-label">
                                 Limite de crédito
-                                <span class="text-zinc-500 dark:text-zinc-400"
+                                <span class="text-[var(--ui-ink-3)]"
                                     >(opcional)</span
                                 >
                             </label>
@@ -759,7 +757,7 @@ async function deactivate(customer: Customer): Promise<void> {
                                     Ainda não há tabelas.
                                     <Link
                                         :href="priceListsIndex.url()"
-                                        class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+                                        class="font-medium text-[var(--ui-ink-2)] underline-offset-2 hover:underline"
                                         >Crie uma</Link
                                     >
                                     para praticar o mesmo preço com um grupo de
@@ -816,8 +814,8 @@ async function deactivate(customer: Customer): Promise<void> {
                             </div>
                             <p class="field-hint">
                                 Para clientes que entregam o imposto
-                                directamente à AGT — o Estado, grandes
-                                contribuintes, bancos. Fica sugerida em cada
+                                directamente à AGT, como o Estado, grandes
+                                contribuintes e bancos. Fica sugerida em cada
                                 documento.
                             </p>
                             <FormError

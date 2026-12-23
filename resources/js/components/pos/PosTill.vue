@@ -270,40 +270,52 @@ const paymentLines = computed(() => cart.salePayloadLines());
 
 <template>
     <div
-        class="px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-8"
+        class="px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-8"
     >
         <div class="mx-auto max-w-[120rem] space-y-4">
-            <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">
-                Ponto de venda
-            </h1>
             <FlashBanner />
 
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <p
-                    class="min-w-0 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+            <header class="flex flex-wrap items-start gap-x-4 gap-y-3">
+                <div class="min-w-0">
+                    <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">
+                        Ponto de venda
+                    </h1>
+                    <p
+                        class="mt-1 text-[0.8125rem]/5 [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
+                    >
+                        <span class="font-medium text-[var(--ui-ink)]">{{
+                            session.register.name
+                        }}</span>
+                        em {{ session.establishment.name }}, aberta às
+                        <span class="numeric">{{
+                            formatClock(session.opened_at)
+                        }}</span>
+                    </p>
+                </div>
+                <div
+                    class="flex items-center gap-2 max-sm:w-full max-sm:*:flex-1 max-sm:*:px-2 sm:ms-auto"
                 >
-                    <span class="font-semibold text-zinc-950 dark:text-white">{{
-                        session.register.name
-                    }}</span>
-                    · {{ session.establishment.name }} · Aberto às
-                    <span class="numeric">{{
-                        formatClock(session.opened_at)
-                    }}</span>
-                </p>
-                <div class="flex flex-wrap items-center gap-2 sm:ms-auto">
                     <AppButton
                         variant="outline"
                         size="sm"
                         @click="movementOpen = true"
                     >
-                        Movimento de caixa
+                        <span
+                            >Movimento<span class="max-sm:sr-only">
+                                de caixa</span
+                            ></span
+                        >
                     </AppButton>
                     <AppButton
                         variant="outline"
                         size="sm"
                         @click="summaryOpen = true"
                     >
-                        Resumo do turno
+                        <span
+                            >Resumo<span class="max-sm:sr-only">
+                                do turno</span
+                            ></span
+                        >
                     </AppButton>
                     <AppButton
                         variant="outline"
@@ -313,11 +325,11 @@ const paymentLines = computed(() => cart.salePayloadLines());
                         Fechar caixa
                     </AppButton>
                 </div>
-            </div>
+            </header>
 
             <div
                 v-if="!session.series_available"
-                class="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                class="flex items-start gap-3 notice notice-warning"
                 role="status"
             >
                 <FileClock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
@@ -378,20 +390,20 @@ const paymentLines = computed(() => cart.salePayloadLines());
         <!-- Below lg the sale lives behind this bar, always one thumb away. -->
         <div
             v-if="!isDesktop"
-            class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900/[0.07] bg-stone-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6 dark:border-white/10 dark:bg-zinc-950/95"
+            class="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--ui-line)] bg-[var(--ui-head)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6"
         >
             <div class="mx-auto flex max-w-[120rem] items-center gap-3">
                 <div class="min-w-0 flex-1">
-                    <p class="numeric text-xs text-zinc-600 dark:text-zinc-400">
+                    <p class="numeric text-xs text-[var(--ui-ink-2)]">
                         {{ cart.unitCount.value }}
                         {{ cart.unitCount.value === 1 ? 'artigo' : 'artigos' }}
                     </p>
                     <p
-                        class="truncate numeric text-lg/6 font-semibold text-zinc-950 dark:text-white"
+                        class="truncate numeric text-lg/6 font-semibold text-[var(--ui-ink)]"
                     >
                         {{ formatMinor(cart.totals.value.grossMinor)
                         }}<span
-                            class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                            class="ms-1 text-xs font-normal text-[var(--ui-ink-3)]"
                             >{{ suffix }}</span
                         >
                     </p>
@@ -447,14 +459,14 @@ const paymentLines = computed(() => cart.salePayloadLines());
                                     class="flex shrink-0 items-center justify-between gap-3 px-4 pt-3 pb-1 sm:px-5"
                                 >
                                     <DialogTitle
-                                        class="text-[1.625rem] leading-[1.12] display text-zinc-950 dark:text-white"
+                                        class="text-[1.625rem] leading-[1.12] display text-[var(--ui-ink)]"
                                     >
                                         Venda
                                     </DialogTitle>
                                     <button
                                         ref="sheetClose"
                                         type="button"
-                                        class="icon-button rounded-full text-zinc-500 focus-ring hover:bg-zinc-900/[0.05] hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                                        class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
                                         @click="sheetOpen = false"
                                     >
                                         <span class="sr-only">Fechar</span>

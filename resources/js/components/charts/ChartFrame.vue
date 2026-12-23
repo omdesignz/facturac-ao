@@ -24,9 +24,10 @@ const showTable = ref(false);
 </script>
 
 <template>
-    <section class="viz overflow-clip rounded-2xl surface">
+    <section class="viz overflow-clip rounded-xl surface">
         <header
-            class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5"
+            class="flex items-start justify-between gap-x-4 gap-y-3 px-5 pt-5"
+            :class="$slots.legend ? 'flex-wrap' : ''"
         >
             <div class="min-w-0">
                 <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
@@ -38,6 +39,7 @@ const showTable = ref(false);
                 >
                     {{ subtitle }}
                 </p>
+                <slot name="lead" />
             </div>
 
             <div class="flex shrink-0 items-center gap-3">
@@ -61,7 +63,7 @@ const showTable = ref(false);
 
         <div
             v-if="empty"
-            class="mx-5 my-5 rounded-lg bg-[var(--ui-wash)] px-5 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
+            class="px-5 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
         >
             {{ emptyMessage ?? 'Sem dados para este período.' }}
         </div>
@@ -111,5 +113,7 @@ const showTable = ref(false);
         <div v-else class="px-5 pt-5 pb-4">
             <slot />
         </div>
+
+        <slot name="footer" />
     </section>
 </template>

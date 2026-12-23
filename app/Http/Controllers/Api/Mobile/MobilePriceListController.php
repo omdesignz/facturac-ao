@@ -56,7 +56,7 @@ final readonly class MobilePriceListController
     public function index(MobileListRequest $request): JsonResponse
     {
         $page = $this->prices->query($this->entity($request))->withCount(['items', 'customers'])
-            ->when($request->search() !== '', fn ($query) => $query->whereLike('name', '%'.$request->search().'%'))
+            ->when($request->search() !== '', fn ($query) => $query->whereSearchLike('name', '%'.$request->search().'%'))
             ->orderByDesc('is_default')->orderBy('name')->orderBy('id')->paginate(25);
         $manager = Gate::allows('create', Customer::class);
 
@@ -93,7 +93,9 @@ final readonly class MobilePriceListController
         $search = '%'.$request->search().'%';
         $page = $entity->catalogueItems()->where('workspace_id', $entity->workspace_id)
             ->where('is_active', true)->where('currency_code', $list->currency_code)
-            ->when($request->search() !== '', fn ($query) => $query->where(fn ($q) => $q->whereLike('name', $search)->orWhereLike('code', $search)))
+            ->when($request->search() !== '', fn ($query) => $query->where(function ($matching) use ($search): void {
+                $matching->whereSearchLike('name', $search)->orWhereSearchLike('code', $search);
+            }))
             ->orderBy('name')->orderBy('id')->paginate(25);
         $prices = $list->items()->whereIn('catalogue_item_id', $page->getCollection()->pluck('id'))->get()->keyBy('catalogue_item_id');
         $rows = $page->getCollection()->map(function (CatalogueItem $item) use ($prices): array {
@@ -130,7 +132,7 @@ final readonly class MobilePriceListController
         $list = $this->prices->query($entity)->where('public_id', $id)->firstOrFail();
         $page = $entity->customers()->where('workspace_id', $entity->workspace_id)->with('priceList')
             ->when($request->query('scope') !== 'all', fn ($query) => $query->where('price_list_id', $list->id))
-            ->when($request->search() !== '', fn ($query) => $query->whereLike('name', '%'.$request->search().'%'))
+            ->when($request->search() !== '', fn ($query) => $query->whereSearchLike('name', '%'.$request->search().'%'))
             ->orderBy('name')->orderBy('id')->paginate(25);
 
         return $request->pageOf($page, array_values($page->getCollection()->map($this->customer(...))->all()));

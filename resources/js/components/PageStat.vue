@@ -28,7 +28,7 @@ withDefaults(
             :class="[
                 compact
                     ? 'text-base font-medium tracking-[-0.01em]'
-                    : 'text-2xl/none font-[650] tracking-[-0.03em]',
+                    : 'text-xl/none font-[650] tracking-[-0.03em] sm:text-2xl/none',
                 'mt-2 numeric break-words text-[var(--ui-ink)]',
             ]"
         >

@@ -92,7 +92,10 @@ final class SaftExportSummary
                 'blocking' => true,
                 'detail' => $incompleteDocumentCount === 0
                     ? 'Todos os documentos numerados têm os detalhes exigidos pelo esquema.'
-                    : "{$incompleteDocumentCount} documento(s) numerado(s) não têm linhas ou liquidações: {$incompleteDocumentSample}. Exigem reparação controlada e não serão omitidos do SAF-T.",
+                    : ($incompleteDocumentCount === 1
+                        ? '1 documento numerado não tem linhas ou liquidações'
+                        : "{$incompleteDocumentCount} documentos numerados não têm linhas ou liquidações")
+                        .": {$incompleteDocumentSample}. Precisa de correcção antes de exportar, porque o SAF-T não pode omitir documentos.",
             ],
             [
                 'key' => 'company',

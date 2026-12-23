@@ -39,7 +39,7 @@ const trialDate = computed(() =>
     <aside
         v-if="visible"
         aria-label="Acesso da assinatura"
-        class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-900/[0.07] bg-[#f5f5f7] px-4 py-2.5 text-sm text-zinc-800 sm:px-6 lg:px-8 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-200"
+        class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--ui-line)] bg-[#f5f5f7] px-4 py-2.5 text-sm text-[var(--ui-ink)] sm:px-6 lg:px-8 dark:bg-white/[0.05]"
     >
         <span
             class="size-2 shrink-0 rounded-full bg-accent-400"

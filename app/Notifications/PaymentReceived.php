@@ -49,7 +49,7 @@ class PaymentReceived extends WorkspaceNotification
     public function body(): string
     {
         $amount = number_format($this->amountMinor / 100, 2, ',', ' ');
-        $currency = $this->currencyCode === 'AOA' ? 'Kz' : $this->currencyCode;
+        $currency = $this->currencyLabel($this->currencyCode);
 
         return "{$this->customerName} pagou {$amount} {$currency}. Recibo {$this->documentNo} emitido.";
     }

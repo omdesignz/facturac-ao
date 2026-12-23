@@ -277,10 +277,18 @@ defineExpose({ revealLine });
         <div class="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5">
             <h2
                 v-if="!hideTitle"
-                class="text-base font-semibold text-zinc-950 dark:text-white"
+                class="text-base font-semibold text-[var(--ui-ink)]"
             >
                 Venda
             </h2>
+            <button
+                v-if="lines.length > 0"
+                type="button"
+                class="me-auto rounded text-[0.8125rem] text-[var(--ui-ink-3)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:min-h-11 pointer-coarse:px-1"
+                @click="clearSale"
+            >
+                Limpar<span class="sr-only"> venda</span>
+            </button>
             <button
                 type="button"
                 :class="[buttonOutlineSmall, 'max-w-[75%] min-w-0']"
@@ -290,7 +298,7 @@ defineExpose({ revealLine });
                 <span class="truncate">{{ customerLabel }}</span>
                 <span
                     v-if="customerNif"
-                    class="shrink-0 font-mono text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                    class="shrink-0 numeric text-xs font-normal text-[var(--ui-ink-3)]"
                     >{{ customerNif }}</span
                 >
                 <span class="sr-only">. Mudar o cliente</span>
@@ -299,7 +307,7 @@ defineExpose({ revealLine });
 
         <ul
             ref="list"
-            class="mt-2 min-h-0 flex-1 divide-y divide-zinc-900/[0.07] overflow-y-auto overscroll-contain px-4 sm:px-5 lg:min-h-48 dark:divide-white/10"
+            class="mt-2 min-h-0 flex-1 divide-y divide-[var(--ui-line)] overflow-y-auto overscroll-contain px-4 sm:px-5 lg:min-h-48"
             aria-label="Linhas da venda"
         >
             <li
@@ -308,11 +316,11 @@ defineExpose({ revealLine });
             >
                 <div>
                     <ShoppingCart
-                        class="mx-auto size-7 text-zinc-400 dark:text-zinc-500"
+                        class="mx-auto size-7 text-[var(--ui-ink-3)]"
                         aria-hidden="true"
                     />
                     <p
-                        class="mx-auto mt-3 max-w-56 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="mx-auto mt-3 max-w-56 text-sm/6 text-[var(--ui-ink-2)]"
                     >
                         Leia um código de barras ou escolha um artigo.
                     </p>
@@ -328,12 +336,12 @@ defineExpose({ revealLine });
                 <div class="flex items-start gap-3">
                     <div class="min-w-0 flex-1">
                         <p
-                            class="text-sm/5 font-medium [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
+                            class="text-sm/5 font-medium [overflow-wrap:anywhere] text-[var(--ui-ink)]"
                         >
                             {{ line.name }}
                         </p>
                         <p
-                            class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 numeric text-xs text-zinc-600 dark:text-zinc-400"
+                            class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 numeric text-xs text-[var(--ui-ink-2)]"
                         >
                             <span
                                 >{{ quantityText(line) }} ×
@@ -343,7 +351,7 @@ defineExpose({ revealLine });
                             >
                             <span
                                 v-if="hasDiscount(line)"
-                                class="rounded-lg bg-zinc-900/[0.07] px-1.5 text-xs font-semibold text-zinc-800 dark:bg-white/10 dark:text-zinc-200"
+                                class="rounded-lg bg-[var(--ui-well)] px-1.5 text-xs font-semibold text-[var(--ui-ink)]"
                                 >−{{
                                     line.discountPercentage.replace('.', ',')
                                 }}%</span
@@ -358,7 +366,7 @@ defineExpose({ revealLine });
                         </p>
                     </div>
                     <p
-                        class="shrink-0 text-end numeric text-sm/5 font-semibold text-zinc-950 dark:text-white"
+                        class="shrink-0 text-end numeric text-sm/5 font-semibold text-[var(--ui-ink)]"
                     >
                         {{ lineTotal(line) }}
                     </p>
@@ -366,13 +374,13 @@ defineExpose({ revealLine });
 
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <div
-                        class="flex items-center rounded-lg bg-white ring-1 ring-zinc-900/10 ring-inset dark:bg-transparent dark:ring-white/15"
+                        class="flex items-center rounded-lg bg-[var(--surface-raised)] ring-1 ring-[var(--ui-line)] ring-inset dark:bg-transparent"
                         role="group"
                         :aria-label="`Quantidade de ${line.name}`"
                     >
                         <button
                             type="button"
-                            class="icon-button rounded-lg text-zinc-700 focus-ring hover:bg-zinc-900/[0.06] dark:text-zinc-300 dark:hover:bg-white/10"
+                            class="icon-button rounded-lg text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)]"
                             @click="stepLine(line, -1)"
                         >
                             <span class="sr-only">
@@ -402,14 +410,14 @@ defineExpose({ revealLine });
                                     ? `pos-qty-error-${line.itemId}`
                                     : undefined
                             "
-                            class="h-10 w-14 rounded-md bg-transparent text-center numeric text-sm font-medium text-zinc-950 outline-hidden focus-visible:ring-2 focus-visible:ring-brand-950 dark:text-white dark:focus-visible:ring-zinc-200 pointer-coarse:h-11"
+                            class="h-10 w-14 rounded-md bg-transparent text-center numeric text-sm font-medium text-[var(--ui-ink)] outline-hidden focus-visible:ring-2 focus-visible:ring-brand-950 dark:focus-visible:ring-zinc-200 pointer-coarse:h-11"
                             @focus="selectAll"
                             @change="commitQuantity(line, $event)"
                             @keydown="leaveQuantity(line, $event)"
                         />
                         <button
                             type="button"
-                            class="icon-button rounded-lg text-zinc-700 focus-ring hover:bg-zinc-900/[0.06] dark:text-zinc-300 dark:hover:bg-white/10"
+                            class="icon-button rounded-lg text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)]"
                             @click="stepLine(line, 1)"
                         >
                             <span class="sr-only">Mais um {{ line.name }}</span>
@@ -430,7 +438,7 @@ defineExpose({ revealLine });
                     <div v-else class="flex items-center gap-1.5">
                         <label
                             :for="discountId(line.itemId)"
-                            class="text-[0.8125rem] font-medium text-zinc-600 dark:text-zinc-300"
+                            class="text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
                             >Desconto
                             <span class="sr-only"
                                 >em {{ line.name }}</span
@@ -456,13 +464,13 @@ defineExpose({ revealLine });
                                         ? `pos-discount-error-${line.itemId}`
                                         : undefined
                                 "
-                                class="h-10 w-20 rounded-lg bg-white ps-3 pe-7 text-end numeric text-sm text-zinc-950 ring-1 ring-zinc-900/10 outline-hidden ring-inset focus:ring-2 focus:ring-brand-950 dark:bg-transparent dark:text-white dark:ring-white/15 dark:focus:ring-zinc-200 pointer-coarse:h-11"
+                                class="h-10 w-20 rounded-lg bg-[var(--surface-raised)] ps-3 pe-7 text-end numeric text-sm text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] outline-hidden ring-inset focus:ring-2 focus:ring-brand-950 dark:bg-transparent dark:focus:ring-zinc-200 pointer-coarse:h-11"
                                 @focus="selectAll"
                                 @change="commitDiscount(line, $event)"
                                 @keydown="leaveDiscount(line, $event)"
                             />
                             <span
-                                class="pointer-events-none absolute inset-y-0 inset-e-3 grid place-items-center text-xs text-zinc-500 dark:text-zinc-400"
+                                class="pointer-events-none absolute inset-y-0 inset-e-3 grid place-items-center text-xs text-[var(--ui-ink-3)]"
                                 aria-hidden="true"
                                 >%</span
                             >
@@ -471,7 +479,7 @@ defineExpose({ revealLine });
 
                     <button
                         type="button"
-                        class="ms-auto icon-button rounded-lg text-zinc-500 focus-ring hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                        class="ms-auto icon-button rounded-lg text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                         @click="removeLine(line)"
                     >
                         <span class="sr-only">Remover {{ line.name }}</span>
@@ -482,7 +490,7 @@ defineExpose({ revealLine });
                 <p
                     v-if="invalidQuantity === line.itemId"
                     :id="`pos-qty-error-${line.itemId}`"
-                    class="mt-1.5 text-xs font-medium text-rose-700 dark:text-rose-400"
+                    class="mt-1.5 text-xs font-medium text-[var(--ui-critical)]"
                     role="alert"
                 >
                     A quantidade tem de ser superior a zero, com até quatro
@@ -491,7 +499,7 @@ defineExpose({ revealLine });
                 <p
                     v-if="invalidDiscount === line.itemId"
                     :id="`pos-discount-error-${line.itemId}`"
-                    class="mt-1.5 text-xs font-medium text-rose-700 dark:text-rose-400"
+                    class="mt-1.5 text-xs font-medium text-[var(--ui-critical)]"
                     role="alert"
                 >
                     O desconto vai de 0 a 100, com até duas casas decimais.
@@ -499,19 +507,18 @@ defineExpose({ revealLine });
             </li>
         </ul>
 
-        <div
-            class="border-t border-zinc-900/[0.07] px-4 pt-4 pb-4 sm:px-5 dark:border-white/10"
-        >
+        <div class="border-t border-[var(--ui-line)] px-4 pt-4 pb-4 sm:px-5">
             <dl class="space-y-1.5 numeric text-sm">
                 <div
                     v-if="totals.settlementMinor > 0"
-                    class="flex items-baseline justify-between gap-4 text-zinc-600 dark:text-zinc-400"
+                    class="flex items-baseline justify-between gap-4 text-[var(--ui-ink-2)]"
                 >
                     <dt>Descontos</dt>
                     <dd>−{{ formatMinor(totals.settlementMinor) }}</dd>
                 </div>
                 <div
-                    class="flex items-baseline justify-between gap-4 text-zinc-700 dark:text-zinc-300"
+                    v-if="lines.length > 0"
+                    class="flex items-baseline justify-between gap-4 text-[var(--ui-ink-2)]"
                 >
                     <dt>Ilíquido</dt>
                     <dd>{{ formatMinor(totals.netMinor) }}</dd>
@@ -519,7 +526,7 @@ defineExpose({ revealLine });
                 <div
                     v-for="row in totals.taxByRate"
                     :key="row.percentage"
-                    class="flex items-baseline justify-between gap-4 text-zinc-700 dark:text-zinc-300"
+                    class="flex items-baseline justify-between gap-4 text-[var(--ui-ink-2)]"
                 >
                     <dt>
                         {{
@@ -531,19 +538,22 @@ defineExpose({ revealLine });
                     <dd>{{ formatMinor(row.taxMinor) }}</dd>
                 </div>
                 <div
-                    class="flex items-baseline justify-between gap-4 border-t border-zinc-900/[0.07] pt-3 dark:border-white/10"
+                    class="flex items-baseline justify-between gap-4"
+                    :class="
+                        lines.length > 0
+                            ? 'border-t border-[var(--ui-line)] pt-3'
+                            : ''
+                    "
                 >
-                    <dt
-                        class="text-base font-semibold text-zinc-950 dark:text-white"
-                    >
+                    <dt class="text-base font-semibold text-[var(--ui-ink)]">
                         Total
                     </dt>
                     <dd
-                        class="text-[1.75rem] leading-none font-semibold tracking-[-0.02em] text-zinc-950 dark:text-white"
+                        class="text-[1.75rem] leading-none font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
                     >
                         {{ formatMinor(totals.grossMinor)
                         }}<span
-                            class="ms-1 text-xs font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                            class="ms-1 text-xs font-normal tracking-normal text-[var(--ui-ink-3)]"
                             >{{ suffix }}</span
                         >
                     </dd>
@@ -566,11 +576,14 @@ defineExpose({ revealLine });
                 ]"
                 @click="charge"
             >
-                Cobrar {{ formatMinor(totals.grossMinor) }} {{ suffix }}
+                Cobrar
+                <template v-if="lines.length > 0"
+                    >{{ formatMinor(totals.grossMinor) }} {{ suffix }}</template
+                >
                 <kbd
                     :class="[
                         keyCap,
-                        'ms-1 hidden bg-white/60 pointer-fine:grid',
+                        'ms-1 hidden border-0! bg-current/15! text-current! shadow-none! pointer-fine:grid',
                     ]"
                     aria-hidden="true"
                     >F9</kbd
@@ -579,20 +592,14 @@ defineExpose({ revealLine });
             <p
                 v-if="chargeBlockedReason !== null"
                 id="pos-charge-reason"
-                class="mt-2 text-center text-sm text-zinc-600 dark:text-zinc-400"
+                :class="
+                    lines.length === 0
+                        ? 'sr-only'
+                        : 'mt-2 text-center text-[0.8125rem] text-[var(--ui-ink-2)]'
+                "
             >
                 {{ chargeBlockedReason }}
             </p>
-
-            <div class="mt-2 flex justify-center">
-                <AppButton
-                    variant="quiet"
-                    :disabled="lines.length === 0"
-                    @click="clearSale"
-                >
-                    Limpar venda
-                </AppButton>
-            </div>
         </div>
     </div>
 </template>

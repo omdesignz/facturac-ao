@@ -5,16 +5,11 @@ import {
     Check,
     CircleCheck,
     Download,
-    FileCode2,
-    FileSignature,
-    HandCoins,
-    Package,
-    ReceiptText,
     RefreshCw,
-    Users,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import StatTile from '@/components/charts/StatTile.vue';
 import DateInput from '@/components/DateInput.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
@@ -62,27 +57,22 @@ const countCards = computed(() => [
     {
         label: 'Facturas e notas',
         value: props.summary.counts.sales_invoices,
-        icon: ReceiptText,
     },
     {
         label: 'Orçamentos enviados',
         value: props.summary.counts.working_documents,
-        icon: FileSignature,
     },
     {
         label: 'Recibos',
         value: props.summary.counts.payments,
-        icon: HandCoins,
     },
     {
         label: 'Clientes',
         value: props.summary.counts.customers,
-        icon: Users,
     },
     {
         label: 'Artigos',
         value: props.summary.counts.products,
-        icon: Package,
     },
 ]);
 
@@ -121,27 +111,31 @@ function inspectPeriod(): void {
         { preserveState: true, replace: true, preserveScroll: true },
     );
 }
+
+/** What needs attention first; what passed after it, in the server's order. */
+const orderedChecks = computed(() => [
+    ...props.summary.readiness.filter((check) => !check.ready),
+    ...props.summary.readiness.filter((check) => check.ready),
+]);
 </script>
 
 <template>
     <AppLayout>
         <Head title="SAF-T (AO)" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-6">
                 <FlashBanner />
 
                 <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Fiscal
-                    </p>
+                    <p class="sr-only">Fiscal</p>
                     <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
+                        class="text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
                     >
                         SAF-T (AO)
                     </h1>
                     <p
-                        class="mt-2 max-w-3xl text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                     >
                         Reveja o período antes de descarregar. O ficheiro é
                         conferido com o modelo oficial da AGT (versão
@@ -149,20 +143,16 @@ function inspectPeriod(): void {
                     </p>
                 </header>
 
-                <section class="rounded-2xl surface p-5 sm:p-6">
-                    <div class="flex items-start gap-3">
-                        <FileCode2
-                            class="mt-0.5 size-5 text-brand-600 dark:text-brand-300"
-                            aria-hidden="true"
-                        />
+                <section class="rounded-xl surface p-5 sm:p-6">
+                    <div>
                         <div>
                             <h2
-                                class="font-semibold text-zinc-950 dark:text-white"
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
                             >
                                 Preparar exportação
                             </h2>
                             <p
-                                class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
+                                class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                             >
                                 Um SAF-T pertence a um único exercício. Pode
                                 limitar o ficheiro a um estabelecimento.
@@ -203,45 +193,34 @@ function inspectPeriod(): void {
                 </section>
 
                 <section
-                    class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]"
+                    class="overflow-clip rounded-xl surface"
                     aria-label="Conteúdo do ficheiro"
                 >
-                    <article
-                        v-for="card in countCards"
-                        :key="card.label"
-                        class="rounded-2xl surface p-4"
+                    <div
+                        class="grid grid-cols-2 gap-px bg-[var(--ui-line)] sm:grid-cols-5 [&>*]:bg-[var(--surface-raised)] max-sm:[&>*:last-child:nth-child(odd)]:col-span-2"
                     >
-                        <component
-                            :is="card.icon"
-                            class="size-5 text-[var(--ui-ink-3)]"
-                            aria-hidden="true"
+                        <StatTile
+                            v-for="card in countCards"
+                            :key="card.label"
+                            :label="card.label"
+                            :value="String(card.value)"
                         />
-                        <p
-                            class="mt-3 numeric text-2xl font-semibold text-[var(--ui-ink)] sm:mt-4"
-                        >
-                            {{ card.value }}
-                        </p>
-                        <p
-                            class="mt-1 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
-                        >
-                            {{ card.label }}
-                        </p>
-                    </article>
+                    </div>
                 </section>
 
                 <section class="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
-                    <article class="rounded-2xl surface p-5 sm:p-6">
+                    <article class="rounded-xl surface p-5 sm:p-6">
                         <div
                             class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                         >
                             <div>
                                 <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     Verificações do ficheiro
                                 </h2>
                                 <p
-                                    class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
+                                    class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                                 >
                                     {{ summary.period.scope_label }} ·
                                     {{ displayDate(summary.period.from) }} a
@@ -249,13 +228,13 @@ function inspectPeriod(): void {
                                 </p>
                             </div>
                             <span
-                                class="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
+                                class="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium"
                                 :class="
                                     summary.ready
-                                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                        ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
                                         : !summary.exportable
-                                          ? 'bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300'
-                                          : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+                                          ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
+                                          : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
                                 "
                             >
                                 <CircleCheck
@@ -278,22 +257,21 @@ function inspectPeriod(): void {
                             </span>
                         </div>
 
-                        <ul
-                            class="mt-5 divide-y divide-zinc-100 dark:divide-white/10"
-                        >
+                        <ul class="mt-5 divide-y divide-[var(--ui-line)]">
                             <li
-                                v-for="check in summary.readiness"
+                                v-for="check in orderedChecks"
                                 :key="check.key"
-                                class="flex gap-3 py-4 first:pt-0 last:pb-0"
+                                class="flex gap-3 first:pt-0 last:pb-0"
+                                :class="check.ready ? 'py-2.5' : 'py-4'"
                             >
                                 <span
                                     class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full"
                                     :class="
                                         check.ready
-                                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                            ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
                                             : check.blocking
-                                              ? 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300'
-                                              : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
+                                              ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
+                                              : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
                                     "
                                 >
                                     <Check
@@ -309,12 +287,12 @@ function inspectPeriod(): void {
                                 </span>
                                 <div>
                                     <p
-                                        class="text-sm font-semibold text-zinc-800 dark:text-zinc-200"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ check.label }}
                                     </p>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                                     >
                                         {{ check.detail }}
                                     </p>
@@ -323,12 +301,12 @@ function inspectPeriod(): void {
                         </ul>
                     </article>
 
-                    <aside class="h-fit rounded-2xl surface p-5 sm:p-6">
-                        <h2 class="font-semibold text-zinc-950 dark:text-white">
+                    <aside class="h-fit rounded-xl surface p-5 sm:p-6">
+                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Ficheiro de facturação
                         </h2>
                         <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                            class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                         >
                             Inclui os documentos emitidos no período, mesmo os
                             anulados. Rascunhos não fazem parte do ficheiro.
@@ -346,62 +324,54 @@ function inspectPeriod(): void {
                         <span
                             v-else
                             aria-disabled="true"
-                            class="mt-5 inline-flex h-10 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-zinc-900/[0.06] px-[1.125rem] text-sm font-semibold text-zinc-500 dark:bg-white/10 dark:text-zinc-400"
+                            class="mt-5 inline-flex h-9 w-full cursor-not-allowed items-center justify-center gap-2 rounded-lg bg-[var(--ui-chart-bar)] px-3.5 text-[0.8125rem] font-semibold text-[var(--ui-ink-3)] pointer-coarse:h-11"
                         >
                             <Download class="size-4" aria-hidden="true" />
                             Exportação indisponível
                         </span>
                         <p
                             v-if="!summary.exportable"
-                            class="mt-3 text-xs/5 text-red-700 dark:text-red-300"
+                            class="mt-3 text-xs/5 text-[var(--ui-ink-2)]"
                         >
                             Há documentos incompletos no período. Corrija os
                             registos indicados antes de gerar o ficheiro.
                         </p>
                         <p
                             v-else-if="!summary.ready"
-                            class="mt-3 text-xs/5 text-amber-700 dark:text-amber-300"
+                            class="mt-3 text-xs/5 text-[var(--ui-warning)]"
                         >
                             Pode descarregar para testes. Corrija os avisos
                             antes da entrega oficial à AGT.
                         </p>
                         <dl
-                            class="mt-5 space-y-2 border-t border-zinc-100 pt-4 text-xs dark:border-white/10"
+                            class="mt-5 space-y-2 border-t border-[var(--ui-line)] pt-4 text-xs"
                         >
                             <div class="flex justify-between gap-3">
-                                <dt class="text-zinc-500 dark:text-zinc-400">
-                                    Versão
-                                </dt>
-                                <dd
-                                    class="numeric text-zinc-800 dark:text-zinc-200"
-                                >
+                                <dt class="text-[var(--ui-ink-3)]">Versão</dt>
+                                <dd class="numeric text-[var(--ui-ink)]">
                                     {{ schema.version }}
                                 </dd>
                             </div>
                             <div class="flex justify-between gap-3">
-                                <dt class="text-zinc-500 dark:text-zinc-400">
-                                    Âmbito
-                                </dt>
-                                <dd class="text-zinc-800 dark:text-zinc-200">
+                                <dt class="text-[var(--ui-ink-3)]">Âmbito</dt>
+                                <dd class="text-[var(--ui-ink)]">
                                     {{ schema.scope }}
                                 </dd>
                             </div>
                             <div class="flex justify-between gap-3">
-                                <dt class="text-zinc-500 dark:text-zinc-400">
-                                    Formato
-                                </dt>
-                                <dd class="text-zinc-800 dark:text-zinc-200">
-                                    XML
-                                </dd>
+                                <dt class="text-[var(--ui-ink-3)]">Formato</dt>
+                                <dd class="text-[var(--ui-ink)]">XML</dd>
                             </div>
                         </dl>
                     </aside>
                 </section>
 
                 <section
-                    class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm/6 text-sky-900 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-200"
+                    class="max-w-4xl px-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                 >
-                    <p class="font-semibold">Âmbito e obrigação de submissão</p>
+                    <h2 class="font-semibold text-[var(--ui-ink-2)]">
+                        Âmbito e obrigação de submissão
+                    </h2>
                     <p class="mt-1">
                         Este ficheiro SAF-T de facturação (tipo F) inclui
                         facturas e notas, recibos e orçamentos enviados. As

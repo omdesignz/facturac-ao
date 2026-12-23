@@ -178,13 +178,13 @@ onMounted(() => window.addEventListener('keydown', handleKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 
 const itemBase =
-    'group/item relative flex items-center rounded-lg text-sm focus-ring transition-colors';
+    'group/item relative flex items-center rounded-lg text-[0.84375rem] focus-ring transition-colors';
 const itemActive =
-    'bg-white font-semibold text-zinc-950 shadow-[0_0_0_1px_var(--ui-hairline),0_1px_2px_rgb(16_16_16/0.05)] dark:bg-[#18181b] dark:text-white dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_0_1px_#27272c]';
+    'bg-[var(--surface-raised)] font-semibold text-[var(--ui-ink)] shadow-[0_0_0_1px_var(--ui-hairline),0_1px_2px_rgb(16_16_16/0.05)] dark:bg-[#18181b] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_0_1px_#27272c]';
 const itemIdle =
-    'font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-white';
+    'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]';
 const tooltip =
-    'pointer-events-none absolute start-full top-1/2 z-50 ms-3 -translate-y-1/2 rounded-md bg-white px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-zinc-900 opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/item:opacity-100 group-hover/item:delay-150 group-focus-visible/item:opacity-100 dark:bg-[#1a1a1e] dark:text-zinc-100';
+    'pointer-events-none absolute start-full top-1/2 z-50 ms-3 -translate-y-1/2 rounded-md bg-[var(--surface-raised)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--ui-ink)] opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/item:opacity-100 group-hover/item:delay-150 group-focus-visible/item:opacity-100 dark:bg-[#1a1a1e]';
 </script>
 
 <template>
@@ -210,7 +210,7 @@ const tooltip =
             >
                 <MenuButton
                     :class="[
-                        'flex items-center rounded-lg text-start focus-ring transition-colors hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.04]',
+                        'flex items-center rounded-lg text-start focus-ring transition-colors hover:bg-[var(--ui-wash)]',
                         sidebarCompact
                             ? 'size-10 justify-center'
                             : 'h-10 w-full gap-2.5 px-2',
@@ -230,16 +230,16 @@ const tooltip =
                     <template v-if="!sidebarCompact">
                         <span class="min-w-0 flex-1">
                             <span
-                                class="block truncate text-[0.8125rem] font-semibold tracking-[-0.01em] text-zinc-950 dark:text-white"
+                                class="block truncate text-[0.8125rem] font-semibold tracking-[-0.01em] text-[var(--ui-ink)]"
                                 >{{ companyName }}</span
                             >
                             <span
-                                class="block truncate text-[0.71875rem] text-zinc-500 dark:text-zinc-400"
+                                class="block truncate text-[0.71875rem] text-[var(--ui-ink-3)]"
                                 >{{ companyDetail }}</span
                             >
                         </span>
                         <ChevronsUpDown
-                            class="size-3.5 shrink-0 text-zinc-400"
+                            class="size-3.5 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                     </template>
@@ -261,7 +261,7 @@ const tooltip =
                         ]"
                     >
                         <p
-                            class="px-2.5 pt-1.5 pb-2 eyebrow text-zinc-500 dark:text-zinc-400"
+                            class="px-2.5 pt-1.5 pb-2 eyebrow text-[var(--ui-ink-3)]"
                         >
                             Empresas
                         </p>
@@ -278,7 +278,7 @@ const tooltip =
                                 :href="switchWorkspace.url(workspace.public_id)"
                                 :disabled="workspace.current"
                                 :class="[
-                                    active ? 'bg-zinc-100 dark:bg-white/5' : '',
+                                    active ? 'bg-[var(--ui-well)]' : '',
                                     'flex w-full items-center gap-2 menu-item py-2 text-start text-sm disabled:cursor-default',
                                 ]"
                             >
@@ -292,7 +292,7 @@ const tooltip =
                                         ></span
                                     >
                                     <span
-                                        class="block truncate text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="block truncate text-xs text-[var(--ui-ink-3)]"
                                         >{{ workspace.role_label }}</span
                                     >
                                 </span>
@@ -314,7 +314,7 @@ const tooltip =
                 'mt-1 flex min-h-0 flex-1 flex-col',
                 sidebarCompact
                     ? 'items-center'
-                    : 'overflow-y-auto overscroll-contain',
+                    : 'overflow-y-auto overscroll-contain fade-end pb-4',
             ]"
         >
             <div
@@ -334,7 +334,7 @@ const tooltip =
                 />
                 <p
                     v-else-if="section.label"
-                    class="flex h-6 items-center px-2 text-[0.71875rem] font-semibold text-zinc-500 dark:text-zinc-500"
+                    class="flex h-6 items-center px-2.5 text-[0.71875rem] font-semibold text-[var(--ui-ink-3)]"
                 >
                     {{ section.label }}
                 </p>
@@ -351,7 +351,7 @@ const tooltip =
                         item.active ? itemActive : itemIdle,
                         sidebarCompact
                             ? 'size-9 justify-center'
-                            : 'h-10 gap-2.5 px-3',
+                            : 'h-9 gap-2.5 px-2.5',
                     ]"
                 >
                     <component
@@ -361,7 +361,7 @@ const tooltip =
                             'shrink-0',
                             item.active
                                 ? 'text-[#8a5a00] dark:text-accent-400'
-                                : 'text-zinc-400 group-hover/item:text-zinc-600 dark:text-zinc-500 dark:group-hover/item:text-zinc-300',
+                                : 'text-[var(--ui-ink-3)] group-hover/item:text-zinc-600 dark:group-hover/item:text-zinc-300',
                         ]"
                         :stroke-width="1.8"
                         aria-hidden="true"
@@ -385,7 +385,7 @@ const tooltip =
                     class="flex flex-col gap-px pt-3.5"
                 >
                     <DisclosureButton
-                        class="flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-500 focus-ring transition-colors hover:text-zinc-800 dark:hover:text-zinc-200"
+                        class="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[0.8125rem] font-medium text-[var(--ui-ink-3)] focus-ring transition-colors hover:text-[var(--ui-ink)]"
                     >
                         Mais opções
                         <ChevronDown
@@ -406,7 +406,7 @@ const tooltip =
                             :class="[
                                 itemBase,
                                 item.active ? itemActive : itemIdle,
-                                'h-10 gap-2.5 px-3',
+                                'h-9 gap-2.5 px-2.5',
                             ]"
                         >
                             <component
@@ -415,7 +415,7 @@ const tooltip =
                                     'size-4 shrink-0',
                                     item.active
                                         ? 'text-[#8a5a00] dark:text-accent-400'
-                                        : 'text-zinc-400 dark:text-zinc-500',
+                                        : 'text-[var(--ui-ink-3)]',
                                 ]"
                                 :stroke-width="1.8"
                                 aria-hidden="true"
@@ -443,7 +443,7 @@ const tooltip =
                         aria-label="Mais"
                     >
                         <Ellipsis
-                            class="size-[1.125rem] text-zinc-400 dark:text-zinc-500"
+                            class="size-[1.125rem] text-[var(--ui-ink-3)]"
                             :stroke-width="1.8"
                             aria-hidden="true"
                         />
@@ -469,15 +469,13 @@ const tooltip =
                                     :href="item.href"
                                     :prefetch="item.prefetch"
                                     :class="[
-                                        active
-                                            ? 'bg-zinc-100 dark:bg-white/5'
-                                            : '',
+                                        active ? 'bg-[var(--ui-well)]' : '',
                                         'flex w-full items-center gap-2.5 menu-item py-2 text-sm',
                                     ]"
                                 >
                                     <component
                                         :is="item.icon"
-                                        class="size-4 text-zinc-400"
+                                        class="size-4 text-[var(--ui-ink-3)]"
                                         :stroke-width="1.8"
                                         aria-hidden="true"
                                     />
@@ -495,7 +493,7 @@ const tooltip =
             <Link
                 v-if="!sidebarCompact"
                 :href="agtConnection.url()"
-                class="mt-3 flex shrink-0 items-center gap-2 rounded-xl bg-[var(--surface-raised)] px-2.5 py-2 text-[0.78125rem] font-semibold text-zinc-900 shadow-[var(--ui-card-shadow)] focus-ring transition-colors hover:bg-[var(--ui-wash)] dark:text-zinc-100"
+                class="mt-3 flex shrink-0 items-center gap-2 rounded-xl bg-[var(--surface-raised)] px-2.5 py-2 text-[0.78125rem] font-semibold text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)] focus-ring transition-colors hover:bg-[var(--ui-wash)]"
             >
                 <span
                     :class="[
@@ -515,7 +513,7 @@ const tooltip =
                 :class="[itemBase, itemIdle, 'mt-2 size-9 justify-center']"
             >
                 <ShieldCheck
-                    class="size-[1.125rem] text-zinc-400 dark:text-zinc-500"
+                    class="size-[1.125rem] text-[var(--ui-ink-3)]"
                     :stroke-width="1.8"
                     aria-hidden="true"
                 />
@@ -523,7 +521,7 @@ const tooltip =
                     :class="[
                         'absolute end-1.5 bottom-1.5 size-2 rounded-full shadow-[0_0_0_2px_var(--surface-side)]',
                         agt.verified
-                            ? 'bg-emerald-600 dark:bg-emerald-400'
+                            ? 'bg-[var(--ui-positive)]'
                             : 'bg-accent-400',
                     ]"
                     aria-hidden="true"

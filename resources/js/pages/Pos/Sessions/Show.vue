@@ -97,21 +97,21 @@ function printReport(): void {
 }
 
 const linkClass =
-    'rounded font-medium underline underline-offset-4 focus-ring hover:text-zinc-950 dark:hover:text-white';
+    'rounded font-medium underline underline-offset-4 focus-ring hover:text-[var(--ui-ink)]';
 </script>
 
 <template>
     <AppLayout>
         <Head :title="`Turno · ${session.register_name}`" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div id="pos-report" class="page-shell space-y-6">
                 <FlashBanner />
 
                 <PageHeader
                     eyebrow="Vender · Turnos"
-                    :title="`Turno · ${session.register_name}`"
-                    :description="`${session.establishment_name} · aberto por ${session.opened_by_name} em ${formatDayAndClock(session.opened_at)}${session.closed_at ? `, fechado${session.closed_by_name ? ` por ${session.closed_by_name}` : ''} em ${formatDayAndClock(session.closed_at)}` : ''}`"
+                    :title="session.register_name"
+                    :description="`${session.establishment_name}, aberto por ${session.opened_by_name} em ${formatDayAndClock(session.opened_at)}${session.closed_at ? `, fechado${session.closed_by_name ? ` por ${session.closed_by_name}` : ''} em ${formatDayAndClock(session.closed_at)}` : ''}`"
                 >
                     <template #meta>
                         <StatusBadge
@@ -166,181 +166,172 @@ const linkClass =
                     </template>
                 </PageHeader>
 
-                <section
-                    aria-labelledby="pos-report-methods"
-                    :class="[wellSection, 'p-5 sm:p-6']"
+                <div
+                    class="grid gap-5 print:block print:space-y-6"
+                    :class="
+                        summary.by_method.length > 0 ? 'lg:grid-cols-2' : ''
+                    "
                 >
-                    <h2
-                        id="pos-report-methods"
-                        class="eyebrow text-zinc-600 dark:text-zinc-400"
+                    <section
+                        aria-labelledby="pos-report-methods"
+                        v-if="summary.by_method.length > 0"
+                        :class="[wellSection, 'p-5 sm:p-6']"
                     >
-                        Por meio de pagamento
-                    </h2>
-                    <p
-                        v-if="summary.by_method.length === 0"
-                        class="mt-3 text-sm text-zinc-600 dark:text-zinc-400"
-                    >
-                        Não houve vendas neste turno.
-                    </p>
-                    <dl
-                        v-else
-                        class="mt-3 divide-y divide-zinc-900/[0.07] dark:divide-white/10"
-                    >
-                        <div
-                            v-for="row in summary.by_method"
-                            :key="row.method"
-                            class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
+                        <h2
+                            id="pos-report-methods"
+                            class="text-sm font-semibold text-[var(--ui-ink)]"
                         >
-                            <dt
-                                class="min-w-0 text-zinc-800 dark:text-zinc-200"
-                            >
-                                {{ row.label }}
-                                <span
-                                    class="numeric text-zinc-600 dark:text-zinc-400"
-                                    >· {{ row.count }}
-                                    {{
-                                        row.count === 1 ? 'venda' : 'vendas'
-                                    }}</span
-                                >
-                            </dt>
-                            <dd
-                                class="shrink-0 numeric font-medium text-zinc-950 dark:text-white"
-                            >
-                                {{ formatMinor(row.total_minor) }}
-                            </dd>
-                        </div>
-                        <div
-                            v-if="summary.first_document_no"
-                            class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
-                        >
-                            <dt class="text-zinc-700 dark:text-zinc-300">
-                                Primeiro e último documento
-                            </dt>
-                            <dd
-                                class="text-end numeric text-zinc-950 dark:text-white"
-                            >
-                                {{ summary.first_document_no }}
-                                <template
-                                    v-if="
-                                        summary.last_document_no &&
-                                        summary.last_document_no !==
-                                            summary.first_document_no
-                                    "
-                                >
-                                    – {{ summary.last_document_no }}
-                                </template>
-                            </dd>
-                        </div>
-                        <div
-                            class="flex items-baseline justify-between gap-4 py-2.5 text-sm text-zinc-700 dark:text-zinc-300"
-                        >
-                            <dt>Ilíquido · Imposto</dt>
-                            <dd class="numeric text-zinc-950 dark:text-white">
-                                {{ formatMinor(summary.net_total_minor) }} ·
-                                {{ formatMinor(summary.tax_total_minor) }}
-                            </dd>
-                        </div>
-                    </dl>
-                </section>
-
-                <section
-                    aria-labelledby="pos-report-drawer"
-                    :class="[wellSection, 'p-5 sm:p-6']"
-                >
-                    <h2
-                        id="pos-report-drawer"
-                        class="eyebrow text-zinc-600 dark:text-zinc-400"
-                    >
-                        Gaveta
-                    </h2>
-                    <dl
-                        class="mt-3 divide-y divide-zinc-900/[0.07] dark:divide-white/10"
-                    >
-                        <div
-                            v-for="row in drawerRows"
-                            :key="row.label"
-                            class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
-                        >
-                            <dt class="text-zinc-700 dark:text-zinc-300">
-                                {{ row.label }}
-                            </dt>
-                            <dd class="numeric text-zinc-950 dark:text-white">
-                                {{ row.sign }}{{ formatMinor(row.minor) }}
-                            </dd>
-                        </div>
-                        <div
-                            class="flex items-baseline justify-between gap-4 py-3 text-base font-semibold"
-                        >
-                            <dt class="text-zinc-950 dark:text-white">
-                                Esperado
-                            </dt>
-                            <dd class="numeric text-zinc-950 dark:text-white">
-                                {{ formatMinor(expectedMinor)
-                                }}<span
-                                    class="ms-1 text-xs font-normal text-zinc-600 dark:text-zinc-400"
-                                    >{{ suffix }}</span
-                                >
-                            </dd>
-                        </div>
-                        <template v-if="isClosed">
+                            Por meio de pagamento
+                        </h2>
+                        <dl class="mt-3 divide-y divide-[var(--ui-line)]">
                             <div
+                                v-for="row in summary.by_method"
+                                :key="row.method"
                                 class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
                             >
-                                <dt class="text-zinc-700 dark:text-zinc-300">
-                                    Contado
-                                </dt>
-                                <dd
-                                    class="numeric text-zinc-950 dark:text-white"
-                                >
-                                    {{
-                                        session.counted_cash_minor === null
-                                            ? '—'
-                                            : formatMinor(
-                                                  session.counted_cash_minor,
-                                              )
-                                    }}
-                                </dd>
-                            </div>
-                            <div
-                                class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
-                            >
-                                <dt class="text-zinc-700 dark:text-zinc-300">
-                                    Diferença
-                                </dt>
-                                <dd
-                                    class="numeric font-semibold"
-                                    :class="
-                                        hasDifference
-                                            ? 'text-rose-700 dark:text-rose-400'
-                                            : 'text-zinc-950 dark:text-white'
-                                    "
-                                >
-                                    {{ differenceText }}
-                                    <span
-                                        v-if="hasDifference"
-                                        class="font-normal"
+                                <dt class="min-w-0 text-[var(--ui-ink)]">
+                                    {{ row.label }}
+                                    <span class="numeric text-[var(--ui-ink-2)]"
+                                        >· {{ row.count }}
+                                        {{
+                                            row.count === 1 ? 'venda' : 'vendas'
+                                        }}</span
                                     >
-                                        ({{
-                                            (session.cash_difference_minor ??
-                                                0) > 0
-                                                ? 'sobram'
-                                                : 'faltam'
-                                        }})
-                                    </span>
+                                </dt>
+                                <dd
+                                    class="shrink-0 numeric font-medium text-[var(--ui-ink)]"
+                                >
+                                    {{ formatMinor(row.total_minor) }}
                                 </dd>
                             </div>
-                        </template>
-                    </dl>
-                    <p
-                        v-if="session.closing_notes"
-                        class="mt-3 text-sm/6 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
+                            <div
+                                v-if="summary.first_document_no"
+                                class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
+                            >
+                                <dt class="text-[var(--ui-ink-2)]">
+                                    Primeiro e último documento
+                                </dt>
+                                <dd
+                                    class="text-end numeric text-[var(--ui-ink)]"
+                                >
+                                    {{ summary.first_document_no }}
+                                    <template
+                                        v-if="
+                                            summary.last_document_no &&
+                                            summary.last_document_no !==
+                                                summary.first_document_no
+                                        "
+                                    >
+                                        – {{ summary.last_document_no }}
+                                    </template>
+                                </dd>
+                            </div>
+                            <div
+                                class="flex items-baseline justify-between gap-4 py-2.5 text-sm text-[var(--ui-ink-2)]"
+                            >
+                                <dt>Ilíquido e imposto</dt>
+                                <dd class="numeric text-[var(--ui-ink)]">
+                                    {{ formatMinor(summary.net_total_minor) }} ·
+                                    {{ formatMinor(summary.tax_total_minor) }}
+                                </dd>
+                            </div>
+                        </dl>
+                    </section>
+
+                    <section
+                        aria-labelledby="pos-report-drawer"
+                        :class="[wellSection, 'p-5 sm:p-6']"
                     >
-                        <span class="font-medium text-zinc-950 dark:text-white"
-                            >Notas do fecho:</span
+                        <h2
+                            id="pos-report-drawer"
+                            class="text-sm font-semibold text-[var(--ui-ink)]"
                         >
-                        {{ session.closing_notes }}
-                    </p>
-                </section>
+                            Gaveta
+                        </h2>
+                        <dl class="mt-3 divide-y divide-[var(--ui-line)]">
+                            <div
+                                v-for="row in drawerRows"
+                                :key="row.label"
+                                class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
+                            >
+                                <dt class="text-[var(--ui-ink-2)]">
+                                    {{ row.label }}
+                                </dt>
+                                <dd class="numeric text-[var(--ui-ink)]">
+                                    {{ row.minor === 0 ? '' : row.sign
+                                    }}{{ formatMinor(row.minor) }}
+                                </dd>
+                            </div>
+                            <div
+                                class="flex items-baseline justify-between gap-4 pt-3.5 pb-3 text-base font-semibold"
+                            >
+                                <dt class="text-[var(--ui-ink)]">Esperado</dt>
+                                <dd class="numeric text-[var(--ui-ink)]">
+                                    {{ formatMinor(expectedMinor)
+                                    }}<span
+                                        class="ms-1 text-xs font-normal text-[var(--ui-ink-2)]"
+                                        >{{ suffix }}</span
+                                    >
+                                </dd>
+                            </div>
+                            <template v-if="isClosed">
+                                <div
+                                    class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
+                                >
+                                    <dt class="text-[var(--ui-ink-2)]">
+                                        Contado
+                                    </dt>
+                                    <dd class="numeric text-[var(--ui-ink)]">
+                                        {{
+                                            session.counted_cash_minor === null
+                                                ? '—'
+                                                : formatMinor(
+                                                      session.counted_cash_minor,
+                                                  )
+                                        }}
+                                    </dd>
+                                </div>
+                                <div
+                                    class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
+                                >
+                                    <dt class="text-[var(--ui-ink-2)]">
+                                        Diferença
+                                    </dt>
+                                    <dd
+                                        class="numeric font-semibold"
+                                        :class="
+                                            hasDifference
+                                                ? 'text-[var(--ui-critical)]'
+                                                : 'text-[var(--ui-ink)]'
+                                        "
+                                    >
+                                        {{ differenceText }}
+                                        <span
+                                            v-if="hasDifference"
+                                            class="font-normal"
+                                        >
+                                            ({{
+                                                (session.cash_difference_minor ??
+                                                    0) > 0
+                                                    ? 'sobram'
+                                                    : 'faltam'
+                                            }})
+                                        </span>
+                                    </dd>
+                                </div>
+                            </template>
+                        </dl>
+                        <p
+                            v-if="session.closing_notes"
+                            class="mt-3 text-sm/6 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
+                        >
+                            <span class="font-medium text-[var(--ui-ink)]"
+                                >Notas do fecho:</span
+                            >
+                            {{ session.closing_notes }}
+                        </p>
+                    </section>
+                </div>
 
                 <section
                     v-if="cash_movements.length > 0"
@@ -349,21 +340,17 @@ const linkClass =
                 >
                     <h2
                         id="pos-report-movements"
-                        class="eyebrow text-zinc-600 dark:text-zinc-400"
+                        class="text-sm font-semibold text-[var(--ui-ink)]"
                     >
                         Movimentos de caixa
                     </h2>
-                    <ul
-                        class="mt-3 divide-y divide-zinc-900/[0.07] dark:divide-white/10"
-                    >
+                    <ul class="mt-3 divide-y divide-[var(--ui-line)]">
                         <li
                             v-for="movement in cash_movements"
                             :key="movement.public_id"
                             class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
                         >
-                            <span
-                                class="min-w-0 text-zinc-800 dark:text-zinc-200"
-                            >
+                            <span class="min-w-0 text-[var(--ui-ink)]">
                                 <span class="font-medium">{{
                                     movement.type_label
                                 }}</span>
@@ -371,15 +358,13 @@ const linkClass =
                                 <span class="[overflow-wrap:anywhere]">{{
                                     movement.reason
                                 }}</span>
-                                <span
-                                    class="numeric text-zinc-600 dark:text-zinc-400"
-                                >
+                                <span class="numeric text-[var(--ui-ink-2)]">
                                     ·
                                     {{ formatClock(movement.created_at) }}</span
                                 >
                             </span>
                             <span
-                                class="shrink-0 numeric font-medium text-zinc-950 dark:text-white"
+                                class="shrink-0 numeric font-medium text-[var(--ui-ink)]"
                                 >{{ movement.type === 'out' ? '−' : '+'
                                 }}{{ formatMinor(movement.amount_minor) }}</span
                             >
@@ -393,13 +378,13 @@ const linkClass =
                 >
                     <h2
                         id="pos-report-sales"
-                        class="px-5 pt-5 eyebrow text-zinc-600 sm:px-6 sm:pt-6 dark:text-zinc-400"
+                        class="px-5 pt-5 text-sm font-semibold text-[var(--ui-ink)] sm:px-6 sm:pt-6"
                     >
                         Vendas
                     </h2>
                     <p
                         v-if="sales.length === 0"
-                        class="px-5 py-5 text-sm text-zinc-600 sm:px-6 dark:text-zinc-400"
+                        class="px-5 py-5 text-sm text-[var(--ui-ink-2)] sm:px-6"
                     >
                         Não houve vendas neste turno.
                     </p>
@@ -450,36 +435,36 @@ const linkClass =
                                     >
                                     <span v-else>—</span>
                                     <p
-                                        class="mt-0.5 text-xs [overflow-wrap:anywhere] text-zinc-600 sm:hidden dark:text-zinc-400"
+                                        class="mt-0.5 text-xs [overflow-wrap:anywhere] text-[var(--ui-ink-2)] sm:hidden"
                                     >
                                         {{ formatClock(sale.issued_at) }} ·
                                         {{ sale.customer_name }} ·
                                         {{ sale.payment_method_label }}
                                     </p>
                                     <p
-                                        class="mt-0.5 hidden text-xs [overflow-wrap:anywhere] text-zinc-600 sm:block md:hidden dark:text-zinc-400"
+                                        class="mt-0.5 hidden text-xs [overflow-wrap:anywhere] text-[var(--ui-ink-2)] sm:block md:hidden"
                                     >
                                         {{ sale.customer_name }} ·
                                         {{ sale.payment_method_label }}
                                     </p>
                                 </td>
                                 <td
-                                    class="hidden numeric text-zinc-700 sm:table-cell dark:text-zinc-300"
+                                    class="hidden numeric text-[var(--ui-ink-2)] sm:table-cell"
                                 >
                                     {{ formatClock(sale.issued_at) }}
                                 </td>
                                 <td
-                                    class="hidden [overflow-wrap:anywhere] text-zinc-700 md:table-cell dark:text-zinc-300"
+                                    class="hidden [overflow-wrap:anywhere] text-[var(--ui-ink-2)] md:table-cell"
                                 >
                                     {{ sale.customer_name }}
                                 </td>
                                 <td
-                                    class="hidden text-zinc-700 md:table-cell dark:text-zinc-300"
+                                    class="hidden text-[var(--ui-ink-2)] md:table-cell"
                                 >
                                     {{ sale.payment_method_label }}
                                 </td>
                                 <td
-                                    class="text-end numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                    class="text-end numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                 >
                                     {{ formatMinor(sale.total_minor) }}
                                 </td>
@@ -490,7 +475,7 @@ const linkClass =
                                         :href="sale.receipt_url"
                                         target="_blank"
                                         rel="noopener"
-                                        class="tap-target text-xs text-zinc-700 dark:text-zinc-300"
+                                        class="tap-target text-xs text-[var(--ui-ink-2)]"
                                         :class="linkClass"
                                         >Talão<span class="sr-only">
                                             de

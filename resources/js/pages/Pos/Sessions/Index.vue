@@ -55,7 +55,7 @@ function pageLabel(label: string): string {
     <AppLayout>
         <Head title="Turnos" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-6">
                 <FlashBanner />
 
@@ -142,28 +142,28 @@ function pageLabel(label: string): string {
                             <tr
                                 v-for="row in sessions.data"
                                 :key="row.public_id"
-                                class="align-top hover:bg-zinc-900/[0.025] dark:hover:bg-white/[0.03]"
+                                class="align-top hover:bg-[var(--ui-wash)]"
                             >
                                 <td>
                                     <Link
                                         data-nav-row
                                         :href="sessionShow.url(row.public_id)"
-                                        class="rounded font-semibold [overflow-wrap:anywhere] text-zinc-900 underline-offset-4 focus-ring hover:underline dark:text-white"
+                                        class="rounded font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)] underline-offset-4 focus-ring hover:underline"
                                     >
                                         {{ row.register_name }}
                                     </Link>
                                     <p
-                                        class="mt-0.5 text-xs [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+                                        class="mt-0.5 text-xs [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                                     >
                                         {{ row.establishment_name }}
                                     </p>
                                     <p
-                                        class="mt-0.5 text-xs [overflow-wrap:anywhere] text-zinc-600 sm:hidden dark:text-zinc-400"
+                                        class="mt-0.5 text-xs [overflow-wrap:anywhere] text-[var(--ui-ink-2)] sm:hidden"
                                     >
                                         {{ row.opened_by_name }}
                                     </p>
                                     <p
-                                        class="mt-0.5 numeric text-xs text-zinc-600 md:hidden dark:text-zinc-400"
+                                        class="mt-0.5 numeric text-xs text-[var(--ui-ink-2)] md:hidden"
                                     >
                                         {{ formatDayAndClock(row.opened_at)
                                         }}<template v-if="row.closed_at">
@@ -183,7 +183,7 @@ function pageLabel(label: string): string {
                                         "
                                     />
                                     <p
-                                        class="mt-1 numeric text-xs text-zinc-600 sm:hidden dark:text-zinc-400"
+                                        class="mt-1 numeric text-xs text-[var(--ui-ink-2)] sm:hidden"
                                     >
                                         {{ row.sales_count }}
                                         {{
@@ -200,7 +200,7 @@ function pageLabel(label: string): string {
                                         >
                                             ·
                                             <span
-                                                class="font-semibold text-rose-700 dark:text-rose-400"
+                                                class="font-semibold text-[var(--ui-critical)]"
                                                 >{{
                                                     formatSignedMinor(
                                                         row.cash_difference_minor,
@@ -211,17 +211,17 @@ function pageLabel(label: string): string {
                                     </p>
                                 </td>
                                 <td
-                                    class="hidden [overflow-wrap:anywhere] text-zinc-700 sm:table-cell dark:text-zinc-300"
+                                    class="hidden [overflow-wrap:anywhere] text-[var(--ui-ink-2)] sm:table-cell"
                                 >
                                     {{ row.opened_by_name }}
                                 </td>
                                 <td
-                                    class="hidden numeric text-zinc-700 md:table-cell dark:text-zinc-300"
+                                    class="hidden numeric text-[var(--ui-ink-2)] md:table-cell"
                                 >
                                     {{ formatDayAndClock(row.opened_at) }}
                                 </td>
                                 <td
-                                    class="hidden numeric text-zinc-700 lg:table-cell dark:text-zinc-300"
+                                    class="hidden numeric text-[var(--ui-ink-2)] lg:table-cell"
                                 >
                                     {{ formatDayAndClock(row.closed_at) }}
                                 </td>
@@ -236,12 +236,12 @@ function pageLabel(label: string): string {
                                     />
                                 </td>
                                 <td
-                                    class="hidden text-end numeric text-zinc-700 sm:table-cell dark:text-zinc-300"
+                                    class="hidden text-end numeric text-[var(--ui-ink-2)] sm:table-cell"
                                 >
                                     {{ row.sales_count }}
                                 </td>
                                 <td
-                                    class="text-end numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                    class="text-end numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                 >
                                     {{ formatMinor(row.gross_total_minor) }}
                                 </td>
@@ -250,8 +250,8 @@ function pageLabel(label: string): string {
                                     :class="
                                         row.cash_difference_minor !== null &&
                                         row.cash_difference_minor !== 0
-                                            ? 'font-semibold text-rose-700 dark:text-rose-400'
-                                            : 'text-zinc-600 dark:text-zinc-400'
+                                            ? 'font-semibold text-[var(--ui-critical)]'
+                                            : 'text-[var(--ui-ink-2)]'
                                     "
                                 >
                                     <template
@@ -273,9 +273,9 @@ function pageLabel(label: string): string {
                     <nav
                         v-if="sessions.data.length > 0"
                         aria-label="Paginação"
-                        class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-900/[0.07] px-4 py-3 dark:border-white/10"
+                        class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-line)] px-4 py-3"
                     >
-                        <p class="text-xs text-zinc-600 dark:text-zinc-400">
+                        <p class="text-xs text-[var(--ui-ink-2)]">
                             <span class="numeric"
                                 >{{ sessions.from }}–{{ sessions.to }}</span
                             >
@@ -297,18 +297,18 @@ function pageLabel(label: string): string {
                                     :aria-current="
                                         link.active ? 'page' : undefined
                                     "
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold focus-ring transition pointer-coarse:h-11 pointer-coarse:min-w-11"
+                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium focus-ring transition pointer-coarse:h-11 pointer-coarse:min-w-11"
                                     :class="
                                         link.active
-                                            ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
-                                            : 'text-zinc-600 hover:bg-zinc-900/[0.05] dark:text-zinc-300 dark:hover:bg-white/5'
+                                            ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
+                                            : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]'
                                     "
                                     >{{ pageLabel(link.label) }}</Link
                                 >
                                 <span
                                     v-else
                                     aria-disabled="true"
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold text-zinc-400 dark:text-zinc-500 pointer-coarse:h-11"
+                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-[var(--ui-ink-3)] pointer-coarse:h-11"
                                     >{{ pageLabel(link.label) }}</span
                                 >
                             </template>

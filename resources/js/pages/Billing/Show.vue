@@ -15,18 +15,13 @@ import {
     usePoll,
 } from '@inertiajs/vue3';
 import {
-    BadgeCheck,
-    Banknote,
-    CheckCircle2,
+    Check,
     CircleAlert,
     CreditCard,
-    History,
     Landmark,
     LoaderCircle,
     LockKeyhole,
     PackageOpen,
-    ReceiptText,
-    RefreshCw,
     ShieldCheck,
     TicketPercent,
     TriangleAlert,
@@ -342,6 +337,12 @@ function choosePeriod(value: string): void {
 
 interface PackageCard {
     offer: BillingPackage;
+    /** The package just below, when this one includes everything it has. */
+    includes: string | null;
+    /** What this package adds to that one, or everything when it stands alone. */
+    features: string[];
+    /** Marked «Recomendado»: never to someone already on it or above it. */
+    isRecommended: boolean;
     /** The plan row for the chosen period, or null when this package has none. */
     plan: PackagePlan | null;
     /** The plan row the workspace pays for today is this very one. */
@@ -350,24 +351,71 @@ interface PackageCard {
     isCurrentPackage: boolean;
 }
 
-const packageCards = computed<PackageCard[]>(() =>
-    props.packages.map((offer) => {
+const packageCards = computed<PackageCard[]>(() => {
+    const currentId = props.subscription?.plan.public_id;
+    const currentIndex = props.packages.findIndex((offer) =>
+        offer.plans.some((candidate) => candidate.public_id === currentId),
+    );
+
+    return props.packages.map((offer, index) => {
         const plan =
             offer.plans.find(
                 (candidate) => candidate.interval === activePeriod.value,
             ) ?? null;
-        const currentId = props.subscription?.plan.public_id;
+        const below = props.packages[index - 1];
+        const added = below
+            ? offer.features.filter(
+                  (feature) => !below.features.includes(feature),
+              )
+            : [];
+        const buildsOnBelow =
+            below !== undefined &&
+            below.features.length > 0 &&
+            added.length > 0 &&
+            below.features.every((feature) => offer.features.includes(feature));
 
         return {
             offer,
             plan,
+            includes: buildsOnBelow ? below.name : null,
+            features: buildsOnBelow ? added : offer.features,
+            isRecommended: offer.is_featured && currentIndex < index,
             isCurrentPlan: plan !== null && plan.public_id === currentId,
-            isCurrentPackage: offer.plans.some(
-                (candidate) => candidate.public_id === currentId,
-            ),
+            isCurrentPackage: index === currentIndex,
         };
-    }),
-);
+    });
+});
+
+/** Where today falls in the period already paid for, from 0 to 100. */
+const periodProgress = computed((): number | null => {
+    const from = Date.parse(props.subscription?.period_started_at ?? '');
+    const until = Date.parse(props.subscription?.period_ends_at ?? '');
+
+    if (Number.isNaN(from) || Number.isNaN(until) || until <= from) {
+        return null;
+    }
+
+    return Math.min(
+        100,
+        Math.max(0, ((Date.now() - from) / (until - from)) * 100),
+    );
+});
+
+const periodRemaining = computed((): string | null => {
+    const until = Date.parse(props.subscription?.period_ends_at ?? '');
+
+    if (Number.isNaN(until)) {
+        return null;
+    }
+
+    const days = Math.ceil((until - Date.now()) / 86_400_000);
+
+    if (days <= 0) {
+        return 'O período terminou';
+    }
+
+    return days === 1 ? 'Falta 1 dia' : `Faltam ${days} dias`;
+});
 
 function packageButtonLabel(card: PackageCard): string {
     if (props.activePayment) {
@@ -519,7 +567,7 @@ function submitCheckout(): void {
     <AppLayout>
         <Head title="Plano e cobrança" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-8">
                 <AccountSettingsNav />
                 <FlashBanner />
@@ -528,55 +576,41 @@ function submitCheckout(): void {
                     title="Plano e cobrança"
                     description="Escolha o plano e pague na página segura da WiPay. O plano fica activo quando o pagamento é confirmado."
                 >
-                    <template #meta>
-                        <StatusBadge
-                            label="Pagamento seguro com WiPay"
-                            tone="info"
-                        />
-                        <StatusBadge :label="gateway.method" tone="neutral" />
-                    </template>
                 </PageHeader>
 
                 <section
                     v-if="gateway.environment === 'sandbox'"
-                    class="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-600/15 dark:bg-amber-400/10 dark:ring-amber-400/20"
+                    class="notice notice-warning"
                     aria-labelledby="simulation-heading"
                 >
-                    <div class="flex gap-3">
+                    <p class="flex gap-3">
                         <TriangleAlert
-                            class="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-300"
+                            class="mt-0.5 size-4 shrink-0 text-[var(--ui-warning)]"
                             aria-hidden="true"
                         />
-                        <div>
-                            <h2
+                        <span class="text-[var(--ui-ink-2)]">
+                            <strong
                                 id="simulation-heading"
-                                class="text-sm font-semibold text-amber-900 dark:text-amber-100"
+                                class="font-semibold text-[var(--ui-ink)]"
+                                >Ambiente de testes, sem movimento de
+                                dinheiro.</strong
                             >
-                                Ambiente de testes — sem movimento de dinheiro
-                            </h2>
-                            <p
-                                class="mt-1 text-sm/6 text-amber-800/80 dark:text-amber-100/75"
-                            >
-                                Está no sandbox da WiPay. Use os números de
-                                teste fornecidos pelo operador; não introduza
-                                dados de pagamentos reais. Uma confirmação de
-                                teste não activa uma assinatura em produção.
-                            </p>
-                        </div>
-                    </div>
+                            Use os números de teste da WiPay e nunca dados de
+                            pagamento reais. O que confirmar aqui não activa uma
+                            assinatura em produção.
+                        </span>
+                    </p>
                 </section>
 
                 <section
                     v-if="!gateway.available"
-                    class="rounded-2xl surface p-5"
+                    class="rounded-xl surface p-5"
                     role="status"
                 >
-                    <h2
-                        class="text-sm font-semibold text-zinc-950 dark:text-white"
-                    >
+                    <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                         Pagamentos temporariamente indisponíveis
                     </h2>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                    <p class="mt-1 text-sm text-[var(--ui-ink-3)]">
                         A ligação com o operador ainda não está pronta. Pode
                         consultar o plano e o histórico; não efectue
                         transferências manuais.
@@ -584,36 +618,29 @@ function submitCheckout(): void {
                 </section>
 
                 <section
-                    v-if="!mfaEnabled"
-                    class="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-600/15 dark:bg-sky-400/10 dark:ring-sky-400/20"
+                    v-if="!mfaEnabled && activePayment !== null"
+                    class="notice notice-info"
                     aria-labelledby="mfa-heading"
                 >
-                    <div class="flex gap-3">
+                    <p class="flex gap-3">
                         <LockKeyhole
-                            class="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-300"
+                            class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
-                        <div>
-                            <h2
+                        <span class="text-[var(--ui-ink-2)]">
+                            <strong
                                 id="mfa-heading"
-                                class="text-sm font-semibold text-sky-900 dark:text-sky-100"
+                                class="font-semibold text-[var(--ui-ink)]"
+                                >Active a verificação em dois passos.</strong
                             >
-                                Active a autenticação multifactor
-                            </h2>
-                            <p
-                                class="mt-1 text-sm/6 text-sky-800/80 dark:text-sky-100/75"
+                            É precisa para continuar o pagamento.
+                            <Link
+                                :href="security.url()"
+                                class="font-semibold text-[var(--ui-ink)] underline underline-offset-2 hover:no-underline"
+                                >Configurar segurança</Link
                             >
-                                Gerar ou confirmar uma cobrança altera o acesso
-                                ao serviço e exige MFA.
-                                <Link
-                                    :href="security.url()"
-                                    class="font-semibold underline underline-offset-2 hover:no-underline"
-                                >
-                                    Configurar segurança
-                                </Link>
-                            </p>
-                        </div>
-                    </div>
+                        </span>
+                    </p>
                 </section>
 
                 <!-- The payment card exists only while a payment is under
@@ -628,7 +655,7 @@ function submitCheckout(): void {
                 >
                     <section
                         v-if="activePayment"
-                        class="rounded-2xl surface p-6"
+                        class="rounded-xl surface p-6"
                         aria-labelledby="hosted-payment-heading"
                         aria-live="polite"
                     >
@@ -637,7 +664,7 @@ function submitCheckout(): void {
                         >
                             <h2
                                 id="hosted-payment-heading"
-                                class="text-base font-semibold text-zinc-950 dark:text-white"
+                                class="text-base font-semibold text-[var(--ui-ink)]"
                             >
                                 Pagamento WiPay
                             </h2>
@@ -647,7 +674,7 @@ function submitCheckout(): void {
                             />
                         </div>
                         <p
-                            class="mt-5 numeric text-3xl font-semibold text-zinc-950 dark:text-white"
+                            class="mt-5 numeric text-3xl font-semibold text-[var(--ui-ink)]"
                         >
                             {{
                                 formatMoney(
@@ -656,9 +683,7 @@ function submitCheckout(): void {
                                 )
                             }}
                         </p>
-                        <p
-                            class="mt-2 text-sm text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-2 text-sm text-[var(--ui-ink-3)]">
                             <template v-if="activePayment.status === 'review'"
                                 >Ainda não foi possível confirmar o resultado.
                                 Não repita o pagamento. Contacte o apoio e
@@ -688,13 +713,13 @@ function submitCheckout(): void {
                             >
                         </p>
                         <p
-                            class="mt-4 font-mono text-xs break-all text-zinc-500 dark:text-zinc-400"
+                            class="mt-4 numeric text-xs break-all text-[var(--ui-ink-3)]"
                         >
                             {{ activePayment.public_id }}
                         </p>
                         <p
                             v-if="activePayment.retry_after_at"
-                            class="mt-3 text-sm text-zinc-500 dark:text-zinc-400"
+                            class="mt-3 text-sm text-[var(--ui-ink-3)]"
                         >
                             Tente novamente após
                             {{
@@ -726,201 +751,192 @@ function submitCheckout(): void {
                     </section>
 
                     <aside
-                        class="overflow-hidden rounded-2xl surface"
+                        class="overflow-hidden rounded-xl surface"
                         aria-labelledby="subscription-heading"
                     >
                         <div
-                            class="border-b border-zinc-200 px-5 py-5 sm:px-6 dark:border-white/10"
-                        >
-                            <div
-                                class="flex items-center justify-between gap-3"
-                            >
-                                <h2
-                                    id="subscription-heading"
-                                    class="text-base font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    Assinatura actual
-                                </h2>
-                                <StatusBadge
-                                    v-if="subscription"
-                                    :label="subscription.status_label"
-                                    :tone="statusTone(subscription.status)"
-                                />
-                            </div>
-                        </div>
-
-                        <div
                             v-if="subscription"
                             :class="[
-                                'p-5 sm:p-6',
+                                'grid gap-x-12 gap-y-6 p-5 sm:p-6',
                                 activePayment
                                     ? ''
-                                    : 'lg:flex lg:items-center lg:justify-between lg:gap-10',
+                                    : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-end',
                             ]"
                         >
-                            <div class="flex items-start gap-4">
-                                <span
-                                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
-                                >
-                                    <BadgeCheck
-                                        class="size-6"
-                                        aria-hidden="true"
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2.5">
+                                    <h2
+                                        id="subscription-heading"
+                                        class="text-[0.8125rem] text-[var(--ui-ink-3)]"
+                                    >
+                                        O seu plano
+                                    </h2>
+                                    <StatusBadge
+                                        :label="subscription.status_label"
+                                        :tone="statusTone(subscription.status)"
+                                        quiet
                                     />
-                                </span>
-                                <div class="min-w-0">
-                                    <p
-                                        class="text-2xl display text-zinc-950 dark:text-white"
-                                    >
-                                        {{ subscription.plan.name }}
-                                    </p>
-                                    <p
-                                        class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        {{
-                                            formatMoney(
-                                                subscription.plan.amount_minor,
-                                                subscription.plan.currency_code,
-                                            )
-                                        }}
-                                        · {{ subscription.plan.interval_label }}
-                                    </p>
                                 </div>
+                                <p
+                                    class="mt-1.5 text-[1.75rem]/9 display text-[var(--ui-ink)]"
+                                >
+                                    {{ subscription.plan.name }}
+                                </p>
+                                <p
+                                    class="mt-0.5 numeric text-sm text-[var(--ui-ink-2)]"
+                                >
+                                    {{
+                                        formatMinor(
+                                            subscription.plan.amount_minor,
+                                        )
+                                    }}
+                                    {{
+                                        currencyLabel(
+                                            subscription.plan.currency_code,
+                                        )
+                                    }},
+                                    {{
+                                        subscription.plan.interval_label.toLowerCase()
+                                    }}
+                                </p>
                             </div>
-                            <dl
-                                :class="[
-                                    'mt-6 space-y-4 border-t border-zinc-100 pt-5 dark:border-white/5',
-                                    activePayment
-                                        ? ''
-                                        : 'lg:mt-0 lg:min-w-80 lg:border-t-0 lg:pt-0',
-                                ]"
+
+                            <!-- The period already paid for, with the gold dot
+                                 where today is. -->
+                            <div v-if="periodProgress !== null">
+                                <p
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
+                                >
+                                    {{ periodRemaining }}
+                                </p>
+                                <div
+                                    class="relative mt-3 h-1 rounded-full bg-[var(--ui-line-strong)]"
+                                    aria-hidden="true"
+                                >
+                                    <span
+                                        class="absolute inset-y-0 start-0 rounded-full bg-[var(--ui-ink)]"
+                                        :style="{ width: `${periodProgress}%` }"
+                                    />
+                                    <span
+                                        class="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-400 ring-[3px] ring-[var(--surface-raised)]"
+                                        :style="{
+                                            insetInlineStart: `clamp(0.375rem, ${periodProgress}%, calc(100% - 0.375rem))`,
+                                        }"
+                                    />
+                                </div>
+                                <dl
+                                    class="mt-3 flex justify-between gap-4 numeric text-[0.8125rem]"
+                                >
+                                    <div class="flex gap-1.5">
+                                        <dt class="text-[var(--ui-ink-3)]">
+                                            Desde
+                                        </dt>
+                                        <dd class="text-[var(--ui-ink-2)]">
+                                            {{
+                                                formatDate(
+                                                    subscription.period_started_at,
+                                                )
+                                            }}
+                                        </dd>
+                                    </div>
+                                    <div class="flex gap-1.5">
+                                        <dt class="text-[var(--ui-ink-3)]">
+                                            Válido até
+                                        </dt>
+                                        <dd
+                                            class="font-medium text-[var(--ui-ink)]"
+                                        >
+                                            {{
+                                                formatDate(
+                                                    subscription.period_ends_at,
+                                                )
+                                            }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </div>
+                            <p
+                                v-else-if="subscription.period_ends_at"
+                                class="text-sm text-[var(--ui-ink-2)]"
                             >
-                                <div
-                                    class="flex items-center justify-between gap-4"
-                                >
-                                    <dt
-                                        class="text-sm text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Início do período
-                                    </dt>
-                                    <dd
-                                        class="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                                    >
-                                        {{
-                                            formatDate(
-                                                subscription.period_started_at,
-                                            )
-                                        }}
-                                    </dd>
-                                </div>
-                                <div
-                                    class="flex items-center justify-between gap-4"
-                                >
-                                    <dt
-                                        class="text-sm text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Válida até
-                                    </dt>
-                                    <dd
-                                        class="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                                    >
-                                        {{
-                                            formatDate(
-                                                subscription.period_ends_at,
-                                            )
-                                        }}
-                                    </dd>
-                                </div>
-                            </dl>
+                                Válido até
+                                {{ formatDate(subscription.period_ends_at) }}
+                            </p>
                         </div>
 
-                        <div v-else class="p-6 text-center">
-                            <PackageOpen
-                                class="mx-auto size-10 text-zinc-300 dark:text-zinc-600"
-                                aria-hidden="true"
-                            />
-                            <p
-                                class="mt-3 text-sm font-semibold text-zinc-900 dark:text-white"
+                        <div v-else class="p-5 sm:p-6">
+                            <h2
+                                id="subscription-heading"
+                                class="text-base font-semibold text-[var(--ui-ink)]"
                             >
                                 Sem assinatura activa
-                            </p>
-                            <p
-                                class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                            >
+                            </h2>
+                            <p class="mt-1 text-sm/6 text-[var(--ui-ink-2)]">
                                 Escolha um plano abaixo para continuar a
                                 facturar. Os documentos que já emitiu não se
                                 perdem.
                             </p>
                         </div>
-
-                        <div
-                            class="border-t border-zinc-200 bg-zinc-50 px-5 py-4 dark:border-white/10 dark:bg-white/[0.025]"
-                        >
-                            <div
-                                class="flex items-start gap-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                            >
-                                <ShieldCheck
-                                    class="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                    aria-hidden="true"
-                                />
-                                Valor exacto do plano em AOA. Não guardamos PINs
-                                nem dados bancários; o método é escolhido na
-                                página segura da WiPay.
-                            </div>
-                        </div>
                     </aside>
                 </div>
 
                 <section aria-labelledby="plans-heading">
-                    <div class="mx-auto max-w-3xl text-center">
-                        <h2
-                            id="plans-heading"
-                            class="text-2xl display text-zinc-950 dark:text-white"
-                        >
-                            {{ subscription ? 'Mudar ou renovar' : 'Planos' }}
-                        </h2>
-                        <p
-                            class="mt-2 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
-                            O preço de cada plano é o total do período, em
-                            kwanzas.
-                        </p>
-                        <p
-                            v-if="checkoutBlockedReason"
-                            class="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
-                        >
-                            <LockKeyhole class="size-3.5" aria-hidden="true" />
-                            {{ checkoutBlockedReason }}
-                            <Link
-                                v-if="
-                                    canManage &&
-                                    !mfaEnabled &&
-                                    activePayment === null
-                                "
-                                :href="security.url()"
-                                class="underline underline-offset-2 hover:text-[var(--ui-ink)]"
-                                >Activar</Link
+                    <div
+                        class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4"
+                    >
+                        <div class="min-w-0">
+                            <h2
+                                id="plans-heading"
+                                class="text-xl display text-[var(--ui-ink)]"
                             >
-                        </p>
+                                {{
+                                    subscription ? 'Mudar ou renovar' : 'Planos'
+                                }}
+                            </h2>
+                            <p
+                                v-if="checkoutBlockedReason"
+                                class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                            >
+                                <LockKeyhole
+                                    class="me-1 inline size-3.5 align-[-0.15em]"
+                                    aria-hidden="true"
+                                />
+                                {{ checkoutBlockedReason }}
+                                <Link
+                                    v-if="
+                                        canManage &&
+                                        !mfaEnabled &&
+                                        activePayment === null
+                                    "
+                                    :href="security.url()"
+                                    class="font-semibold text-[var(--ui-ink)] underline underline-offset-2 hover:no-underline"
+                                    >Activar</Link
+                                >
+                            </p>
+                            <p
+                                v-else
+                                class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                            >
+                                O preço de cada plano é o total do período, em
+                                kwanzas.
+                            </p>
+                        </div>
+                        <PeriodSwitch
+                            v-if="packages.length > 0 && periods.length > 1"
+                            :model-value="activePeriod"
+                            :options="periods"
+                            label="Período de pagamento"
+                            @update:model-value="choosePeriod"
+                        />
                     </div>
 
                     <template v-if="packages.length > 0">
-                        <div
-                            v-if="periods.length > 1"
-                            class="mt-8 flex justify-center"
-                        >
-                            <PeriodSwitch
-                                :model-value="activePeriod"
-                                :options="periods"
-                                label="Período de pagamento"
-                                @update:model-value="choosePeriod"
-                            />
-                        </div>
                         <p class="sr-only" role="status" aria-live="polite">
                             {{ periodAnnouncement }}
                         </p>
 
                         <div
-                            class="mx-auto mt-8 grid max-w-7xl grid-cols-1 items-stretch gap-5 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]"
+                            class="mt-6 grid grid-cols-1 items-stretch gap-4 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]"
                         >
                             <article
                                 v-for="card in packageCards"
@@ -928,20 +944,20 @@ function submitCheckout(): void {
                                 :aria-labelledby="`package-${card.offer.public_id}`"
                                 :class="[
                                     'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]',
-                                    card.offer.is_featured
+                                    card.isRecommended
                                         ? 'ring-[1.5px] ring-accent-400'
                                         : card.isCurrentPlan
-                                          ? 'ring-2 ring-[var(--ui-ink)]'
+                                          ? 'ring-[1.5px] ring-[var(--ui-ink)]'
                                           : 'ring-1 ring-[var(--ui-line)]',
-                                    'relative flex rounded-xl p-7 sm:p-8',
+                                    'relative flex rounded-xl p-6',
                                 ]"
                             >
                                 <!-- On the card's top edge, so it adds nothing to the flow and the cards stay aligned. -->
                                 <p
-                                    v-if="card.offer.is_featured"
+                                    v-if="card.isRecommended"
                                     :class="[
-                                        'bg-white text-zinc-800 dark:bg-zinc-900 dark:text-accent-300',
-                                        'absolute start-7 -top-3 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-[1.5px] ring-accent-400 sm:start-8',
+                                        'bg-[var(--surface-raised)] text-[var(--ui-ink)] dark:text-accent-300',
+                                        'absolute start-5 -top-3 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-[1.5px] ring-accent-400',
                                     ]"
                                 >
                                     Recomendado
@@ -954,7 +970,7 @@ function submitCheckout(): void {
                                             <h3
                                                 :id="`package-${card.offer.public_id}`"
                                                 :class="[
-                                                    'text-brand-700 dark:text-brand-300',
+                                                    'text-[var(--ui-ink-2)]',
                                                     'text-base font-semibold [overflow-wrap:anywhere]',
                                                 ]"
                                             >
@@ -979,13 +995,13 @@ function submitCheckout(): void {
                                         its own line, and room for two lines of
                                         saving, so switching never moves the card.
                                     -->
-                                    <div class="mt-5 min-h-[7.25rem]">
+                                    <div class="mt-4 min-h-[6.5rem]">
                                         <template v-if="card.plan">
                                             <p
                                                 class="flex items-baseline gap-x-2"
                                             >
                                                 <span
-                                                    class="numeric text-4xl leading-10 font-semibold tracking-tight [overflow-wrap:anywhere]"
+                                                    class="numeric text-[2rem]/10 font-semibold tracking-tight [overflow-wrap:anywhere]"
                                                 >
                                                     {{
                                                         formatMinor(
@@ -996,7 +1012,7 @@ function submitCheckout(): void {
                                                 </span>
                                                 <span
                                                     :class="[
-                                                        'text-zinc-500 dark:text-zinc-400',
+                                                        'text-[var(--ui-ink-3)]',
                                                         'text-sm font-medium',
                                                     ]"
                                                 >
@@ -1010,7 +1026,7 @@ function submitCheckout(): void {
                                             </p>
                                             <p
                                                 :class="[
-                                                    'text-zinc-500 dark:text-zinc-400',
+                                                    'text-[var(--ui-ink-3)]',
                                                     'mt-1 text-sm/5',
                                                 ]"
                                             >
@@ -1018,7 +1034,7 @@ function submitCheckout(): void {
                                             </p>
                                             <p
                                                 :class="[
-                                                    'text-zinc-600 dark:text-zinc-300',
+                                                    'text-[var(--ui-ink-2)]',
                                                     'mt-2 min-h-10 numeric text-sm/5',
                                                 ]"
                                             >
@@ -1058,7 +1074,7 @@ function submitCheckout(): void {
                                             v-else
                                             :id="`package-${card.offer.public_id}-unavailable`"
                                             :class="[
-                                                'text-zinc-600 dark:text-zinc-300',
+                                                'text-[var(--ui-ink-2)]',
                                                 'text-sm/6 font-medium',
                                             ]"
                                         >
@@ -1068,7 +1084,7 @@ function submitCheckout(): void {
 
                                     <p
                                         :class="[
-                                            'text-zinc-600 dark:text-zinc-300',
+                                            'text-[var(--ui-ink-2)]',
                                             'mt-3 text-sm/6 [overflow-wrap:anywhere]',
                                         ]"
                                     >
@@ -1077,23 +1093,29 @@ function submitCheckout(): void {
                                             'Facturação electrónica preparada para crescer consigo.'
                                         }}
                                     </p>
+                                    <p
+                                        v-if="card.includes"
+                                        class="mt-5 text-sm/5 font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        Tudo do {{ card.includes }}, e ainda:
+                                    </p>
                                     <ul
                                         role="list"
                                         :class="[
-                                            'text-zinc-600 dark:text-zinc-300',
-                                            'mt-6 flex-1 space-y-3 text-sm/6',
+                                            'text-[var(--ui-ink-2)]',
+                                            card.includes ? 'mt-3' : 'mt-5',
+                                            'flex-1 space-y-2 text-sm/5',
                                         ]"
                                     >
                                         <li
-                                            v-for="feature in card.offer
-                                                .features"
+                                            v-for="feature in card.features"
                                             :key="feature"
-                                            class="flex gap-x-3"
+                                            class="flex gap-x-2.5"
                                         >
-                                            <CheckCircle2
+                                            <Check
                                                 :class="[
-                                                    'text-emerald-600 dark:text-emerald-400',
-                                                    'mt-0.5 size-5 shrink-0',
+                                                    'text-[var(--ui-positive)]',
+                                                    'mt-0.5 size-4 shrink-0',
                                                 ]"
                                                 aria-hidden="true"
                                             />
@@ -1111,7 +1133,7 @@ function submitCheckout(): void {
                                             subscription === null
                                         "
                                         :class="[
-                                            'text-zinc-600 dark:text-zinc-300',
+                                            'text-[var(--ui-ink-2)]',
                                             'mt-6 text-sm/6 font-medium',
                                         ]"
                                     >
@@ -1137,14 +1159,10 @@ function submitCheckout(): void {
                                                     : 'ink',
                                                 'lg',
                                             ),
-                                            'mt-8 w-full',
+                                            'mt-7 w-full',
                                         ]"
                                         @click="chooseCardPlan(card)"
                                     >
-                                        <CreditCard
-                                            class="size-4"
-                                            aria-hidden="true"
-                                        />
                                         {{ packageButtonLabel(card) }}
                                     </button>
                                 </div>
@@ -1154,16 +1172,16 @@ function submitCheckout(): void {
 
                     <div
                         v-else-if="plans.length > 0"
-                        class="mx-auto mt-8 grid max-w-7xl grid-cols-1 items-stretch gap-5 lg:grid-cols-3"
+                        class="mt-6 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3"
                     >
                         <article
                             v-for="plan in plans"
                             :key="plan.public_id"
                             :class="[
                                 isCurrentPlan(plan)
-                                    ? 'ring-2 ring-[var(--ui-ink)]'
+                                    ? 'ring-[1.5px] ring-[var(--ui-ink)]'
                                     : 'ring-1 ring-[var(--ui-line)]',
-                                'relative flex rounded-xl bg-[var(--surface-raised)] p-7 text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)] sm:p-8',
+                                'relative flex rounded-xl bg-[var(--surface-raised)] p-6 text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]',
                             ]"
                         >
                             <div class="flex w-full flex-col">
@@ -1173,7 +1191,7 @@ function submitCheckout(): void {
                                     <h3
                                         :id="`plan-${plan.code}`"
                                         :class="[
-                                            'text-brand-700 dark:text-brand-300',
+                                            'text-[var(--ui-ink-2)]',
                                             'text-base font-semibold',
                                         ]"
                                     >
@@ -1198,7 +1216,7 @@ function submitCheckout(): void {
                                     </span>
                                     <span
                                         :class="[
-                                            'text-zinc-500 dark:text-zinc-400',
+                                            'text-[var(--ui-ink-3)]',
                                             'text-sm',
                                         ]"
                                     >
@@ -1208,7 +1226,7 @@ function submitCheckout(): void {
                                 </p>
                                 <p
                                     :class="[
-                                        'text-zinc-600 dark:text-zinc-300',
+                                        'text-[var(--ui-ink-2)]',
                                         'mt-5 min-h-12 text-sm/6',
                                     ]"
                                 >
@@ -1220,19 +1238,19 @@ function submitCheckout(): void {
                                 <ul
                                     role="list"
                                     :class="[
-                                        'text-zinc-600 dark:text-zinc-300',
-                                        'mt-7 flex-1 space-y-3 text-sm/6',
+                                        'text-[var(--ui-ink-2)]',
+                                        'mt-5 flex-1 space-y-2 text-sm/5',
                                     ]"
                                 >
                                     <li
                                         v-for="feature in plan.features"
                                         :key="feature"
-                                        class="flex gap-x-3"
+                                        class="flex gap-x-2.5"
                                     >
-                                        <CheckCircle2
+                                        <Check
                                             :class="[
-                                                'text-emerald-600 dark:text-emerald-400',
-                                                'mt-0.5 size-5 shrink-0',
+                                                'text-[var(--ui-positive)]',
+                                                'mt-0.5 size-4 shrink-0',
                                             ]"
                                             aria-hidden="true"
                                         />
@@ -1250,14 +1268,10 @@ function submitCheckout(): void {
                                                 : 'ink',
                                             'lg',
                                         ),
-                                        'mt-8 w-full',
+                                        'mt-7 w-full',
                                     ]"
                                     @click="openCheckout(plan)"
                                 >
-                                    <CreditCard
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />
                                     {{
                                         activePayment
                                             ? 'Conclua o pagamento activo'
@@ -1272,19 +1286,19 @@ function submitCheckout(): void {
 
                     <div
                         v-else
-                        class="mt-8 rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-12 text-center dark:border-white/15 dark:bg-zinc-900"
+                        class="mt-8 rounded-xl border border-dashed border-[var(--ui-line-strong)] bg-[var(--surface-raised)] px-6 py-12 text-center"
                     >
                         <PackageOpen
-                            class="mx-auto size-12 text-zinc-400 dark:text-zinc-500"
+                            class="mx-auto size-12 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         <h3
-                            class="mt-3 text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="mt-3 text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             Ainda não existem planos publicados
                         </h3>
                         <p
-                            class="mx-auto mt-1 max-w-lg text-sm/6 text-zinc-500 dark:text-zinc-400"
+                            class="mx-auto mt-1 max-w-lg text-sm/6 text-[var(--ui-ink-3)]"
                         >
                             Estamos a fechar os preços. Assim que houver planos
                             disponíveis, aparecem aqui e pode subscrever sem
@@ -1294,33 +1308,31 @@ function submitCheckout(): void {
                 </section>
 
                 <section
-                    class="overflow-hidden rounded-2xl surface"
+                    class="overflow-hidden rounded-xl surface"
                     aria-labelledby="history-heading"
                 >
-                    <div
-                        class="flex items-start gap-3 border-b border-zinc-200 px-5 py-5 sm:px-7 dark:border-white/10"
-                    >
-                        <span
-                            class="grid size-9 shrink-0 place-items-center rounded-xl bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
+                    <div class="px-5 py-4 sm:px-6">
+                        <h2
+                            id="history-heading"
+                            class="text-sm font-semibold text-[var(--ui-ink)]"
                         >
-                            <History class="size-5" aria-hidden="true" />
-                        </span>
-                        <div>
-                            <h2
-                                id="history-heading"
-                                class="text-base font-semibold text-zinc-950 dark:text-white"
-                            >
-                                Histórico de cobranças
-                            </h2>
-                            <p
-                                class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
-                                As vinte cobranças mais recentes.
-                            </p>
-                        </div>
+                            Histórico de cobranças
+                        </h2>
+                        <p
+                            class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                        >
+                            {{
+                                charges.length > 0
+                                    ? 'As vinte cobranças mais recentes.'
+                                    : 'Ainda não há cobranças. A primeira aparece aqui assim que pagar.'
+                            }}
+                        </p>
                     </div>
 
-                    <div v-if="charges.length > 0" class="flow-root">
+                    <div
+                        v-if="charges.length > 0"
+                        class="flow-root border-t border-[var(--ui-line)]"
+                    >
                         <div class="overflow-x-auto">
                             <div class="inline-block min-w-full align-middle">
                                 <DataTable
@@ -1336,16 +1348,16 @@ function submitCheckout(): void {
                                     <tr
                                         v-for="charge in charges"
                                         :key="charge.public_id"
-                                        class="transition hover:bg-zinc-50/70 dark:hover:bg-white/[0.025]"
+                                        class="transition hover:bg-[var(--ui-head)]"
                                     >
                                         <td class="text-sm whitespace-nowrap">
                                             <p
-                                                class="font-semibold text-zinc-950 dark:text-white"
+                                                class="font-semibold text-[var(--ui-ink)]"
                                             >
                                                 {{ charge.plan_name }}
                                             </p>
                                             <p
-                                                class="mt-0.5 font-mono text-[0.7rem] text-zinc-400"
+                                                class="mt-0.5 numeric text-[0.7rem] text-[var(--ui-ink-3)]"
                                             >
                                                 {{ charge.public_id }}
                                             </p>
@@ -1358,7 +1370,7 @@ function submitCheckout(): void {
                                                     aria-hidden="true"
                                                 />
                                                 Código
-                                                <span class="font-mono">{{
+                                                <span class="numeric">{{
                                                     charge.coupon.code
                                                 }}</span>
                                                 · −{{
@@ -1371,11 +1383,11 @@ function submitCheckout(): void {
                                             </p>
                                         </td>
                                         <td
-                                            class="text-sm whitespace-nowrap text-zinc-600 dark:text-zinc-300"
+                                            class="text-sm whitespace-nowrap text-[var(--ui-ink-2)]"
                                         >
                                             <span
                                                 v-if="charge.reference"
-                                                class="font-mono font-medium tracking-wide"
+                                                class="numeric font-medium tracking-wide"
                                             >
                                                 Registo antigo:
                                                 {{ charge.reference.entity }}
@@ -1384,7 +1396,7 @@ function submitCheckout(): void {
                                             </span>
                                             <span
                                                 v-else-if="charge.payment"
-                                                class="font-mono text-xs"
+                                                class="numeric text-xs"
                                             >
                                                 WiPay ·
                                                 {{ charge.payment.public_id }}
@@ -1399,7 +1411,7 @@ function submitCheckout(): void {
                                             <span v-else>—</span>
                                         </td>
                                         <td
-                                            class="text-sm whitespace-nowrap text-zinc-500 dark:text-zinc-400"
+                                            class="text-sm whitespace-nowrap text-[var(--ui-ink-3)]"
                                         >
                                             {{
                                                 formatDate(
@@ -1425,7 +1437,7 @@ function submitCheckout(): void {
                                             />
                                         </td>
                                         <td
-                                            class="text-right text-sm font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                            class="text-right text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 formatMoney(
@@ -1439,87 +1451,22 @@ function submitCheckout(): void {
                             </div>
                         </div>
                     </div>
-
-                    <div v-else class="px-6 py-12 text-center">
-                        <ReceiptText
-                            class="mx-auto size-11 text-zinc-300 dark:text-zinc-600"
-                            aria-hidden="true"
-                        />
-                        <h3
-                            class="mt-3 text-sm font-semibold text-zinc-950 dark:text-white"
-                        >
-                            Sem cobranças
-                        </h3>
-                        <p
-                            class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
-                        >
-                            O primeiro pagamento aparecerá aqui.
-                        </p>
-                    </div>
                 </section>
 
-                <section
-                    class="grid gap-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-5 sm:grid-cols-3 dark:border-white/10 dark:bg-white/[0.025]"
-                    aria-label="Como protegemos o pagamento"
+                <p
+                    class="flex max-w-3xl gap-2.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                 >
-                    <div class="flex gap-3">
-                        <Banknote
-                            class="mt-0.5 size-5 shrink-0 text-brand-700 dark:text-brand-300"
-                            aria-hidden="true"
-                        />
-                        <div>
-                            <p
-                                class="text-sm font-semibold text-zinc-900 dark:text-white"
-                            >
-                                Valor exacto
-                            </p>
-                            <p
-                                class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                            >
-                                Só confirmamos o pagamento se o valor e a moeda
-                                forem os do plano.
-                            </p>
-                        </div>
-                    </div>
-                    <div class="flex gap-3">
-                        <RefreshCw
-                            class="mt-0.5 size-5 shrink-0 text-brand-700 dark:text-brand-300"
-                            aria-hidden="true"
-                        />
-                        <div>
-                            <p
-                                class="text-sm font-semibold text-zinc-900 dark:text-white"
-                            >
-                                Sem pagar duas vezes
-                            </p>
-                            <p
-                                class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                            >
-                                Clicar duas vezes ou repetir o pedido não cria
-                                uma segunda cobrança.
-                            </p>
-                        </div>
-                    </div>
-                    <div class="flex gap-3">
-                        <ShieldCheck
-                            class="mt-0.5 size-5 shrink-0 text-brand-700 dark:text-brand-300"
-                            aria-hidden="true"
-                        />
-                        <div>
-                            <p
-                                class="text-sm font-semibold text-zinc-900 dark:text-white"
-                            >
-                                Histórico guardado
-                            </p>
-                            <p
-                                class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                            >
-                                Os pedidos e as confirmações ficam guardados e
-                                não são alterados.
-                            </p>
-                        </div>
-                    </div>
-                </section>
+                    <ShieldCheck
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span>
+                        Paga na página segura da WiPay e não guardamos PINs nem
+                        dados bancários. Só confirmamos o pagamento se o valor
+                        for o do plano. Clicar duas vezes ou repetir o pedido
+                        não cria uma segunda cobrança.
+                    </span>
+                </p>
             </div>
         </div>
 
@@ -1557,7 +1504,7 @@ function submitCheckout(): void {
                             >
                                 <button
                                     type="button"
-                                    class="absolute top-4 right-4 icon-button text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-white/5 dark:hover:text-white"
+                                    class="absolute top-4 right-4 icon-button text-[var(--ui-ink-3)] transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink-2)] focus-visible:outline-2 focus-visible:outline-brand-600"
                                     aria-label="Fechar confirmação"
                                     @click="closeCheckout"
                                 >
@@ -1565,7 +1512,7 @@ function submitCheckout(): void {
                                 </button>
 
                                 <div
-                                    class="grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                    class="grid size-9 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <CreditCard
                                         class="size-5"
@@ -1574,7 +1521,7 @@ function submitCheckout(): void {
                                 </div>
                                 <DialogTitle
                                     as="h2"
-                                    class="mt-5 pr-10 text-lg font-semibold text-zinc-950 dark:text-white"
+                                    class="mt-5 pr-10 text-lg font-semibold text-[var(--ui-ink)]"
                                 >
                                     {{
                                         freeDays > 0
@@ -1583,7 +1530,7 @@ function submitCheckout(): void {
                                     }}
                                 </DialogTitle>
                                 <p
-                                    class="mt-2 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-2 text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     <template v-if="freeDays > 0"
                                         >Confirme antes de activar sem pagamento
@@ -1594,25 +1541,25 @@ function submitCheckout(): void {
                                         plano</template
                                     >
                                     <strong
-                                        class="font-semibold text-zinc-900 dark:text-white"
+                                        class="font-semibold text-[var(--ui-ink)]"
                                         >{{ selectedPlan?.name }}</strong
                                     >.
                                 </p>
 
                                 <dl
                                     v-if="selectedPlan"
-                                    class="mt-6 divide-y divide-zinc-100 rounded-xl border border-zinc-200 dark:divide-white/5 dark:border-white/10"
+                                    class="mt-6 divide-y divide-[var(--ui-line)] rounded-xl border border-[var(--ui-line)]"
                                 >
                                     <div
                                         class="flex items-center justify-between gap-4 px-4 py-3"
                                     >
                                         <dt
-                                            class="text-sm text-zinc-500 dark:text-zinc-400"
+                                            class="text-sm text-[var(--ui-ink-3)]"
                                         >
                                             Plano
                                         </dt>
                                         <dd
-                                            class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ selectedPlan.name }}
                                         </dd>
@@ -1621,12 +1568,12 @@ function submitCheckout(): void {
                                         class="flex items-center justify-between gap-4 px-4 py-3"
                                     >
                                         <dt
-                                            class="text-sm text-zinc-500 dark:text-zinc-400"
+                                            class="text-sm text-[var(--ui-ink-3)]"
                                         >
                                             Período
                                         </dt>
                                         <dd
-                                            class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 freeDays > 0
@@ -1640,12 +1587,12 @@ function submitCheckout(): void {
                                             class="flex items-center justify-between gap-4 px-4 py-3"
                                         >
                                             <dt
-                                                class="text-sm text-zinc-500 dark:text-zinc-400"
+                                                class="text-sm text-[var(--ui-ink-3)]"
                                             >
                                                 Preço do plano
                                             </dt>
                                             <dd
-                                                class="numeric text-sm text-zinc-500 line-through dark:text-zinc-400"
+                                                class="numeric text-sm text-[var(--ui-ink-3)] line-through"
                                             >
                                                 {{
                                                     formatMoney(
@@ -1659,7 +1606,7 @@ function submitCheckout(): void {
                                             class="flex items-center justify-between gap-4 px-4 py-3"
                                         >
                                             <dt
-                                                class="text-sm text-zinc-500 dark:text-zinc-400"
+                                                class="text-sm text-[var(--ui-ink-3)]"
                                             >
                                                 {{
                                                     freeDays > 0
@@ -1667,14 +1614,14 @@ function submitCheckout(): void {
                                                         : 'Desconto'
                                                 }}
                                                 <span
-                                                    class="font-mono text-xs text-zinc-700 dark:text-zinc-300"
+                                                    class="numeric text-xs text-[var(--ui-ink-2)]"
                                                     >{{
                                                         appliedCoupon.code
                                                     }}</span
                                                 >
                                             </dt>
                                             <dd
-                                                class="numeric text-sm font-semibold text-emerald-700 dark:text-emerald-300"
+                                                class="numeric text-sm font-semibold text-[var(--ui-positive)]"
                                             >
                                                 −{{
                                                     formatMoney(
@@ -1689,12 +1636,12 @@ function submitCheckout(): void {
                                         class="flex items-center justify-between gap-4 px-4 py-3"
                                     >
                                         <dt
-                                            class="text-sm text-zinc-500 dark:text-zinc-400"
+                                            class="text-sm text-[var(--ui-ink-3)]"
                                         >
                                             Total a pagar
                                         </dt>
                                         <dd
-                                            class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
+                                            class="numeric text-lg font-semibold text-[var(--ui-ink)]"
                                             aria-live="polite"
                                         >
                                             {{
@@ -1730,14 +1677,14 @@ function submitCheckout(): void {
                                         <span
                                             class="inline-flex min-w-0 items-center gap-2 text-[var(--ui-ink-2)]"
                                         >
-                                            <CheckCircle2
-                                                class="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                            <Check
+                                                class="size-4 shrink-0 text-[var(--ui-positive)]"
                                                 aria-hidden="true"
                                             />
                                             <span class="truncate"
                                                 >Código
                                                 <strong
-                                                    class="font-mono font-semibold text-[var(--ui-ink)]"
+                                                    class="numeric font-semibold text-[var(--ui-ink)]"
                                                     >{{
                                                         appliedCoupon.code
                                                     }}</strong
@@ -1780,7 +1727,7 @@ function submitCheckout(): void {
                                                 autocomplete="off"
                                                 autocapitalize="characters"
                                                 spellcheck="false"
-                                                class="form-input min-w-0 flex-1 font-mono uppercase"
+                                                class="form-input min-w-0 flex-1 numeric uppercase"
                                                 :disabled="
                                                     checkoutForm.processing ||
                                                     couponRequest.processing
@@ -1848,7 +1795,7 @@ function submitCheckout(): void {
                                     />
                                     <p
                                         id="payment-phone-hint"
-                                        class="mt-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-2 text-xs/5 text-[var(--ui-ink-3)]"
                                     >
                                         Indique os 9 dígitos, sem +244.
                                         <template
@@ -1867,7 +1814,7 @@ function submitCheckout(): void {
                                             checkoutForm.errors.customer_phone
                                         "
                                         id="payment-phone-error"
-                                        class="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                        class="mt-2 text-sm text-[var(--ui-critical)]"
                                         role="alert"
                                     >
                                         {{ checkoutForm.errors.customer_phone }}
@@ -1878,8 +1825,8 @@ function submitCheckout(): void {
                                     v-if="freeDays > 0"
                                     class="mt-5 flex gap-3 rounded-xl bg-[var(--ui-wash)] p-3 text-xs/5 text-[var(--ui-ink-2)]"
                                 >
-                                    <CheckCircle2
-                                        class="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                    <Check
+                                        class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     O plano fica activo já, sem pagamento,
@@ -1890,7 +1837,7 @@ function submitCheckout(): void {
                                 </div>
                                 <div
                                     v-else
-                                    class="mt-5 flex gap-3 rounded-xl bg-amber-50 p-3 text-xs/5 text-amber-800 ring-1 ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-400/20"
+                                    class="mt-5 flex gap-3 notice notice-warning"
                                 >
                                     <CircleAlert
                                         class="mt-0.5 size-4 shrink-0"
@@ -1903,7 +1850,7 @@ function submitCheckout(): void {
 
                                 <p
                                     v-if="checkoutForm.errors.plan_public_id"
-                                    class="mt-4 flex items-start gap-2 text-sm text-rose-600 dark:text-rose-400"
+                                    class="mt-4 flex items-start gap-2 text-sm text-[var(--ui-critical)]"
                                 >
                                     <CircleAlert
                                         class="mt-0.5 size-4 shrink-0"

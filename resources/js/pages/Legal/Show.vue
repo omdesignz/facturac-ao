@@ -63,9 +63,7 @@ function effectiveDate(): string {
 </script>
 
 <template>
-    <div
-        class="min-h-screen bg-white text-zinc-950 dark:bg-zinc-950 dark:text-white"
-    >
+    <div class="min-h-screen bg-[var(--surface-raised)] text-[var(--ui-ink)]">
         <Head :title="document.title" />
 
         <CookieConsent />
@@ -83,7 +81,7 @@ function effectiveDate(): string {
 
                 <button
                     type="button"
-                    class="icon-button text-zinc-500 focus-ring transition hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white"
+                    class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
                     @click="toggleAppearance"
                 >
                     <span class="sr-only">Alternar tema</span>
@@ -101,8 +99,8 @@ function effectiveDate(): string {
                     :href="`/${entry.slug}`"
                     :class="[
                         entry.type === document.type
-                            ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
-                            : 'text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50 dark:text-zinc-400 dark:ring-white/10 dark:hover:bg-white/5',
+                            ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
+                            : 'text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)] hover:bg-[var(--ui-wash)]',
                         'rounded-lg px-3 py-1.5 text-sm font-medium focus-ring transition',
                     ]"
                 >
@@ -110,33 +108,29 @@ function effectiveDate(): string {
                 </Link>
             </nav>
 
-            <h1 class="mt-8 text-4xl display text-zinc-950 dark:text-white">
+            <h1 class="mt-8 text-4xl display text-[var(--ui-ink)]">
                 {{ document.title }}
             </h1>
 
             <p
                 v-if="document.summary"
-                class="mt-3 max-w-2xl text-base/7 text-zinc-600 dark:text-zinc-400"
+                class="mt-3 max-w-2xl text-base/7 text-[var(--ui-ink-2)]"
             >
                 {{ document.summary }}
             </p>
 
             <dl
-                class="mt-6 flex flex-wrap gap-x-8 gap-y-2 border-y border-zinc-100 py-4 text-sm dark:border-white/10"
+                class="mt-6 flex flex-wrap gap-x-8 gap-y-2 border-y border-[var(--ui-line)] py-4 text-sm"
             >
                 <div class="flex gap-2">
-                    <dt class="text-zinc-500 dark:text-zinc-400">Versão</dt>
-                    <dd
-                        class="font-medium text-zinc-950 tabular-nums dark:text-white"
-                    >
+                    <dt class="text-[var(--ui-ink-3)]">Versão</dt>
+                    <dd class="font-medium text-[var(--ui-ink)] tabular-nums">
                         {{ document.version }}
                     </dd>
                 </div>
                 <div class="flex gap-2">
-                    <dt class="text-zinc-500 dark:text-zinc-400">
-                        Em vigor desde
-                    </dt>
-                    <dd class="font-medium text-zinc-950 dark:text-white">
+                    <dt class="text-[var(--ui-ink-3)]">Em vigor desde</dt>
+                    <dd class="font-medium text-[var(--ui-ink)]">
                         {{ effectiveDate() }}
                     </dd>
                 </div>
@@ -147,25 +141,25 @@ function effectiveDate(): string {
             <article class="legal-prose mt-8" v-html="document.body_html" />
 
             <footer
-                class="mt-12 border-t border-zinc-100 pt-6 text-sm/6 text-zinc-500 dark:border-white/10 dark:text-zinc-400"
+                class="mt-12 border-t border-[var(--ui-line)] pt-6 text-sm/6 text-[var(--ui-ink-3)]"
             >
                 <p>
-                    {{ contact.company }} — dúvidas sobre dados pessoais para
+                    {{ contact.company }}. Dúvidas sobre dados pessoais para
                     <a
                         :href="`mailto:${contact.privacy_email}`"
-                        class="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-accent-300"
+                        class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                         >{{ contact.privacy_email }}</a
                     >, apoio para
                     <a
                         :href="`mailto:${contact.support_email}`"
-                        class="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-accent-300"
+                        class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                         >{{ contact.support_email }}</a
                     >.
                 </p>
 
                 <Link
                     href="/"
-                    class="mt-4 inline-flex items-center gap-2 rounded-lg font-medium text-zinc-700 focus-ring dark:text-zinc-300"
+                    class="mt-4 inline-flex items-center gap-2 rounded-lg font-medium text-[var(--ui-ink-2)] focus-ring"
                 >
                     <ArrowLeft class="size-4" aria-hidden="true" />
                     Voltar à aplicação

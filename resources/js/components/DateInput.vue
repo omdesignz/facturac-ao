@@ -851,7 +851,7 @@ const sheetMode = computed(() => open.value && useSheet.value);
             v-if="canClear"
             type="button"
             :aria-label="clearLabel"
-            class="absolute inset-y-0 inset-e-0 icon-button rounded-full text-zinc-500 focus-ring transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+            class="absolute inset-y-0 inset-e-0 icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:text-[var(--ui-ink)]"
             @click="clearValue"
         >
             <X class="size-4" aria-hidden="true" />
@@ -889,7 +889,7 @@ const sheetMode = computed(() => open.value && useSheet.value);
                             <button
                                 type="button"
                                 :aria-label="headerLabels.previous"
-                                class="icon-button shrink-0 rounded-full text-zinc-700 focus-ring transition hover:bg-zinc-900/[0.06] dark:text-zinc-300 dark:hover:bg-white/10"
+                                class="icon-button shrink-0 rounded-full text-[var(--ui-ink-2)] focus-ring transition hover:bg-[var(--ui-wash)]"
                                 @click="shiftHeader(-1)"
                             >
                                 <ChevronLeft
@@ -928,7 +928,7 @@ const sheetMode = computed(() => open.value && useSheet.value);
                             <button
                                 type="button"
                                 :aria-label="headerLabels.next"
-                                class="icon-button shrink-0 rounded-full text-zinc-700 focus-ring transition hover:bg-zinc-900/[0.06] dark:text-zinc-300 dark:hover:bg-white/10"
+                                class="icon-button shrink-0 rounded-full text-[var(--ui-ink-2)] focus-ring transition hover:bg-[var(--ui-wash)]"
                                 @click="shiftHeader(1)"
                             >
                                 <ChevronRight
@@ -1071,7 +1071,7 @@ const sheetMode = computed(() => open.value && useSheet.value);
                                             : 'Mais cinco minutos'
                                     "
                                     tabindex="-1"
-                                    class="icon-button rounded-full text-zinc-600 focus-ring hover:bg-zinc-900/[0.06] dark:text-zinc-300 dark:hover:bg-white/10"
+                                    class="icon-button rounded-full text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)]"
                                     @click="stepTime(unit, 1)"
                                 >
                                     <ChevronUp
@@ -1115,7 +1115,7 @@ const sheetMode = computed(() => open.value && useSheet.value);
                                             : 'Menos cinco minutos'
                                     "
                                     tabindex="-1"
-                                    class="icon-button rounded-full text-zinc-600 focus-ring hover:bg-zinc-900/[0.06] dark:text-zinc-300 dark:hover:bg-white/10"
+                                    class="icon-button rounded-full text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)]"
                                     @click="stepTime(unit, -1)"
                                 >
                                     <ChevronDown

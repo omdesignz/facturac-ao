@@ -46,7 +46,7 @@ class CustomerOverCreditLimit extends WorkspaceNotification
         $owed = number_format($this->outstandingMinor / 100, 2, ',', ' ');
         $limit = number_format($this->limitMinor / 100, 2, ',', ' ');
 
-        return "Deve {$owed} {$this->currencyCode} contra um limite de {$limit} {$this->currencyCode}.";
+        return "Deve {$owed} {$this->currencyLabel($this->currencyCode)} contra um limite de {$limit} {$this->currencyLabel($this->currencyCode)}.";
     }
 
     public function url(): ?string

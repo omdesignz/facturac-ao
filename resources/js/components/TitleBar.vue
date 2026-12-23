@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * The heading and actions of a working screen, with room to wrap on a phone.
+ * The heading and actions of a working screen. On a phone the button stays
+ * beside the title and the search takes the row beneath.
  */
 defineProps<{
     /** The group in the sidebar, e.g. "Cobrar". */
@@ -11,7 +12,7 @@ defineProps<{
 
 <template>
     <header
-        class="flex flex-wrap items-center gap-x-3 gap-y-4 px-4 pt-6 pb-5 sm:px-6"
+        class="flex flex-wrap items-center gap-x-2 gap-y-4 px-4 pt-6 pb-5 sm:gap-x-3 sm:px-6"
     >
         <span class="sr-only">{{ section }}</span>
         <h1
@@ -23,7 +24,7 @@ defineProps<{
         <span class="flex-1" />
         <div
             v-if="$slots.actions"
-            class="flex items-center gap-2 max-md:w-full max-md:flex-wrap"
+            class="flex items-center gap-2 max-md:contents max-md:[&>label]:order-last max-md:[&>label]:basis-full"
         >
             <slot name="actions" />
         </div>

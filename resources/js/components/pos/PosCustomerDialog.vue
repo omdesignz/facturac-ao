@@ -238,32 +238,27 @@ defineExpose({ searchField });
                         :id="optionId(0)"
                         role="option"
                         :aria-selected="highlight === 0"
-                        class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 hover:bg-zinc-900/[0.05] dark:hover:bg-white/5"
-                        :class="
-                            highlight === 0
-                                ? 'bg-zinc-900/[0.06] dark:bg-white/10'
-                                : ''
-                        "
+                        class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 hover:bg-[var(--ui-wash)]"
+                        :class="highlight === 0 ? 'bg-[var(--ui-well)]' : ''"
                         @click="chooseFinal"
                         @mousemove="highlight = 0"
                     >
                         <UserRound
-                            class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         <span class="min-w-0 flex-1">
                             <span
-                                class="block text-sm font-medium text-zinc-950 dark:text-white"
+                                class="block text-sm font-medium text-[var(--ui-ink)]"
                                 >{{ finalConsumer.name }}</span
                             >
-                            <span
-                                class="block text-xs text-zinc-500 dark:text-zinc-400"
+                            <span class="block text-xs text-[var(--ui-ink-3)]"
                                 >Sem NIF na factura</span
                             >
                         </span>
                         <Check
                             v-if="isCurrentFinal()"
-                            class="size-4 shrink-0 text-zinc-900 dark:text-white"
+                            class="size-4 shrink-0 text-[var(--ui-ink)]"
                             aria-hidden="true"
                         />
                         <span v-if="isCurrentFinal()" class="sr-only"
@@ -277,28 +272,26 @@ defineExpose({ searchField });
                         :key="customer.public_id"
                         role="option"
                         :aria-selected="highlight === index + 1"
-                        class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 hover:bg-zinc-900/[0.05] dark:hover:bg-white/5"
+                        class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 hover:bg-[var(--ui-wash)]"
                         :class="
-                            highlight === index + 1
-                                ? 'bg-zinc-900/[0.06] dark:bg-white/10'
-                                : ''
+                            highlight === index + 1 ? 'bg-[var(--ui-well)]' : ''
                         "
                         @click="chooseSaved(customer)"
                         @mousemove="highlight = index + 1"
                     >
                         <span class="min-w-0 flex-1">
                             <span
-                                class="block text-sm font-medium [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
+                                class="block text-sm font-medium [overflow-wrap:anywhere] text-[var(--ui-ink)]"
                                 >{{ customer.name }}</span
                             >
                             <span
-                                class="block numeric text-xs text-zinc-500 dark:text-zinc-400"
+                                class="block numeric text-xs text-[var(--ui-ink-3)]"
                                 >{{ customer.tax_identification_number }}</span
                             >
                         </span>
                         <Check
                             v-if="isCurrentSaved(customer)"
-                            class="size-4 shrink-0 text-zinc-900 dark:text-white"
+                            class="size-4 shrink-0 text-[var(--ui-ink)]"
                             aria-hidden="true"
                         />
                         <span v-if="isCurrentSaved(customer)" class="sr-only"
@@ -309,14 +302,14 @@ defineExpose({ searchField });
 
                 <p
                     v-if="query.trim() !== '' && visible.length === 0"
-                    class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
+                    class="mt-2 text-sm text-[var(--ui-ink-2)]"
                     role="status"
                 >
                     Nenhum cliente guardado corresponde à procura.
                 </p>
                 <p
                     v-else-if="filtered.length > MAX_ROWS"
-                    class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
+                    class="mt-2 text-sm text-[var(--ui-ink-2)]"
                 >
                     A mostrar {{ MAX_ROWS }} de {{ filtered.length }}. Refine a
                     procura.
@@ -325,14 +318,14 @@ defineExpose({ searchField });
 
             <form
                 id="pos-customer-typed"
-                class="rounded-lg bg-[var(--ui-wash)] p-4 sm:p-5"
+                class="border-t border-[var(--ui-line)] pt-5"
                 novalidate
                 @submit.prevent="useTyped"
             >
-                <h3 class="text-sm font-semibold text-zinc-950 dark:text-white">
+                <h3 class="text-sm font-semibold text-[var(--ui-ink)]">
                     Outro cliente
                 </h3>
-                <p class="mt-1 text-sm/6 text-zinc-600 dark:text-zinc-400">
+                <p class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]">
                     Para quem quer o NIF no talão sem ficar guardado.
                 </p>
 
@@ -373,7 +366,7 @@ defineExpose({ searchField });
                             autocapitalize="characters"
                             spellcheck="false"
                             maxlength="40"
-                            class="block form-input font-mono uppercase"
+                            class="block form-input numeric uppercase"
                             :aria-invalid="
                                 typedTried && nifProblem ? 'true' : undefined
                             "

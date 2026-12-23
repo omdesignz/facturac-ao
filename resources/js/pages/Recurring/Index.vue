@@ -4,7 +4,6 @@ import {
     CalendarSync,
     LoaderCircle,
     Pause,
-    Play,
     Plus,
     Trash2,
     Zap,
@@ -26,6 +25,7 @@ import { confirmAction } from '@/lib/confirm';
 import { localIsoDate } from '@/lib/dates';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
+import { index as customersIndex } from '@/routes/customers';
 import {
     destroy as destroyProfile,
     run as runProfiles,
@@ -91,6 +91,44 @@ const props = defineProps<{
 
 const dialogOpen = ref(false);
 const editing = ref<Profile | null>(null);
+
+const shortMonth = new Intl.DateTimeFormat('pt-AO', {
+    month: 'short',
+    timeZone: 'UTC',
+});
+
+/** Whether an active profile's date has arrived and it waits to be generated. */
+function isDue(profile: Profile): boolean {
+    return (
+        profile.is_active && profile.next_run_on.slice(0, 10) <= localIsoDate()
+    );
+}
+
+/** The next date as a calendar leaf, and how far off it is in words. */
+function nextRun(profile: Profile): {
+    day: number;
+    month: string;
+    distance: string;
+} {
+    const next = Date.parse(`${profile.next_run_on.slice(0, 10)}T00:00:00Z`);
+    const days = Math.round(
+        (next - Date.parse(`${localIsoDate()}T00:00:00Z`)) / 86_400_000,
+    );
+
+    return {
+        day: new Date(next).getUTCDate(),
+        month: shortMonth.format(next).replace('.', ''),
+        distance: !profile.is_active
+            ? 'não vai gerar'
+            : days < 0
+              ? `há ${plural(-days, 'dia', 'dias')} à espera`
+              : days === 0
+                ? 'hoje'
+                : days === 1
+                  ? 'amanhã'
+                  : `daqui a ${plural(days, 'dia', 'dias')}`,
+    };
+}
 
 function emptyLine(): ProfileLine {
     return {
@@ -248,14 +286,14 @@ const dueCount = computed(
     <AppLayout>
         <Head title="Avenças" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-6">
                 <FlashBanner />
 
                 <PageHeader
                     eyebrow="Vender"
                     title="Avenças"
-                    description="Facturação que se repete sozinha, na frequência que escolher. Por omissão deixamos um rascunho para rever — emitir é irreversível, por isso só acontece se o pedir."
+                    description="Facturação que se repete sozinha, na frequência que escolher. Por omissão deixamos um rascunho para rever. Emitir é irreversível, por isso só acontece se o pedir."
                 >
                     <template #actions>
                         <div class="flex flex-wrap items-center gap-3">
@@ -285,137 +323,149 @@ const dueCount = computed(
                     v-if="profiles.length === 0"
                     :icon="CalendarSync"
                     title="Ainda não há avenças"
-                    description="Crie uma para facturar um serviço contínuo sem ter de se lembrar todos os meses."
-                />
+                    :description="
+                        customers.length > 0
+                            ? 'Crie uma para facturar um serviço contínuo sem ter de se lembrar todos os meses.'
+                            : 'Uma avença factura sempre o mesmo cliente. Guarde primeiro o cliente e depois volte aqui.'
+                    "
+                    ><AppButton
+                        v-if="customers.length > 0"
+                        variant="gold"
+                        size="sm"
+                        @click="openCreate"
+                        >Criar a primeira avença</AppButton
+                    ><AppButton
+                        v-else
+                        variant="gold"
+                        size="sm"
+                        :href="customersIndex.url()"
+                        >Guardar um cliente</AppButton
+                    ></EmptyState
+                >
 
-                <ul v-else class="space-y-4">
+                <ul
+                    v-else
+                    class="divide-y divide-[var(--ui-line)] overflow-clip rounded-xl surface bg-[var(--surface-raised)]"
+                >
                     <li
                         v-for="profile in profiles"
                         :key="profile.public_id"
-                        class="rounded-xl bg-[var(--surface-raised)] p-5 shadow-[var(--ui-card-shadow)]"
+                        class="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 transition-colors hover:bg-[var(--ui-head)] sm:px-5"
                     >
-                        <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="text-sm font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    {{ profile.name }}
-                                </p>
-                                <p
-                                    class="text-sm text-zinc-500 dark:text-zinc-400"
-                                >
-                                    {{ profile.customer_name }} ·
-                                    {{ profile.frequency_label }} ·
-                                    {{ profile.document_type_label }}
-                                </p>
-                            </div>
-
-                            <StatusBadge
-                                :tone="profile.is_active ? 'neutral' : 'draft'"
-                                :label="profile.is_active ? 'Activa' : 'Parada'"
-                            />
-                            <StatusBadge
-                                v-if="profile.auto_issue"
-                                tone="warning"
-                                label="Emite sozinha"
-                            />
-
-                            <p
-                                class="numeric text-sm font-medium text-zinc-950 dark:text-white"
+                        <!-- The next date is the question this page answers, so
+                             it leads as a leaf from the calendar. -->
+                        <div
+                            :class="[
+                                'grid size-12 shrink-0 content-center justify-items-center rounded-lg leading-none',
+                                !profile.is_active
+                                    ? 'bg-[var(--ui-well)] text-[var(--ui-ink-3)]'
+                                    : isDue(profile)
+                                      ? 'bg-accent-400 text-brand-950'
+                                      : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
+                            ]"
+                            aria-hidden="true"
+                        >
+                            <span
+                                class="numeric text-lg leading-none font-[650] tracking-[-0.02em]"
+                                >{{ nextRun(profile).day }}</span
                             >
-                                {{ money(profile.estimated_total_minor) }}
+                            <span class="mt-1 text-[0.6875rem] leading-none">{{
+                                nextRun(profile).month
+                            }}</span>
+                        </div>
+
+                        <div class="min-w-0 flex-1 basis-40">
+                            <p
+                                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-[var(--ui-ink)]"
+                            >
+                                {{ profile.name }}
+                                <StatusBadge
+                                    v-if="!profile.is_active"
+                                    tone="draft"
+                                    label="Parada"
+                                />
+                                <StatusBadge
+                                    v-else-if="profile.auto_issue"
+                                    tone="warning"
+                                    label="Emite sozinha"
+                                />
+                            </p>
+                            <p
+                                class="mt-0.5 truncate text-[0.8125rem] text-[var(--ui-ink-2)]"
+                            >
+                                {{ profile.customer_name }}
                             </p>
                         </div>
 
-                        <dl
-                            class="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-4"
+                        <div
+                            class="min-w-0 basis-44 text-[0.8125rem] max-lg:hidden"
                         >
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Próxima
-                                </dt>
-                                <dd
-                                    class="text-zinc-950 dark:text-white"
-                                    :class="
-                                        profile.is_active &&
-                                        new Date(profile.next_run_on) <=
-                                            new Date()
-                                            ? 'font-semibold text-amber-700 dark:text-amber-400'
-                                            : ''
-                                    "
-                                >
-                                    {{ formatDate(profile.next_run_on) }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Início
-                                </dt>
-                                <dd class="text-zinc-700 dark:text-zinc-300">
-                                    {{ formatDate(profile.starts_on) }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Fim
-                                </dt>
-                                <dd class="text-zinc-700 dark:text-zinc-300">
-                                    {{
-                                        profile.ends_on
-                                            ? formatDate(profile.ends_on)
-                                            : 'Sem fim definido'
-                                    }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Já gerou
-                                </dt>
-                                <dd
-                                    class="numeric text-zinc-700 dark:text-zinc-300"
-                                >
-                                    {{
-                                        plural(
-                                            profile.generated_count,
-                                            'documento',
-                                            'documentos',
-                                        )
-                                    }}
-                                </dd>
-                            </div>
-                        </dl>
+                            <p class="text-[var(--ui-ink)]">
+                                {{ profile.document_type_label }},
+                                {{ profile.frequency_label.toLowerCase() }}
+                            </p>
+                            <p class="mt-0.5 text-[var(--ui-ink-3)]">
+                                {{
+                                    profile.ends_on
+                                        ? `até ${formatDate(profile.ends_on)}`
+                                        : 'sem data de fim'
+                                }}
+                            </p>
+                        </div>
 
-                        <div class="mt-4 flex flex-wrap justify-end gap-2">
+                        <div class="min-w-0 basis-36 text-[0.8125rem]">
+                            <p
+                                :class="
+                                    isDue(profile)
+                                        ? 'font-medium text-[var(--ui-gold-ink)]'
+                                        : 'text-[var(--ui-ink)]'
+                                "
+                            >
+                                <span class="sr-only"
+                                    >Próxima:
+                                    {{ formatDate(profile.next_run_on) }},
+                                </span>
+                                {{ nextRun(profile).distance }}
+                            </p>
+                            <p class="mt-0.5 numeric text-[var(--ui-ink-3)]">
+                                {{
+                                    profile.generated_count === 0
+                                        ? 'ainda não gerou'
+                                        : `gerou ${plural(profile.generated_count, 'documento', 'documentos')}`
+                                }}
+                            </p>
+                        </div>
+
+                        <p
+                            class="basis-32 text-end numeric text-sm font-semibold text-[var(--ui-ink)] max-sm:ms-auto max-sm:basis-auto"
+                        >
+                            {{ money(profile.estimated_total_minor) }}
+                        </p>
+
+                        <div
+                            class="flex shrink-0 items-center justify-end gap-1 max-sm:w-full"
+                        >
                             <AppButton
                                 variant="outline"
+                                size="sm"
                                 @click="openEdit(profile)"
                             >
-                                Editar
+                                {{ profile.is_active ? 'Editar' : 'Reactivar' }}
+                                <span class="sr-only">{{ profile.name }}</span>
                             </AppButton>
                             <button
                                 v-if="profile.is_active"
                                 type="button"
-                                class="inline-flex h-10 items-center justify-center gap-2 rounded-full px-[1.125rem] text-sm font-semibold text-rose-700 ring-1 ring-rose-300 focus-ring transition ring-inset hover:bg-rose-50 dark:text-rose-300 dark:ring-rose-400/30 dark:hover:bg-rose-400/10"
+                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                title="Parar"
                                 @click="deactivate(profile)"
                             >
+                                <span class="sr-only"
+                                    >Parar {{ profile.name }}</span
+                                >
                                 <Pause class="size-4" aria-hidden="true" />
-                                Parar
                             </button>
-                            <span
-                                v-else
-                                class="inline-flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400"
-                            >
-                                <Play class="size-3.5" aria-hidden="true" />
-                                Reactive em Editar
-                            </span>
+                            <span v-else class="size-8" aria-hidden="true" />
                         </div>
                     </li>
                 </ul>
@@ -503,9 +553,7 @@ const dueCount = computed(
                     /></FormField>
                 </div>
 
-                <div
-                    class="space-y-3 rounded-xl bg-zinc-50 p-4 dark:bg-white/5"
-                >
+                <div class="space-y-3 rounded-xl bg-[var(--ui-head)] p-4">
                     <div
                         v-for="(line, index) in form.lines"
                         :key="index"
@@ -556,7 +604,7 @@ const dueCount = computed(
                             <button
                                 v-if="form.lines.length > 1"
                                 type="button"
-                                class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10"
+                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                 @click="form.lines.splice(index, 1)"
                             >
                                 <span class="sr-only">Remover linha</span>
@@ -567,7 +615,7 @@ const dueCount = computed(
 
                     <button
                         type="button"
-                        class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-700 ring-1 ring-zinc-300 focus-ring transition hover:bg-white dark:text-zinc-200 dark:ring-white/15"
+                        class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line-strong)] focus-ring transition hover:bg-white"
                         @click="form.lines.push(emptyLine())"
                     >
                         <Plus class="size-4" aria-hidden="true" />
@@ -580,7 +628,7 @@ const dueCount = computed(
                 </ToggleSwitch>
 
                 <label
-                    class="flex w-fit items-start gap-3 text-sm text-zinc-700 dark:text-zinc-300"
+                    class="flex w-fit items-start gap-3 text-sm text-[var(--ui-ink-2)]"
                 >
                     <input
                         v-model="form.auto_issue"
@@ -589,9 +637,7 @@ const dueCount = computed(
                     />
                     <span>
                         Autorizar emissão automática por 30 dias
-                        <span
-                            class="block text-xs text-zinc-500 dark:text-zinc-400"
-                        >
+                        <span class="block text-xs text-[var(--ui-ink-3)]">
                             Sem isto fica um rascunho para rever. Com isto o
                             documento é comunicado à AGT sem ninguém confirmar.
                         </span>

@@ -6,16 +6,18 @@ import {
     CircleAlert,
     CircleCheck,
     Info,
-    Trash2,
     TriangleAlert,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import type { Component } from 'vue';
+import AppButton from '@/components/AppButton.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
+import { addDaysToIsoDate, localIsoDate } from '@/lib/dates';
 import {
     withEveryNotificationRead,
     withoutReadNotifications,
@@ -26,6 +28,7 @@ import {
     read as markRead,
     readAll,
 } from '@/routes/notifications';
+import { security as editSecurity } from '@/routes/settings';
 import type { NotificationEntry } from '@/types/notification';
 import type { SelectOption } from '@/types/select';
 
@@ -111,14 +114,12 @@ async function clear(): Promise<void> {
         .delete(clearRead.url(), { preserveScroll: true });
 }
 
-const toneChip: Record<string, string> = {
-    critical:
-        'bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300',
-    warning:
-        'bg-amber-100 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
-    success:
-        'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300',
-    neutral: 'bg-zinc-100 text-zinc-600 dark:bg-white/10 dark:text-zinc-300',
+/** Only a problem or good news carries a colour; the rest is ink. */
+const toneInk: Record<string, string> = {
+    critical: 'text-[var(--ui-critical)]',
+    warning: 'text-[var(--ui-warning)]',
+    success: 'text-[var(--ui-positive)]',
+    neutral: 'text-[var(--ui-ink-3)]',
 };
 
 const toneIcon: Record<string, Component> = {
@@ -128,14 +129,50 @@ const toneIcon: Record<string, Component> = {
     neutral: Info,
 };
 
-const dateFormatter = new Intl.DateTimeFormat('pt-PT', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+const timeFormatter = new Intl.DateTimeFormat('pt-PT', { timeStyle: 'short' });
+const dayFormatter = new Intl.DateTimeFormat('pt-PT', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
 });
 
-function formatDate(value: string | null): string {
-    return value ? dateFormatter.format(new Date(value)) : '—';
+function formatTime(value: string | null): string {
+    return value ? timeFormatter.format(new Date(value)) : '';
 }
+
+function dayLabel(key: string): string {
+    const today = localIsoDate();
+
+    if (key === today) {
+        return 'Hoje';
+    }
+
+    if (key === addDaysToIsoDate(today, -1)) {
+        return 'Ontem';
+    }
+
+    const label = dayFormatter.format(new Date(`${key}T12:00:00`));
+
+    return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** The page of notifications, one group for each day, newest first. */
+const days = computed(() => {
+    const groups = new Map<string, NotificationEntry[]>();
+
+    for (const entry of props.notifications.data) {
+        const key = entry.created_at
+            ? localIsoDate(new Date(entry.created_at))
+            : 'sem-data';
+        groups.set(key, [...(groups.get(key) ?? []), entry]);
+    }
+
+    return [...groups].map(([key, entries]) => ({
+        key,
+        label: key === 'sem-data' ? 'Sem data' : dayLabel(key),
+        entries,
+    }));
+});
 
 /** Laravel emits &laquo;/&raquo; entities for the previous and next links. */
 function decodeEntities(label: string): string {
@@ -151,76 +188,54 @@ function decodeEntities(label: string): string {
     <AppLayout>
         <Head title="Notificações" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="max-w-4xl space-y-6">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
+            <div class="mx-auto max-w-3xl space-y-5">
                 <FlashBanner />
 
-                <header
-                    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+                <PageHeader
+                    eyebrow="O que aconteceu"
+                    title="Notificações"
+                    description="O que aconteceu nesta empresa e na sua conta."
                 >
-                    <div>
-                        <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                            O que aconteceu
-                        </p>
-                        <h1
-                            class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                        >
-                            Notificações
-                        </h1>
-                        <p
-                            class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            Só desta empresa, mais o que diz respeito à conta.
-                            Escolha o que quer receber em
-                            <Link
-                                :href="'/settings/security'"
-                                class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
-                                >Conta e segurança</Link
-                            >.
-                        </p>
-                    </div>
-
-                    <div class="flex shrink-0 items-center gap-2">
-                        <button
+                    <template #actions>
+                        <AppButton
                             v-if="unread > 0"
-                            type="button"
-                            class="rounded-xl px-3 py-2 text-sm font-semibold text-zinc-700 ring-1 ring-zinc-300 focus-ring transition hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5"
+                            variant="outline"
+                            size="sm"
                             @click="markAll"
                         >
                             Marcar todas como lidas
-                        </button>
-                        <button
-                            type="button"
-                            class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                            @click="clear"
-                        >
-                            <Trash2 class="size-4" aria-hidden="true" />
+                        </AppButton>
+                        <AppButton variant="quiet" size="sm" @click="clear">
                             Limpar lidas
-                        </button>
-                    </div>
-                </header>
+                        </AppButton>
+                    </template>
+                </PageHeader>
 
-                <div class="flex flex-wrap items-center gap-3">
+                <div
+                    class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--ui-line)] pb-2"
+                >
                     <div
-                        class="inline-flex rounded-xl bg-zinc-100 p-1 dark:bg-white/5"
+                        class="flex flex-1 items-center gap-0.5"
                         role="group"
                         aria-label="Filtrar por estado"
                     >
                         <button
                             v-for="option in [
-                                { value: 'todas', label: 'Todas' },
+                                { value: 'todas', label: 'Todas', count: 0 },
                                 {
                                     value: 'nao-lidas',
-                                    label: `Por ler${unread > 0 ? ` (${unread})` : ''}`,
+                                    label: 'Por ler',
+                                    count: unread,
                                 },
                             ]"
                             :key="option.value"
                             type="button"
-                            class="rounded-lg px-3 py-1.5 text-sm font-medium focus-ring transition pointer-coarse:min-h-11"
+                            class="inline-flex h-[1.625rem] items-center gap-1.5 rounded-md px-2 text-[0.78125rem] focus-ring transition-colors pointer-coarse:h-9"
                             :class="
                                 filters.estado === option.value
-                                    ? 'bg-white text-zinc-950 shadow-sm dark:bg-white/10 dark:text-white'
-                                    : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
+                                    ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
+                                    : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
                             "
                             :aria-pressed="filters.estado === option.value"
                             @click="
@@ -228,16 +243,21 @@ function decodeEntities(label: string): string {
                             "
                         >
                             {{ option.label }}
+                            <span
+                                v-if="option.count > 0"
+                                class="numeric font-normal text-[var(--ui-ink-3)]"
+                                >{{ option.count }}</span
+                            >
                         </button>
                     </div>
 
-                    <div class="w-full sm:w-64">
-                        <SelectInput
-                            v-model="topicFilter"
-                            :options="topicOptions"
-                            placeholder="Todos os temas"
-                        />
-                    </div>
+                    <SelectInput
+                        v-model="topicFilter"
+                        :options="topicOptions"
+                        placeholder="Todos os temas"
+                        aria-label="Tema"
+                        class="w-44 sm:w-56"
+                    />
                 </div>
 
                 <EmptyState
@@ -251,71 +271,91 @@ function decodeEntities(label: string): string {
                     description="Avisamos quando a AGT responder a um documento, quando uma factura vencer, quando um orçamento for aceite e quando uma avença gerar o documento do período."
                 />
 
-                <ul v-else class="overflow-hidden rounded-2xl surface">
-                    <li
-                        v-for="entry in notifications.data"
-                        :key="entry.id"
-                        class="border-b border-zinc-100 last:border-0 dark:border-white/10"
+                <div v-else class="space-y-6">
+                    <section
+                        v-for="day in days"
+                        :key="day.key"
+                        :aria-labelledby="`day-${day.key}`"
                     >
-                        <button
-                            type="button"
-                            class="flex w-full gap-4 px-5 py-4 text-left focus-ring transition hover:bg-zinc-50 dark:hover:bg-white/5"
-                            :class="
-                                entry.read
-                                    ? ''
-                                    : 'bg-brand-50/40 dark:bg-white/5'
-                            "
-                            @click="open(entry)"
+                        <h2
+                            :id="`day-${day.key}`"
+                            class="px-1 pb-2 text-xs font-medium text-[var(--ui-ink-3)]"
                         >
-                            <span
-                                :class="[
-                                    toneChip[entry.tone] ?? toneChip.neutral,
-                                    'mt-0.5 grid size-9 shrink-0 place-items-center rounded-full',
-                                ]"
-                            >
-                                <component
-                                    :is="toneIcon[entry.tone] ?? Bell"
-                                    class="size-4"
-                                    aria-hidden="true"
-                                />
-                            </span>
-
-                            <span class="min-w-0 flex-1">
-                                <span class="flex items-baseline gap-2">
-                                    <span
-                                        class="min-w-0 flex-1 text-sm font-semibold text-zinc-950 dark:text-white"
-                                        >{{ entry.title }}</span
-                                    >
-                                    <span
-                                        v-if="!entry.read"
-                                        class="mt-1 size-1.5 shrink-0 rounded-full bg-brand-600 dark:bg-accent-400"
-                                        aria-label="Por ler"
+                            {{ day.label }}
+                        </h2>
+                        <ul
+                            class="divide-y divide-[var(--ui-line)] overflow-hidden rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+                        >
+                            <li v-for="entry in day.entries" :key="entry.id">
+                                <button
+                                    type="button"
+                                    class="flex w-full gap-3 px-4 py-3 text-left focus-ring transition-colors hover:bg-[var(--ui-wash)] sm:px-5"
+                                    @click="open(entry)"
+                                >
+                                    <component
+                                        :is="toneIcon[entry.tone] ?? Bell"
+                                        class="mt-0.5 size-4 shrink-0"
+                                        :class="
+                                            toneInk[entry.tone] ??
+                                            toneInk.neutral
+                                        "
+                                        aria-hidden="true"
                                     />
-                                </span>
-                                <span
-                                    class="mt-1 block text-sm/6 text-zinc-600 dark:text-zinc-400"
-                                    >{{ entry.body }}</span
-                                >
-                                <span
-                                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400 dark:text-zinc-500"
-                                >
-                                    <span v-if="entry.topic_label">{{
-                                        entry.topic_label
-                                    }}</span>
-                                    <span class="numeric">{{
-                                        formatDate(entry.created_at)
-                                    }}</span>
-                                </span>
-                            </span>
-                        </button>
-                    </li>
-                </ul>
+
+                                    <span class="min-w-0 flex-1">
+                                        <span class="flex items-baseline gap-3">
+                                            <span
+                                                class="min-w-0 flex-1 text-[0.8125rem] text-[var(--ui-ink)]"
+                                                :class="
+                                                    entry.read
+                                                        ? 'font-medium'
+                                                        : 'font-semibold'
+                                                "
+                                                ><span
+                                                    v-if="!entry.read"
+                                                    class="sr-only"
+                                                    >Por ler. </span
+                                                >{{ entry.title }}</span
+                                            >
+                                            <span
+                                                class="shrink-0 numeric text-xs text-[var(--ui-ink-3)]"
+                                                >{{
+                                                    formatTime(entry.created_at)
+                                                }}</span
+                                            >
+                                        </span>
+                                        <span
+                                            class="mt-0.5 block text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                                            >{{ entry.body }}</span
+                                        >
+                                    </span>
+                                    <span
+                                        class="mt-1.5 size-1.5 shrink-0 rounded-full"
+                                        :class="
+                                            entry.read ? '' : 'bg-accent-400'
+                                        "
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </li>
+                        </ul>
+                    </section>
+
+                    <p class="px-1 text-xs text-[var(--ui-ink-3)]">
+                        Escolha o que quer receber em
+                        <Link
+                            :href="`${editSecurity.url()}#notificacoes`"
+                            class="font-medium text-[var(--ui-ink-2)] underline decoration-[var(--ui-line-strong)] underline-offset-2 focus-ring hover:text-[var(--ui-ink)]"
+                            >Conta e segurança</Link
+                        >.
+                    </p>
+                </div>
 
                 <div
                     v-if="notifications.links.length > 3"
                     class="flex flex-wrap items-center justify-between gap-3"
                 >
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                    <p class="text-xs text-[var(--ui-ink-3)]">
                         {{ notifications.from }}–{{ notifications.to }} de
                         {{ notifications.total }}
                     </p>
@@ -327,8 +367,8 @@ function decodeEntities(label: string): string {
                             :class="[
                                 'rounded-lg px-3 py-1.5 text-sm focus-ring transition',
                                 link.active
-                                    ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
-                                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5',
+                                    ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
+                                    : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]',
                                 link.url === null
                                     ? 'pointer-events-none opacity-40'
                                     : '',

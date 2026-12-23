@@ -5,12 +5,14 @@ const props = withDefaults(
     defineProps<{
         label: string;
         value: string;
+        /** The currency, set quieter than the figure it belongs to. */
+        unit?: string;
         detail?: string;
         /** Previous-period value, in the same unit, to derive the change from. */
         previous?: number;
         current?: number;
-        /** For costs and debts, a rise is not good news. */
-        higherIsBetter?: boolean;
+        /** For debts a rise is not good news; null for tax, which is neither. */
+        higherIsBetter?: boolean | null;
         comparisonLabel?: string;
         tone?: 'neutral' | 'good' | 'warning' | 'critical';
     }>(),
@@ -44,7 +46,11 @@ const change = computed(() => {
 });
 
 const changeIsGood = computed(() => {
-    if (change.value === null || change.value.direction === 'flat') {
+    if (
+        props.higherIsBetter === null ||
+        change.value === null ||
+        change.value.direction === 'flat'
+    ) {
         return null;
     }
 
@@ -74,30 +80,37 @@ const valueTone = computed(
 </script>
 
 <template>
-    <div class="min-w-0 rounded-2xl surface p-3.5 sm:p-4">
-        <p class="text-xs font-medium text-[var(--ui-ink-3)]">{{ label }}</p>
+    <div class="min-w-0 px-4 py-4 sm:px-5">
+        <p class="text-xs text-[var(--ui-ink-2)]">{{ label }}</p>
 
         <!-- Proportional figures on the headline number: tabular digits make a
              large standalone value look loose. -->
         <p
             :class="[
                 valueTone,
-                'mt-1.5 text-lg font-semibold tracking-tight [overflow-wrap:anywhere] lining-nums sm:text-[1.625rem]/8',
+                'mt-1.5 text-lg/6 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] lining-nums sm:text-xl/7',
             ]"
         >
-            {{ value }}
+            {{ value
+            }}<span
+                v-if="unit"
+                class="ms-1 text-xs font-medium tracking-normal text-[var(--ui-ink-3)]"
+                >{{ unit }}</span
+            >
         </p>
 
-        <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p
+            class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-xs text-[var(--ui-ink-3)]"
+        >
             <span
                 v-if="change"
                 :class="[
                     changeIsGood === null
-                        ? 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]'
+                        ? ''
                         : changeIsGood
-                          ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
-                          : 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
-                    'inline-flex h-5 items-center rounded-md px-1.5 text-xs font-medium tabular-nums',
+                          ? 'font-medium text-[var(--ui-positive)]'
+                          : 'font-medium text-[var(--ui-critical)]',
+                    'tabular-nums',
                 ]"
             >
                 <span v-if="change.direction !== 'flat'" class="sr-only">{{
@@ -106,23 +119,20 @@ const valueTone = computed(
                 {{ changeText }}
             </span>
 
-            <span
-                v-else-if="previous !== undefined && current !== undefined"
-                class="text-xs text-[var(--ui-ink-3)]"
-            >
+            <span v-else-if="previous !== undefined && current !== undefined">
                 {{ current > 0 ? 'novo neste período' : 'sem movimento' }}
             </span>
 
+            <!-- The page says once what the figures are held against; a screen
+                 reader still hears it with each one. -->
             <span
                 v-if="comparisonLabel && (change || previous !== undefined)"
-                class="text-xs text-[var(--ui-ink-3)]"
+                class="sr-only"
             >
-                vs {{ comparisonLabel.toLowerCase() }}
+                face a {{ comparisonLabel.toLowerCase() }}
             </span>
 
-            <span v-if="detail" class="text-xs text-[var(--ui-ink-3)]">
-                {{ detail }}
-            </span>
-        </div>
+            <span v-if="detail">{{ detail }}</span>
+        </p>
     </div>
 </template>

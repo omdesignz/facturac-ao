@@ -78,3 +78,16 @@ test('mobile assignment respects the previous agreed list and current company', 
     $this->putJson($url, $add)->assertForbidden();
     $this->getJson($this->detail)->assertOk()->assertJsonPath('data.can_manage', false);
 });
+
+test('mobile items and customers in a table can be searched without leaking other matches', function () {
+    $this->item->update(['name' => 'Farinha de milho', 'code' => 'FAR-01']);
+    $rice = posItem($this->company, ['name' => 'Arroz agulha', 'code' => 'ARR-02', 'is_active' => true]);
+    $this->client->update(['name' => 'Padaria Central']);
+    $entity = $this->company['legalEntity'];
+    Customer::factory()->create(['workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id, 'name' => 'Mercado Novo']);
+
+    $this->getJson($this->detail.'/items?q=ARROZ')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.catalogue_item', $rice->public_id);
+    $this->getJson($this->detail.'/items?q=far-01')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.catalogue_item', $this->item->public_id);
+    $this->getJson($this->detail.'/customers?scope=all&q=padaria')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.public_id', $this->client->public_id);
+    $this->getJson($this->detail.'/customers?q=padaria')->assertOk()->assertJsonPath('meta.total', 0);
+});
