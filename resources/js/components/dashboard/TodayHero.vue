@@ -122,7 +122,15 @@ const points = computed(() =>
                 </div>
             </div>
 
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 max-sm:w-full">
+                <span
+                    v-if="billedBefore > 0"
+                    class="me-3 flex items-center gap-2 text-xs text-[var(--ui-ink-3)] max-sm:order-last max-sm:ms-auto max-sm:me-0"
+                    ><span
+                        class="h-0.5 w-3.5 rounded-full bg-[var(--viz-comparison)]"
+                        aria-hidden="true"
+                    />Período anterior</span
+                >
                 <div
                     role="group"
                     aria-label="Período do gráfico"

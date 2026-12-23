@@ -241,7 +241,7 @@ const card =
     'rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]';
 const cardTitle = 'text-sm font-semibold text-[var(--ui-ink)]';
 const tableHead =
-    'border-y border-[var(--ui-line)] px-3 py-2 text-xs font-medium text-[var(--ui-ink-3)]';
+    'border-y border-[var(--ui-line)] whitespace-nowrap px-3 py-2 text-xs font-medium text-[var(--ui-ink-3)]';
 const tableCell = 'border-b border-[var(--ui-line)] px-3 numeric';
 
 const canPrepareDocuments = useCanPrepareDocuments();
@@ -363,13 +363,15 @@ const figures = computed<HeroFigure[]>(() => {
                 :format-amount="formatAmount"
             />
 
-            <div class="flex flex-wrap gap-4">
+            <div
+                class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+            >
                 <section
                     v-if="setupIncomplete"
                     aria-labelledby="setup-title"
                     :class="[
                         card,
-                        'flex min-w-0 flex-[999_1_33.75rem] flex-col gap-4 px-5 pt-[1.125rem] pb-5 max-sm:flex-none',
+                        'flex min-w-0 flex-col gap-4 px-5 pt-[1.125rem] pb-5',
                     ]"
                 >
                     <div class="flex items-start gap-4">
@@ -465,7 +467,7 @@ const figures = computed<HeroFigure[]>(() => {
                     v-else-if="!focus"
                     :class="[
                         card,
-                        'grid min-w-0 flex-[999_1_33.75rem] place-items-center px-6 py-12 text-center max-sm:flex-none',
+                        'grid min-w-0 place-items-center px-6 py-12 text-center',
                     ]"
                 >
                     <div class="max-w-md">
@@ -500,36 +502,349 @@ const figures = computed<HeroFigure[]>(() => {
                         </div>
                     </div>
                 </section>
-                <DocumentBalanceOverview
-                    v-if="showFigures && focus && documentOverview"
-                    class="flex-[1.5_1_33.75rem]"
-                    :summary="documentOverview"
-                    :period="monthLabel"
-                    :href="
-                        documentsIndex.url({
-                            query: {
-                                from: documentOverview.from,
-                                to: documentOverview.to,
-                            },
-                        })
-                    "
-                />
-                <TodayDecisions
-                    class="flex-[1_1_21.25rem]"
-                    :decisions="decisions"
-                    :currency-label="currencyLabel"
-                    :format-amount="formatAmount"
-                    @remind="openReminder"
-                />
-            </div>
+                <div v-else class="flex min-w-0 flex-col gap-4">
+                    <TodayDecisions
+                        :decisions="decisions"
+                        :currency-label="currencyLabel"
+                        :format-amount="formatAmount"
+                        @remind="openReminder"
+                    />
+                    <DocumentBalanceOverview
+                        v-if="documentOverview"
+                        :summary="documentOverview"
+                        :period="monthLabel"
+                        :href="
+                            documentsIndex.url({
+                                query: {
+                                    from: documentOverview.from,
+                                    to: documentOverview.to,
+                                },
+                            })
+                        "
+                    />
+                    <details
+                        v-if="showFigures"
+                        class="group/statement overflow-clip rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+                    >
+                        <summary
+                            class="flex cursor-pointer items-center justify-between gap-3 px-5 py-4 text-sm font-semibold focus-ring hover:bg-[var(--ui-head)] active:bg-[var(--ui-wash)]"
+                        >
+                            Extracto de clientes
+                            <ChevronDown
+                                class="size-4 text-[var(--ui-ink-3)] transition-transform group-open/statement:rotate-180"
+                                aria-hidden="true"
+                            />
+                        </summary>
+                        <section
+                            aria-labelledby="owe-title"
+                            :class="['min-w-0 overflow-clip']"
+                        >
+                            <div
+                                class="flex items-center px-[1.125rem] pt-4 pb-3"
+                            >
+                                <h2
+                                    id="owe-title"
+                                    :class="[cardTitle, 'flex-1']"
+                                >
+                                    Quem me deve
+                                </h2>
+                                <Link
+                                    :href="debtsIndex.url()"
+                                    class="inline-flex items-center gap-1 rounded text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
+                                    >Ver tudo<ChevronRight
+                                        class="size-3.5"
+                                        aria-hidden="true"
+                                /></Link>
+                            </div>
 
-            <div v-if="showFigures && focus" class="flex flex-wrap gap-4">
+                            <div
+                                v-if="collections === undefined"
+                                class="flex flex-col border-t border-[var(--ui-line)]"
+                                aria-hidden="true"
+                            >
+                                <div
+                                    v-for="row in 4"
+                                    :key="row"
+                                    class="flex h-12 items-center gap-3 border-b border-[var(--ui-line)] px-[1.125rem] last:border-b-0"
+                                >
+                                    <span
+                                        class="size-6 animate-pulse rounded-full bg-[var(--ui-well)]"
+                                    />
+                                    <span
+                                        class="h-3 w-40 animate-pulse rounded bg-[var(--ui-well)]"
+                                    />
+                                    <span class="flex-1" />
+                                    <span
+                                        class="h-3 w-20 animate-pulse rounded bg-[var(--ui-well)]"
+                                    />
+                                </div>
+                            </div>
+
+                            <p
+                                v-else-if="
+                                    !collections ||
+                                    collections.customer_count === 0
+                                "
+                                class="border-t border-[var(--ui-line)] px-[1.125rem] py-5 text-[0.8125rem] text-[var(--ui-ink-3)]"
+                            >
+                                Nenhum cliente em dívida neste momento.
+                            </p>
+
+                            <table
+                                v-else
+                                class="w-full border-collapse text-[0.8125rem]"
+                            >
+                                <thead class="bg-[var(--ui-head)]">
+                                    <tr class="text-end">
+                                        <th
+                                            scope="col"
+                                            :class="[
+                                                tableHead,
+                                                'ps-[1.125rem] text-start',
+                                            ]"
+                                        >
+                                            Cliente
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            :class="[
+                                                tableHead,
+                                                'max-md:hidden',
+                                            ]"
+                                        >
+                                            A vencer
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            :class="[
+                                                tableHead,
+                                                'max-md:hidden',
+                                            ]"
+                                        >
+                                            1–30 dias
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            :class="[
+                                                tableHead,
+                                                'max-md:hidden',
+                                            ]"
+                                        >
+                                            31–60 dias
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            :class="[
+                                                tableHead,
+                                                'max-md:hidden',
+                                            ]"
+                                        >
+                                            Mais de 60
+                                        </th>
+                                        <th scope="col" :class="tableHead">
+                                            Total
+                                        </th>
+                                        <th
+                                            v-if="canRemindCustomers"
+                                            scope="col"
+                                            :class="[
+                                                tableHead,
+                                                'w-[4.75rem] pe-3',
+                                            ]"
+                                        >
+                                            <span class="sr-only"
+                                                >Lembrete</span
+                                            >
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr
+                                        v-for="customer in collections.customers"
+                                        :key="
+                                            customer.customer_public_id ??
+                                            customer.name
+                                        "
+                                        class="group/row text-end hover:bg-[var(--ui-wash)]"
+                                    >
+                                        <td
+                                            class="h-12 border-b border-[var(--ui-line)] ps-[1.125rem] pe-3 text-start group-last/row:border-b-0"
+                                        >
+                                            <component
+                                                :is="
+                                                    customer.customer_public_id
+                                                        ? Link
+                                                        : 'span'
+                                                "
+                                                :href="
+                                                    customer.customer_public_id
+                                                        ? customerShow.url(
+                                                              customer.customer_public_id,
+                                                          )
+                                                        : undefined
+                                                "
+                                                class="flex min-w-0 items-center gap-2.5 rounded focus-ring"
+                                            >
+                                                <span
+                                                    class="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--ui-well)] text-[0.59375rem] font-bold text-[var(--ui-ink-2)]"
+                                                    aria-hidden="true"
+                                                    >{{
+                                                        initials(customer.name)
+                                                    }}</span
+                                                >
+                                                <span
+                                                    class="truncate font-[550] text-[var(--ui-ink)]"
+                                                    >{{ customer.name }}</span
+                                                >
+                                            </component>
+                                        </td>
+                                        <td
+                                            :class="[
+                                                tableCell,
+                                                'text-[var(--ui-ink-2)] group-last/row:border-b-0 max-md:hidden',
+                                            ]"
+                                        >
+                                            {{
+                                                bucket(customer, 'current')
+                                                    ? formatAmount(
+                                                          bucket(
+                                                              customer,
+                                                              'current',
+                                                          ),
+                                                      )
+                                                    : '—'
+                                            }}
+                                        </td>
+                                        <td
+                                            :class="[
+                                                tableCell,
+                                                'group-last/row:border-b-0 max-md:hidden',
+                                                bucket(customer, 'd1_30')
+                                                    ? 'text-[var(--ui-gold-ink)]'
+                                                    : 'text-[var(--ui-ink-3)]',
+                                            ]"
+                                        >
+                                            {{
+                                                bucket(customer, 'd1_30')
+                                                    ? formatAmount(
+                                                          bucket(
+                                                              customer,
+                                                              'd1_30',
+                                                          ),
+                                                      )
+                                                    : '—'
+                                            }}
+                                        </td>
+                                        <td
+                                            :class="[
+                                                tableCell,
+                                                'group-last/row:border-b-0 max-md:hidden',
+                                                bucket(customer, 'd31_60')
+                                                    ? 'text-[var(--ui-warning)]'
+                                                    : 'text-[var(--ui-ink-3)]',
+                                            ]"
+                                        >
+                                            {{
+                                                bucket(customer, 'd31_60')
+                                                    ? formatAmount(
+                                                          bucket(
+                                                              customer,
+                                                              'd31_60',
+                                                          ),
+                                                      )
+                                                    : '—'
+                                            }}
+                                        </td>
+                                        <td
+                                            :class="[
+                                                tableCell,
+                                                'group-last/row:border-b-0 max-md:hidden',
+                                                bucket(
+                                                    customer,
+                                                    'd61_90',
+                                                    'd90_plus',
+                                                )
+                                                    ? 'text-[var(--ui-critical)]'
+                                                    : 'text-[var(--ui-ink-3)]',
+                                            ]"
+                                        >
+                                            {{
+                                                bucket(
+                                                    customer,
+                                                    'd61_90',
+                                                    'd90_plus',
+                                                )
+                                                    ? formatAmount(
+                                                          bucket(
+                                                              customer,
+                                                              'd61_90',
+                                                              'd90_plus',
+                                                          ),
+                                                      )
+                                                    : '—'
+                                            }}
+                                        </td>
+                                        <td
+                                            :class="[
+                                                tableCell,
+                                                'font-semibold text-[var(--ui-ink)] group-last/row:border-b-0',
+                                                canRemindCustomers
+                                                    ? ''
+                                                    : 'pe-[1.125rem]',
+                                            ]"
+                                        >
+                                            {{
+                                                formatAmount(
+                                                    customer.outstanding_minor,
+                                                )
+                                            }}
+                                        </td>
+                                        <td
+                                            v-if="canRemindCustomers"
+                                            class="border-b border-[var(--ui-line)] pe-3 group-last/row:border-b-0"
+                                        >
+                                            <button
+                                                v-if="
+                                                    customer.customer_public_id &&
+                                                    customer.overdue_minor >
+                                                        0 &&
+                                                    !customer.recently_reminded
+                                                "
+                                                type="button"
+                                                class="group/remind relative ms-auto grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] opacity-0 focus-ring group-hover/row:opacity-100 hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink)] focus-visible:opacity-100 pointer-coarse:opacity-100"
+                                                :aria-label="`Preparar lembrete para ${customer.name}`"
+                                                @click="
+                                                    openReminder({
+                                                        public_id:
+                                                            customer.customer_public_id,
+                                                        name: customer.name,
+                                                    })
+                                                "
+                                            >
+                                                <Mail
+                                                    class="size-[0.9375rem]"
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            <span
+                                                v-else-if="
+                                                    customer.recently_reminded
+                                                "
+                                                class="block text-end text-[0.6875rem] text-[var(--ui-ink-3)]"
+                                                >Lembrado</span
+                                            >
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </section>
+                    </details>
+                </div>
+
                 <section
+                    v-if="showFigures && focus"
                     aria-labelledby="activity-title"
-                    :class="[
-                        card,
-                        'flex-[1_1_21.25rem] px-[1.125rem] pt-4 pb-1.5',
-                    ]"
+                    :class="[card, 'px-[1.125rem] pt-4 pb-1.5']"
                 >
                     <h2 id="activity-title" :class="[cardTitle, 'mbe-3']">
                         Actividade
@@ -564,18 +879,23 @@ const figures = computed<HeroFigure[]>(() => {
                                 />
                             </span>
                             <span
-                                class="flex min-w-0 flex-1 flex-col gap-0.5 pbe-3.5"
+                                class="flex min-w-0 flex-1 flex-col gap-0.5 pbe-4"
                             >
                                 <component
                                     :is="entry.url ? Link : 'span'"
                                     :href="entry.url ?? undefined"
-                                    class="rounded text-[0.8125rem]/[1.4] text-[var(--ui-ink)]"
+                                    class="rounded text-[0.8125rem]/[1.4] font-[550] text-[var(--ui-ink)]"
                                     :class="
                                         entry.url
                                             ? 'focus-ring hover:underline hover:decoration-[var(--ui-line-strong)] hover:underline-offset-2'
                                             : ''
                                     "
                                     >{{ entry.title }}</component
+                                >
+                                <span
+                                    v-if="entry.body"
+                                    class="line-clamp-2 text-xs/[1.45] text-[var(--ui-ink-2)]"
+                                    >{{ entry.body }}</span
                                 >
                                 <span
                                     class="text-[0.71875rem] text-[var(--ui-ink-3)] first-letter:uppercase"
@@ -585,274 +905,15 @@ const figures = computed<HeroFigure[]>(() => {
                         </li>
                     </ol>
                 </section>
+                <TodayDecisions
+                    v-else
+                    :decisions="decisions"
+                    :currency-label="currencyLabel"
+                    :format-amount="formatAmount"
+                    @remind="openReminder"
+                />
             </div>
 
-            <details
-                v-if="showFigures"
-                class="overflow-clip rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
-            >
-                <summary
-                    class="flex cursor-pointer items-center justify-between gap-3 p-5 text-sm font-semibold focus-ring hover:bg-[var(--ui-head)] active:bg-[var(--ui-wash)]"
-                >
-                    Extracto de clientes
-                    <ChevronDown class="size-4" aria-hidden="true" />
-                </summary>
-                <section
-                    aria-labelledby="owe-title"
-                    :class="[
-                        'min-w-0 flex-[999_1_33.75rem] overflow-clip max-sm:flex-none',
-                    ]"
-                >
-                    <div class="flex items-center px-[1.125rem] pt-4 pb-3">
-                        <h2 id="owe-title" :class="[cardTitle, 'flex-1']">
-                            Quem me deve
-                        </h2>
-                        <Link
-                            :href="debtsIndex.url()"
-                            class="inline-flex items-center gap-1 rounded text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
-                            >Ver tudo<ChevronRight
-                                class="size-3.5"
-                                aria-hidden="true"
-                        /></Link>
-                    </div>
-
-                    <div
-                        v-if="collections === undefined"
-                        class="flex flex-col border-t border-[var(--ui-line)]"
-                        aria-hidden="true"
-                    >
-                        <div
-                            v-for="row in 4"
-                            :key="row"
-                            class="flex h-12 items-center gap-3 border-b border-[var(--ui-line)] px-[1.125rem] last:border-b-0"
-                        >
-                            <span
-                                class="size-6 animate-pulse rounded-full bg-[var(--ui-well)]"
-                            />
-                            <span
-                                class="h-3 w-40 animate-pulse rounded bg-[var(--ui-well)]"
-                            />
-                            <span class="flex-1" />
-                            <span
-                                class="h-3 w-20 animate-pulse rounded bg-[var(--ui-well)]"
-                            />
-                        </div>
-                    </div>
-
-                    <p
-                        v-else-if="
-                            !collections || collections.customer_count === 0
-                        "
-                        class="border-t border-[var(--ui-line)] px-[1.125rem] py-5 text-[0.8125rem] text-[var(--ui-ink-3)]"
-                    >
-                        Nenhum cliente em dívida neste momento.
-                    </p>
-
-                    <table
-                        v-else
-                        class="w-full border-collapse text-[0.8125rem]"
-                    >
-                        <thead class="bg-[var(--ui-head)]">
-                            <tr class="text-end">
-                                <th
-                                    scope="col"
-                                    :class="[
-                                        tableHead,
-                                        'ps-[1.125rem] text-start',
-                                    ]"
-                                >
-                                    Cliente
-                                </th>
-                                <th
-                                    scope="col"
-                                    :class="[tableHead, 'max-md:hidden']"
-                                >
-                                    A vencer
-                                </th>
-                                <th
-                                    scope="col"
-                                    :class="[tableHead, 'max-md:hidden']"
-                                >
-                                    1–30 dias
-                                </th>
-                                <th
-                                    scope="col"
-                                    :class="[tableHead, 'max-md:hidden']"
-                                >
-                                    31–60 dias
-                                </th>
-                                <th
-                                    scope="col"
-                                    :class="[tableHead, 'max-md:hidden']"
-                                >
-                                    Mais de 60
-                                </th>
-                                <th scope="col" :class="tableHead">Total</th>
-                                <th
-                                    v-if="canRemindCustomers"
-                                    scope="col"
-                                    :class="[tableHead, 'w-[4.75rem] pe-3']"
-                                >
-                                    <span class="sr-only">Lembrete</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="customer in collections.customers"
-                                :key="
-                                    customer.customer_public_id ?? customer.name
-                                "
-                                class="group/row text-end hover:bg-[var(--ui-wash)]"
-                            >
-                                <td
-                                    class="h-12 border-b border-[var(--ui-line)] ps-[1.125rem] pe-3 text-start group-last/row:border-b-0"
-                                >
-                                    <component
-                                        :is="
-                                            customer.customer_public_id
-                                                ? Link
-                                                : 'span'
-                                        "
-                                        :href="
-                                            customer.customer_public_id
-                                                ? customerShow.url(
-                                                      customer.customer_public_id,
-                                                  )
-                                                : undefined
-                                        "
-                                        class="flex min-w-0 items-center gap-2.5 rounded focus-ring"
-                                    >
-                                        <span
-                                            class="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--ui-well)] text-[0.59375rem] font-bold text-[var(--ui-ink-2)]"
-                                            aria-hidden="true"
-                                            >{{ initials(customer.name) }}</span
-                                        >
-                                        <span
-                                            class="truncate font-[550] text-[var(--ui-ink)]"
-                                            >{{ customer.name }}</span
-                                        >
-                                    </component>
-                                </td>
-                                <td
-                                    :class="[
-                                        tableCell,
-                                        'text-[var(--ui-ink-2)] group-last/row:border-b-0 max-md:hidden',
-                                    ]"
-                                >
-                                    {{
-                                        bucket(customer, 'current')
-                                            ? formatAmount(
-                                                  bucket(customer, 'current'),
-                                              )
-                                            : '—'
-                                    }}
-                                </td>
-                                <td
-                                    :class="[
-                                        tableCell,
-                                        'group-last/row:border-b-0 max-md:hidden',
-                                        bucket(customer, 'd1_30')
-                                            ? 'text-[var(--ui-gold-ink)]'
-                                            : 'text-[var(--ui-ink-3)]',
-                                    ]"
-                                >
-                                    {{
-                                        bucket(customer, 'd1_30')
-                                            ? formatAmount(
-                                                  bucket(customer, 'd1_30'),
-                                              )
-                                            : '—'
-                                    }}
-                                </td>
-                                <td
-                                    :class="[
-                                        tableCell,
-                                        'group-last/row:border-b-0 max-md:hidden',
-                                        bucket(customer, 'd31_60')
-                                            ? 'text-[var(--ui-warning)]'
-                                            : 'text-[var(--ui-ink-3)]',
-                                    ]"
-                                >
-                                    {{
-                                        bucket(customer, 'd31_60')
-                                            ? formatAmount(
-                                                  bucket(customer, 'd31_60'),
-                                              )
-                                            : '—'
-                                    }}
-                                </td>
-                                <td
-                                    :class="[
-                                        tableCell,
-                                        'group-last/row:border-b-0 max-md:hidden',
-                                        bucket(customer, 'd61_90', 'd90_plus')
-                                            ? 'text-[var(--ui-critical)]'
-                                            : 'text-[var(--ui-ink-3)]',
-                                    ]"
-                                >
-                                    {{
-                                        bucket(customer, 'd61_90', 'd90_plus')
-                                            ? formatAmount(
-                                                  bucket(
-                                                      customer,
-                                                      'd61_90',
-                                                      'd90_plus',
-                                                  ),
-                                              )
-                                            : '—'
-                                    }}
-                                </td>
-                                <td
-                                    :class="[
-                                        tableCell,
-                                        'font-semibold text-[var(--ui-ink)] group-last/row:border-b-0',
-                                        canRemindCustomers
-                                            ? ''
-                                            : 'pe-[1.125rem]',
-                                    ]"
-                                >
-                                    {{
-                                        formatAmount(customer.outstanding_minor)
-                                    }}
-                                </td>
-                                <td
-                                    v-if="canRemindCustomers"
-                                    class="border-b border-[var(--ui-line)] pe-3 group-last/row:border-b-0"
-                                >
-                                    <button
-                                        v-if="
-                                            customer.customer_public_id &&
-                                            customer.overdue_minor > 0 &&
-                                            !customer.recently_reminded
-                                        "
-                                        type="button"
-                                        class="group/remind relative ms-auto grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] opacity-0 focus-ring group-hover/row:opacity-100 hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink)] focus-visible:opacity-100 pointer-coarse:opacity-100"
-                                        :aria-label="`Preparar lembrete para ${customer.name}`"
-                                        @click="
-                                            openReminder({
-                                                public_id:
-                                                    customer.customer_public_id,
-                                                name: customer.name,
-                                            })
-                                        "
-                                    >
-                                        <Mail
-                                            class="size-[0.9375rem]"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                    <span
-                                        v-else-if="customer.recently_reminded"
-                                        class="block text-end text-[0.6875rem] text-[var(--ui-ink-3)]"
-                                        >Lembrado</span
-                                    >
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </section>
-            </details>
             <p
                 v-if="showFigures"
                 class="max-w-3xl text-xs/5 text-[var(--ui-ink-3)]"

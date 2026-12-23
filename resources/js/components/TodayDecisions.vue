@@ -74,7 +74,7 @@ const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
 <template>
     <section
         aria-labelledby="decisions-title"
-        class="flex min-w-0 flex-col self-start rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+        class="flex min-w-0 flex-col rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
     >
         <div class="flex items-center gap-2 px-[1.125rem] pt-4 pb-2.5">
             <h2

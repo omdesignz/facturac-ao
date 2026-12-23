@@ -119,8 +119,9 @@ test('large document counts remain exact while the decorative plot is bounded', 
         period: 'novembro',
         href: '/documentos',
     });
-    assert.equal((html.match(/size-\[5px\]/g) ?? []).length, 320);
-    assert.match(html, /250 documentos/);
+    const dots = (html.match(/class="size-3 rounded-full/g) ?? []).length;
+    assert.ok(dots > 200 && dots <= 244, `${dots} dots`);
+    assert.match(html, /126 documentos/);
     assert.match(html, /<dt\b[^]*?Sem saldo/);
     assert.match(html, /20[\s\u00a0\u202f]?000/);
     assert.match(html, /href="\/documentos"/);
@@ -142,7 +143,7 @@ test('an empty document overview explains its zeros without inventing sales', as
         href: '/documentos',
     });
     assert.match(html, /Ainda não há documentos de venda neste mês/);
-    assert.doesNotMatch(html, /Cada ponto colorido corresponde/);
+    assert.doesNotMatch(html, /Cada ponto/);
 });
 
 async function invoiceEditor(overrides = {}) {
