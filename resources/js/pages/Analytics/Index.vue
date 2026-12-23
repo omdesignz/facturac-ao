@@ -284,7 +284,7 @@ const submissionHealth = computed(() => [
                      return will say. Hairlines come from the gaps. -->
                 <section
                     aria-label="Recebimentos e imposto"
-                    class="overflow-clip rounded-2xl surface"
+                    class="overflow-clip rounded-xl surface"
                 >
                     <div
                         class="grid grid-cols-2 gap-px bg-[var(--ui-line)] lg:grid-cols-3 [&>*]:bg-[var(--surface-raised)]"
@@ -384,7 +384,7 @@ const submissionHealth = computed(() => [
                             />
                         </ChartFrame>
                         <section
-                            class="viz flex grow flex-col overflow-clip rounded-2xl surface"
+                            class="viz flex grow flex-col overflow-clip rounded-xl surface"
                         >
                             <header class="px-5 pt-5">
                                 <h2

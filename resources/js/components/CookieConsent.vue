@@ -67,7 +67,7 @@ function saveSelection(): void {
             >
                 <div class="flex items-start gap-3">
                     <span
-                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 max-sm:hidden dark:bg-accent-400/10 dark:text-accent-300"
+                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)] max-sm:hidden"
                     >
                         <Cookie class="size-5" aria-hidden="true" />
                     </span>
@@ -86,7 +86,7 @@ function saveSelection(): void {
                             nenhum é de publicidade.
                             <Link
                                 href="/cookies"
-                                class="font-medium text-brand-700 underline underline-offset-4 dark:text-accent-300"
+                                class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                             >
                                 Ler a política
                             </Link>

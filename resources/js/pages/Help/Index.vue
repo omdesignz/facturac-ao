@@ -123,7 +123,7 @@ const whatsappHref = computed(
 
                 <Link
                     :href="userGuideIndex.url()"
-                    class="flex flex-wrap items-center gap-4 rounded-2xl surface p-5 focus-ring active:opacity-75"
+                    class="flex flex-wrap items-center gap-4 rounded-xl surface p-5 focus-ring active:opacity-75"
                 >
                     <BookOpen
                         class="size-7 text-accent-600 dark:text-accent-300"
@@ -142,10 +142,10 @@ const whatsappHref = computed(
                 <section class="grid gap-4 sm:grid-cols-3">
                     <a
                         :href="`mailto:${channels.support_email}`"
-                        class="rounded-2xl surface p-4 focus-ring transition hover:shadow-md"
+                        class="rounded-xl surface p-4 focus-ring transition hover:shadow-md"
                     >
                         <Mail
-                            class="size-5 text-brand-700 dark:text-accent-300"
+                            class="size-5 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                         <p
@@ -162,10 +162,10 @@ const whatsappHref = computed(
 
                     <a
                         :href="`tel:${channels.support_phone.replace(/\s/g, '')}`"
-                        class="rounded-2xl surface p-4 focus-ring transition hover:shadow-md"
+                        class="rounded-xl surface p-4 focus-ring transition hover:shadow-md"
                     >
                         <Phone
-                            class="size-5 text-brand-700 dark:text-accent-300"
+                            class="size-5 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                         <p
@@ -182,10 +182,10 @@ const whatsappHref = computed(
                         :href="whatsappHref"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="rounded-2xl surface p-4 focus-ring transition hover:shadow-md"
+                        class="rounded-xl surface p-4 focus-ring transition hover:shadow-md"
                     >
                         <MessageSquareWarning
-                            class="size-5 text-brand-700 dark:text-accent-300"
+                            class="size-5 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                         <p
@@ -206,7 +206,7 @@ const whatsappHref = computed(
                     {{ channels.support_hours }}
                 </p>
 
-                <section class="overflow-hidden rounded-2xl surface">
+                <section class="overflow-hidden rounded-xl surface">
                     <header class="border-b border-[var(--ui-line)] p-5">
                         <h2
                             class="text-base font-semibold text-[var(--ui-ink)]"
@@ -246,7 +246,7 @@ const whatsappHref = computed(
                     </div>
                 </section>
 
-                <section class="overflow-hidden rounded-2xl surface">
+                <section class="overflow-hidden rounded-xl surface">
                     <header class="border-b border-[var(--ui-line)] p-5">
                         <h2
                             class="text-base font-semibold text-[var(--ui-ink)]"
@@ -357,7 +357,7 @@ const whatsappHref = computed(
 
                 <section
                     v-if="complaints.length > 0"
-                    class="overflow-hidden rounded-2xl surface"
+                    class="overflow-hidden rounded-xl surface"
                 >
                     <header class="border-b border-[var(--ui-line)] p-5">
                         <h2
@@ -433,7 +433,7 @@ const whatsappHref = computed(
                                 :href="consumerAuthority.url"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="font-medium text-brand-700 underline underline-offset-4 dark:text-accent-300"
+                                class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                                 >{{ consumerAuthority.url }}</a
                             >, {{ consumerAuthority.phone }}.
                         </p>
@@ -447,7 +447,7 @@ const whatsappHref = computed(
                             Questões sobre dados pessoais:
                             <a
                                 :href="`mailto:${channels.privacy_email}`"
-                                class="font-medium text-brand-700 underline underline-offset-4 dark:text-accent-300"
+                                class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                                 >{{ channels.privacy_email }}</a
                             >
                             <Link

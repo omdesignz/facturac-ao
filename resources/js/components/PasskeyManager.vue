@@ -138,13 +138,13 @@ async function remove(passkey: Passkey): Promise<void> {
 </script>
 
 <template>
-    <section class="overflow-clip rounded-2xl surface">
+    <section class="overflow-clip rounded-xl surface">
         <div
-            class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
+            class="flex items-start justify-between gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
         >
             <div class="flex gap-4">
                 <span
-                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                 >
                     <Fingerprint class="size-5" aria-hidden="true" />
                 </span>
@@ -159,6 +159,7 @@ async function remove(passkey: Passkey): Promise<void> {
                 </div>
             </div>
             <StatusBadge
+                class="shrink-0"
                 :label="
                     props.passkeys.length > 0
                         ? `${props.passkeys.length} ${props.passkeys.length === 1 ? 'registada' : 'registadas'}`
@@ -202,7 +203,7 @@ async function remove(passkey: Passkey): Promise<void> {
                     <button
                         type="button"
                         :aria-label="`Remover a passkey ${passkey.name}`"
-                        class="tap-target inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-rose-700 focus-ring transition hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-400/10"
+                        class="tap-target inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[var(--ui-critical)] focus-ring transition hover:bg-[var(--ui-critical-wash)] disabled:opacity-50"
                         :disabled="deletingId === passkey.id"
                         @click="remove(passkey)"
                     >

@@ -543,7 +543,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                         :disabled="readOnly || recovery.pending.value !== null"
                         class="space-y-6"
                     >
-                        <section class="rounded-2xl surface p-5">
+                        <section class="rounded-xl surface p-5">
                             <SectionHeading :icon="UserRound">
                                 Cliente e validade
                                 <template #description
@@ -624,7 +624,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                             </div>
                         </section>
 
-                        <section class="overflow-hidden rounded-2xl surface">
+                        <section class="overflow-hidden rounded-xl surface">
                             <header
                                 class="flex items-center justify-between border-b border-[var(--ui-line)] p-5"
                             >
@@ -834,7 +834,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         </div>
                                         <button
                                             type="button"
-                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                             @click="removeLine(index)"
                                         >
                                             <span class="sr-only"
@@ -914,7 +914,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                             </div>
                         </section>
 
-                        <section class="rounded-2xl surface p-5">
+                        <section class="rounded-xl surface p-5">
                             <label for="quote-notes" class="field-label"
                                 >Notas
                                 <span class="text-[var(--ui-ink-3)]"

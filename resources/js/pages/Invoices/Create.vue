@@ -2816,7 +2816,7 @@ function confirmIssue(): void {
                                     <button
                                         :id="`remove-settlement-${index}`"
                                         type="button"
-                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] sm:justify-self-auto"
                                         @click="removeSettlement(index)"
                                     >
                                         <span class="sr-only"
@@ -3036,7 +3036,7 @@ function confirmIssue(): void {
                                             :id="`leave-out-credit-line-${row.guide.line_number}`"
                                             type="button"
                                             :disabled="form.lines.length === 1"
-                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-25 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] disabled:cursor-not-allowed disabled:opacity-25"
                                             :title="
                                                 form.lines.length === 1
                                                     ? 'A nota precisa de pelo menos uma linha.'
@@ -3208,7 +3208,7 @@ function confirmIssue(): void {
                                             :id="`mobile-remove-line-${line.key}`"
                                             type="button"
                                             :disabled="form.lines.length === 1"
-                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-25 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] disabled:cursor-not-allowed disabled:opacity-25"
                                             @click="removeLine(index)"
                                         >
                                             <span class="sr-only"
@@ -4300,7 +4300,7 @@ function confirmIssue(): void {
                                     <button
                                         :id="`remove-withholding-${index}`"
                                         type="button"
-                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] sm:justify-self-auto"
                                         @click="removeWithholding(index)"
                                     >
                                         <span class="sr-only"

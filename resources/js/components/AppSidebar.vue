@@ -521,7 +521,7 @@ const tooltip =
                     :class="[
                         'absolute end-1.5 bottom-1.5 size-2 rounded-full shadow-[0_0_0_2px_var(--surface-side)]',
                         agt.verified
-                            ? 'bg-emerald-600 dark:bg-emerald-400'
+                            ? 'bg-[var(--ui-positive)]'
                             : 'bg-accent-400',
                     ]"
                     aria-hidden="true"

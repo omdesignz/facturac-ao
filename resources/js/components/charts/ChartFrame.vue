@@ -24,7 +24,7 @@ const showTable = ref(false);
 </script>
 
 <template>
-    <section class="viz overflow-clip rounded-2xl surface">
+    <section class="viz overflow-clip rounded-xl surface">
         <header
             class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5"
         >

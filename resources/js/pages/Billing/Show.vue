@@ -561,7 +561,7 @@ function submitCheckout(): void {
 
                 <section
                     v-if="!gateway.available"
-                    class="rounded-2xl surface p-5"
+                    class="rounded-xl surface p-5"
                     role="status"
                 >
                     <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
@@ -619,7 +619,7 @@ function submitCheckout(): void {
                 >
                     <section
                         v-if="activePayment"
-                        class="rounded-2xl surface p-6"
+                        class="rounded-xl surface p-6"
                         aria-labelledby="hosted-payment-heading"
                         aria-live="polite"
                     >
@@ -715,7 +715,7 @@ function submitCheckout(): void {
                     </section>
 
                     <aside
-                        class="overflow-hidden rounded-2xl surface"
+                        class="overflow-hidden rounded-xl surface"
                         aria-labelledby="subscription-heading"
                     >
                         <div
@@ -749,7 +749,7 @@ function submitCheckout(): void {
                         >
                             <div class="flex items-start gap-4">
                                 <span
-                                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <BadgeCheck
                                         class="size-6"
@@ -935,7 +935,7 @@ function submitCheckout(): void {
                                             <h3
                                                 :id="`package-${card.offer.public_id}`"
                                                 :class="[
-                                                    'text-brand-700 dark:text-brand-300',
+                                                    'text-[var(--ui-ink-2)]',
                                                     'text-base font-semibold [overflow-wrap:anywhere]',
                                                 ]"
                                             >
@@ -1154,7 +1154,7 @@ function submitCheckout(): void {
                                     <h3
                                         :id="`plan-${plan.code}`"
                                         :class="[
-                                            'text-brand-700 dark:text-brand-300',
+                                            'text-[var(--ui-ink-2)]',
                                             'text-base font-semibold',
                                         ]"
                                     >
@@ -1275,7 +1275,7 @@ function submitCheckout(): void {
                 </section>
 
                 <section
-                    class="overflow-hidden rounded-2xl surface"
+                    class="overflow-hidden rounded-xl surface"
                     aria-labelledby="history-heading"
                 >
                     <div
@@ -1441,7 +1441,7 @@ function submitCheckout(): void {
                 >
                     <div class="flex gap-3">
                         <Banknote
-                            class="mt-0.5 size-5 shrink-0 text-brand-700 dark:text-brand-300"
+                            class="mt-0.5 size-5 shrink-0 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                         <div>
@@ -1458,7 +1458,7 @@ function submitCheckout(): void {
                     </div>
                     <div class="flex gap-3">
                         <RefreshCw
-                            class="mt-0.5 size-5 shrink-0 text-brand-700 dark:text-brand-300"
+                            class="mt-0.5 size-5 shrink-0 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                         <div>
@@ -1475,7 +1475,7 @@ function submitCheckout(): void {
                     </div>
                     <div class="flex gap-3">
                         <ShieldCheck
-                            class="mt-0.5 size-5 shrink-0 text-brand-700 dark:text-brand-300"
+                            class="mt-0.5 size-5 shrink-0 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                         <div>
@@ -1536,7 +1536,7 @@ function submitCheckout(): void {
                                 </button>
 
                                 <div
-                                    class="grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                    class="grid size-9 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <CreditCard
                                         class="size-5"

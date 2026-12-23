@@ -138,7 +138,7 @@ function inspectPeriod(): void {
                     </p>
                 </header>
 
-                <section class="rounded-2xl surface p-5 sm:p-6">
+                <section class="rounded-xl surface p-5 sm:p-6">
                     <div class="flex items-start gap-3">
                         <FileCode2
                             class="mt-0.5 size-5 text-[var(--ui-ink-3)]"
@@ -188,7 +188,7 @@ function inspectPeriod(): void {
                 </section>
 
                 <section
-                    class="overflow-clip rounded-2xl surface"
+                    class="overflow-clip rounded-xl surface"
                     aria-label="Conteúdo do ficheiro"
                 >
                     <div
@@ -204,7 +204,7 @@ function inspectPeriod(): void {
                 </section>
 
                 <section class="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
-                    <article class="rounded-2xl surface p-5 sm:p-6">
+                    <article class="rounded-xl surface p-5 sm:p-6">
                         <div
                             class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                         >
@@ -291,7 +291,7 @@ function inspectPeriod(): void {
                         </ul>
                     </article>
 
-                    <aside class="h-fit rounded-2xl surface p-5 sm:p-6">
+                    <aside class="h-fit rounded-xl surface p-5 sm:p-6">
                         <h2 class="font-semibold text-[var(--ui-ink)]">
                             Ficheiro de facturação
                         </h2>

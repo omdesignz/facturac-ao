@@ -335,7 +335,7 @@ async function remove(row: CouponRow): Promise<void> {
                                 <button
                                     v-if="row.can_delete"
                                     type="button"
-                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                     @click="remove(row)"
                                 >
                                     <span class="sr-only"

@@ -340,7 +340,7 @@ const withoutSeries = computed(() =>
                                 <button
                                     v-if="!establishment.is_head_office"
                                     type="button"
-                                    class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                    class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                     @click="remove(establishment)"
                                 >
                                     <span class="sr-only"

@@ -586,7 +586,7 @@ const dueCount = computed(
                             <button
                                 v-if="form.lines.length > 1"
                                 type="button"
-                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10"
+                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                 @click="form.lines.splice(index, 1)"
                             >
                                 <span class="sr-only">Remover linha</span>

@@ -18,7 +18,7 @@ const page = usePage();
         <Head title="Criar espaço de trabalho" />
 
         <div
-            class="mb-6 flex gap-3 rounded-xl bg-brand-50 p-4 text-sm/6 text-brand-900 ring-1 ring-brand-200 dark:bg-brand-400/10 dark:text-brand-200 dark:ring-brand-400/20"
+            class="mb-6 flex gap-3 rounded-xl bg-[var(--ui-well)] p-4 text-sm/6 text-[var(--ui-ink-2)]"
         >
             <Building2 class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
             <span
@@ -69,7 +69,7 @@ const page = usePage();
                     :href="logout.url()"
                     method="post"
                     as="button"
-                    class="font-semibold text-brand-700 hover:text-brand-600 dark:text-brand-300"
+                    class="font-semibold text-[var(--ui-ink)] hover:text-[var(--ui-ink-2)]"
                     >Terminar sessão</Link
                 >
             </p>

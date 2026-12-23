@@ -346,7 +346,7 @@ function historyUrl(publicId: string): string {
 
                 <section
                     v-if="selected"
-                    class="rounded-2xl surface p-5 sm:p-7"
+                    class="rounded-xl surface p-5 sm:p-7"
                     aria-label="Progresso da importação"
                 >
                     <nav aria-label="Progresso">
@@ -415,7 +415,7 @@ function historyUrl(publicId: string): string {
                 >
                     <div class="min-w-0 space-y-6">
                         <section
-                            class="overflow-hidden rounded-2xl surface"
+                            class="overflow-hidden rounded-xl surface"
                             aria-labelledby="selected-import-heading"
                         >
                             <div
@@ -629,7 +629,7 @@ function historyUrl(publicId: string): string {
                                     'has_errors',
                                 ].includes(selected.status)
                             "
-                            class="rounded-2xl surface p-5 sm:p-7"
+                            class="rounded-xl surface p-5 sm:p-7"
                             aria-labelledby="mapping-heading"
                         >
                             <div
@@ -755,7 +755,7 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-if="selected.rows.length > 0"
-                            class="overflow-hidden rounded-2xl surface"
+                            class="overflow-hidden rounded-xl surface"
                             aria-labelledby="preview-heading"
                         >
                             <div
@@ -866,7 +866,7 @@ function historyUrl(publicId: string): string {
                                                     v-if="
                                                         row.status === 'invalid'
                                                     "
-                                                    class="bg-rose-50/70 dark:bg-rose-400/5"
+                                                    class="bg-[var(--ui-critical-wash)]"
                                                 >
                                                     <td
                                                         :colspan="
@@ -983,7 +983,7 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-else-if="selected.status === 'completed'"
-                            class="rounded-2xl surface p-6"
+                            class="rounded-xl surface p-6"
                             aria-labelledby="completed-heading"
                         >
                             <CheckCircle2
@@ -1028,7 +1028,7 @@ function historyUrl(publicId: string): string {
                         </section>
 
                         <section
-                            class="rounded-2xl surface p-6"
+                            class="rounded-xl surface p-6"
                             aria-labelledby="privacy-heading"
                         >
                             <div class="flex items-center gap-3">
@@ -1088,7 +1088,7 @@ function historyUrl(publicId: string): string {
                     class="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(22rem,0.8fr)]"
                 >
                     <section
-                        class="rounded-2xl surface p-5 sm:p-7"
+                        class="rounded-xl surface p-5 sm:p-7"
                         aria-labelledby="new-import-heading"
                     >
                         <div
@@ -1212,7 +1212,7 @@ function historyUrl(publicId: string): string {
                     </section>
 
                     <section
-                        class="overflow-hidden rounded-2xl surface"
+                        class="overflow-hidden rounded-xl surface"
                         aria-labelledby="history-heading"
                     >
                         <div
@@ -1273,7 +1273,7 @@ function historyUrl(publicId: string): string {
                                                 {{ dataImport.original_name }}
                                             </p>
                                             <ArrowRight
-                                                class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-3)] transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:group-hover:text-accent-400"
+                                                class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-3)] transition group-hover:translate-x-0.5 group-hover:text-[var(--ui-ink)] dark:group-hover:text-accent-400"
                                                 aria-hidden="true"
                                             />
                                         </div>

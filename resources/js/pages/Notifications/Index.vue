@@ -344,7 +344,7 @@ function decodeEntities(label: string): string {
                     <p class="px-1 text-xs text-[var(--ui-ink-3)]">
                         Escolha o que quer receber em
                         <Link
-                            :href="editSecurity.url()"
+                            :href="`${editSecurity.url()}#notificacoes`"
                             class="font-medium text-[var(--ui-ink-2)] underline decoration-[var(--ui-line-strong)] underline-offset-2 focus-ring hover:text-[var(--ui-ink)]"
                             >Conta e segurança</Link
                         >.

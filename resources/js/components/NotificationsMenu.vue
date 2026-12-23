@@ -75,8 +75,9 @@ const attentionCount = computed(
 
 /** The same tones as the status pills, so a red here means what red means there. */
 const toneChip: Record<string, string> = {
-    critical: 'bg-rose-500/10 text-[var(--ui-critical)]',
-    warning: 'bg-orange-500/10 text-orange-700 dark:text-orange-300',
+    critical: 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
+    warning:
+        'bg-[color-mix(in_oklch,var(--ui-warning)_13%,transparent)] text-[var(--ui-warning)]',
     success: 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]',
     neutral: 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]',
 };

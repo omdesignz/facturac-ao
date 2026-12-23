@@ -159,7 +159,7 @@ async function deleteAccount(): Promise<void> {
                         feche a conta. Para dispositivos e palavra-passe, veja
                         <Link
                             :href="security.url()"
-                            class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+                            class="font-medium text-[var(--ui-ink-2)] underline-offset-2 hover:underline"
                             >Conta e segurança</Link
                         >.
                     </p>
@@ -179,13 +179,13 @@ async function deleteAccount(): Promise<void> {
                     <AppearancePicker />
                 </section>
 
-                <section class="overflow-hidden rounded-2xl surface">
+                <section class="overflow-hidden rounded-xl surface">
                     <div
                         class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
                     >
                         <div class="flex gap-4">
                             <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                             >
                                 <FileArchive
                                     class="size-5"
@@ -256,12 +256,10 @@ async function deleteAccount(): Promise<void> {
                     </div>
                 </section>
 
-                <section
-                    class="overflow-hidden rounded-2xl border border-rose-200 bg-[var(--surface-raised)] dark:border-rose-400/20"
-                >
+                <section class="overflow-hidden rounded-xl surface">
                     <div class="flex gap-4 p-6">
                         <span
-                            class="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                            class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                         >
                             <ShieldAlert class="size-5" aria-hidden="true" />
                         </span>
@@ -365,7 +363,7 @@ async function deleteAccount(): Promise<void> {
                                     class="flex items-start gap-2"
                                 >
                                     <TriangleAlert
-                                        class="mt-1 size-3.5 shrink-0 text-amber-500"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-warning)]"
                                         aria-hidden="true"
                                     />
                                     <span
@@ -384,7 +382,7 @@ async function deleteAccount(): Promise<void> {
                                     class="flex items-start gap-2"
                                 >
                                     <TriangleAlert
-                                        class="mt-1 size-3.5 shrink-0 text-amber-500"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-warning)]"
                                         aria-hidden="true"
                                     />
                                     <span
@@ -399,7 +397,7 @@ async function deleteAccount(): Promise<void> {
                             <button
                                 v-if="deletion.can_delete"
                                 type="button"
-                                class="mt-5 inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm focus-ring transition hover:bg-rose-500"
+                                class="mt-5 inline-flex items-center gap-2 rounded-xl bg-[var(--ui-critical)] px-4 py-2.5 text-sm font-semibold text-[var(--surface-raised)] shadow-sm focus-ring transition hover:opacity-90"
                                 @click="deleteAccount"
                             >
                                 Eliminar a minha conta

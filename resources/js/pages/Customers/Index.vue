@@ -757,7 +757,7 @@ async function deactivate(customer: Customer): Promise<void> {
                                     Ainda não há tabelas.
                                     <Link
                                         :href="priceListsIndex.url()"
-                                        class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+                                        class="font-medium text-[var(--ui-ink-2)] underline-offset-2 hover:underline"
                                         >Crie uma</Link
                                     >
                                     para praticar o mesmo preço com um grupo de

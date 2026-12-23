@@ -191,7 +191,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
 
                 <div
                     v-if="complaints.data.length === 0"
-                    class="flex flex-col items-center gap-2 rounded-2xl surface px-4 py-16 text-center"
+                    class="flex flex-col items-center gap-2 rounded-xl surface px-4 py-16 text-center"
                 >
                     <ClipboardList
                         class="size-8 text-[var(--ui-ink-3)]"
@@ -206,7 +206,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                     <li
                         v-for="complaint in complaints.data"
                         :key="complaint.public_id"
-                        class="rounded-2xl surface p-5"
+                        class="rounded-xl surface p-5"
                     >
                         <div class="flex flex-wrap items-center gap-3">
                             <span
@@ -303,7 +303,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                         :href="link.url ?? '#'"
                         :class="[
                             link.active
-                                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
+                                ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
                                 : 'text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)]',
                             link.url === null
                                 ? 'pointer-events-none opacity-40'

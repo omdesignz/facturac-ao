@@ -417,7 +417,7 @@ function date(value: string): string {
                 <section
                     v-if="secret"
                     aria-labelledby="new-key-title"
-                    class="max-w-3xl overflow-hidden rounded-2xl surface shadow-[0_0_0_1px_var(--ui-positive),var(--ui-card-shadow)]"
+                    class="max-w-3xl overflow-hidden rounded-xl surface shadow-[0_0_0_1px_var(--ui-positive),var(--ui-card-shadow)]"
                 >
                     <div class="flex gap-4 p-6">
                         <span
@@ -505,7 +505,7 @@ function date(value: string): string {
                                 v-for="integration in integrations"
                                 :key="integration.public_id"
                                 :aria-label="integration.name"
-                                class="overflow-hidden rounded-2xl surface"
+                                class="overflow-hidden rounded-xl surface"
                             >
                                 <div
                                     class="flex flex-wrap items-start justify-between gap-4 p-5"
@@ -751,12 +751,12 @@ function date(value: string): string {
                         <form
                             v-if="entitled"
                             aria-labelledby="new-access-title"
-                            class="overflow-hidden rounded-2xl surface"
+                            class="overflow-hidden rounded-xl surface"
                             @submit.prevent="create"
                         >
                             <div class="flex gap-4 p-6 pb-0">
                                 <span
-                                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <Plug class="size-5" aria-hidden="true" />
                                 </span>
@@ -941,7 +941,7 @@ function date(value: string): string {
 
                     <aside
                         aria-labelledby="developers-title"
-                        class="rounded-2xl surface p-5 xl:sticky xl:top-20"
+                        class="rounded-xl surface p-5 xl:sticky xl:top-20"
                     >
                         <div class="flex items-center gap-2">
                             <BookOpen

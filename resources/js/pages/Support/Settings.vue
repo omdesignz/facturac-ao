@@ -48,14 +48,14 @@ function submit(): void {
                 </header>
 
                 <form
-                    class="overflow-hidden rounded-2xl surface"
+                    class="overflow-hidden rounded-xl surface"
                     @submit.prevent="submit"
                 >
                     <div
                         class="flex items-center gap-3 border-b border-[var(--ui-line)] p-5"
                     >
                         <span
-                            class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                            class="grid size-9 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                         >
                             <SlidersHorizontal
                                 class="size-5"

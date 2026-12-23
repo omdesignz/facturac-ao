@@ -99,7 +99,7 @@ function effectiveDate(): string {
                     :href="`/${entry.slug}`"
                     :class="[
                         entry.type === document.type
-                            ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
+                            ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
                             : 'text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)] hover:bg-[var(--ui-wash)]',
                         'rounded-lg px-3 py-1.5 text-sm font-medium focus-ring transition',
                     ]"
@@ -147,12 +147,12 @@ function effectiveDate(): string {
                     {{ contact.company }} — dúvidas sobre dados pessoais para
                     <a
                         :href="`mailto:${contact.privacy_email}`"
-                        class="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-accent-300"
+                        class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                         >{{ contact.privacy_email }}</a
                     >, apoio para
                     <a
                         :href="`mailto:${contact.support_email}`"
-                        class="font-medium text-brand-700 underline-offset-4 hover:underline dark:text-accent-300"
+                        class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4"
                         >{{ contact.support_email }}</a
                     >.
                 </p>

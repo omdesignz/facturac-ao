@@ -81,7 +81,7 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                     :class="[
                                         isDanger
                                             ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
-                                            : 'bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300',
+                                            : 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]',
                                         'grid size-10 shrink-0 place-items-center rounded-full',
                                     ]"
                                 >
@@ -122,8 +122,8 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                     type="button"
                                     :class="[
                                         isDanger
-                                            ? 'hover:bg-[var(--ui-critical-wash)]0 bg-rose-600 text-white'
-                                            : 'bg-brand-950 text-white hover:bg-brand-800 dark:bg-zinc-100 dark:text-brand-950 dark:hover:bg-white',
+                                            ? 'bg-[var(--ui-critical)] text-[var(--surface-raised)] hover:opacity-90'
+                                            : 'bg-[var(--ui-ink)] text-[var(--surface-page)] hover:opacity-90',
                                         'tap-target inline-flex h-9 items-center justify-center rounded-lg px-3.5 text-[0.8125rem] font-medium focus-ring transition pointer-coarse:h-11',
                                     ]"
                                     @click="answer(true)"

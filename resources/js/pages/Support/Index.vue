@@ -159,7 +159,7 @@ const endedByLabel: Record<string, string> = {
                     </p>
                 </div>
 
-                <div class="overflow-hidden rounded-2xl surface">
+                <div class="overflow-hidden rounded-xl surface">
                     <div class="border-b border-[var(--ui-line)] p-4">
                         <label class="relative block w-full sm:max-w-md">
                             <span class="sr-only">Procurar cliente</span>
@@ -235,7 +235,7 @@ const endedByLabel: Record<string, string> = {
                     </ul>
                 </div>
 
-                <section class="overflow-hidden rounded-2xl surface">
+                <section class="overflow-hidden rounded-xl surface">
                     <header class="border-b border-[var(--ui-line)] p-4">
                         <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Sessões recentes

@@ -244,12 +244,12 @@ const taxRegimeOptions = computed(() =>
                         class="space-y-8"
                         #default="{ errors, processing, isDirty }"
                     >
-                        <section class="rounded-2xl surface">
+                        <section class="rounded-xl surface">
                             <div
                                 class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-7"
                             >
                                 <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <Building2
                                         class="size-5"
@@ -386,12 +386,12 @@ const taxRegimeOptions = computed(() =>
                             </fieldset>
                         </section>
 
-                        <section class="rounded-2xl surface">
+                        <section class="rounded-xl surface">
                             <div
                                 class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-7"
                             >
                                 <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <MapPin class="size-5" aria-hidden="true" />
                                 </span>
@@ -528,7 +528,7 @@ const taxRegimeOptions = computed(() =>
                         </section>
                     </Form>
                     <aside class="self-start">
-                        <details class="rounded-2xl surface p-5">
+                        <details class="rounded-xl surface p-5">
                             <summary
                                 class="cursor-pointer text-sm font-semibold focus-ring"
                             >
@@ -539,10 +539,10 @@ const taxRegimeOptions = computed(() =>
                                 impedem a preparação do acesso à AGT.
                             </p>
                             <div class="mt-5 space-y-5">
-                                <section class="rounded-2xl surface p-5 sm:p-7">
+                                <section class="rounded-xl surface p-5 sm:p-7">
                                     <div class="flex gap-4">
                                         <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                            class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                         >
                                             <ImageIcon
                                                 class="size-5"
@@ -585,7 +585,7 @@ const taxRegimeOptions = computed(() =>
                                                 <button
                                                     v-if="company.has_logo"
                                                     type="button"
-                                                    class="rounded-xl px-3 py-2 text-sm font-semibold text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                                    class="rounded-xl px-3 py-2 text-sm font-semibold text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                                     @click="removeLogo"
                                                 >
                                                     Remover
@@ -598,10 +598,10 @@ const taxRegimeOptions = computed(() =>
                                     </div>
                                 </section>
 
-                                <section class="rounded-2xl surface p-5 sm:p-7">
+                                <section class="rounded-xl surface p-5 sm:p-7">
                                     <div class="flex gap-4">
                                         <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                            class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                         >
                                             <FileCode2
                                                 class="size-5"
@@ -667,7 +667,7 @@ const taxRegimeOptions = computed(() =>
                                 </section>
 
                                 <section
-                                    class="rounded-2xl surface p-5 sm:p-7"
+                                    class="rounded-xl surface p-5 sm:p-7"
                                     aria-labelledby="bank-details-heading"
                                 >
                                     <h2

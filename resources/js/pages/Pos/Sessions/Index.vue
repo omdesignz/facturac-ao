@@ -300,7 +300,7 @@ function pageLabel(label: string): string {
                                     class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium focus-ring transition pointer-coarse:h-11 pointer-coarse:min-w-11"
                                     :class="
                                         link.active
-                                            ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
+                                            ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
                                             : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]'
                                     "
                                     >{{ pageLabel(link.label) }}</Link

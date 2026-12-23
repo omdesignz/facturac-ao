@@ -426,7 +426,7 @@ function abbreviate(value: string | null): string {
                                                     })
                                                 "
                                                 preserve-scroll
-                                                class="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-600 dark:text-brand-300"
+                                                class="inline-flex items-center gap-1 text-sm font-semibold text-[var(--ui-ink)] hover:text-[var(--ui-ink-2)]"
                                             >
                                                 Abrir
                                                 <ChevronRight
@@ -531,10 +531,10 @@ function abbreviate(value: string | null): string {
                         </dl>
                     </section>
 
-                    <section class="rounded-2xl surface p-5">
+                    <section class="rounded-xl surface p-5">
                         <div class="flex items-center gap-2">
                             <Clock3
-                                class="size-4 text-brand-700 dark:text-brand-300"
+                                class="size-4 text-[var(--ui-ink-2)]"
                                 aria-hidden="true"
                             />
                             <h2
@@ -560,7 +560,7 @@ function abbreviate(value: string | null): string {
                                     aria-hidden="true"
                                 />
                                 <span
-                                    class="relative mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700 ring-4 ring-white dark:bg-brand-400/15 dark:text-brand-300 dark:ring-zinc-900"
+                                    class="relative mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-100 text-[var(--ui-ink-2)] ring-4 ring-white dark:bg-brand-400/15 dark:ring-zinc-900"
                                 >
                                     <span
                                         class="size-1.5 rounded-full bg-current"
@@ -586,10 +586,10 @@ function abbreviate(value: string | null): string {
                         </p>
                     </section>
 
-                    <section class="rounded-2xl surface p-5">
+                    <section class="rounded-xl surface p-5">
                         <div class="flex items-center gap-2">
                             <Send
-                                class="size-4 text-brand-700 dark:text-brand-300"
+                                class="size-4 text-[var(--ui-ink-2)]"
                                 aria-hidden="true"
                             />
                             <h2

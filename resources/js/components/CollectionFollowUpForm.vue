@@ -67,7 +67,7 @@ function discardAndReload(): void {
 
 <template>
     <section
-        class="rounded-2xl surface p-5 sm:p-6"
+        class="rounded-xl surface p-5 sm:p-6"
         aria-labelledby="follow-up-heading"
     >
         <h2

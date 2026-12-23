@@ -35,10 +35,7 @@ const linkWasSent = computed(
         <div
             class="rounded-2xl bg-[var(--ui-head)] p-5 ring-1 ring-[var(--ui-line)]"
         >
-            <Mail
-                class="size-6 text-brand-700 dark:text-brand-300"
-                aria-hidden="true"
-            />
+            <Mail class="size-6 text-[var(--ui-ink-2)]" aria-hidden="true" />
             <p class="mt-3 text-sm/6 text-[var(--ui-ink-2)]">
                 Abra a mensagem no mesmo dispositivo ou copie a ligação para
                 este navegador. Verifique também a pasta de correio não
@@ -74,7 +71,7 @@ const linkWasSent = computed(
                     :href="logout.url()"
                     method="post"
                     as="button"
-                    class="rounded font-semibold text-brand-700 focus-ring hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-100"
+                    class="rounded font-semibold text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                     >Terminar sessão</Link
                 >
             </p>

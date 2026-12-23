@@ -427,7 +427,7 @@ defineExpose({ focusSearch, announce });
                     class="inline-flex h-[2.125rem] items-center rounded-lg px-3.5 text-[0.8125rem] font-medium focus-ring transition pointer-coarse:h-11"
                     :class="
                         kind === option.value
-                            ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
+                            ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
                             : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
                     "
                     @click="kind = option.value"

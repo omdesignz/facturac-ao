@@ -20,7 +20,7 @@ const agt = computed(() => usePage().props.currentWorkspace?.legal_entity?.agt);
         <span
             :class="[
                 'size-2 rounded-full',
-                agt.verified ? 'bg-emerald-500' : 'bg-accent-400',
+                agt.verified ? 'bg-[var(--ui-positive)]' : 'bg-accent-400',
             ]"
             aria-hidden="true"
         />

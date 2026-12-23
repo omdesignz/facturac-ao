@@ -502,7 +502,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                         :disabled="readOnly"
                         class="space-y-6 disabled:opacity-90"
                     >
-                        <section class="rounded-2xl surface p-5 sm:p-6">
+                        <section class="rounded-xl surface p-5 sm:p-6">
                             <SectionHeading :icon="Truck">
                                 Documento e horário
                                 <template #description>
@@ -588,7 +588,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                         </section>
 
                         <section class="grid gap-6 xl:grid-cols-2">
-                            <article class="rounded-2xl surface p-5 sm:p-6">
+                            <article class="rounded-xl surface p-5 sm:p-6">
                                 <SectionHeading :icon="UserRound">
                                     {{
                                         isReturnNote
@@ -676,7 +676,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 </div>
                             </article>
 
-                            <article class="rounded-2xl surface p-5 sm:p-6">
+                            <article class="rounded-xl surface p-5 sm:p-6">
                                 <SectionHeading :icon="MapPin">
                                     {{
                                         isReturnNote
@@ -736,7 +736,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             </article>
                         </section>
 
-                        <section class="rounded-2xl surface p-5 sm:p-6">
+                        <section class="rounded-xl surface p-5 sm:p-6">
                             <SectionHeading :icon="MapPin">
                                 Percurso
                                 <template #description>
@@ -865,7 +865,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             </div>
                         </section>
 
-                        <section class="rounded-2xl surface p-5 sm:p-6">
+                        <section class="rounded-xl surface p-5 sm:p-6">
                             <div
                                 class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
                             >
@@ -969,7 +969,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         >
                                             <button
                                                 type="button"
-                                                class="icon-button text-[var(--ui-ink-3)] focus-ring hover:bg-rose-50 hover:text-rose-700 disabled:hidden dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                                                class="icon-button text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] disabled:hidden"
                                                 :disabled="
                                                     form.lines.length === 1
                                                 "
@@ -1125,7 +1125,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                         </section>
 
                         <section class="grid gap-6 xl:grid-cols-2">
-                            <article class="rounded-2xl surface p-5 sm:p-6">
+                            <article class="rounded-xl surface p-5 sm:p-6">
                                 <SectionHeading :icon="PackagePlus">
                                     Transporte e carga
                                     <template #description>
@@ -1188,7 +1188,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     /></label>
                                 </div>
                             </article>
-                            <article class="rounded-2xl surface p-5 sm:p-6">
+                            <article class="rounded-xl surface p-5 sm:p-6">
                                 <label class="block"
                                     ><span
                                         class="mb-1.5 block font-semibold text-[var(--ui-ink)]"
@@ -1235,7 +1235,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <button
                                     v-if="transportDocument?.can_cancel"
                                     type="button"
-                                    class="dark:hover:bg-[var(--ui-critical-wash)]0/10 inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] focus-ring ring-inset hover:bg-[var(--ui-critical-wash)] pointer-coarse:h-11"
+                                    class="inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] focus-ring ring-inset hover:bg-[var(--ui-critical-wash)] pointer-coarse:h-11"
                                     @click="cancelDialogOpen = true"
                                 >
                                     <Ban
@@ -1311,7 +1311,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                     ><button
                         type="submit"
                         :disabled="cancelForm.processing"
-                        class="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white focus-ring hover:bg-rose-600 disabled:opacity-60"
+                        class="inline-flex items-center gap-2 rounded-xl bg-[var(--ui-critical)] px-4 py-2.5 text-sm font-semibold text-[var(--surface-raised)] focus-ring hover:opacity-90 disabled:opacity-60"
                     >
                         <LoaderCircle
                             v-if="cancelForm.processing"

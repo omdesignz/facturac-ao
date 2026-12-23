@@ -584,7 +584,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                 <section
                     v-if="statement.length > 0"
-                    class="viz min-w-0 overflow-hidden rounded-2xl surface"
+                    class="viz min-w-0 overflow-hidden rounded-xl surface"
                 >
                     <header class="border-b border-[var(--ui-line)] p-5">
                         <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
@@ -658,9 +658,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     </div>
                 </section>
 
-                <section
-                    class="viz min-w-0 overflow-hidden rounded-2xl surface"
-                >
+                <section class="viz min-w-0 overflow-hidden rounded-xl surface">
                     <header class="border-b border-[var(--ui-line)] p-5">
                         <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Preços acordados
@@ -677,7 +675,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             },
                                         })
                                     "
-                                    class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+                                    class="font-medium text-[var(--ui-ink-2)] underline-offset-2 hover:underline"
                                     >{{ customer.price_list.name }}</Link
                                 >, em que este cliente está.
                             </template>
@@ -686,7 +684,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                 este cliente. Não está em nenhuma
                                 <Link
                                     :href="priceListsIndex.url()"
-                                    class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+                                    class="font-medium text-[var(--ui-ink-2)] underline-offset-2 hover:underline"
                                     >tabela de preços</Link
                                 >.
                             </template>
@@ -735,7 +733,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                             <button
                                 type="button"
-                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                 :title="`Remover o preço acordado de ${price.item}`"
                                 @click="removePrice(price.id, price.item)"
                             >
@@ -832,9 +830,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     <ChartBars :bars="typeMix" :format="compactMoney" shares />
                 </ChartFrame>
 
-                <section
-                    class="viz min-w-0 overflow-hidden rounded-2xl surface"
-                >
+                <section class="viz min-w-0 overflow-hidden rounded-xl surface">
                     <header
                         class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] p-5"
                     >
@@ -917,7 +913,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                         "
                                         target="_blank"
                                         rel="noopener"
-                                        class="inline-flex items-center gap-1.5 numeric font-medium text-brand-700 underline-offset-2 focus-ring hover:underline dark:text-brand-300"
+                                        class="inline-flex items-center gap-1.5 numeric font-medium text-[var(--ui-ink-2)] underline-offset-2 focus-ring hover:underline"
                                     >
                                         {{ document.document_no }}
                                         <FileText
@@ -1083,7 +1079,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium focus-ring transition"
                                     :class="
                                         link.active
-                                            ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
+                                            ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
                                             : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]'
                                     "
                                     >{{ decodeEntities(link.label) }}</Link

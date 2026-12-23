@@ -450,7 +450,7 @@ function formatDate(value: string | null): string {
                                         class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
                                     >
                                         <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                            class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                         >
                                             <LockKeyhole
                                                 class="size-5"
@@ -526,7 +526,7 @@ function formatDate(value: string | null): string {
                                         class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
                                     >
                                         <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                            class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                         >
                                             <ServerCog
                                                 class="size-5"
@@ -626,7 +626,7 @@ function formatDate(value: string | null): string {
                                         class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-6"
                                     >
                                         <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                            class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                         >
                                             <Fingerprint
                                                 class="size-5"
@@ -1423,7 +1423,7 @@ function formatDate(value: string | null): string {
                                             class="flex items-center justify-between gap-3"
                                         >
                                             <span
-                                                class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                                class="grid size-9 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                             >
                                                 <Network
                                                     class="size-5"
@@ -1452,7 +1452,7 @@ function formatDate(value: string | null): string {
                                             class="flex items-center justify-between gap-3"
                                         >
                                             <span
-                                                class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                                class="grid size-9 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                             >
                                                 <DatabaseZap
                                                     class="size-5"
@@ -1483,7 +1483,7 @@ function formatDate(value: string | null): string {
                                             class="flex items-center justify-between gap-3"
                                         >
                                             <span
-                                                class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
+                                                class="grid size-9 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                             >
                                                 <KeyRound
                                                     class="size-5"

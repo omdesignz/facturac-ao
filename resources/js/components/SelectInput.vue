@@ -608,7 +608,7 @@ const triggerClasses = computed(() =>
                         </span>
                         <Check
                             v-if="option.value === modelValue"
-                            class="mt-0.5 size-4 shrink-0 text-brand-700 dark:text-brand-300"
+                            class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                     </li>
