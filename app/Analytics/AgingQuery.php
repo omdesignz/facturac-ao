@@ -216,6 +216,7 @@ class AgingQuery
     {
         $documents = $this->receivables
             ->withBalances($query)
+            ->with('referencesDocument:id,document_type')
             ->orderBy('document_date')
             ->orderBy('id')
             ->get();
@@ -228,17 +229,22 @@ class AgingQuery
             $movement = 0;
 
             if ($this->receivables->isBillable($type)) {
-                // Listed, because it happened, but it adds nothing to what is owed.
-                $movement = $this->receivables->isReturnedByAgt($document) ? 0 : $document->gross_total_minor;
+                $movement = $type->isPaidOnIssue() || $this->receivables->isReturnedByAgt($document)
+                    ? 0
+                    : $document->gross_total_minor;
             } elseif ($type->reducesReceivable()) {
-                $movement = -$document->gross_total_minor;
+                // Crediting a sale paid on issue cancels something that never
+                // entered the balance, so it cannot bring the balance down.
+                $movement = $document->referencesDocument?->document_type->isPaidOnIssue()
+                    ? 0
+                    : -$document->gross_total_minor;
             } elseif ($type->settlesOtherDocuments()) {
                 // A receipt is what the customer paid, so it moves the balance
                 // down by the amount it settled rather than by its own total.
                 $movement = -(int) $document->settlements()->sum('amount_minor');
             }
 
-            if ($movement === 0 && ! $this->receivables->isBillable($type)) {
+            if ($movement === 0 && ! $this->receivables->isBillable($type) && ! $type->reducesReceivable()) {
                 continue;
             }
 

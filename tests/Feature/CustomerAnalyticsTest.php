@@ -130,6 +130,58 @@ test('an invoice-receipt is paid the moment it is issued', function () {
         ->and($receivables->paidMinor(withBalances($document)))->toBe(750_000);
 });
 
+test('sales paid on issue stay on the statement without increasing the running balance', function (): void {
+    $fixture = analyticsFixture();
+    $invoice = issueDocument($fixture, FiscalDocumentType::Invoice, 500_000);
+    $invoiceReceipt = issueDocument($fixture, FiscalDocumentType::InvoiceReceipt, 150_000);
+    $ticket = issueDocument($fixture, FiscalDocumentType::SalesTicket, 25_000);
+    $receipt = issueDocument($fixture, FiscalDocumentType::Receipt, 200_000);
+    settle($receipt, $invoice, 200_000);
+
+    $this->actingAs($fixture['owner'])
+        ->get(route('customers.show', $fixture['customer']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.paid_minor', 375_000)
+            ->where('summary.outstanding_minor', 300_000)
+            ->has('statement', 4)
+            ->where('statement.0.balance_minor', 500_000)
+            ->where('statement.1.public_id', $invoiceReceipt->public_id)
+            ->where('statement.1.movement_minor', 0)
+            ->where('statement.1.balance_minor', 500_000)
+            ->where('statement.2.public_id', $ticket->public_id)
+            ->where('statement.2.movement_minor', 0)
+            ->where('statement.2.balance_minor', 500_000)
+            ->where('statement.3.movement_minor', -200_000)
+            ->where('statement.3.balance_minor', 300_000)
+        );
+});
+
+test('crediting a sale paid on issue is listed without lowering what the customer owes', function (FiscalDocumentType $paidOnIssue): void {
+    $fixture = analyticsFixture();
+    $invoice = issueDocument($fixture, FiscalDocumentType::Invoice, 500_000);
+    $paid = issueDocument($fixture, $paidOnIssue, 150_000);
+    $paidCredit = issueDocument($fixture, FiscalDocumentType::CreditNote, 150_000, references: $paid);
+    issueDocument($fixture, FiscalDocumentType::CreditNote, 100_000, references: $invoice);
+    issueDocument($fixture, FiscalDocumentType::CreditNote, 50_000);
+
+    $this->actingAs($fixture['owner'])
+        ->get(route('customers.show', $fixture['customer']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.outstanding_minor', 350_000)
+            ->has('statement', 5)
+            ->where('statement.1.balance_minor', 500_000)
+            ->where('statement.2.public_id', $paidCredit->public_id)
+            ->where('statement.2.movement_minor', 0)
+            ->where('statement.2.balance_minor', 500_000)
+            ->where('statement.3.movement_minor', -100_000)
+            ->where('statement.3.balance_minor', 400_000)
+            ->where('statement.4.movement_minor', -50_000)
+            ->where('statement.4.balance_minor', 350_000)
+        );
+})->with([FiscalDocumentType::InvoiceReceipt, FiscalDocumentType::SalesTicket]);
+
 test('a credit note reduces the invoice it references', function () {
     $fixture = analyticsFixture();
     $invoice = issueDocument($fixture, FiscalDocumentType::Invoice, 500_000);
