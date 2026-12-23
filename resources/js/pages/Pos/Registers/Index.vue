@@ -129,7 +129,7 @@ function canDelete(register: RegisterRow): boolean {
     <AppLayout>
         <Head title="Caixas" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="max-w-4xl space-y-6">
                 <FlashBanner />
 

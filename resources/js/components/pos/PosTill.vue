@@ -270,7 +270,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
 
 <template>
     <div
-        class="px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-8"
+        class="px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-8"
     >
         <div class="mx-auto max-w-[120rem] space-y-4">
             <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">

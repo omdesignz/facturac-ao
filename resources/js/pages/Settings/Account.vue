@@ -140,17 +140,15 @@ async function deleteAccount(): Promise<void> {
     <AppLayout>
         <Head title="A sua conta" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="max-w-3xl space-y-6">
                 <AccountSettingsNav />
                 <FlashBanner />
 
                 <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Os seus dados
-                    </p>
+                    <p class="sr-only">Os seus dados</p>
                     <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
+                        class="text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
                     >
                         A sua conta
                     </h1>

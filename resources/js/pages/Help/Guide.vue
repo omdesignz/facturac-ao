@@ -257,20 +257,18 @@ function openChapter(id: string | null): void {
             :title="active ? `${active.title} · Guia` : 'Guia de utilização'"
         />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <!-- ======================================================== home -->
             <div v-if="active === null" class="page-shell">
                 <header
                     class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-end lg:gap-16"
                 >
                     <div class="min-w-0">
-                        <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                            Ajuda · Guia de utilização
-                        </p>
+                        <p class="sr-only">Ajuda · Guia de utilização</p>
                         <h1
                             ref="heading"
                             tabindex="-1"
-                            class="mt-3 text-page-title font-[650] text-balance text-[var(--ui-ink)] focus:outline-hidden"
+                            class="text-page-title font-[650] text-balance text-[var(--ui-ink)] focus:outline-hidden"
                         >
                             Guia de utilização
                         </h1>
@@ -492,7 +490,7 @@ function openChapter(id: string | null): void {
                                 </p>
                                 <h2
                                     id="guide-first-steps"
-                                    class="mt-2 font-display text-3xl tracking-[-0.025em]"
+                                    class="mt-2 text-xl font-[650] tracking-[-0.02em]"
                                 >
                                     {{ firstSteps.name }}
                                 </h2>
@@ -583,7 +581,7 @@ function openChapter(id: string | null): void {
                             </span>
                             <h2
                                 :id="`topic-${topic.name}`"
-                                class="mt-4 font-display text-2xl tracking-[-0.02em]"
+                                class="mt-4 text-xl font-[650] tracking-[-0.02em]"
                             >
                                 {{ topic.name }}
                             </h2>
@@ -714,7 +712,7 @@ function openChapter(id: string | null): void {
                         >
                             <BrandWordmark class="h-auto w-16" />
                             <span
-                                class="font-display text-[0.95rem] leading-tight tracking-[-0.02em]"
+                                class="text-[0.95rem] leading-tight font-semibold tracking-[-0.02em]"
                                 >Guia de utilização.</span
                             >
                             <img
@@ -729,7 +727,7 @@ function openChapter(id: string | null): void {
                                 >PDF · Edição {{ guide.edition }}</span
                             >
                             <span
-                                class="mt-2 block font-display text-2xl tracking-[-0.02em]"
+                                class="mt-2 block text-xl font-[650] tracking-[-0.02em]"
                                 >O guia completo, para ler ou imprimir</span
                             >
                             <span
@@ -755,8 +753,7 @@ function openChapter(id: string | null): void {
                             class="size-6 text-zinc-500 dark:text-zinc-400"
                             aria-hidden="true"
                         />
-                        <span
-                            class="mt-4 font-display text-2xl tracking-[-0.02em]"
+                        <span class="mt-4 text-xl font-[650] tracking-[-0.02em]"
                             >Não encontrou a resposta?</span
                         >
                         <span
@@ -965,7 +962,7 @@ function openChapter(id: string | null): void {
                             id="chapter-heading"
                             ref="heading"
                             tabindex="-1"
-                            class="mt-3 scroll-mt-24 font-display text-[clamp(2rem,1.4rem+2.4vw,2.9rem)] leading-[1.05] tracking-[-0.03em] text-balance text-zinc-950 focus:outline-none dark:text-white"
+                            class="mt-3 scroll-mt-24 text-[clamp(1.6rem,1.3rem+1.4vw,2.1rem)] leading-[1.12] font-[650] tracking-[-0.03em] text-balance text-zinc-950 focus:outline-none dark:text-white"
                         >
                             {{ active.title }}
                         </h1>
@@ -1012,7 +1009,7 @@ function openChapter(id: string | null): void {
                                 aria-hidden="true"
                             />
                             <span
-                                class="relative grid size-10 place-items-center rounded-full bg-accent-400 font-display text-lg text-brand-950"
+                                class="relative grid size-10 place-items-center rounded-full bg-accent-400 text-base font-semibold text-brand-950"
                                 aria-hidden="true"
                                 >{{ index + 1 }}</span
                             >
@@ -1039,7 +1036,7 @@ function openChapter(id: string | null): void {
                         </p>
                         <h2
                             :id="`scenarios-${active.id}`"
-                            class="mt-2 font-display text-2xl tracking-[-0.02em]"
+                            class="mt-2 text-xl font-[650] tracking-[-0.02em]"
                         >
                             Qual documento usar?
                         </h2>
@@ -1101,7 +1098,7 @@ function openChapter(id: string | null): void {
                         :key="screenshot.src"
                         class="mt-14"
                     >
-                        <h2 class="font-display text-2xl tracking-[-0.02em]">
+                        <h2 class="text-xl font-[650] tracking-[-0.02em]">
                             {{ screenshot.title }}
                         </h2>
                         <p

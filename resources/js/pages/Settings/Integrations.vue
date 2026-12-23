@@ -343,16 +343,14 @@ function date(value: string): string {
     <AppLayout>
         <Head title="Integrações e API" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-8">
                 <AccountSettingsNav />
 
                 <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Ligações a outros sistemas
-                    </p>
+                    <p class="sr-only">Ligações a outros sistemas</p>
                     <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
+                        class="text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
                     >
                         Integrações e API
                     </h1>

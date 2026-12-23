@@ -189,7 +189,7 @@ const taxRegimeOptions = computed(() =>
     <AppLayout>
         <Head title="Preparar empresa" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-8">
                 <PageHeader
                     eyebrow="Configuração · Preparar empresa"

@@ -16,16 +16,15 @@ defineProps<{
 </script>
 
 <template>
-    <div class="border-b border-[var(--ui-line)] pb-5">
+    <div class="pb-1">
         <header
-            class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
+            class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"
         >
             <div class="max-w-3xl min-w-0">
-                <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                    {{ eyebrow }}
-                </p>
+                <!-- The sidebar and the bar already show where the page sits. -->
+                <p class="sr-only">{{ eyebrow }}</p>
                 <h1
-                    class="mt-0.5 text-page-title leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
+                    class="text-page-title leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
                 >
                     {{ title }}
                 </h1>

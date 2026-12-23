@@ -187,7 +187,7 @@ function isInbound(quantity: string): boolean {
     <AppLayout>
         <Head title="Inventário" />
 
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        <div class="px-4 pt-6 pb-10 sm:px-6">
             <div class="page-shell space-y-6">
                 <FlashBanner />
 
