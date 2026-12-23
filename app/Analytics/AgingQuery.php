@@ -228,8 +228,9 @@ class AgingQuery
             $movement = 0;
 
             if ($this->receivables->isBillable($type)) {
-                // Listed, because it happened, but it adds nothing to what is owed.
-                $movement = $this->receivables->isReturnedByAgt($document) ? 0 : $document->gross_total_minor;
+                $movement = $type->isPaidOnIssue() || $this->receivables->isReturnedByAgt($document)
+                    ? 0
+                    : $document->gross_total_minor;
             } elseif ($type->reducesReceivable()) {
                 $movement = -$document->gross_total_minor;
             } elseif ($type->settlesOtherDocuments()) {
