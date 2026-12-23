@@ -31,10 +31,12 @@ class StoreDataImportRequest extends FormRequest
      */
     public function rules(): array
     {
+        // PHP reads a semicolon CSV, our own template included, as plain text.
+        // The extension is held to the chosen source in after().
         return [
             'type' => ['required', Rule::enum(DataImportType::class)],
             'source' => ['required', Rule::enum(DataImportSource::class)],
-            'file' => ['required', File::types(['xlsx', 'xls', 'csv'])->max('25mb')],
+            'file' => ['required', File::types(['xlsx', 'xls', 'csv', 'txt'])->max('25mb')],
         ];
     }
 
