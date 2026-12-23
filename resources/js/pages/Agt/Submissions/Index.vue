@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import {
+    ArrowUp,
     BadgeCheck,
     ChevronRight,
     CircleAlert,
@@ -11,17 +12,15 @@ import {
     RefreshCw,
     Send,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import PageStat from '@/components/PageStat.vue';
-import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { index, refresh } from '@/routes/agt/submissions';
-import type { SelectOption } from '@/types/select';
 
 type SubmissionStatus =
     | 'pending'
@@ -109,12 +108,6 @@ type Filter = 'all' | 'active' | 'valid' | 'attention';
 const page = usePage();
 const statusFilter = ref<Filter>('all');
 
-const statusFilterOptions: SelectOption<Filter>[] = [
-    { value: 'all', label: 'Todos' },
-    { value: 'active', label: 'Em curso' },
-    { value: 'valid', label: 'Validados' },
-    { value: 'attention', label: 'Requer atenção' },
-];
 const flashSuccess = computed(() => page.props.flash.success);
 const flashError = computed(() => page.props.flash.error);
 const activeStatuses: SubmissionStatus[] = [
@@ -141,6 +134,40 @@ const activeTotal = computed(() =>
 const attentionTotal = computed(() =>
     attentionStatuses.reduce((sum, status) => sum + props.summary[status], 0),
 );
+const statusFilterOptions = computed(() => [
+    { value: 'all' as const, label: 'Todos', count: total.value },
+    { value: 'active' as const, label: 'Em curso', count: activeTotal.value },
+    {
+        value: 'valid' as const,
+        label: 'Validados',
+        count: props.summary.valid,
+    },
+    {
+        value: 'attention' as const,
+        label: 'Requer atenção',
+        count: attentionTotal.value,
+    },
+]);
+const inspector = ref<HTMLElement | null>(null);
+
+/** Below the wide layout the details sit under the list, so opening one goes to it. */
+watch(
+    () => props.selected?.public_id,
+    async () => {
+        await nextTick();
+
+        if (!window.matchMedia('(min-width: 80rem)').matches) {
+            requestAnimationFrame(() =>
+                inspector.value?.scrollIntoView({ block: 'start' }),
+            );
+        }
+    },
+);
+
+function backToList(): void {
+    window.scrollTo({ top: 0 });
+}
+
 const filteredSubmissions = computed(() => {
     if (statusFilter.value === 'all') {
         return props.submissions;
@@ -249,7 +276,8 @@ function abbreviate(value: string | null): string {
             </TitleBar>
 
             <dl
-                class="mx-4 mb-4 grid grid-cols-2 gap-y-4 rounded-xl bg-[var(--surface-raised)] px-4 py-4 shadow-[var(--ui-card-shadow)] sm:mx-6 sm:flex sm:flex-wrap sm:px-6"
+                v-if="total > 0"
+                class="mx-4 mb-4 grid grid-cols-2 gap-y-4 rounded-xl bg-[var(--surface-raised)] px-4 py-4 shadow-[var(--ui-card-shadow)] max-sm:hidden sm:mx-6 sm:flex sm:flex-wrap sm:px-6"
             >
                 <PageStat label="Validadas pela AGT" :value="summary.valid" />
                 <PageStat
@@ -266,11 +294,6 @@ function abbreviate(value: string | null): string {
                         >{{ attentionTotal }}</span
                     >
                 </PageStat>
-                <PageStat
-                    label="Registos preservados"
-                    :value="total"
-                    detail="Todas as entregas ficam guardadas"
-                />
             </dl>
 
             <div
@@ -294,34 +317,38 @@ function abbreviate(value: string | null): string {
                 class="flex min-w-0 flex-1 flex-col xl:flex-row xl:items-start"
             >
                 <section class="min-w-0 flex-1">
+                    <h2 class="sr-only">Documentos recentes</h2>
                     <div
-                        class="border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-4 py-2.5 sm:px-6"
+                        v-if="total > 0"
+                        class="flex min-h-11 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-4 pb-1.5 sm:px-6"
+                        role="group"
+                        aria-label="Filtrar por estado"
                     >
-                        <div class="sm:flex sm:items-center">
-                            <div class="sm:flex-auto">
-                                <h2
-                                    class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
-                                >
-                                    Documentos recentes
-                                </h2>
-                                <p class="text-xs text-[var(--ui-ink-3)]">
-                                    Até
-                                    {{ guardrails.maximum_visible_records }}
-                                    entregas recentes, sem expor payloads ou
-                                    assinaturas.
-                                </p>
-                            </div>
-                            <div class="mt-4 sm:mt-0 sm:ml-8">
-                                <label for="status-filter" class="sr-only">
-                                    Filtrar por estado
-                                </label>
-                                <SelectInput
-                                    id="status-filter"
-                                    v-model="statusFilter"
-                                    :options="statusFilterOptions"
-                                />
-                            </div>
-                        </div>
+                        <button
+                            v-for="option in statusFilterOptions"
+                            :key="option.value"
+                            type="button"
+                            :aria-pressed="statusFilter === option.value"
+                            class="inline-flex h-[1.625rem] shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.78125rem] focus-ring transition-colors pointer-coarse:h-9"
+                            :class="
+                                statusFilter === option.value
+                                    ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
+                                    : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
+                            "
+                            @click="statusFilter = option.value"
+                        >
+                            {{ option.label }}
+                            <span
+                                v-if="option.count > 0"
+                                class="numeric font-normal"
+                                :class="
+                                    option.value === 'attention'
+                                        ? 'text-[var(--ui-critical)]'
+                                        : 'text-[var(--ui-ink-3)]'
+                                "
+                                >{{ option.count }}</span
+                            >
+                        </button>
                     </div>
 
                     <div
@@ -346,34 +373,45 @@ function abbreviate(value: string | null): string {
                                         >
                                             Total
                                         </th>
-                                        <th scope="col" class="relative">
-                                            <span class="sr-only">Abrir</span>
-                                        </th>
+                                        <th scope="col" class="w-0"></th>
                                     </template>
                                     <tr
                                         v-for="submission in filteredSubmissions"
                                         :key="submission.public_id"
+                                        class="relative"
                                         :class="
                                             selected?.public_id ===
                                             submission.public_id
                                                 ? 'bg-[var(--ui-select)]'
-                                                : ''
+                                                : 'hover:bg-[var(--ui-wash)]'
                                         "
                                     >
                                         <td>
-                                            <p
-                                                class="text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
+                                            <!-- The link covers the row, so anywhere on it opens the entry. -->
+                                            <Link
+                                                data-nav-row
+                                                :href="
+                                                    index({
+                                                        query: {
+                                                            submission:
+                                                                submission.public_id,
+                                                        },
+                                                    })
+                                                "
+                                                preserve-scroll
+                                                preserve-state
+                                                class="text-[0.8125rem] font-semibold whitespace-nowrap text-[var(--ui-ink)] outline-hidden after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent-400"
                                             >
                                                 {{ submission.document_no }}
-                                            </p>
+                                            </Link>
                                             <!-- Beside the open inspector the customer moves under the number, so the state and total keep their room. -->
                                             <p
-                                                class="mt-1 hidden max-w-[11rem] truncate text-xs text-[var(--ui-ink-2)] xl:max-2xl:block"
+                                                class="mt-0.5 max-w-[11rem] truncate text-xs text-[var(--ui-ink-2)] md:max-xl:hidden 2xl:hidden"
                                             >
                                                 {{ submission.customer_name }}
                                             </p>
                                             <p
-                                                class="mt-1 text-xs whitespace-nowrap text-[var(--ui-ink-3)]"
+                                                class="mt-0.5 numeric text-xs whitespace-nowrap text-[var(--ui-ink-3)]"
                                             >
                                                 {{
                                                     formatDate(
@@ -383,14 +421,15 @@ function abbreviate(value: string | null): string {
                                             </p>
                                         </td>
                                         <td
-                                            class="hidden max-w-56 text-sm text-[var(--ui-ink-2)] md:table-cell xl:max-2xl:hidden"
+                                            class="hidden max-w-56 text-[0.8125rem] text-[var(--ui-ink-2)] md:table-cell xl:max-2xl:hidden"
                                         >
                                             <span class="block truncate">
                                                 {{ submission.customer_name }}
                                             </span>
                                         </td>
-                                        <td class="min-w-[16.5rem]">
+                                        <td class="sm:min-w-[16.5rem]">
                                             <StatusBadge
+                                                quiet
                                                 :label="submission.status_label"
                                                 :tone="
                                                     statusTone(
@@ -405,7 +444,7 @@ function abbreviate(value: string | null): string {
                                             />
                                         </td>
                                         <td
-                                            class="hidden text-right numeric text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)] sm:table-cell"
+                                            class="hidden text-right numeric text-[0.8125rem] font-semibold whitespace-nowrap text-[var(--ui-ink)] sm:table-cell"
                                         >
                                             {{
                                                 formatMoney(
@@ -414,45 +453,50 @@ function abbreviate(value: string | null): string {
                                                 )
                                             }}
                                         </td>
-                                        <td class="text-right">
-                                            <Link
-                                                data-nav-row
-                                                :href="
-                                                    index({
-                                                        query: {
-                                                            submission:
-                                                                submission.public_id,
-                                                        },
-                                                    })
-                                                "
-                                                preserve-scroll
-                                                class="inline-flex items-center gap-1 text-sm font-semibold text-[var(--ui-ink)] hover:text-[var(--ui-ink-2)]"
-                                            >
-                                                Abrir
-                                                <ChevronRight
-                                                    class="size-4"
-                                                    aria-hidden="true"
-                                                />
-                                            </Link>
+                                        <td class="w-0 ps-0 text-right">
+                                            <ChevronRight
+                                                class="size-4 text-[var(--ui-ink-3)]"
+                                                aria-hidden="true"
+                                            />
                                         </td>
                                     </tr>
                                 </DataTable>
                             </div>
                         </div>
                     </div>
+                    <p
+                        v-if="filteredSubmissions.length > 0"
+                        class="px-4 py-3 text-xs text-[var(--ui-ink-3)] sm:px-6"
+                    >
+                        As {{ guardrails.maximum_visible_records }} entregas
+                        mais recentes. Todas ficam guardadas.
+                    </p>
                     <EmptyState
                         v-else
                         bare
                         :icon="Inbox"
-                        title="Nenhuma submissão neste filtro"
+                        :title="
+                            total === 0
+                                ? 'Ainda nada seguiu para a AGT'
+                                : 'Nenhuma entrega neste filtro'
+                        "
                         description="Os documentos aparecem aqui assim que uma factura é emitida e colocada na fila AGT."
                     />
                 </section>
 
                 <aside
                     v-if="selected"
-                    class="space-y-4 border-[var(--ui-line)] p-4 max-xl:border-t sm:p-6 xl:sticky xl:inset-bs-16 xl:max-h-[calc(100dvh-4rem)] xl:w-[25rem] xl:shrink-0 xl:overflow-y-auto xl:border-s xl:p-5"
+                    ref="inspector"
+                    class="scroll-mt-16 space-y-4 border-[var(--ui-line)] p-4 max-xl:border-t sm:p-6 xl:sticky xl:inset-bs-16 xl:max-h-[calc(100dvh-4rem)] xl:w-[25rem] xl:shrink-0 xl:overflow-y-auto xl:ps-0 xl:pe-6 xl:pt-0 xl:pb-6"
                 >
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-md text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] xl:hidden pointer-coarse:min-h-11"
+                        @click="backToList"
+                    >
+                        <ArrowUp class="size-3.5" aria-hidden="true" />
+                        Voltar à lista
+                    </button>
                     <section
                         class="overflow-hidden rounded-xl bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]"
                     >

@@ -514,8 +514,8 @@ test('lists that squeeze on a phone fold their secondary columns under the first
 
     expect(substr_count($quotes, 'max-sm:hidden'))->toBeGreaterThanOrEqual(6)
         ->and($quotes)->toContain('class="mt-0.5 truncate text-xs text-[var(--ui-ink-2)] sm:hidden"')
-        ->and($monitor)->toContain('xl:max-2xl:block')
-        ->and($monitor)->toContain('<td class="min-w-[16.5rem]">');
+        ->and($monitor)->toContain('md:max-xl:hidden 2xl:hidden')
+        ->and($monitor)->toContain('<td class="sm:min-w-[16.5rem]">');
 });
 
 test('money in a page figure carries its currency, and counters pair up on a phone', function () {
