@@ -125,7 +125,7 @@ class HelpController extends Controller
                 'answer' => 'Um documento comunicado à AGT não pode ser alterado nem anulado. Emita uma nota de crédito a referenciar a factura errada e, se for caso disso, emita a factura correcta a seguir.',
             ],
             [
-                'question' => 'A factura ficou "por comunicar". O que faço?',
+                'question' => 'A factura ficou «por comunicar». O que faço?',
                 'answer' => 'Consulte o Monitor AGT para ver o estado mais recente e as tentativas de comunicação. Um documento em fila ainda não tem uma validação final da AGT. Se a situação persistir, verifique a Ligação AGT e contacte o apoio com a referência do documento.',
             ],
             [
