@@ -443,10 +443,10 @@ test('no working screen leaves the date to the browser, so every date reads dd/m
     expect($native)->toBe([]);
 });
 
-test('the export page follows the theme through light-dark, not a dark override that can drop out', function () {
+test('the export page follows the theme through the shared palette, not a dark override that can drop out', function () {
     $page = (string) file_get_contents(resource_path('js/pages/Analytics/Export.vue'));
 
-    expect($page)->toContain('light-dark(')
+    expect($page)->toContain('var(--surface-raised)')
         ->and($page)->not->toContain(':global(.dark)');
 });
 

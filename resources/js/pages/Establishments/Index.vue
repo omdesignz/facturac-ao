@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
-    Boxes,
     Building2,
     FileClock,
     LoaderCircle,
-    MapPin,
     Pencil,
     Plus,
-    Star,
+    Store,
     Trash2,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -90,6 +89,17 @@ const provinceOptions = computed<SelectOption[]>(() => {
           ]
         : known;
 });
+
+/** The address once: many already end in the municipality or the province. */
+function placeOf(establishment: EstablishmentRow): string {
+    return [establishment.municipality, establishment.province_label].reduce(
+        (place, part) =>
+            !part || place.toLowerCase().includes(part.toLowerCase())
+                ? place
+                : `${place}, ${part}`,
+        establishment.address_line,
+    );
+}
 
 function openCreate(): void {
     editing.value = null;
@@ -175,35 +185,23 @@ const withoutSeries = computed(() =>
             <div class="page-shell space-y-6">
                 <FlashBanner />
 
-                <header
-                    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+                <PageHeader
+                    eyebrow="Onde a empresa opera"
+                    title="Estabelecimentos"
+                    description="Cada loja, armazém ou posto tem a sua série da AGT e o seu inventário."
                 >
-                    <div>
-                        <p class="sr-only">Onde a empresa opera</p>
-                        <h1
-                            class="text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
+                    <template #actions>
+                        <AppButton
+                            v-if="canManage"
+                            variant="gold"
+                            size="sm"
+                            @click="openCreate"
                         >
-                            Estabelecimentos
-                        </h1>
-                        <p
-                            class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            Cada loja, armazém ou posto tem a sua própria série
-                            da AGT e o seu próprio inventário. É por isso que
-                            uma factura diz de onde foi emitida, e não só por
-                            quem.
-                        </p>
-                    </div>
-
-                    <AppButton
-                        variant="gold"
-                        v-if="canManage"
-                        @click="openCreate"
-                    >
-                        <Plus class="size-4" aria-hidden="true" />
-                        Novo estabelecimento
-                    </AppButton>
-                </header>
+                            <Plus class="size-3.5" aria-hidden="true" />
+                            Novo estabelecimento
+                        </AppButton>
+                    </template>
+                </PageHeader>
 
                 <div
                     v-if="withoutSeries.length > 0"
@@ -228,27 +226,27 @@ const withoutSeries = computed(() =>
                     </p>
                 </div>
 
-                <ul class="grid gap-4">
+                <ul
+                    class="divide-y divide-[var(--ui-line)] overflow-hidden rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+                >
                     <li
                         v-for="establishment in establishments"
                         :key="establishment.public_id"
-                        class="rounded-2xl surface p-5"
+                        class="px-4 py-4 sm:px-5"
                         :class="establishment.is_active ? '' : 'opacity-70'"
                     >
-                        <div
-                            class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
-                        >
-                            <div class="flex min-w-0 gap-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex min-w-0 gap-3">
                                 <span
-                                    :class="[
-                                        establishment.is_head_office
-                                            ? 'bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300'
-                                            : 'bg-[var(--ui-well)] text-[var(--ui-ink-3)]',
-                                        'grid size-11 shrink-0 place-items-center rounded-xl',
-                                    ]"
+                                    class="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
-                                    <Building2
-                                        class="size-5"
+                                    <component
+                                        :is="
+                                            establishment.is_head_office
+                                                ? Building2
+                                                : Store
+                                        "
+                                        class="size-4"
                                         aria-hidden="true"
                                     />
                                 </span>
@@ -258,23 +256,20 @@ const withoutSeries = computed(() =>
                                         class="flex flex-wrap items-center gap-2"
                                     >
                                         <span
-                                            class="font-semibold text-[var(--ui-ink)]"
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
                                             >{{ establishment.name }}</span
                                         >
                                         <span
-                                            class="rounded-md bg-[var(--ui-well)] px-1.5 py-0.5 numeric text-xs font-medium text-[var(--ui-ink-2)]"
+                                            class="numeric text-xs text-[var(--ui-ink-3)]"
                                             >{{ establishment.code }}</span
                                         >
-                                        <span
-                                            v-if="establishment.is_head_office"
-                                            class="inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-xs font-medium text-brand-700 ring-1 ring-brand-600/20 dark:bg-brand-400/10 dark:text-brand-300 dark:ring-brand-400/20"
-                                        >
-                                            <Star
-                                                class="size-3"
-                                                aria-hidden="true"
-                                            />
-                                            Sede
-                                        </span>
+                                        <StatusBadge
+                                            v-if="
+                                                establishment.is_head_office &&
+                                                establishment.name !== 'Sede'
+                                            "
+                                            label="Sede"
+                                        />
                                         <StatusBadge
                                             v-if="!establishment.is_active"
                                             label="Inactivo"
@@ -283,39 +278,17 @@ const withoutSeries = computed(() =>
                                     </p>
 
                                     <p
-                                        class="mt-1 flex items-start gap-1.5 text-sm/6 text-[var(--ui-ink-2)]"
+                                        class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                                     >
-                                        <MapPin
-                                            class="mt-1 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
-                                            aria-hidden="true"
-                                        />
-                                        <span
-                                            >{{ establishment.address_line
-                                            }}<template
-                                                v-if="
-                                                    establishment.municipality
-                                                "
-                                            >
-                                                ·
-                                                {{ establishment.municipality }}
-                                            </template>
-                                            ·
-                                            {{
-                                                establishment.province_label
-                                            }}</span
-                                        >
+                                        {{ placeOf(establishment) }}
                                     </p>
 
                                     <p
-                                        class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ui-ink-3)]"
+                                        class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         <span
                                             class="inline-flex items-center gap-1.5"
                                         >
-                                            <FileClock
-                                                class="size-3.5"
-                                                aria-hidden="true"
-                                            />
                                             <span class="numeric">{{
                                                 plural(
                                                     establishment.series_count,
@@ -335,10 +308,6 @@ const withoutSeries = computed(() =>
                                             v-if="establishment.stock_count > 0"
                                             class="inline-flex items-center gap-1.5"
                                         >
-                                            <Boxes
-                                                class="size-3.5"
-                                                aria-hidden="true"
-                                            />
                                             <span class="numeric"
                                                 >{{
                                                     plural(

@@ -165,6 +165,17 @@ const moneyFormatter = new Intl.NumberFormat('pt-AO', {
     maximumFractionDigits: 2,
 });
 
+function wholeMoney(minor: number): string {
+    return new Intl.NumberFormat('pt-AO', {
+        maximumFractionDigits: 0,
+    }).format(minor / 100);
+}
+
+/** The server sends 0.004; a reader here writes 0,004. */
+function quantity(value: string | number): string {
+    return String(value).replace('.', ',');
+}
+
 function money(minor: number): string {
     return `${moneyFormatter.format(minor / 100)} ${currencyLabel(props.summary.currency_code)}`;
 }
@@ -214,7 +225,8 @@ function isInbound(quantity: string): boolean {
                         />
                         <PageStat
                             label="Valor em armazém"
-                            :value="money(summary.total_value_minor)"
+                            :value="wholeMoney(summary.total_value_minor)"
+                            :unit="currencyLabel(summary.currency_code)"
                         />
                         <PageStat
                             label="Abaixo do mínimo"
@@ -223,7 +235,7 @@ function isInbound(quantity: string): boolean {
                             <span
                                 :class="
                                     summary.low_count > 0
-                                        ? 'text-orange-600 dark:text-orange-400'
+                                        ? 'text-[var(--ui-warning)]'
                                         : ''
                                 "
                                 >{{ summary.low_count }}</span
@@ -254,7 +266,7 @@ function isInbound(quantity: string): boolean {
                         aria-hidden="true"
                     />
                     <p>
-                        Há artigos com saldo negativo — vendeu mais do que tinha
+                        Há artigos com saldo negativo: vendeu mais do que tinha
                         registado. Corrija com um saldo inicial ou um acerto de
                         inventário; a facturação não é bloqueada por isto.
                     </p>
@@ -323,12 +335,12 @@ function isInbound(quantity: string): boolean {
                         <DataTable
                             ><template #head>
                                 <th>Artigo</th>
-                                <th>Estabelecimento</th>
+                                <th class="max-sm:hidden">Estabelecimento</th>
                                 <th class="text-right">Quantidade</th>
                                 <th class="hidden text-right lg:table-cell">
                                     Custo médio
                                 </th>
-                                <th class="text-right">Valor</th>
+                                <th class="text-right max-sm:hidden">Valor</th>
                             </template>
                             <tr v-for="level in levels" :key="level.id">
                                 <td>
@@ -338,10 +350,20 @@ function isInbound(quantity: string): boolean {
                                     <p
                                         class="numeric text-xs text-[var(--ui-ink-3)]"
                                     >
-                                        {{ level.code }}
+                                        {{ level.code
+                                        }}<span class="sm:hidden">
+                                            · {{ level.establishment }}</span
+                                        >
+                                    </p>
+                                    <p
+                                        class="numeric text-xs text-[var(--ui-ink-3)] sm:hidden"
+                                    >
+                                        {{ money(level.value_minor) }}
                                     </p>
                                 </td>
-                                <td class="text-[var(--ui-ink-2)]">
+                                <td
+                                    class="text-[var(--ui-ink-2)] max-sm:hidden"
+                                >
                                     {{ level.establishment }}
                                 </td>
                                 <td class="text-right">
@@ -355,7 +377,7 @@ function isInbound(quantity: string): boolean {
                                             'numeric font-medium',
                                         ]"
                                     >
-                                        {{ level.quantity }}
+                                        {{ quantity(level.quantity) }}
                                     </span>
                                     <span
                                         class="ms-1 text-xs text-[var(--ui-ink-3)]"
@@ -365,7 +387,7 @@ function isInbound(quantity: string): boolean {
                                         v-if="level.reorder_level"
                                         class="text-xs text-[var(--ui-ink-3)]"
                                     >
-                                        mín. {{ level.reorder_level }}
+                                        mín. {{ quantity(level.reorder_level) }}
                                     </p>
                                 </td>
                                 <td
@@ -374,7 +396,7 @@ function isInbound(quantity: string): boolean {
                                     {{ money(level.average_cost_minor) }}
                                 </td>
                                 <td
-                                    class="text-right numeric font-medium text-[var(--ui-ink)]"
+                                    class="text-right numeric font-medium whitespace-nowrap text-[var(--ui-ink)] max-sm:hidden"
                                 >
                                     {{ money(level.value_minor) }}
                                 </td>
@@ -419,7 +441,7 @@ function isInbound(quantity: string): boolean {
                                 :class="[
                                     isInbound(movement.quantity)
                                         ? 'text-[var(--ui-positive)]'
-                                        : 'text-[var(--ui-critical)]',
+                                        : 'text-[var(--ui-ink-3)]',
                                     'size-4 shrink-0',
                                 ]"
                                 aria-hidden="true"
@@ -428,7 +450,7 @@ function isInbound(quantity: string): boolean {
                             <span
                                 class="numeric font-medium text-[var(--ui-ink)]"
                             >
-                                {{ movement.quantity }}
+                                {{ quantity(movement.quantity) }}
                             </span>
 
                             <span
@@ -450,7 +472,7 @@ function isInbound(quantity: string): boolean {
                             <span
                                 class="numeric text-xs text-[var(--ui-ink-3)]"
                             >
-                                saldo {{ movement.balance_after }}
+                                saldo {{ quantity(movement.balance_after) }}
                             </span>
 
                             <span class="text-xs text-[var(--ui-ink-3)]">

@@ -18,7 +18,7 @@ defineProps<{
 <template>
     <div class="pb-1">
         <header
-            class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"
+            class="flex flex-wrap items-start justify-between gap-x-4 gap-y-4 lg:flex-nowrap"
         >
             <div class="max-w-3xl min-w-0">
                 <!-- The sidebar and the bar already show where the page sits. -->
