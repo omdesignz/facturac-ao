@@ -419,6 +419,27 @@ function rowNumber(document: RegisterDocument): string {
 const gridColumns =
     'md:grid-cols-[2.75rem_minmax(6.5rem,0.8fr)_minmax(7rem,1.5fr)_4.5rem_7.75rem_7.75rem_minmax(10rem,0.8fr)]';
 
+/**
+ * With a document open beside it the list is a third narrower. The AGT column
+ * gives way there, because the panel shows that state in full and the number is
+ * what tells one row from the next.
+ */
+const besideColumns =
+    'xl:max-2xl:grid-cols-[2.75rem_minmax(8.5rem,1fr)_minmax(6.5rem,1.2fr)_4rem_7rem_9.25rem]';
+const hiddenBeside = 'xl:max-2xl:hidden';
+const spanBeside = 'xl:max-2xl:col-span-5';
+
+/** A sale is not "Paga" until it is; before that the step says what is left. */
+function stepLabel(step: {
+    key: string;
+    label: string;
+    state: string;
+}): string {
+    return step.key === 'paid' && step.state !== 'done'
+        ? 'Por pagar'
+        : step.label;
+}
+
 /** The row is a real link; a plain click is handled in the page, not reloaded. */
 function skipReopening(event: MouseEvent, publicId: string): void {
     const modified =
@@ -1165,6 +1186,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                             <div
                                 :class="[
                                     gridColumns,
+                                    selected ? besideColumns : '',
                                     'grid h-[2.125rem] items-center border-b border-[var(--ui-line)] text-xs font-medium text-[var(--ui-ink-3)] max-md:hidden',
                                 ]"
                                 aria-hidden="true"
@@ -1174,13 +1196,18 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                      so every heading sits on its column. -->
                                 <span
                                     class="col-span-6 grid grid-cols-subgrid pe-6"
+                                    :class="selected ? spanBeside : ''"
                                 >
                                     <span class="px-2">Documento</span>
                                     <span class="px-2">Cliente</span>
                                     <span class="px-2">Data</span>
                                     <span class="px-2 text-end">Total</span>
                                     <span class="ps-5 pe-2">Cobrança</span>
-                                    <span class="ps-5 pe-2">AGT</span>
+                                    <span
+                                        class="ps-5 pe-2"
+                                        :class="selected ? hiddenBeside : ''"
+                                        >AGT</span
+                                    >
                                 </span>
                             </div>
                             <template #next="scroll"
@@ -1209,6 +1236,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                     data-nav-item
                                     :class="[
                                         gridColumns,
+                                        selected ? besideColumns : '',
                                         'group/row relative flex items-center border-b border-[var(--ui-line)] md:grid',
                                         chosen.includes(row.document.public_id)
                                             ? 'bg-[var(--ui-select)]'
@@ -1284,6 +1312,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                                 : undefined
                                         "
                                         class="min-w-0 flex-1 py-2.5 pe-4 text-[0.8125rem] outline-none focus-visible:bg-[var(--ui-wash)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent-400)] max-md:block max-md:ps-4 sm:pe-6 md:col-span-6 md:grid md:h-11 md:grid-cols-subgrid md:items-center md:py-0"
+                                        :class="selected ? spanBeside : ''"
                                         @click.capture="
                                             skipReopening(
                                                 $event,
@@ -1504,6 +1533,9 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                         </span>
                                         <span
                                             class="min-w-0 overflow-clip ps-5 pe-2 max-md:hidden"
+                                            :class="
+                                                selected ? hiddenBeside : ''
+                                            "
                                         >
                                             <StatusBadge
                                                 class="max-w-full"
@@ -1880,12 +1912,20 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             >
                                                 <span
                                                     class="grid size-3.5 shrink-0 place-items-center rounded-full"
-                                                    :class="stepDot[step.state]"
+                                                    :class="
+                                                        step.key === 'paid' &&
+                                                        step.state === 'done'
+                                                            ? 'bg-accent-400 ring-4 ring-accent-400/25'
+                                                            : stepDot[
+                                                                  step.state
+                                                              ]
+                                                    "
                                                 >
                                                     <Check
                                                         v-if="
                                                             step.state ===
-                                                            'done'
+                                                                'done' &&
+                                                            step.key !== 'paid'
                                                         "
                                                         class="size-2"
                                                         :stroke-width="4.5"
@@ -1929,7 +1969,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                                               ? 'text-[var(--ui-critical)]'
                                                               : 'text-[var(--ui-ink)]'
                                                     "
-                                                    >{{ step.label }}</span
+                                                    >{{ stepLabel(step) }}</span
                                                 >
                                                 <span
                                                     class="text-xs text-[var(--ui-ink-3)] first-letter:uppercase"
