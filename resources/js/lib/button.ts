@@ -8,7 +8,7 @@
  */
 
 const base =
-    'btn inline-flex items-center justify-center gap-2 whitespace-nowrap focus-ring transition disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+    'btn inline-flex items-center justify-center gap-2 whitespace-nowrap focus-ring transition disabled:cursor-not-allowed aria-disabled:cursor-not-allowed';
 
 const medium = 'h-9 rounded-lg px-3.5 text-[0.8125rem] pointer-coarse:h-11';
 const small = 'h-8 rounded-lg px-3 text-[0.8125rem] pointer-coarse:h-11';
@@ -16,14 +16,15 @@ const small = 'h-8 rounded-lg px-3 text-[0.8125rem] pointer-coarse:h-11';
 const extraSmall = 'h-[1.625rem] px-2.5 rounded-md text-xs pointer-coarse:h-11';
 const large = 'h-10 rounded-lg px-4 text-sm pointer-coarse:h-11';
 
+/** An ink button that cannot be pressed yet is a flat plate, not a faded black one. */
 const ink =
-    'bg-[var(--ui-ink)] font-semibold text-[var(--surface-raised)] shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-[color-mix(in_oklch,var(--ui-ink)_90%,var(--surface-raised))] dark:shadow-none';
+    'bg-[var(--ui-ink)] font-semibold text-[var(--surface-raised)] shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-[color-mix(in_oklch,var(--ui-ink)_90%,var(--surface-raised))] dark:shadow-none disabled:bg-[var(--ui-chart-bar)] disabled:text-[var(--ui-ink-3)] disabled:shadow-none aria-disabled:bg-[var(--ui-chart-bar)] aria-disabled:text-[var(--ui-ink-3)] aria-disabled:shadow-none';
 /** Existing create/charge callers share the selected design's ink emphasis. */
 const gold = ink;
 const outline =
-    'bg-[var(--surface-raised)] font-medium text-zinc-900 shadow-[var(--ui-control-shadow)] hover:bg-[var(--ui-wash)] dark:text-zinc-100 dark:hover:bg-[#18181b]';
+    'bg-[var(--surface-raised)] font-medium text-zinc-900 shadow-[var(--ui-control-shadow)] hover:bg-[var(--ui-wash)] dark:text-zinc-100 dark:hover:bg-[#18181b] disabled:opacity-50 aria-disabled:opacity-50';
 const quiet =
-    'font-medium text-zinc-600 hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white';
+    'font-medium text-zinc-600 hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white disabled:opacity-50 aria-disabled:opacity-50';
 
 export type ButtonVariant = 'gold' | 'ink' | 'outline' | 'quiet';
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';

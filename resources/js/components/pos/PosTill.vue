@@ -273,37 +273,41 @@ const paymentLines = computed(() => cart.salePayloadLines());
         class="px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-8"
     >
         <div class="mx-auto max-w-[120rem] space-y-4">
-            <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">
-                Ponto de venda
-            </h1>
             <FlashBanner />
 
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <p
-                    class="min-w-0 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+            <header class="flex flex-wrap items-start gap-x-4 gap-y-3">
+                <div class="min-w-0">
+                    <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">
+                        Ponto de venda
+                    </h1>
+                    <p
+                        class="mt-1 text-[0.8125rem]/5 [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
+                    >
+                        <span class="font-medium text-[var(--ui-ink)]">{{
+                            session.register.name
+                        }}</span>
+                        em {{ session.establishment.name }}, aberta às
+                        <span class="numeric">{{
+                            formatClock(session.opened_at)
+                        }}</span>
+                    </p>
+                </div>
+                <div
+                    class="flex items-center gap-2 max-sm:w-full max-sm:*:flex-1 max-sm:*:px-2 sm:ms-auto"
                 >
-                    <span class="font-semibold text-zinc-950 dark:text-white">{{
-                        session.register.name
-                    }}</span>
-                    · {{ session.establishment.name }} · Aberto às
-                    <span class="numeric">{{
-                        formatClock(session.opened_at)
-                    }}</span>
-                </p>
-                <div class="flex flex-wrap items-center gap-2 sm:ms-auto">
                     <AppButton
                         variant="outline"
                         size="sm"
                         @click="movementOpen = true"
                     >
-                        Movimento de caixa
+                        Movimento<span class="max-sm:sr-only"> de caixa</span>
                     </AppButton>
                     <AppButton
                         variant="outline"
                         size="sm"
                         @click="summaryOpen = true"
                     >
-                        Resumo do turno
+                        Resumo<span class="max-sm:sr-only"> do turno</span>
                     </AppButton>
                     <AppButton
                         variant="outline"
@@ -313,7 +317,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
                         Fechar caixa
                     </AppButton>
                 </div>
-            </div>
+            </header>
 
             <div
                 v-if="!session.series_available"

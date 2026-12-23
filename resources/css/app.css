@@ -1460,6 +1460,22 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
     }
 }
 
+@keyframes count-pop {
+    from {
+        scale: 0.6;
+    }
+
+    60% {
+        scale: 1.12;
+    }
+}
+
+@utility animate-count-pop {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: count-pop 200ms var(--ease-out);
+    }
+}
+
 @keyframes busy-fade {
     50% {
         opacity: 0.35;

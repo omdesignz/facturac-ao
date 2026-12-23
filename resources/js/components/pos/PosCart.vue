@@ -282,6 +282,14 @@ defineExpose({ revealLine });
                 Venda
             </h2>
             <button
+                v-if="lines.length > 0"
+                type="button"
+                class="me-auto rounded text-[0.8125rem] text-[var(--ui-ink-3)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:min-h-11 pointer-coarse:px-1"
+                @click="clearSale"
+            >
+                Limpar<span class="sr-only"> venda</span>
+            </button>
+            <button
                 type="button"
                 :class="[buttonOutlineSmall, 'max-w-[75%] min-w-0']"
                 @click="emit('pickCustomer')"
@@ -511,6 +519,7 @@ defineExpose({ revealLine });
                     <dd>−{{ formatMinor(totals.settlementMinor) }}</dd>
                 </div>
                 <div
+                    v-if="lines.length > 0"
                     class="flex items-baseline justify-between gap-4 text-zinc-700 dark:text-zinc-300"
                 >
                     <dt>Ilíquido</dt>
@@ -531,7 +540,12 @@ defineExpose({ revealLine });
                     <dd>{{ formatMinor(row.taxMinor) }}</dd>
                 </div>
                 <div
-                    class="flex items-baseline justify-between gap-4 border-t border-zinc-900/[0.07] pt-3 dark:border-white/10"
+                    class="flex items-baseline justify-between gap-4"
+                    :class="
+                        lines.length > 0
+                            ? 'border-t border-zinc-900/[0.07] pt-3 dark:border-white/10'
+                            : ''
+                    "
                 >
                     <dt
                         class="text-base font-semibold text-zinc-950 dark:text-white"
@@ -566,11 +580,14 @@ defineExpose({ revealLine });
                 ]"
                 @click="charge"
             >
-                Cobrar {{ formatMinor(totals.grossMinor) }} {{ suffix }}
+                Cobrar
+                <template v-if="lines.length > 0"
+                    >{{ formatMinor(totals.grossMinor) }} {{ suffix }}</template
+                >
                 <kbd
                     :class="[
                         keyCap,
-                        'ms-1 hidden bg-white/60 pointer-fine:grid',
+                        'ms-1 hidden border-0! bg-current/15! text-current! shadow-none! pointer-fine:grid',
                     ]"
                     aria-hidden="true"
                     >F9</kbd
@@ -579,20 +596,14 @@ defineExpose({ revealLine });
             <p
                 v-if="chargeBlockedReason !== null"
                 id="pos-charge-reason"
-                class="mt-2 text-center text-sm text-zinc-600 dark:text-zinc-400"
+                :class="
+                    lines.length === 0
+                        ? 'sr-only'
+                        : 'mt-2 text-center text-[0.8125rem] text-[var(--ui-ink-2)]'
+                "
             >
                 {{ chargeBlockedReason }}
             </p>
-
-            <div class="mt-2 flex justify-center">
-                <AppButton
-                    variant="quiet"
-                    :disabled="lines.length === 0"
-                    @click="clearSale"
-                >
-                    Limpar venda
-                </AppButton>
-            </div>
         </div>
     </div>
 </template>

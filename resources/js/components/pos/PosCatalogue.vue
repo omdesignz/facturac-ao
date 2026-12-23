@@ -378,7 +378,7 @@ defineExpose({ focusSearch, announce });
                     enterkeyhint="search"
                     placeholder="Nome, código ou código de barras…"
                     aria-keyshortcuts="/ F2"
-                    class="h-12 w-full [appearance:none] rounded-xl bg-[var(--surface-raised)] ps-11 pe-20 text-base text-zinc-950 shadow-[var(--ui-control-shadow)] outline-hidden placeholder:text-zinc-500 focus:bg-white focus:ring-2 focus:ring-brand-950 dark:bg-white/[0.06] dark:text-white dark:placeholder:text-zinc-400 dark:focus:bg-zinc-900 dark:focus:ring-zinc-200 [&::-webkit-search-cancel-button]:hidden"
+                    class="h-12 w-full [appearance:none] rounded-xl bg-[var(--surface-raised)] ps-11 pe-11 text-base text-zinc-950 shadow-[var(--ui-control-shadow)] outline-hidden placeholder:text-zinc-500 focus:bg-white focus:ring-2 focus:ring-brand-950 lg:pe-14 dark:bg-white/[0.06] dark:text-white dark:placeholder:text-zinc-400 dark:focus:bg-zinc-900 dark:focus:ring-zinc-200 [&::-webkit-search-cancel-button]:hidden"
                     @keydown="onSearchKeydown"
                 />
                 <div
@@ -482,7 +482,12 @@ defineExpose({ focusSearch, announce });
                     :data-highlighted="
                         highlightedId === item.public_id ? 'true' : undefined
                     "
-                    class="relative flex min-h-[7.25rem] min-w-0 flex-1 flex-col rounded-xl bg-[var(--surface-raised)] p-3 text-start shadow-[var(--ui-card-shadow)] focus-ring hover:bg-zinc-900/[0.07] data-[highlighted=true]:bg-white data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-brand-950 motion-safe:transition-[scale] motion-safe:duration-100 motion-safe:active:scale-[0.98] dark:hover:bg-white/[0.08] dark:data-[highlighted=true]:bg-white/[0.1] dark:data-[highlighted=true]:ring-zinc-200"
+                    :data-in-sale="
+                        quantities[item.public_id] !== undefined
+                            ? 'true'
+                            : undefined
+                    "
+                    class="relative flex min-h-[6.75rem] min-w-0 flex-1 flex-col rounded-xl bg-[var(--surface-raised)] p-3 text-start shadow-[var(--ui-card-shadow)] focus-ring transition-[scale,box-shadow,background-color] duration-100 hover:bg-[var(--ui-head)] hover:shadow-[var(--ui-control-shadow)] data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-brand-950 data-[in-sale=true]:shadow-[0_0_0_1.5px_var(--color-accent-400)] motion-safe:active:scale-[0.97] dark:data-[highlighted=true]:ring-zinc-200"
                     @click="onTileClick(item, $event)"
                 >
                     <span
@@ -490,26 +495,31 @@ defineExpose({ focusSearch, announce });
                         >{{ item.name }}</span
                     >
                     <span
-                        class="mt-0.5 truncate font-mono text-xs text-zinc-500 dark:text-zinc-400"
-                        >{{ item.code }}</span
+                        class="mt-1 flex items-baseline justify-between gap-2 text-xs text-[var(--ui-ink-3)]"
                     >
-                    <span
-                        v-if="stockOf(item) !== null"
-                        class="mt-1 flex items-center gap-1 numeric text-xs"
-                        :class="
-                            isOutOfStock(item)
-                                ? 'font-medium text-rose-700 dark:text-rose-400'
-                                : 'text-zinc-500 dark:text-zinc-400'
-                        "
-                    >
-                        <PackageX
-                            v-if="isOutOfStock(item)"
-                            class="size-3.5 shrink-0"
-                            aria-hidden="true"
-                        />
-                        {{
-                            isOutOfStock(item) ? 'Sem stock' : stockLabel(item)
-                        }}
+                        <span class="truncate font-mono text-[0.6875rem]">{{
+                            item.code
+                        }}</span>
+                        <span
+                            v-if="stockOf(item) !== null"
+                            class="flex shrink-0 items-center gap-1 numeric"
+                            :class="
+                                isOutOfStock(item)
+                                    ? 'font-medium text-[var(--ui-critical)]'
+                                    : ''
+                            "
+                        >
+                            <PackageX
+                                v-if="isOutOfStock(item)"
+                                class="size-3.5 shrink-0 self-center"
+                                aria-hidden="true"
+                            />
+                            {{
+                                isOutOfStock(item)
+                                    ? 'Sem stock'
+                                    : stockLabel(item)
+                            }}
+                        </span>
                     </span>
                     <span
                         class="mt-auto block pt-2 numeric text-base/5 font-semibold text-zinc-950 dark:text-white"
@@ -520,9 +530,12 @@ defineExpose({ focusSearch, announce });
                         ></span
                     >
                 </button>
+                <!-- The brand's gold dot, counting. A new key replays its small
+                     pop each time the quantity changes. -->
                 <span
                     v-if="quantities[item.public_id] !== undefined"
-                    class="pointer-events-none absolute -inset-e-1.5 -inset-bs-1.5 grid h-6 min-w-6 place-items-center rounded-lg bg-brand-950 px-1.5 numeric text-xs font-semibold text-white ring-2 ring-stone-50 dark:bg-zinc-100 dark:text-brand-950 dark:ring-zinc-950"
+                    :key="quantities[item.public_id]"
+                    class="pointer-events-none absolute -inset-e-2 -inset-bs-2 grid h-6 min-w-6 animate-count-pop place-items-center rounded-full bg-accent-400 px-1.5 numeric text-xs font-bold text-brand-950 ring-2 ring-[var(--surface-page)]"
                     aria-hidden="true"
                     >{{
                         formatQuantity(quantities[item.public_id] ?? '')
