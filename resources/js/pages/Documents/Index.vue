@@ -417,7 +417,7 @@ function rowNumber(document: RegisterDocument): string {
 }
 
 const gridColumns =
-    'md:grid-cols-[2.75rem_minmax(6.5rem,0.7fr)_minmax(7rem,1fr)_4.5rem_7.5rem_7.75rem_minmax(10rem,1.5fr)]';
+    'md:grid-cols-[2.75rem_minmax(6.5rem,0.8fr)_minmax(7rem,1.5fr)_4.5rem_7.75rem_7.75rem_minmax(10rem,0.8fr)]';
 
 /** The row is a real link; a plain click is handled in the page, not reloaded. */
 function skipReopening(event: MouseEvent, publicId: string): void {
@@ -1165,17 +1165,23 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                             <div
                                 :class="[
                                     gridColumns,
-                                    'grid h-[2.125rem] items-center border-b border-[var(--ui-line)] pe-4 text-xs font-medium text-[var(--ui-ink-3)] max-md:hidden sm:pe-6',
+                                    'grid h-[2.125rem] items-center border-b border-[var(--ui-line)] text-xs font-medium text-[var(--ui-ink-3)] max-md:hidden',
                                 ]"
                                 aria-hidden="true"
                             >
                                 <span />
-                                <span class="px-2">Documento</span>
-                                <span class="px-2">Cliente</span>
-                                <span class="px-2">Data</span>
-                                <span class="px-2 text-end">Total</span>
-                                <span class="px-2">Cobrança</span>
-                                <span class="ps-5 pe-2">AGT</span>
+                                <!-- The same subgrid and end padding as a row,
+                                     so every heading sits on its column. -->
+                                <span
+                                    class="col-span-6 grid grid-cols-subgrid pe-6"
+                                >
+                                    <span class="px-2">Documento</span>
+                                    <span class="px-2">Cliente</span>
+                                    <span class="px-2">Data</span>
+                                    <span class="px-2 text-end">Total</span>
+                                    <span class="ps-5 pe-2">Cobrança</span>
+                                    <span class="ps-5 pe-2">AGT</span>
+                                </span>
                             </div>
                             <template #next="scroll"
                                 ><LoadMore
@@ -1475,10 +1481,11 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             ></span
                                         >
                                         <span
-                                            class="min-w-0 px-2 max-md:hidden"
+                                            class="min-w-0 ps-5 pe-2 max-md:hidden"
                                         >
                                             <StatusBadge
                                                 v-if="row.document.balance"
+                                                quiet
                                                 :label="
                                                     row.document.balance.label
                                                 "
@@ -1500,6 +1507,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                         >
                                             <StatusBadge
                                                 class="max-w-full"
+                                                quiet
                                                 :label="
                                                     row.document.workflow_label
                                                 "

@@ -468,7 +468,9 @@ test('a count agrees with its noun, never "documento(s)"', function () {
 test('status columns are wide enough for the whole AGT and collection labels', function () {
     $documents = (string) file_get_contents(resource_path('js/pages/Documents/Index.vue'));
 
-    expect($documents)->toContain('_7.75rem_minmax(10rem,1.5fr)]')
+    expect($documents)->toContain('_7.75rem_minmax(10rem,0.8fr)]')
+        // Headings share the rows' subgrid, so they line up with their columns.
+        ->toContain('col-span-6 grid grid-cols-subgrid pe-6')
         ->and($documents)->toContain('class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"');
 });
 

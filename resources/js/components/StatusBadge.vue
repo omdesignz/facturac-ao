@@ -23,10 +23,16 @@ withDefaults(
         tone?: StatusTone;
         /** Still moving. The clock already says so; kept so callers need not change. */
         pulse?: boolean;
+        /**
+         * For a column of statuses: one that is done or at rest drops its wash
+         * and reads as text, so the rows that need a hand are the ones that show.
+         */
+        quiet?: boolean;
     }>(),
     {
         tone: 'neutral',
         pulse: false,
+        quiet: false,
     },
 );
 
@@ -52,6 +58,12 @@ const styles: Record<StatusTone, string> = {
     draft: 'bg-transparent text-[var(--ui-ink-2)] shadow-[inset_0_0_0_1px_var(--ui-line-strong)]',
 };
 
+const quietStyles: Partial<Record<StatusTone, string>> = {
+    success: 'text-[var(--ui-ink-2)]',
+    neutral: 'text-[var(--ui-ink-2)]',
+    draft: 'text-[var(--ui-ink-3)]',
+};
+
 const marks: Partial<Record<StatusTone, Component>> = {
     success: CircleCheck,
     info: Clock3,
@@ -66,8 +78,9 @@ const marks: Partial<Record<StatusTone, Component>> = {
     <span
         :title="label"
         :class="[
-            styles[tone],
-            marks[tone] ? 'ps-1.5 pe-2' : 'px-2',
+            quiet && quietStyles[tone]
+                ? quietStyles[tone]
+                : [styles[tone], marks[tone] ? 'ps-1.5 pe-2' : 'px-2'],
             'inline-flex h-[1.375rem] max-w-full min-w-0 items-center gap-[0.3125rem] rounded-[5px] text-xs font-[550] whitespace-nowrap',
         ]"
     >
@@ -75,6 +88,9 @@ const marks: Partial<Record<StatusTone, Component>> = {
             :is="marks[tone]"
             v-if="marks[tone]"
             class="size-[0.8125rem] shrink-0"
+            :class="
+                quiet && tone === 'success' ? 'text-[var(--ui-positive)]' : ''
+            "
             :stroke-width="2.2"
             aria-hidden="true"
         />
