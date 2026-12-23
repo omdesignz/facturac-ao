@@ -4,7 +4,6 @@ import {
     CalendarSync,
     LoaderCircle,
     Pause,
-    Play,
     Plus,
     Trash2,
     Zap,
@@ -91,6 +90,44 @@ const props = defineProps<{
 
 const dialogOpen = ref(false);
 const editing = ref<Profile | null>(null);
+
+const shortMonth = new Intl.DateTimeFormat('pt-AO', {
+    month: 'short',
+    timeZone: 'UTC',
+});
+
+/** Whether an active profile's date has arrived and it waits to be generated. */
+function isDue(profile: Profile): boolean {
+    return (
+        profile.is_active && profile.next_run_on.slice(0, 10) <= localIsoDate()
+    );
+}
+
+/** The next date as a calendar leaf, and how far off it is in words. */
+function nextRun(profile: Profile): {
+    day: number;
+    month: string;
+    distance: string;
+} {
+    const next = Date.parse(`${profile.next_run_on.slice(0, 10)}T00:00:00Z`);
+    const days = Math.round(
+        (next - Date.parse(`${localIsoDate()}T00:00:00Z`)) / 86_400_000,
+    );
+
+    return {
+        day: new Date(next).getUTCDate(),
+        month: shortMonth.format(next).replace('.', ''),
+        distance: !profile.is_active
+            ? 'não vai gerar'
+            : days < 0
+              ? `há ${plural(-days, 'dia', 'dias')} à espera`
+              : days === 0
+                ? 'hoje'
+                : days === 1
+                  ? 'amanhã'
+                  : `daqui a ${plural(days, 'dia', 'dias')}`,
+    };
+}
 
 function emptyLine(): ProfileLine {
     return {
@@ -255,7 +292,7 @@ const dueCount = computed(
                 <PageHeader
                     eyebrow="Vender"
                     title="Avenças"
-                    description="Facturação que se repete sozinha, na frequência que escolher. Por omissão deixamos um rascunho para rever — emitir é irreversível, por isso só acontece se o pedir."
+                    description="Facturação que se repete sozinha, na frequência que escolher. Por omissão deixamos um rascunho para rever. Emitir é irreversível, por isso só acontece se o pedir."
                 >
                     <template #actions>
                         <div class="flex flex-wrap items-center gap-3">
@@ -288,134 +325,129 @@ const dueCount = computed(
                     description="Crie uma para facturar um serviço contínuo sem ter de se lembrar todos os meses."
                 />
 
-                <ul v-else class="space-y-4">
+                <ul
+                    v-else
+                    class="divide-y divide-[var(--ui-line)] overflow-clip rounded-xl surface bg-[var(--surface-raised)]"
+                >
                     <li
                         v-for="profile in profiles"
                         :key="profile.public_id"
-                        class="rounded-xl bg-[var(--surface-raised)] p-5 shadow-[var(--ui-card-shadow)]"
+                        class="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 transition-colors hover:bg-[var(--ui-head)] sm:px-5"
                     >
-                        <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="text-sm font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    {{ profile.name }}
-                                </p>
-                                <p
-                                    class="text-sm text-zinc-500 dark:text-zinc-400"
-                                >
-                                    {{ profile.customer_name }} ·
-                                    {{ profile.frequency_label }} ·
-                                    {{ profile.document_type_label }}
-                                </p>
-                            </div>
-
-                            <StatusBadge
-                                :tone="profile.is_active ? 'neutral' : 'draft'"
-                                :label="profile.is_active ? 'Activa' : 'Parada'"
-                            />
-                            <StatusBadge
-                                v-if="profile.auto_issue"
-                                tone="warning"
-                                label="Emite sozinha"
-                            />
-
-                            <p
-                                class="numeric text-sm font-medium text-zinc-950 dark:text-white"
+                        <!-- The next date is the question this page answers, so
+                             it leads as a leaf from the calendar. -->
+                        <div
+                            :class="[
+                                'grid size-12 shrink-0 content-center justify-items-center rounded-lg leading-none',
+                                !profile.is_active
+                                    ? 'bg-[var(--ui-well)] text-[var(--ui-ink-3)]'
+                                    : isDue(profile)
+                                      ? 'bg-accent-400 text-brand-950'
+                                      : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
+                            ]"
+                            aria-hidden="true"
+                        >
+                            <span
+                                class="numeric text-lg leading-none font-[650] tracking-[-0.02em]"
+                                >{{ nextRun(profile).day }}</span
                             >
-                                {{ money(profile.estimated_total_minor) }}
+                            <span class="mt-1 text-[0.6875rem] leading-none">{{
+                                nextRun(profile).month
+                            }}</span>
+                        </div>
+
+                        <div class="min-w-0 flex-1 basis-40">
+                            <p
+                                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-[var(--ui-ink)]"
+                            >
+                                {{ profile.name }}
+                                <StatusBadge
+                                    v-if="!profile.is_active"
+                                    tone="draft"
+                                    label="Parada"
+                                />
+                                <StatusBadge
+                                    v-else-if="profile.auto_issue"
+                                    tone="warning"
+                                    label="Emite sozinha"
+                                />
+                            </p>
+                            <p
+                                class="mt-0.5 truncate text-[0.8125rem] text-[var(--ui-ink-2)]"
+                            >
+                                {{ profile.customer_name }}
                             </p>
                         </div>
 
-                        <dl
-                            class="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-4"
+                        <div
+                            class="min-w-0 basis-44 text-[0.8125rem] max-lg:hidden"
                         >
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Próxima
-                                </dt>
-                                <dd
-                                    class="text-zinc-950 dark:text-white"
-                                    :class="
-                                        profile.is_active &&
-                                        new Date(profile.next_run_on) <=
-                                            new Date()
-                                            ? 'font-semibold text-[var(--ui-warning)]'
-                                            : ''
-                                    "
-                                >
-                                    {{ formatDate(profile.next_run_on) }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Início
-                                </dt>
-                                <dd class="text-zinc-700 dark:text-zinc-300">
-                                    {{ formatDate(profile.starts_on) }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Fim
-                                </dt>
-                                <dd class="text-zinc-700 dark:text-zinc-300">
-                                    {{
-                                        profile.ends_on
-                                            ? formatDate(profile.ends_on)
-                                            : 'Sem fim definido'
-                                    }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Já gerou
-                                </dt>
-                                <dd
-                                    class="numeric text-zinc-700 dark:text-zinc-300"
-                                >
-                                    {{
-                                        plural(
-                                            profile.generated_count,
-                                            'documento',
-                                            'documentos',
-                                        )
-                                    }}
-                                </dd>
-                            </div>
-                        </dl>
+                            <p class="text-[var(--ui-ink)]">
+                                {{ profile.document_type_label }},
+                                {{ profile.frequency_label.toLowerCase() }}
+                            </p>
+                            <p class="mt-0.5 text-[var(--ui-ink-3)]">
+                                {{
+                                    profile.ends_on
+                                        ? `até ${formatDate(profile.ends_on)}`
+                                        : 'sem data de fim'
+                                }}
+                            </p>
+                        </div>
 
-                        <div class="mt-4 flex flex-wrap justify-end gap-2">
+                        <div class="min-w-0 basis-36 text-[0.8125rem]">
+                            <p
+                                :class="
+                                    isDue(profile)
+                                        ? 'font-medium text-[var(--ui-gold-ink)]'
+                                        : 'text-[var(--ui-ink)]'
+                                "
+                            >
+                                <span class="sr-only"
+                                    >Próxima:
+                                    {{ formatDate(profile.next_run_on) }},
+                                </span>
+                                {{ nextRun(profile).distance }}
+                            </p>
+                            <p class="mt-0.5 numeric text-[var(--ui-ink-3)]">
+                                {{
+                                    profile.generated_count === 0
+                                        ? 'ainda não gerou'
+                                        : `gerou ${plural(profile.generated_count, 'documento', 'documentos')}`
+                                }}
+                            </p>
+                        </div>
+
+                        <p
+                            class="basis-32 text-end numeric text-sm font-semibold text-[var(--ui-ink)] max-sm:ms-auto max-sm:basis-auto"
+                        >
+                            {{ money(profile.estimated_total_minor) }}
+                        </p>
+
+                        <div
+                            class="flex shrink-0 items-center justify-end gap-1 max-sm:w-full"
+                        >
                             <AppButton
                                 variant="outline"
+                                size="sm"
                                 @click="openEdit(profile)"
                             >
-                                Editar
+                                {{ profile.is_active ? 'Editar' : 'Reactivar' }}
+                                <span class="sr-only">{{ profile.name }}</span>
                             </AppButton>
                             <button
                                 v-if="profile.is_active"
                                 type="button"
-                                class="inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] focus-ring transition ring-inset hover:bg-[var(--ui-critical-wash)] pointer-coarse:h-11"
+                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                title="Parar"
                                 @click="deactivate(profile)"
                             >
+                                <span class="sr-only"
+                                    >Parar {{ profile.name }}</span
+                                >
                                 <Pause class="size-4" aria-hidden="true" />
-                                Parar
                             </button>
-                            <span
-                                v-else
-                                class="inline-flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400"
-                            >
-                                <Play class="size-3.5" aria-hidden="true" />
-                                Reactive em Editar
-                            </span>
+                            <span v-else class="size-8" aria-hidden="true" />
                         </div>
                     </li>
                 </ul>
