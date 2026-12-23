@@ -523,8 +523,11 @@ test('money in a page figure carries its currency, and counters pair up on a pho
         ->and(substr_count((string) file_get_contents(resource_path('js/pages/Customers/Show.vue')), ':unit="currencyLabel(props.currencyCode)"'))->toBe(4)
         ->and((string) file_get_contents(resource_path('js/pages/Saft/Index.vue')))->toContain('grid grid-cols-2 gap-3')
         ->and((string) file_get_contents(resource_path('js/pages/Analytics/Index.vue')))
-        ->toContain('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4')
-        ->toContain(":tone=\"summary.paid_minor > 0 ? 'good' : 'neutral'\"");
+        ->toContain('grid grid-cols-2 gap-px')
+        ->toContain(':unit="currencyLabel(currencyCode)"')
+        // Only a problem colours a figure: money overdue, never money received.
+        ->toContain('summary.overdue_minor > 0')
+        ->not->toContain("? 'good'");
 });
 
 test('a quote with no lines says so and offers the first one', function () {
@@ -610,7 +613,7 @@ test('line chart keys come from the shared legend, which names only the lines dr
     $source = (string) file_get_contents(resource_path("js/pages/{$page}.vue"));
 
     expect($source)
-        ->toContain('<ChartLegend :items="trendLegend" />')
+        ->toContain('<ChartLegend :items="trendLegend"')
         ->toContain('point.comparison > 0')
         ->toContain('shares');
 })->with(['Analytics/Index', 'Customers/Show']);

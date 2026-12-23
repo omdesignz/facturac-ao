@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import {
-    CircleCheck,
-    CircleDashed,
-    CircleX,
-    FileClock,
-    Package,
-    Timer,
-    Users,
-} from '@lucide/vue';
+import { CircleCheck, CircleDashed, CircleX } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ChartBars from '@/components/charts/ChartBars.vue';
 import ChartFrame from '@/components/charts/ChartFrame.vue';
@@ -20,6 +12,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { axisAmount } from '@/lib/chart-axis';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
+import { change } from '@/lib/today-trend';
 import type { SelectOption } from '@/types/select';
 
 interface Summary {
@@ -87,6 +80,21 @@ const compactFormatter = new Intl.NumberFormat('pt-AO', {
     maximumFractionDigits: 1,
 });
 
+/** Cents only when there are any: "10 082 616", not "10 082 616,00". */
+function figure(minor: number): string {
+    return new Intl.NumberFormat('pt-AO', {
+        minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
+        maximumFractionDigits: 2,
+    }).format(minor / 100);
+}
+
+const billedChange = computed(() =>
+    change(props.summary.billed_minor, props.previousSummary.billed_minor),
+);
+
+/** Last month is over, so its last day is only a day; every other period ends today. */
+const endsToday = computed(() => props.period.key !== 'last_month');
+
 function money(minor: number): string {
     return `${moneyFormatter.format(minor / 100)} ${currencyLabel(props.currencyCode)}`;
 }
@@ -116,7 +124,7 @@ const trendLegend = computed(() => [
         ? [
               {
                   label: props.period.comparison_label,
-                  color: 'var(--viz-comparison)',
+                  color: 'var(--viz-column-before)',
                   muted: true,
               },
           ]
@@ -208,90 +216,8 @@ const submissionHealth = computed(() => [
                     </div>
                 </header>
 
-                <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                    <StatTile
-                        label="Facturado"
-                        :value="money(summary.billed_minor)"
-                        :current="summary.billed_minor"
-                        :previous="previousSummary.billed_minor"
-                        :comparison-label="period.comparison_label"
-                    />
-                    <StatTile
-                        label="Recebido até hoje"
-                        :value="money(summary.paid_minor)"
-                        :current="summary.paid_minor"
-                        :previous="previousSummary.paid_minor"
-                        :comparison-label="period.comparison_label"
-                        :tone="summary.paid_minor > 0 ? 'good' : 'neutral'"
-                    />
-                    <StatTile
-                        label="IVA liquidado"
-                        :value="money(summary.tax_minor)"
-                        :current="summary.tax_minor"
-                        :previous="previousSummary.tax_minor"
-                        :comparison-label="period.comparison_label"
-                    />
-                    <StatTile
-                        label="Documentos"
-                        :value="String(summary.document_count)"
-                        :current="summary.document_count"
-                        :previous="previousSummary.document_count"
-                        :comparison-label="period.comparison_label"
-                    />
-                </section>
-
-                <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                    <StatTile
-                        label="Em dívida"
-                        :value="money(summary.outstanding_minor)"
-                        :current="summary.outstanding_minor"
-                        :previous="previousSummary.outstanding_minor"
-                        :comparison-label="period.comparison_label"
-                        :higher-is-better="false"
-                        :tone="
-                            summary.outstanding_minor > 0
-                                ? 'warning'
-                                : 'neutral'
-                        "
-                    />
-                    <StatTile
-                        label="Vencido"
-                        :value="money(summary.overdue_minor)"
-                        :current="summary.overdue_minor"
-                        :previous="previousSummary.overdue_minor"
-                        :comparison-label="period.comparison_label"
-                        :higher-is-better="false"
-                        :tone="
-                            summary.overdue_minor > 0 ? 'critical' : 'neutral'
-                        "
-                        :detail="
-                            plural(
-                                summary.overdue_count,
-                                'documento',
-                                'documentos',
-                            )
-                        "
-                    />
-                    <StatTile
-                        label="Notas de crédito"
-                        :value="money(summary.credited_minor)"
-                        :current="summary.credited_minor"
-                        :previous="previousSummary.credited_minor"
-                        :comparison-label="period.comparison_label"
-                        :higher-is-better="false"
-                    />
-                    <StatTile
-                        label="Base tributável"
-                        :value="money(summary.net_minor)"
-                        :current="summary.net_minor"
-                        :previous="previousSummary.net_minor"
-                        :comparison-label="period.comparison_label"
-                    />
-                </section>
-
                 <ChartFrame
-                    title="Facturação ao longo do período"
-                    :subtitle="`${period.label} contra ${period.comparison_label.toLowerCase()}, no mesmo ponto do calendário.`"
+                    title="Facturado"
                     :columns="[
                         'Período',
                         period.label,
@@ -301,8 +227,45 @@ const submissionHealth = computed(() => [
                     :empty="summary.document_count === 0"
                     empty-message="Nenhum documento emitido neste período."
                 >
+                    <template #lead>
+                        <p
+                            class="mt-2 numeric text-[2rem]/none font-[650] tracking-[-0.035em] text-[var(--ui-ink)] sm:text-[2.5rem]/none"
+                        >
+                            {{ figure(summary.billed_minor)
+                            }}<span
+                                class="ms-[0.5em] text-[0.4em] font-medium tracking-[-0.01em] text-[var(--ui-ink-3)]"
+                                >{{ currencyLabel(currencyCode) }}</span
+                            >
+                        </p>
+                        <p
+                            class="mt-2.5 text-[0.8125rem] text-[var(--ui-ink-3)]"
+                        >
+                            <template v-if="billedChange">
+                                <span
+                                    :class="[
+                                        'numeric font-semibold',
+                                        billedChange.direction === 'up'
+                                            ? 'text-[var(--ui-positive)]'
+                                            : billedChange.direction === 'down'
+                                              ? 'text-[var(--ui-critical)]'
+                                              : 'text-[var(--ui-ink)]',
+                                    ]"
+                                    >{{ billedChange.label }}</span
+                                >
+                                em valor, com
+                            </template>
+                            {{
+                                plural(
+                                    summary.document_count,
+                                    'documento',
+                                    'documentos',
+                                )
+                            }}
+                        </p>
+                    </template>
+
                     <template #legend>
-                        <ChartLegend :items="trendLegend" />
+                        <ChartLegend :items="trendLegend" columns />
                     </template>
 
                     <ChartTrend
@@ -311,8 +274,86 @@ const submissionHealth = computed(() => [
                         :tick-format="axisAmount"
                         :series-label="period.label"
                         :comparison-label="period.comparison_label"
+                        :highlight-last="endsToday"
+                        :height="232"
+                        columns
                     />
                 </ChartFrame>
+
+                <!-- One panel, two questions: what came in, and what the tax
+                     return will say. Hairlines come from the gaps. -->
+                <section
+                    aria-label="Recebimentos e imposto"
+                    class="overflow-clip rounded-2xl surface"
+                >
+                    <div
+                        class="grid grid-cols-2 gap-px bg-[var(--ui-line)] lg:grid-cols-3 [&>*]:bg-[var(--surface-raised)]"
+                    >
+                        <StatTile
+                            label="Recebido até hoje"
+                            :value="figure(summary.paid_minor)"
+                            :unit="currencyLabel(currencyCode)"
+                            :current="summary.paid_minor"
+                            :previous="previousSummary.paid_minor"
+                            :comparison-label="period.comparison_label"
+                        />
+                        <StatTile
+                            label="Em dívida"
+                            :value="figure(summary.outstanding_minor)"
+                            :unit="currencyLabel(currencyCode)"
+                            :current="summary.outstanding_minor"
+                            :previous="previousSummary.outstanding_minor"
+                            :comparison-label="period.comparison_label"
+                            :higher-is-better="false"
+                        />
+                        <StatTile
+                            label="Vencido"
+                            :value="figure(summary.overdue_minor)"
+                            :unit="currencyLabel(currencyCode)"
+                            :current="summary.overdue_minor"
+                            :previous="previousSummary.overdue_minor"
+                            :comparison-label="period.comparison_label"
+                            :higher-is-better="false"
+                            :tone="
+                                summary.overdue_minor > 0
+                                    ? 'critical'
+                                    : 'neutral'
+                            "
+                            :detail="
+                                summary.overdue_count > 0
+                                    ? `em ${plural(summary.overdue_count, 'documento', 'documentos')}`
+                                    : undefined
+                            "
+                        />
+                        <StatTile
+                            label="Base tributável"
+                            :value="figure(summary.net_minor)"
+                            :unit="currencyLabel(currencyCode)"
+                            :current="summary.net_minor"
+                            :previous="previousSummary.net_minor"
+                            :comparison-label="period.comparison_label"
+                            :higher-is-better="null"
+                        />
+                        <StatTile
+                            label="IVA liquidado"
+                            :value="figure(summary.tax_minor)"
+                            :unit="currencyLabel(currencyCode)"
+                            :current="summary.tax_minor"
+                            :previous="previousSummary.tax_minor"
+                            :comparison-label="period.comparison_label"
+                            :higher-is-better="null"
+                        />
+                        <StatTile
+                            label="Notas de crédito"
+                            :value="figure(summary.credited_minor)"
+                            :unit="currencyLabel(currencyCode)"
+                            :current="summary.credited_minor"
+                            :previous="previousSummary.credited_minor"
+                            :comparison-label="period.comparison_label"
+                            :higher-is-better="false"
+                        />
+                    </div>
+                </section>
 
                 <div class="grid gap-6 lg:grid-cols-2">
                     <ChartFrame
@@ -328,169 +369,130 @@ const submissionHealth = computed(() => [
                         />
                     </ChartFrame>
 
-                    <ChartFrame
-                        title="Por tipo de documento"
-                        subtitle="Onde está o valor emitido."
-                        :columns="['Tipo', 'Quantidade', 'Valor']"
-                        :rows="mixRows"
-                        :empty="typeMix.length === 0"
-                    >
-                        <ChartBars
-                            :bars="typeMix"
-                            :format="compactMoney"
-                            shares
-                        />
-                    </ChartFrame>
+                    <div class="flex min-w-0 flex-col gap-6">
+                        <ChartFrame
+                            title="Por tipo de documento"
+                            subtitle="Onde está o valor emitido."
+                            :columns="['Tipo', 'Quantidade', 'Valor']"
+                            :rows="mixRows"
+                            :empty="typeMix.length === 0"
+                        >
+                            <ChartBars
+                                :bars="typeMix"
+                                :format="compactMoney"
+                                shares
+                            />
+                        </ChartFrame>
+                        <section
+                            class="viz flex grow flex-col overflow-clip rounded-2xl surface"
+                        >
+                            <header class="px-5 pt-5">
+                                <h2
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
+                                >
+                                    Operação
+                                </h2>
+                                <p
+                                    class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                >
+                                    Se os documentos chegam à AGT, e o que ficou
+                                    por fechar.
+                                </p>
+                            </header>
+
+                            <div class="p-5">
+                                <div
+                                    v-if="operations.submissions_total === 0"
+                                    class="text-sm/6 text-[var(--ui-ink-3)]"
+                                >
+                                    Nenhuma comunicação à AGT neste período.
+                                </div>
+
+                                <ul v-else class="space-y-3">
+                                    <li
+                                        v-for="entry in submissionHealth"
+                                        :key="entry.label"
+                                        class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1"
+                                    >
+                                        <p
+                                            class="inline-flex min-w-0 items-center gap-2 text-sm text-[var(--ui-ink-2)]"
+                                        >
+                                            <component
+                                                :is="entry.icon"
+                                                :class="[
+                                                    entry.text,
+                                                    'size-4 shrink-0',
+                                                ]"
+                                                aria-hidden="true"
+                                            />
+                                            {{ entry.label }}
+                                        </p>
+                                        <p
+                                            class="numeric text-sm font-medium text-[var(--ui-ink)]"
+                                        >
+                                            {{ entry.value }}
+                                        </p>
+                                        <div
+                                            class="col-span-2 h-1.5 w-full overflow-clip rounded-[2px] bg-[var(--ui-chart-bar)]/60"
+                                            aria-hidden="true"
+                                        >
+                                            <div
+                                                class="h-full rounded-s-[1px] rounded-e-full transition-[width] duration-300 ease-out motion-reduce:transition-none"
+                                                :style="{
+                                                    width: `${(entry.value / Math.max(1, operations.submissions_total)) * 100}%`,
+                                                    background: entry.colour,
+                                                }"
+                                            />
+                                        </div>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div
+                                class="mt-auto grid grid-cols-2 gap-px border-t border-[var(--ui-line)] bg-[var(--ui-line)] [&>*]:bg-[var(--surface-raised)]"
+                            >
+                                <StatTile
+                                    label="Aceitação AGT"
+                                    :value="
+                                        operations.acceptance_rate === null
+                                            ? '—'
+                                            : `${operations.acceptance_rate}%`
+                                    "
+                                    :detail="
+                                        operations.median_seconds_to_settle ===
+                                        null
+                                            ? 'sem respostas ainda'
+                                            : `resposta em ${duration(operations.median_seconds_to_settle)}, normalmente`
+                                    "
+                                />
+                                <StatTile
+                                    label="Rascunhos por fechar"
+                                    :value="String(operations.drafts_open)"
+                                    detail="em qualquer data"
+                                />
+                                <StatTile
+                                    label="Clientes activos"
+                                    :value="String(operations.active_customers)"
+                                    detail="na ficha de clientes"
+                                />
+                                <StatTile
+                                    label="Valor em armazém"
+                                    :value="
+                                        figure(operations.stock_value_minor)
+                                    "
+                                    :unit="currencyLabel(currencyCode)"
+                                    :detail="
+                                        operations.stock_low_count > 0
+                                            ? `${plural(operations.stock_low_count, 'artigo', 'artigos')} abaixo do mínimo`
+                                            : 'nada abaixo do mínimo'
+                                    "
+                                />
+                            </div>
+                        </section>
+                    </div>
                 </div>
 
-                <section class="viz overflow-hidden rounded-2xl surface">
-                    <header class="px-5 pt-5">
-                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
-                            Operação
-                        </h2>
-                        <p
-                            class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            Se os documentos estão a chegar à AGT, quanto tempo
-                            demoram, e o que ficou por fechar.
-                        </p>
-                    </header>
-
-                    <div class="p-5">
-                        <div
-                            v-if="operations.submissions_total === 0"
-                            class="py-6 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
-                            Nenhuma comunicação à AGT neste período.
-                        </div>
-
-                        <ul v-else class="space-y-3">
-                            <li
-                                v-for="entry in submissionHealth"
-                                :key="entry.label"
-                                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1"
-                            >
-                                <p
-                                    class="inline-flex min-w-0 items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"
-                                >
-                                    <component
-                                        :is="entry.icon"
-                                        :class="[entry.text, 'size-4 shrink-0']"
-                                        aria-hidden="true"
-                                    />
-                                    {{ entry.label }}
-                                </p>
-                                <p
-                                    class="numeric text-sm font-medium text-zinc-950 dark:text-white"
-                                >
-                                    {{ entry.value }}
-                                </p>
-                                <div
-                                    class="col-span-2 h-1.5 w-full overflow-clip rounded-[2px] bg-[var(--ui-chart-bar)]/60"
-                                    aria-hidden="true"
-                                >
-                                    <div
-                                        class="h-full rounded-s-[1px] rounded-e-full transition-[width] duration-300 ease-out motion-reduce:transition-none"
-                                        :style="{
-                                            width: `${(entry.value / Math.max(1, operations.submissions_total)) * 100}%`,
-                                            background: entry.colour,
-                                        }"
-                                    />
-                                </div>
-                            </li>
-                        </ul>
-                    </div>
-
-                    <div
-                        class="grid gap-px border-t border-zinc-100 bg-zinc-100 sm:grid-cols-2 lg:grid-cols-4 dark:border-white/10 dark:bg-white/10"
-                    >
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">Aceitação AGT</p>
-                            <p
-                                class="mt-2 text-xl font-semibold text-zinc-950 lining-nums dark:text-white"
-                            >
-                                {{
-                                    operations.acceptance_rate === null
-                                        ? '—'
-                                        : `${operations.acceptance_rate}%`
-                                }}
-                            </p>
-                            <p
-                                class="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
-                            >
-                                <Timer class="size-3.5" aria-hidden="true" />
-                                mediana
-                                {{
-                                    duration(
-                                        operations.median_seconds_to_settle,
-                                    )
-                                }}
-                            </p>
-                        </div>
-
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">
-                                Rascunhos por fechar
-                            </p>
-                            <p
-                                class="mt-2 text-xl font-semibold text-zinc-950 lining-nums dark:text-white"
-                            >
-                                {{ operations.drafts_open }}
-                            </p>
-                            <p
-                                class="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
-                            >
-                                <FileClock
-                                    class="size-3.5"
-                                    aria-hidden="true"
-                                />
-                                em qualquer data
-                            </p>
-                        </div>
-
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">
-                                Clientes activos
-                            </p>
-                            <p
-                                class="mt-2 text-xl font-semibold text-zinc-950 lining-nums dark:text-white"
-                            >
-                                {{ operations.active_customers }}
-                            </p>
-                            <p
-                                class="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
-                            >
-                                <Users class="size-3.5" aria-hidden="true" />
-                                na ficha de clientes
-                            </p>
-                        </div>
-
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">
-                                Valor em armazém
-                            </p>
-                            <p
-                                class="mt-2 text-xl font-semibold text-zinc-950 lining-nums dark:text-white"
-                            >
-                                {{ compactMoney(operations.stock_value_minor) }}
-                            </p>
-                            <p
-                                :class="[
-                                    operations.stock_low_count > 0
-                                        ? 'text-amber-700 dark:text-amber-400'
-                                        : 'text-zinc-500 dark:text-zinc-400',
-                                    'mt-1 inline-flex items-center gap-1.5 text-xs',
-                                ]"
-                            >
-                                <Package class="size-3.5" aria-hidden="true" />
-                                {{ operations.stock_low_count }} abaixo do
-                                mínimo
-                            </p>
-                        </div>
-                    </div>
-                </section>
-
-                <p class="text-xs/5 text-zinc-500 dark:text-zinc-400">
+                <p class="text-xs/5 text-[var(--ui-ink-3)]">
                     Valores limitados à moeda da empresa. Saldos e recebimentos
                     representam o estado actual das facturas seleccionadas, não
                     um saldo histórico nem o movimento bancário do período.

@@ -1593,6 +1593,7 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
     /* The previous period is the same measure earlier, not a second identity,
        so it takes a neutral rather than spending a categorical hue. */
     --viz-comparison: #bcbcb6;
+    --viz-column-before: #e3e2dc;
 
     --viz-good: #0ca30c;
     --viz-warning: #fab219;
@@ -1613,6 +1614,7 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
     --viz-series-5: #d55181;
 
     --viz-comparison: #575756;
+    --viz-column-before: #37373a;
 
     --viz-good: #0ca30c;
     --viz-warning: #fab219;

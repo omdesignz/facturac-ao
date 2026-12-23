@@ -38,6 +38,7 @@ const showTable = ref(false);
                 >
                     {{ subtitle }}
                 </p>
+                <slot name="lead" />
             </div>
 
             <div class="flex shrink-0 items-center gap-3">
@@ -111,5 +112,7 @@ const showTable = ref(false);
         <div v-else class="px-5 pt-5 pb-4">
             <slot />
         </div>
+
+        <slot name="footer" />
     </section>
 </template>
