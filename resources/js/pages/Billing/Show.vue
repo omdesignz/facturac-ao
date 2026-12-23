@@ -539,23 +539,23 @@ function submitCheckout(): void {
 
                 <section
                     v-if="gateway.environment === 'sandbox'"
-                    class="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-600/15 dark:bg-amber-400/10 dark:ring-amber-400/20"
+                    class="notice notice-warning"
                     aria-labelledby="simulation-heading"
                 >
                     <div class="flex gap-3">
                         <TriangleAlert
-                            class="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-300"
+                            class="mt-0.5 size-5 shrink-0 text-[var(--ui-warning)]"
                             aria-hidden="true"
                         />
                         <div>
                             <h2
                                 id="simulation-heading"
-                                class="text-sm font-semibold text-amber-900 dark:text-amber-100"
+                                class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
                             >
-                                Ambiente de testes — sem movimento de dinheiro
+                                Ambiente de testes, sem movimento de dinheiro
                             </h2>
                             <p
-                                class="mt-1 text-sm/6 text-amber-800/80 dark:text-amber-100/75"
+                                class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                             >
                                 Está no sandbox da WiPay. Use os números de
                                 teste fornecidos pelo operador; não introduza
@@ -585,23 +585,23 @@ function submitCheckout(): void {
 
                 <section
                     v-if="!mfaEnabled"
-                    class="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-600/15 dark:bg-sky-400/10 dark:ring-sky-400/20"
+                    class="notice notice-info"
                     aria-labelledby="mfa-heading"
                 >
                     <div class="flex gap-3">
                         <LockKeyhole
-                            class="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-300"
+                            class="mt-0.5 size-5 shrink-0 text-[var(--ui-ink-2)]"
                             aria-hidden="true"
                         />
                         <div>
                             <h2
                                 id="mfa-heading"
-                                class="text-sm font-semibold text-sky-900 dark:text-sky-100"
+                                class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
                             >
                                 Active a autenticação multifactor
                             </h2>
                             <p
-                                class="mt-1 text-sm/6 text-sky-800/80 dark:text-sky-100/75"
+                                class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                             >
                                 Gerar ou confirmar uma cobrança altera o acesso
                                 ao serviço e exige MFA.
@@ -760,7 +760,7 @@ function submitCheckout(): void {
                         >
                             <div class="flex items-start gap-4">
                                 <span
-                                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+                                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <BadgeCheck
                                         class="size-6"
@@ -859,7 +859,7 @@ function submitCheckout(): void {
                                 class="flex items-start gap-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
                             >
                                 <ShieldCheck
-                                    class="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                    class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
                                     aria-hidden="true"
                                 />
                                 Valor exacto do plano em AOA. Não guardamos PINs
@@ -1092,7 +1092,7 @@ function submitCheckout(): void {
                                         >
                                             <CheckCircle2
                                                 :class="[
-                                                    'text-emerald-600 dark:text-emerald-400',
+                                                    'text-[var(--ui-positive)]',
                                                     'mt-0.5 size-5 shrink-0',
                                                 ]"
                                                 aria-hidden="true"
@@ -1231,7 +1231,7 @@ function submitCheckout(): void {
                                     >
                                         <CheckCircle2
                                             :class="[
-                                                'text-emerald-600 dark:text-emerald-400',
+                                                'text-[var(--ui-positive)]',
                                                 'mt-0.5 size-5 shrink-0',
                                             ]"
                                             aria-hidden="true"
@@ -1674,7 +1674,7 @@ function submitCheckout(): void {
                                                 >
                                             </dt>
                                             <dd
-                                                class="numeric text-sm font-semibold text-emerald-700 dark:text-emerald-300"
+                                                class="numeric text-sm font-semibold text-[var(--ui-positive)]"
                                             >
                                                 −{{
                                                     formatMoney(
@@ -1731,7 +1731,7 @@ function submitCheckout(): void {
                                             class="inline-flex min-w-0 items-center gap-2 text-[var(--ui-ink-2)]"
                                         >
                                             <CheckCircle2
-                                                class="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                                class="size-4 shrink-0 text-[var(--ui-positive)]"
                                                 aria-hidden="true"
                                             />
                                             <span class="truncate"
@@ -1867,7 +1867,7 @@ function submitCheckout(): void {
                                             checkoutForm.errors.customer_phone
                                         "
                                         id="payment-phone-error"
-                                        class="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                                        class="mt-2 text-sm text-[var(--ui-critical)]"
                                         role="alert"
                                     >
                                         {{ checkoutForm.errors.customer_phone }}
@@ -1879,7 +1879,7 @@ function submitCheckout(): void {
                                     class="mt-5 flex gap-3 rounded-xl bg-[var(--ui-wash)] p-3 text-xs/5 text-[var(--ui-ink-2)]"
                                 >
                                     <CheckCircle2
-                                        class="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                        class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     O plano fica activo já, sem pagamento,
@@ -1890,7 +1890,7 @@ function submitCheckout(): void {
                                 </div>
                                 <div
                                     v-else
-                                    class="mt-5 flex gap-3 rounded-xl bg-amber-50 p-3 text-xs/5 text-amber-800 ring-1 ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-400/20"
+                                    class="mt-5 flex gap-3 notice notice-warning"
                                 >
                                     <CircleAlert
                                         class="mt-0.5 size-4 shrink-0"
@@ -1903,7 +1903,7 @@ function submitCheckout(): void {
 
                                 <p
                                     v-if="checkoutForm.errors.plan_public_id"
-                                    class="mt-4 flex items-start gap-2 text-sm text-rose-600 dark:text-rose-400"
+                                    class="mt-4 flex items-start gap-2 text-sm text-[var(--ui-critical)]"
                                 >
                                     <CircleAlert
                                         class="mt-0.5 size-4 shrink-0"

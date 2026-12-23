@@ -89,7 +89,7 @@ const nextLink = computed(() => {
                 </p>
             </div>
             <span
-                class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
+                class="rounded-md bg-[var(--ui-gold-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-gold-ink)]"
                 >Produção por autorizar</span
             >
         </div>

@@ -388,7 +388,7 @@ function historyUrl(publicId: string): string {
                                     class="group flex flex-col border-l-4 border-emerald-600 py-2 pl-4 md:border-t-4 md:border-l-0 md:pt-4 md:pb-0 md:pl-0 dark:border-emerald-500"
                                 >
                                     <span
-                                        class="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400"
+                                        class="flex items-center gap-1.5 text-sm font-medium text-[var(--ui-positive)]"
                                     >
                                         <Check
                                             class="size-3.5"
@@ -518,7 +518,7 @@ function historyUrl(publicId: string): string {
                                         Válidas
                                     </dt>
                                     <dd
-                                        class="mt-1 text-xl font-semibold text-emerald-700 dark:text-emerald-400"
+                                        class="mt-1 text-xl font-semibold text-[var(--ui-positive)]"
                                     >
                                         {{ selected.valid_rows }}
                                     </dd>
@@ -533,7 +533,7 @@ function historyUrl(publicId: string): string {
                                         class="mt-1 text-xl font-semibold"
                                         :class="
                                             selected.invalid_rows > 0
-                                                ? 'text-rose-700 dark:text-rose-400'
+                                                ? 'text-[var(--ui-critical)]'
                                                 : 'text-zinc-950 dark:text-white'
                                         "
                                     >
@@ -581,23 +581,23 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-if="selected.status === 'failed'"
-                            class="rounded-md bg-red-50 p-4 dark:bg-red-500/15 dark:outline dark:outline-red-500/25"
+                            class="notice notice-critical"
                             aria-labelledby="failed-import-heading"
                         >
                             <div class="flex">
                                 <CircleAlert
-                                    class="size-5 shrink-0 text-red-400"
+                                    class="size-5 shrink-0 text-[var(--ui-critical)]"
                                     aria-hidden="true"
                                 />
                                 <div class="ml-3">
                                     <h3
                                         id="failed-import-heading"
-                                        class="text-sm font-medium text-red-800 dark:text-red-200"
+                                        class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
                                     >
                                         Não foi possível preparar este ficheiro
                                     </h3>
                                     <p
-                                        class="mt-2 text-sm text-red-700 dark:text-red-200/80"
+                                        class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                                     >
                                         {{ selected.failure_message }}
                                     </p>
@@ -607,24 +607,24 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-if="selected.status === 'has_errors'"
-                            class="rounded-md bg-red-50 p-4 dark:bg-red-500/15 dark:outline dark:outline-red-500/25"
+                            class="notice notice-critical"
                             aria-labelledby="validation-errors-heading"
                         >
                             <div class="flex">
                                 <CircleAlert
-                                    class="size-5 shrink-0 text-red-400"
+                                    class="size-5 shrink-0 text-[var(--ui-critical)]"
                                     aria-hidden="true"
                                 />
                                 <div class="ml-3">
                                     <h3
                                         id="validation-errors-heading"
-                                        class="text-sm font-medium text-red-800 dark:text-red-200"
+                                        class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.invalid_rows }} linhas
                                         precisam de correcção
                                     </h3>
                                     <div
-                                        class="mt-2 text-sm text-red-700 dark:text-red-200/80"
+                                        class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                                     >
                                         <ul
                                             role="list"
@@ -702,7 +702,7 @@ function historyUrl(publicId: string): string {
                                             {{ field.label }}
                                             <span
                                                 v-if="field.required"
-                                                class="text-rose-600 dark:text-rose-400"
+                                                class="text-[var(--ui-critical)]"
                                                 >*</span
                                             >
                                         </label>
@@ -728,7 +728,7 @@ function historyUrl(publicId: string): string {
                                                     `mapping.${field.key}`
                                                 ]
                                             "
-                                            class="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                                            class="mt-1 text-xs text-[var(--ui-critical)]"
                                         >
                                             {{
                                                 mappingForm.errors[
@@ -741,7 +741,7 @@ function historyUrl(publicId: string): string {
 
                                 <div
                                     v-if="mappingForm.errors.mapping"
-                                    class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"
+                                    class="rounded-lg bg-[var(--ui-critical-wash)] px-3 py-2 text-[0.8125rem] text-[var(--ui-critical)]"
                                 >
                                     {{ mappingForm.errors.mapping }}
                                 </div>
@@ -899,7 +899,7 @@ function historyUrl(publicId: string): string {
                                                             selected.headers
                                                                 .length + 2
                                                         "
-                                                        class="text-sm text-rose-700 dark:text-rose-300"
+                                                        class="text-sm text-[var(--ui-critical)]"
                                                     >
                                                         <ul
                                                             role="list"
@@ -1009,22 +1009,20 @@ function historyUrl(publicId: string): string {
 
                         <section
                             v-else-if="selected.status === 'completed'"
-                            class="rounded-2xl bg-emerald-50 p-6 ring-1 ring-emerald-600/15 dark:bg-emerald-400/10 dark:ring-emerald-400/20"
+                            class="rounded-2xl surface p-6"
                             aria-labelledby="completed-heading"
                         >
                             <CheckCircle2
-                                class="size-9 text-emerald-600 dark:text-emerald-400"
+                                class="size-9 text-[var(--ui-positive)]"
                                 aria-hidden="true"
                             />
                             <h2
                                 id="completed-heading"
-                                class="mt-4 text-lg font-semibold text-emerald-950 dark:text-emerald-100"
+                                class="mt-4 text-lg font-semibold text-[var(--ui-ink)]"
                             >
                                 Importação concluída
                             </h2>
-                            <p
-                                class="mt-2 text-sm/6 text-emerald-800/80 dark:text-emerald-100/75"
-                            >
+                            <p class="mt-2 text-sm/6 text-[var(--ui-ink-2)]">
                                 O original foi eliminado do armazenamento
                                 privado. O hash e a evidência de validação foram
                                 preservados.
@@ -1033,25 +1031,21 @@ function historyUrl(publicId: string): string {
                                 class="mt-5 grid grid-cols-2 gap-3 border-t border-emerald-600/15 pt-5 dark:border-emerald-300/15"
                             >
                                 <div>
-                                    <dt
-                                        class="text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-                                    >
+                                    <dt class="text-xs text-[var(--ui-ink-2)]">
                                         Novos
                                     </dt>
                                     <dd
-                                        class="mt-1 text-2xl font-semibold text-emerald-950 dark:text-white"
+                                        class="mt-1 text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.created_rows }}
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt
-                                        class="text-xs font-semibold text-emerald-700 dark:text-emerald-300"
-                                    >
+                                    <dt class="text-xs text-[var(--ui-ink-2)]">
                                         Actualizados
                                     </dt>
                                     <dd
-                                        class="mt-1 text-2xl font-semibold text-emerald-950 dark:text-white"
+                                        class="mt-1 text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.updated_rows }}
                                     </dd>
@@ -1065,7 +1059,7 @@ function historyUrl(publicId: string): string {
                         >
                             <div class="flex items-center gap-3">
                                 <div
-                                    class="grid size-9 place-items-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300"
+                                    class="grid size-9 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <ShieldCheck
                                         class="size-4.5"
@@ -1085,28 +1079,28 @@ function historyUrl(publicId: string): string {
                             >
                                 <li class="flex gap-2.5">
                                     <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     Ficheiro fora da pasta pública
                                 </li>
                                 <li class="flex gap-2.5">
                                     <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     Conteúdo das linhas cifrado
                                 </li>
                                 <li class="flex gap-2.5">
                                     <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     Isolamento por empresa e NIF
                                 </li>
                                 <li class="flex gap-2.5">
                                     <Check
-                                        class="mt-1 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     Original removido após confirmação
@@ -1200,7 +1194,7 @@ function historyUrl(publicId: string): string {
 
                             <p
                                 v-if="uploadForm.errors.file"
-                                class="text-sm text-rose-600 dark:text-rose-400"
+                                class="text-sm text-[var(--ui-critical)]"
                             >
                                 {{ uploadForm.errors.file }}
                             </p>

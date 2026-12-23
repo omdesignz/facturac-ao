@@ -484,7 +484,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                         v-if="customer.credit_limit_minor !== null"
                         :class="[
                             overLimit
-                                ? 'text-rose-700 dark:text-rose-400'
+                                ? 'text-[var(--ui-critical)]'
                                 : 'text-zinc-700 dark:text-zinc-300',
                             'inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]',
                         ]"
@@ -638,7 +638,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     {{ formatDate(entry.document_date) }}
                                     <p
                                         v-if="entry.days_past_due > 0"
-                                        class="text-xs text-rose-700 dark:text-rose-400"
+                                        class="text-xs text-[var(--ui-critical)]"
                                     >
                                         {{ entry.days_past_due }} dias em atraso
                                     </p>
@@ -647,7 +647,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     class="text-right numeric whitespace-nowrap"
                                     :class="
                                         entry.movement_minor < 0
-                                            ? 'text-emerald-700 dark:text-emerald-400'
+                                            ? 'text-[var(--ui-positive)]'
                                             : 'text-zinc-950 dark:text-white'
                                     "
                                 >
@@ -871,7 +871,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                             class="inline-flex items-center gap-2 rounded-lg bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
                         >
                             <CircleCheck
-                                class="size-3.5 text-emerald-600 dark:text-emerald-400"
+                                class="size-3.5 text-[var(--ui-positive)]"
                                 aria-hidden="true"
                             />
                             Paga em média em
@@ -961,7 +961,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                         v-if="document.due_date"
                                         :class="[
                                             document.overdue
-                                                ? 'text-rose-700 dark:text-rose-400'
+                                                ? 'text-[var(--ui-critical)]'
                                                 : 'text-zinc-500 dark:text-zinc-400',
                                             'text-xs',
                                         ]"
@@ -1003,9 +1003,9 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     class="text-right numeric whitespace-nowrap"
                                     :class="
                                         document.overdue
-                                            ? 'font-medium text-rose-700 dark:text-rose-400'
+                                            ? 'font-medium text-[var(--ui-critical)]'
                                             : document.outstanding_minor > 0
-                                              ? 'text-amber-700 dark:text-amber-400'
+                                              ? 'text-[var(--ui-warning)]'
                                               : 'text-zinc-500 dark:text-zinc-400'
                                     "
                                 >

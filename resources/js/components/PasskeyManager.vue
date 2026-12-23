@@ -173,9 +173,7 @@ async function remove(passkey: Passkey): Promise<void> {
         </div>
 
         <div v-if="!isSupported" class="p-6">
-            <p
-                class="rounded-xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
-            >
+            <p class="notice notice-warning">
                 Este navegador não suporta passkeys. Experimente o Chrome, o
                 Safari ou o Edge actualizados, num aparelho com bloqueio de ecrã
                 activo.
@@ -267,7 +265,7 @@ async function remove(passkey: Passkey): Promise<void> {
                 <p
                     v-if="shownError"
                     id="passkey-name-error"
-                    class="mt-2 text-sm text-rose-600 dark:text-rose-400"
+                    class="mt-2 text-sm text-[var(--ui-critical)]"
                     role="alert"
                 >
                     {{ shownError }}

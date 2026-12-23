@@ -342,7 +342,7 @@ const dueCount = computed(
                                         profile.is_active &&
                                         new Date(profile.next_run_on) <=
                                             new Date()
-                                            ? 'font-semibold text-amber-700 dark:text-amber-400'
+                                            ? 'font-semibold text-[var(--ui-warning)]'
                                             : ''
                                     "
                                 >

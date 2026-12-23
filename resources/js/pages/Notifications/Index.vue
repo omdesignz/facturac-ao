@@ -112,12 +112,9 @@ async function clear(): Promise<void> {
 }
 
 const toneChip: Record<string, string> = {
-    critical:
-        'bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300',
-    warning:
-        'bg-amber-100 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
-    success:
-        'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300',
+    critical: 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
+    warning: 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
+    success: 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]',
     neutral: 'bg-zinc-100 text-zinc-600 dark:bg-white/10 dark:text-zinc-300',
 };
 

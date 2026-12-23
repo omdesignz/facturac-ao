@@ -226,7 +226,7 @@ const taxRegimeOptions = computed(() =>
 
                 <div
                     v-if="flashSuccess"
-                    class="flex items-center gap-3 rounded-2xl bg-emerald-50 p-4 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20"
+                    class="flex items-center gap-3 notice notice-positive"
                     role="status"
                 >
                     <Check class="size-5 shrink-0" aria-hidden="true" />
@@ -391,7 +391,7 @@ const taxRegimeOptions = computed(() =>
                                 class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
                             >
                                 <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
+                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <MapPin class="size-5" aria-hidden="true" />
                                 </span>
@@ -487,7 +487,7 @@ const taxRegimeOptions = computed(() =>
                             >
                                 <p
                                     v-if="!canUpdate"
-                                    class="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300"
+                                    class="flex items-center gap-2 text-sm text-[var(--ui-warning)]"
                                 >
                                     <LockKeyhole
                                         class="size-4"

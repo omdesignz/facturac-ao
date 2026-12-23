@@ -321,7 +321,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
 
             <div
                 v-if="!session.series_available"
-                class="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                class="flex items-start gap-3 notice notice-warning"
                 role="status"
             >
                 <FileClock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />

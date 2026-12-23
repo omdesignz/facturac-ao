@@ -200,7 +200,7 @@ function pageLabel(label: string): string {
                                         >
                                             ·
                                             <span
-                                                class="font-semibold text-rose-700 dark:text-rose-400"
+                                                class="font-semibold text-[var(--ui-critical)]"
                                                 >{{
                                                     formatSignedMinor(
                                                         row.cash_difference_minor,
@@ -250,7 +250,7 @@ function pageLabel(label: string): string {
                                     :class="
                                         row.cash_difference_minor !== null &&
                                         row.cash_difference_minor !== 0
-                                            ? 'font-semibold text-rose-700 dark:text-rose-400'
+                                            ? 'font-semibold text-[var(--ui-critical)]'
                                             : 'text-zinc-600 dark:text-zinc-400'
                                     "
                                 >

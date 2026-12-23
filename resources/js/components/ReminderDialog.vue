@@ -159,7 +159,7 @@ function send(): void {
 
         <p
             v-else-if="failed"
-            class="text-sm/6 text-rose-700 dark:text-rose-300"
+            class="text-sm/6 text-[var(--ui-critical)]"
             role="alert"
         >
             Não conseguimos preparar o lembrete. Feche e tente outra vez.
@@ -271,7 +271,7 @@ function send(): void {
                 </p>
                 <p
                     v-if="whatsAppForm.errors.client_key"
-                    class="mt-2 text-sm/6 text-rose-700 dark:text-rose-300"
+                    class="mt-2 text-sm/6 text-[var(--ui-critical)]"
                     role="alert"
                 >
                     {{ whatsAppForm.errors.client_key }}

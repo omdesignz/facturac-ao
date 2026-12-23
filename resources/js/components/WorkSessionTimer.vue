@@ -41,8 +41,8 @@ const isRunningOut = computed(() => remainingSeconds.value <= 300);
 
 const tone = computed(() =>
     remainingSeconds.value <= 60
-        ? 'text-rose-600 dark:text-rose-400'
-        : 'text-amber-600 dark:text-amber-400',
+        ? 'text-[var(--ui-critical)]'
+        : 'text-[var(--ui-warning)]',
 );
 
 /** Circumference of the r=7 ring below, so the dash offset can trace it. */
@@ -155,7 +155,7 @@ const label = computed(
                                 class="w-full max-w-md dialog-panel p-6 text-center"
                             >
                                 <span
-                                    class="mx-auto grid size-12 place-items-center rounded-2xl bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300"
+                                    class="mx-auto grid size-12 place-items-center rounded-2xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                 >
                                     <Timer class="size-6" aria-hidden="true" />
                                 </span>
@@ -174,7 +174,7 @@ const label = computed(
                                 </p>
 
                                 <p
-                                    class="mt-5 numeric text-4xl font-semibold tracking-tight text-rose-600 dark:text-rose-400"
+                                    class="mt-5 numeric text-4xl font-semibold tracking-tight text-[var(--ui-critical)]"
                                     role="timer"
                                 >
                                     {{ formatCountdown(remainingSeconds) }}
@@ -185,7 +185,7 @@ const label = computed(
                                 <p
                                     v-if="failure"
                                     role="alert"
-                                    class="mt-4 text-sm text-rose-600 dark:text-rose-400"
+                                    class="mt-4 text-sm text-[var(--ui-critical)]"
                                 >
                                     {{ failure }}
                                 </p>

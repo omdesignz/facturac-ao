@@ -145,9 +145,7 @@ const endedByLabel: Record<string, string> = {
                     </p>
                 </header>
 
-                <div
-                    class="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
-                >
+                <div class="flex items-start gap-3 notice notice-warning">
                     <ShieldAlert
                         class="mt-0.5 size-5 shrink-0"
                         aria-hidden="true"
@@ -317,7 +315,7 @@ const endedByLabel: Record<string, string> = {
                                 <td class="align-top">
                                     <span
                                         v-if="session.subject_notified"
-                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ui-positive)]"
                                         title="O cliente recebeu o email de aviso"
                                     >
                                         <BellRing
@@ -328,7 +326,7 @@ const endedByLabel: Record<string, string> = {
                                     </span>
                                     <span
                                         v-else
-                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ui-warning)]"
                                         title="O email de aviso ainda não saiu"
                                     >
                                         <BellOff
@@ -341,7 +339,7 @@ const endedByLabel: Record<string, string> = {
                                 <td class="align-top">
                                     <span
                                         v-if="session.open"
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+                                        class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-positive-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-positive)]"
                                     >
                                         <CircleDot
                                             class="size-3"
@@ -383,7 +381,7 @@ const endedByLabel: Record<string, string> = {
                                     </span>
                                     <p
                                         v-if="session.blocked > 0"
-                                        class="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300"
+                                        class="mt-1 inline-flex items-center gap-1.5 text-xs text-[var(--ui-warning)]"
                                     >
                                         <Ban
                                             class="size-3.5"

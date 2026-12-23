@@ -533,7 +533,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                 <p
                     v-if="quote?.converted_document"
-                    class="rounded-2xl bg-emerald-50 p-4 text-sm/6 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-200 dark:ring-emerald-400/20"
+                    class="notice notice-positive"
                 >
                     Este orçamento já deu origem a um rascunho de factura.
                     Reveja e emita a partir de Facturação.
@@ -821,7 +821,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                                     lineAmounts(line).discount >
                                                     0n
                                                 "
-                                                class="mt-1 block numeric text-xs text-emerald-700 dark:text-emerald-300"
+                                                class="mt-1 block numeric text-xs text-[var(--ui-positive)]"
                                             >
                                                 −{{
                                                     money(
@@ -871,7 +871,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             Descontos
                                         </dt>
                                         <dd
-                                            class="numeric text-emerald-700 dark:text-emerald-300"
+                                            class="numeric text-[var(--ui-positive)]"
                                         >
                                             −{{ money(quoteTotals.discount) }}
                                         </dd>

@@ -82,7 +82,7 @@ function discardAndReload(): void {
         </p>
         <p
             v-if="followUp.completed"
-            class="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400"
+            class="mt-3 text-sm font-semibold text-[var(--ui-positive)]"
         >
             Seguimento concluído
         </p>
@@ -147,7 +147,7 @@ function discardAndReload(): void {
                 <p
                     v-if="form.errors.revision"
                     role="alert"
-                    class="text-sm text-red-700 dark:text-red-400"
+                    class="text-sm text-[var(--ui-critical)]"
                 >
                     {{ form.errors.revision }}
                 </p>

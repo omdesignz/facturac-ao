@@ -407,7 +407,7 @@ defineExpose({ focusSearch, announce });
 
             <p
                 v-if="notFound !== ''"
-                class="mt-2 ps-4 text-sm font-medium text-rose-700 dark:text-rose-400"
+                class="mt-2 ps-4 text-sm font-medium text-[var(--ui-critical)]"
                 role="status"
             >
                 Nenhum artigo com «{{ notFound }}».

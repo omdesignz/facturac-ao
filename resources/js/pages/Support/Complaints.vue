@@ -156,7 +156,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                             {{ openCount }} por resolver.
                             <span
                                 v-if="overdueCount > 0"
-                                class="font-semibold text-rose-700 dark:text-rose-300"
+                                class="font-semibold text-[var(--ui-critical)]"
                             >
                                 {{ overdueCount }} fora do prazo.
                             </span>
@@ -176,7 +176,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
 
                 <div
                     v-if="overdueCount > 0"
-                    class="flex items-start gap-3 rounded-2xl bg-rose-50 p-4 text-sm/6 text-rose-900 ring-1 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-200 dark:ring-rose-400/20"
+                    class="flex items-start gap-3 notice notice-critical"
                 >
                     <TriangleAlert
                         class="mt-0.5 size-5 shrink-0"
@@ -220,7 +220,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                             />
                             <span
                                 v-if="complaint.overdue"
-                                class="rounded-lg bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"
+                                class="rounded-lg bg-[var(--ui-critical-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-critical)]"
                             >
                                 Fora do prazo
                             </span>

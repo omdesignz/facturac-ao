@@ -43,14 +43,14 @@ function acceptTerms(): void {
     <div role="status" aria-live="polite" class="contents">
         <div
             v-if="visible"
-            class="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-amber-200 bg-amber-50 px-4 py-3 sm:px-6 lg:px-8 dark:border-amber-400/20 dark:bg-amber-400/10"
+            class="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-[var(--ui-line)] bg-[var(--ui-gold-wash)] px-4 py-2.5 sm:px-6"
         >
             <ScrollText
-                class="size-5 shrink-0 text-amber-700 dark:text-amber-300"
+                class="size-4 shrink-0 text-[var(--ui-gold-ink)]"
                 aria-hidden="true"
             />
 
-            <p class="text-sm/6 text-amber-900 dark:text-amber-200">
+            <p class="text-[0.8125rem]/5 text-[var(--ui-ink)]">
                 Actualizámos os Termos e Condições.
                 <Link
                     href="/termos"

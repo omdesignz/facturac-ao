@@ -636,7 +636,7 @@ function abbreviate(value: string | null): string {
                                 </div>
                                 <p
                                     v-if="attempt.error_codes.length > 0"
-                                    class="mt-2 font-mono text-[0.65rem] text-rose-600 dark:text-rose-400"
+                                    class="mt-2 font-mono text-[0.65rem] text-[var(--ui-critical)]"
                                 >
                                     {{ attempt.error_codes.join(', ') }}
                                 </p>

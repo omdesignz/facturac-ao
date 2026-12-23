@@ -311,7 +311,7 @@ const linkClass =
                                     class="numeric font-semibold"
                                     :class="
                                         hasDifference
-                                            ? 'text-rose-700 dark:text-rose-400'
+                                            ? 'text-[var(--ui-critical)]'
                                             : 'text-zinc-950 dark:text-white'
                                     "
                                 >

@@ -2157,7 +2157,7 @@ function confirmIssue(): void {
                                             v-else-if="
                                                 adjustableDocuments.length === 0
                                             "
-                                            class="rounded-xl bg-amber-50 p-3 text-xs/5 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                                            class="notice notice-warning"
                                         >
                                             Ainda não há facturas emitidas para
                                             corrigir. Só é possível emitir uma
@@ -3124,7 +3124,7 @@ function confirmIssue(): void {
                                     </p>
                                     <p
                                         v-if="requiresLineOperationDate"
-                                        class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                                        class="mt-1 text-xs font-medium text-[var(--ui-warning)]"
                                     >
                                         A AGT exige a data da operação em cada
                                         linha de uma factura genérica.
@@ -4818,7 +4818,7 @@ function confirmIssue(): void {
                                                     .series_public_id ||
                                                 issueForm.errors.revision
                                             "
-                                            class="mt-4 rounded-[0.875rem] bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20"
+                                            class="mt-4 notice notice-critical"
                                             role="alert"
                                         >
                                             {{

@@ -162,7 +162,7 @@ function submit(): void {
                     :class="
                         difference === null || difference === 0
                             ? 'text-zinc-700 dark:text-zinc-300'
-                            : 'text-amber-800 dark:text-amber-300'
+                            : 'text-[var(--ui-warning)]'
                     "
                 >
                     <template v-if="difference === null">
@@ -227,7 +227,7 @@ function submit(): void {
 
             <p
                 v-if="hasUnfinishedSale"
-                class="rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                class="notice notice-warning"
                 role="alert"
             >
                 Há uma venda por terminar. Cobre-a ou limpe-a antes de fechar.

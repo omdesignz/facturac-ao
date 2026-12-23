@@ -490,7 +490,7 @@ defineExpose({ revealLine });
                 <p
                     v-if="invalidQuantity === line.itemId"
                     :id="`pos-qty-error-${line.itemId}`"
-                    class="mt-1.5 text-xs font-medium text-rose-700 dark:text-rose-400"
+                    class="mt-1.5 text-xs font-medium text-[var(--ui-critical)]"
                     role="alert"
                 >
                     A quantidade tem de ser superior a zero, com até quatro
@@ -499,7 +499,7 @@ defineExpose({ revealLine });
                 <p
                     v-if="invalidDiscount === line.itemId"
                     :id="`pos-discount-error-${line.itemId}`"
-                    class="mt-1.5 text-xs font-medium text-rose-700 dark:text-rose-400"
+                    class="mt-1.5 text-xs font-medium text-[var(--ui-critical)]"
                     role="alert"
                 >
                     O desconto vai de 0 a 100, com até duas casas decimais.

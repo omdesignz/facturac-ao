@@ -80,7 +80,7 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                 <span
                                     :class="[
                                         isDanger
-                                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300'
+                                            ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
                                             : 'bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300',
                                         'grid size-10 shrink-0 place-items-center rounded-full',
                                     ]"

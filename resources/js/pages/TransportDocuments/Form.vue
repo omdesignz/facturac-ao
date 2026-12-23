@@ -489,7 +489,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
 
                 <div
                     v-if="transportDocument?.status === 'cancelled'"
-                    class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200"
+                    class="notice notice-critical"
                 >
                     <p class="font-semibold">Documento anulado</p>
                     <p class="mt-1">

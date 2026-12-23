@@ -916,7 +916,7 @@ const methodPill =
                                                 "
                                             >
                                                 <span
-                                                    class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
+                                                    class="flex items-center gap-2 text-sm font-medium text-[var(--ui-critical)]"
                                                 >
                                                     <CircleAlert
                                                         class="size-4 shrink-0"
@@ -925,7 +925,7 @@ const methodPill =
                                                     Faltam
                                                 </span>
                                                 <span
-                                                    class="numeric text-lg font-semibold text-rose-700 dark:text-rose-400"
+                                                    class="numeric text-lg font-semibold text-[var(--ui-critical)]"
                                                     >{{
                                                         formatMinor(
                                                             -changeMinor,
@@ -938,7 +938,7 @@ const methodPill =
                                             </template>
                                             <template v-else-if="tenderTooHigh">
                                                 <span
-                                                    class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
+                                                    class="flex items-center gap-2 text-sm font-medium text-[var(--ui-critical)]"
                                                 >
                                                     <CircleAlert
                                                         class="size-4 shrink-0"
@@ -987,7 +987,7 @@ const methodPill =
 
                                 <p
                                     v-if="doubt"
-                                    class="mt-4 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                                    class="mt-4 notice notice-warning"
                                 >
                                     A tentativa anterior ficou sem resposta.
                                     Antes de cobrar, veja no resumo do turno se
@@ -999,7 +999,7 @@ const methodPill =
                                     ref="failureWell"
                                     tabindex="-1"
                                     role="alert"
-                                    class="mt-4 flex gap-3 rounded-2xl bg-rose-50 p-4 text-sm/6 text-rose-800 ring-1 ring-rose-200 outline-hidden dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20"
+                                    class="mt-4 flex gap-3 notice outline-hidden notice-critical"
                                 >
                                     <CircleAlert
                                         class="mt-0.5 size-5 shrink-0"

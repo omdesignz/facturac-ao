@@ -63,7 +63,7 @@ watch(
             <div v-if="success || error" ref="banner" class="grid gap-3">
                 <div
                     v-if="success"
-                    class="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300"
+                    class="flex items-start gap-3 notice notice-positive"
                 >
                     <Check class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                     <p>{{ success }}</p>
@@ -71,7 +71,7 @@ watch(
 
                 <div
                     v-if="error"
-                    class="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-300"
+                    class="flex items-start gap-3 notice notice-critical"
                     role="alert"
                 >
                     <CircleAlert

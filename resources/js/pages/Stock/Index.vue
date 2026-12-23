@@ -236,7 +236,7 @@ function isInbound(quantity: string): boolean {
                             <span
                                 :class="
                                     summary.negative_count > 0
-                                        ? 'text-rose-600 dark:text-rose-400'
+                                        ? 'text-[var(--ui-critical)]'
                                         : ''
                                 "
                                 >{{ summary.negative_count }}</span
@@ -247,7 +247,7 @@ function isInbound(quantity: string): boolean {
 
                 <div
                     v-if="summary.negative_count > 0"
-                    class="flex items-start gap-3 rounded-2xl bg-rose-50 p-4 text-sm/6 text-rose-900 ring-1 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-200 dark:ring-rose-400/20"
+                    class="flex items-start gap-3 notice notice-critical"
                 >
                     <TriangleAlert
                         class="mt-0.5 size-5 shrink-0"
@@ -350,9 +350,9 @@ function isInbound(quantity: string): boolean {
                                     <span
                                         :class="[
                                             level.negative
-                                                ? 'text-rose-700 dark:text-rose-300'
+                                                ? 'text-[var(--ui-critical)]'
                                                 : level.below_reorder
-                                                  ? 'text-amber-700 dark:text-amber-300'
+                                                  ? 'text-[var(--ui-warning)]'
                                                   : 'text-zinc-950 dark:text-white',
                                             'numeric font-medium',
                                         ]"
@@ -429,8 +429,8 @@ function isInbound(quantity: string): boolean {
                                 "
                                 :class="[
                                     isInbound(movement.quantity)
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-rose-600 dark:text-rose-400',
+                                        ? 'text-[var(--ui-positive)]'
+                                        : 'text-[var(--ui-critical)]',
                                     'size-4 shrink-0',
                                 ]"
                                 aria-hidden="true"

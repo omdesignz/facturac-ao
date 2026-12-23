@@ -250,10 +250,10 @@ function inspectPeriod(): void {
                                 class="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
                                 :class="
                                     summary.ready
-                                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                        ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
                                         : !summary.exportable
-                                          ? 'bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300'
-                                          : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+                                          ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
+                                          : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
                                 "
                             >
                                 <CircleCheck
@@ -288,10 +288,10 @@ function inspectPeriod(): void {
                                     class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full"
                                     :class="
                                         check.ready
-                                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                            ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
                                             : check.blocking
-                                              ? 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300'
-                                              : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
+                                              ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
+                                              : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
                                     "
                                 >
                                     <Check
@@ -351,14 +351,14 @@ function inspectPeriod(): void {
                         </span>
                         <p
                             v-if="!summary.exportable"
-                            class="mt-3 text-xs/5 text-red-700 dark:text-red-300"
+                            class="mt-3 text-xs/5 text-[var(--ui-critical)]"
                         >
                             Há documentos incompletos no período. Corrija os
                             registos indicados antes de gerar o ficheiro.
                         </p>
                         <p
                             v-else-if="!summary.ready"
-                            class="mt-3 text-xs/5 text-amber-700 dark:text-amber-300"
+                            class="mt-3 text-xs/5 text-[var(--ui-warning)]"
                         >
                             Pode descarregar para testes. Corrija os avisos
                             antes da entrega oficial à AGT.
@@ -396,9 +396,7 @@ function inspectPeriod(): void {
                     </aside>
                 </section>
 
-                <section
-                    class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm/6 text-sky-900 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-200"
-                >
+                <section class="notice notice-info">
                     <p class="font-semibold">Âmbito e obrigação de submissão</p>
                     <p class="mt-1">
                         Este ficheiro SAF-T de facturação (tipo F) inclui

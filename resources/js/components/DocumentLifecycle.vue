@@ -117,7 +117,7 @@ function trailing(step: LifecycleStep): string {
                     class="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-xs/5 font-semibold @lg:mt-2 @lg:block @lg:flex-none @lg:px-1 @lg:text-center @lg:text-xs/4"
                     :class="
                         step.state === 'error'
-                            ? 'text-rose-600 dark:text-rose-400'
+                            ? 'text-[var(--ui-critical)]'
                             : step.state === 'todo'
                               ? 'text-zinc-500 dark:text-zinc-400'
                               : 'text-zinc-950 dark:text-white'
@@ -133,7 +133,7 @@ function trailing(step: LifecycleStep): string {
                         class="min-w-0 text-end font-normal @lg:mt-0.5 @lg:block @lg:text-center"
                         :class="
                             step.state === 'error'
-                                ? 'text-rose-600 dark:text-rose-400'
+                                ? 'text-[var(--ui-critical)]'
                                 : 'text-zinc-500 dark:text-zinc-400'
                         "
                         >{{ trailing(step) }}</span

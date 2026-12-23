@@ -359,10 +359,7 @@ function formatDate(value: string | null): string {
                             nenhuma factura.
                         </p>
                     </Form>
-                    <p
-                        v-else
-                        class="mt-5 rounded-xl bg-amber-50 p-4 text-sm/6 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200"
-                    >
+                    <p v-else class="mt-5 notice notice-warning">
                         A preparação ainda não está disponível. Contacte o apoio
                         Facturac pelos canais habituais, indicando apenas o nome
                         e o NIF da empresa. Depois actualize esta página. Não
@@ -387,7 +384,7 @@ function formatDate(value: string | null): string {
 
                 <div
                     v-if="flashSuccess"
-                    class="flex items-center gap-3 rounded-2xl bg-emerald-50 p-4 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20"
+                    class="flex items-center gap-3 notice notice-positive"
                     role="status"
                 >
                     <Check class="size-5 shrink-0" aria-hidden="true" />
@@ -395,7 +392,7 @@ function formatDate(value: string | null): string {
                 </div>
                 <div
                     v-if="flashError"
-                    class="flex items-center gap-3 rounded-2xl bg-rose-50 p-4 text-sm font-medium text-rose-800 ring-1 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20"
+                    class="flex items-center gap-3 notice notice-critical"
                     role="alert"
                 >
                     <TriangleAlert class="size-5 shrink-0" aria-hidden="true" />
@@ -415,7 +412,7 @@ function formatDate(value: string | null): string {
                                     class="flex items-center justify-between gap-3"
                                 >
                                     <span
-                                        class="grid size-10 place-items-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300"
+                                        class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                     >
                                         <Network
                                             class="size-5"
@@ -444,7 +441,7 @@ function formatDate(value: string | null): string {
                                     class="flex items-center justify-between gap-3"
                                 >
                                     <span
-                                        class="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+                                        class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                     >
                                         <DatabaseZap
                                             class="size-5"
@@ -475,7 +472,7 @@ function formatDate(value: string | null): string {
                                     class="flex items-center justify-between gap-3"
                                 >
                                     <span
-                                        class="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
+                                        class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                     >
                                         <KeyRound
                                             class="size-5"
@@ -629,7 +626,7 @@ function formatDate(value: string | null): string {
                                     class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
                                 >
                                     <span
-                                        class="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300"
+                                        class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                     >
                                         <ServerCog
                                             class="size-5"
@@ -727,7 +724,7 @@ function formatDate(value: string | null): string {
                                     class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
                                 >
                                     <span
-                                        class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
+                                        class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                     >
                                         <Fingerprint
                                             class="size-5"
@@ -832,7 +829,7 @@ function formatDate(value: string | null): string {
                             >
                                 <span
                                     v-if="recentlySuccessful"
-                                    class="inline-flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-300"
+                                    class="inline-flex items-center gap-2 text-sm font-medium text-[var(--ui-positive)]"
                                 >
                                     <BadgeCheck
                                         class="size-4"
@@ -901,12 +898,12 @@ function formatDate(value: string | null): string {
                                 >
                                     <BadgeCheck
                                         v-if="item.done"
-                                        class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                        class="mt-0.5 size-5 shrink-0 text-[var(--ui-positive)]"
                                         aria-hidden="true"
                                     />
                                     <CircleDashed
                                         v-else
-                                        class="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400"
+                                        class="mt-0.5 size-5 shrink-0 text-[var(--ui-warning)]"
                                         aria-hidden="true"
                                     />
                                     <div>
@@ -1385,7 +1382,7 @@ function formatDate(value: string | null): string {
                                     </p>
                                     <p
                                         v-if="check.error_codes.length > 0"
-                                        class="mt-1 font-mono text-[0.65rem] text-rose-600 dark:text-rose-400"
+                                        class="mt-1 font-mono text-[0.65rem] text-[var(--ui-critical)]"
                                     >
                                         {{ check.error_codes.join(', ') }}
                                     </p>

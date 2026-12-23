@@ -265,7 +265,7 @@ async function deleteAccount(): Promise<void> {
                 >
                     <div class="flex gap-4 p-6">
                         <span
-                            class="grid size-11 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"
+                            class="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                         >
                             <ShieldAlert class="size-5" aria-hidden="true" />
                         </span>
@@ -285,7 +285,7 @@ async function deleteAccount(): Promise<void> {
                             <div
                                 v-for="held in deletion.retained_workspaces"
                                 :key="held.name"
-                                class="mt-4 flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                                class="mt-4 flex items-start gap-3 notice notice-warning"
                             >
                                 <Landmark
                                     class="mt-0.5 size-4 shrink-0"
@@ -311,7 +311,7 @@ async function deleteAccount(): Promise<void> {
 
                             <div
                                 v-if="deletion.blocking_workspaces.length > 0"
-                                class="mt-4 flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                                class="mt-4 flex items-start gap-3 notice notice-warning"
                             >
                                 <TriangleAlert
                                     class="mt-0.5 size-4 shrink-0"

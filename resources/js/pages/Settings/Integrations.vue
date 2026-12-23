@@ -896,7 +896,7 @@ function date(value: string): string {
                                     <p
                                         v-if="form.errors.scopes"
                                         role="alert"
-                                        class="mt-2 text-sm/5 font-medium text-rose-600 dark:text-rose-400"
+                                        class="mt-2 text-sm/5 font-medium text-[var(--ui-critical)]"
                                     >
                                         {{ form.errors.scopes }}
                                     </p>

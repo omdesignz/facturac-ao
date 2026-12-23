@@ -397,7 +397,7 @@ const whatsappHref = computed(
                                 />
                                 <span
                                     v-if="complaint.overdue"
-                                    class="rounded-lg bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"
+                                    class="rounded-lg bg-[var(--ui-critical-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-critical)]"
                                 >
                                     Fora do prazo
                                 </span>

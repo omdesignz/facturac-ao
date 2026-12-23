@@ -162,21 +162,21 @@ const submissionHealth = computed(() => [
         value: props.operations.submissions_accepted,
         icon: CircleCheck,
         colour: 'var(--viz-good)',
-        text: 'text-emerald-700 dark:text-emerald-400',
+        text: 'text-[var(--ui-positive)]',
     },
     {
         label: 'Em curso',
         value: props.operations.submissions_pending,
         icon: CircleDashed,
         colour: 'var(--viz-warning)',
-        text: 'text-amber-700 dark:text-amber-400',
+        text: 'text-[var(--ui-warning)]',
     },
     {
         label: 'Recusadas ou falhadas',
         value: props.operations.submissions_failed,
         icon: CircleX,
         colour: 'var(--viz-critical)',
-        text: 'text-rose-700 dark:text-rose-400',
+        text: 'text-[var(--ui-critical)]',
     },
 ]);
 </script>

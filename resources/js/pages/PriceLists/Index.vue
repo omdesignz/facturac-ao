@@ -191,8 +191,8 @@ function difference(row: PriceRow): { label: string; tone: string } | null {
         label: `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)}%`,
         tone:
             delta > 0
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-emerald-700 dark:text-emerald-400',
+                ? 'text-[var(--ui-warning)]'
+                : 'text-[var(--ui-positive)]',
     };
 }
 

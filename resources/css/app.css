@@ -258,6 +258,48 @@ input[type='search']::-webkit-search-decoration {
 }
 
 /**
+ * A message in the page: a sheet with a breath of its tone and ink text, so
+ * the icon says how serious it is and the words stay easy to read. Several
+ * can be on a screen without shouting.
+ */
+@utility notice {
+    --notice-tone: var(--ui-ink-3);
+
+    border-radius: 0.75rem;
+    padding: 0.875rem 1rem;
+    background-color: color-mix(
+        in oklch,
+        var(--notice-tone) 5%,
+        var(--surface-raised)
+    );
+    box-shadow: 0 0 0 1px
+        color-mix(in oklch, var(--notice-tone) 20%, transparent);
+    color: var(--ui-ink);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+
+    & > svg {
+        color: var(--notice-tone);
+    }
+}
+
+@utility notice-warning {
+    --notice-tone: #c98a12;
+}
+
+@utility notice-critical {
+    --notice-tone: var(--ui-critical);
+}
+
+@utility notice-positive {
+    --notice-tone: var(--ui-positive);
+}
+
+@utility notice-info {
+    --notice-tone: var(--ui-ink-3);
+}
+
+/**
  * A part of the document on the invoice editor's paper: a hairline above it
  * instead of a card around it, so the page reads as one sheet.
  */
