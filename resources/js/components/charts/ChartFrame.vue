@@ -26,7 +26,8 @@ const showTable = ref(false);
 <template>
     <section class="viz overflow-clip rounded-xl surface">
         <header
-            class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5"
+            class="flex items-start justify-between gap-x-4 gap-y-3 px-5 pt-5"
+            :class="$slots.legend ? 'flex-wrap' : ''"
         >
             <div class="min-w-0">
                 <h2 class="text-sm font-semibold text-[var(--ui-ink)]">

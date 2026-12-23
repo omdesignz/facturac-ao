@@ -66,10 +66,7 @@ function discardAndReload(): void {
 </script>
 
 <template>
-    <section
-        class="rounded-xl surface p-5 sm:p-6"
-        aria-labelledby="follow-up-heading"
-    >
+    <section class="rounded-xl surface p-5" aria-labelledby="follow-up-heading">
         <h2
             id="follow-up-heading"
             class="text-sm font-semibold text-[var(--ui-ink)]"
@@ -109,7 +106,7 @@ function discardAndReload(): void {
                 :inert="recovery.pending.value !== null"
                 class="space-y-4"
             >
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-4 sm:max-xl:grid-cols-2">
                     <FormField
                         for="follow-up-contact"
                         label="Próximo contacto"
