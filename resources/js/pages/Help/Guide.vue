@@ -310,7 +310,7 @@ function openChapter(id: string | null): void {
                                     v-for="task in popular"
                                     :key="task.chapter"
                                     :href="chapterUrl(task.chapter)"
-                                    class="inline-flex items-center rounded-full bg-zinc-900/[0.04] px-3 py-1.5 text-sm text-zinc-700 focus-ring transition hover:bg-zinc-900/[0.08] hover:text-zinc-950 dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white pointer-coarse:min-h-11"
+                                    class="inline-flex items-center rounded-lg bg-zinc-900/[0.04] px-3 py-1.5 text-[0.8125rem] text-zinc-700 focus-ring transition hover:bg-zinc-900/[0.08] hover:text-zinc-950 dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white pointer-coarse:min-h-11"
                                     @click.prevent="openChapter(task.chapter)"
                                     >{{ task.label }}</Link
                                 >
@@ -686,7 +686,7 @@ function openChapter(id: string | null): void {
                                 v-for="chapter in savedChapters"
                                 :key="chapter.id"
                                 :href="chapterUrl(chapter.id)"
-                                class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50"
+                                class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[0.8125rem] font-medium ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50"
                                 @click.prevent="openChapter(chapter.id)"
                                 >{{ chapter.title
                                 }}<ArrowRight
@@ -1212,7 +1212,7 @@ function openChapter(id: string | null): void {
                                 completed
                                     ? 'ring-1 ring-zinc-900/15 hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50'
                                     : 'bg-brand-950 text-white hover:bg-brand-800 dark:bg-white dark:text-brand-950 dark:hover:bg-zinc-200',
-                                'inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold focus-ring transition',
+                                'inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold focus-ring transition',
                             ]"
                             :aria-pressed="completed"
                             @click="markRead"
@@ -1276,7 +1276,7 @@ function openChapter(id: string | null): void {
                                 v-for="chapter in related"
                                 :key="chapter.id"
                                 :href="chapterUrl(chapter.id)"
-                                class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50"
+                                class="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[0.8125rem] font-medium ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50"
                                 @click.prevent="openChapter(chapter.id)"
                                 >{{ chapter.title
                                 }}<ArrowRight

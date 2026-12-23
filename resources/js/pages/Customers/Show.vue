@@ -1098,7 +1098,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     :aria-current="
                                         link.active ? 'page' : undefined
                                     "
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold focus-ring transition"
+                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium focus-ring transition"
                                     :class="
                                         link.active
                                             ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
@@ -1109,7 +1109,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                 <span
                                     v-else
                                     aria-disabled="true"
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold text-zinc-300 dark:text-zinc-600"
+                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-zinc-300 dark:text-zinc-600"
                                     >{{ decodeEntities(link.label) }}</span
                                 >
                             </template>

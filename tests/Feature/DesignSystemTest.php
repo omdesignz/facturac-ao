@@ -521,7 +521,7 @@ test('lists that squeeze on a phone fold their secondary columns under the first
 test('money in a page figure carries its currency, and counters pair up on a phone', function () {
     expect((string) file_get_contents(resource_path('js/components/PageStat.vue')))->toContain('unit?: string')
         ->and(substr_count((string) file_get_contents(resource_path('js/pages/Customers/Show.vue')), ':unit="currencyLabel(props.currencyCode)"'))->toBe(4)
-        ->and((string) file_get_contents(resource_path('js/pages/Saft/Index.vue')))->toContain('grid grid-cols-2 gap-3')
+        ->and((string) file_get_contents(resource_path('js/pages/Saft/Index.vue')))->toContain('grid grid-cols-2 gap-px')
         ->and((string) file_get_contents(resource_path('js/pages/Analytics/Index.vue')))
         ->toContain('grid grid-cols-2 gap-px')
         ->toContain(':unit="currencyLabel(currencyCode)"')

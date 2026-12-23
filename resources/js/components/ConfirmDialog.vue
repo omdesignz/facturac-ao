@@ -113,7 +113,7 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                 <button
                                     ref="cancelButton"
                                     type="button"
-                                    class="tap-target inline-flex h-10 items-center justify-center rounded-full px-[1.125rem] text-sm font-semibold text-zinc-800 ring-1 ring-zinc-900/10 focus-ring transition ring-inset hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5"
+                                    class="tap-target inline-flex h-9 items-center justify-center rounded-lg px-3.5 text-[0.8125rem] font-medium text-zinc-800 ring-1 ring-zinc-900/10 focus-ring transition ring-inset hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5 pointer-coarse:h-11"
                                     @click="answer(false)"
                                 >
                                     {{ activePrompt.cancelLabel ?? 'Cancelar' }}
@@ -122,9 +122,9 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                     type="button"
                                     :class="[
                                         isDanger
-                                            ? 'bg-rose-600 text-white hover:bg-rose-500'
+                                            ? 'hover:bg-[var(--ui-critical-wash)]0 bg-rose-600 text-white'
                                             : 'bg-brand-950 text-white hover:bg-brand-800 dark:bg-zinc-100 dark:text-brand-950 dark:hover:bg-white',
-                                        'tap-target inline-flex h-10 items-center justify-center rounded-full px-[1.125rem] text-sm font-semibold focus-ring transition',
+                                        'tap-target inline-flex h-9 items-center justify-center rounded-lg px-3.5 text-[0.8125rem] font-medium focus-ring transition pointer-coarse:h-11',
                                     ]"
                                     @click="answer(true)"
                                 >

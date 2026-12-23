@@ -605,7 +605,7 @@ onBeforeUnmount(() => {
                             >
                                 <div class="flex items-center gap-2 p-2.5">
                                     <div
-                                        class="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full bg-zinc-900/[0.04] ps-4 pe-2 focus-within:outline-1 focus-within:-outline-offset-1 focus-within:outline-zinc-900/20 dark:bg-white/[0.06] dark:focus-within:outline-white/20"
+                                        class="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl bg-zinc-900/[0.04] ps-4 pe-2 focus-within:outline-1 focus-within:-outline-offset-1 focus-within:outline-zinc-900/20 dark:bg-white/[0.06] dark:focus-within:outline-white/20"
                                     >
                                         <Search
                                             class="size-4.5 shrink-0 text-zinc-500 dark:text-zinc-400"

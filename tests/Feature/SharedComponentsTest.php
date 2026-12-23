@@ -312,11 +312,13 @@ test('settings use the switch and consent keeps the checkbox', function () {
     expect(component('components/CookieConsent.vue'))->toContain('form-checkbox')->not->toContain('<ToggleSwitch');
 });
 
-test('the file field is a real file input behind one outline pill', function () {
+test('the file field is a real file input behind one outline button or a drop zone', function () {
     expect(component('components/FileInput.vue'))
         ->toContain('type="file"')
         ->toContain('Escolher ficheiro')
-        ->toContain('rounded-full');
+        ->toContain('Arraste o ficheiro para aqui')
+        ->toContain('shadow-[var(--ui-control-shadow)]')
+        ->not->toContain('rounded-full');
 
     foreach (formScreens() as $screen) {
         if ($screen['path'] === 'components/FileInput.vue') {

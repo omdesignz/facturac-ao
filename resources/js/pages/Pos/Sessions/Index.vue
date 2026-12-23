@@ -297,7 +297,7 @@ function pageLabel(label: string): string {
                                     :aria-current="
                                         link.active ? 'page' : undefined
                                     "
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold focus-ring transition pointer-coarse:h-11 pointer-coarse:min-w-11"
+                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium focus-ring transition pointer-coarse:h-11 pointer-coarse:min-w-11"
                                     :class="
                                         link.active
                                             ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
@@ -308,7 +308,7 @@ function pageLabel(label: string): string {
                                 <span
                                     v-else
                                     aria-disabled="true"
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold text-zinc-400 dark:text-zinc-500 pointer-coarse:h-11"
+                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-zinc-400 dark:text-zinc-500 pointer-coarse:h-11"
                                     >{{ pageLabel(link.label) }}</span
                                 >
                             </template>

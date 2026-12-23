@@ -6,15 +6,11 @@ import {
     CircleCheck,
     Download,
     FileCode2,
-    FileSignature,
-    HandCoins,
-    Package,
-    ReceiptText,
     RefreshCw,
-    Users,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import StatTile from '@/components/charts/StatTile.vue';
 import DateInput from '@/components/DateInput.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
@@ -62,27 +58,22 @@ const countCards = computed(() => [
     {
         label: 'Facturas e notas',
         value: props.summary.counts.sales_invoices,
-        icon: ReceiptText,
     },
     {
         label: 'Orçamentos enviados',
         value: props.summary.counts.working_documents,
-        icon: FileSignature,
     },
     {
         label: 'Recibos',
         value: props.summary.counts.payments,
-        icon: HandCoins,
     },
     {
         label: 'Clientes',
         value: props.summary.counts.customers,
-        icon: Users,
     },
     {
         label: 'Artigos',
         value: props.summary.counts.products,
-        icon: Package,
     },
 ]);
 
@@ -139,7 +130,7 @@ function inspectPeriod(): void {
                         SAF-T (AO)
                     </h1>
                     <p
-                        class="mt-2 max-w-3xl text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                     >
                         Reveja o período antes de descarregar. O ficheiro é
                         conferido com o modelo oficial da AGT (versão
@@ -150,7 +141,7 @@ function inspectPeriod(): void {
                 <section class="rounded-2xl surface p-5 sm:p-6">
                     <div class="flex items-start gap-3">
                         <FileCode2
-                            class="mt-0.5 size-5 text-brand-600 dark:text-brand-300"
+                            class="mt-0.5 size-5 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         <div>
@@ -201,30 +192,19 @@ function inspectPeriod(): void {
                 </section>
 
                 <section
-                    class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]"
+                    class="overflow-clip rounded-2xl surface"
                     aria-label="Conteúdo do ficheiro"
                 >
-                    <article
-                        v-for="card in countCards"
-                        :key="card.label"
-                        class="rounded-2xl surface p-4"
+                    <div
+                        class="grid grid-cols-2 gap-px bg-[var(--ui-line)] sm:grid-cols-5 [&>*]:bg-[var(--surface-raised)] max-sm:[&>*:last-child:nth-child(odd)]:col-span-2"
                     >
-                        <component
-                            :is="card.icon"
-                            class="size-5 text-[var(--ui-ink-3)]"
-                            aria-hidden="true"
+                        <StatTile
+                            v-for="card in countCards"
+                            :key="card.label"
+                            :label="card.label"
+                            :value="String(card.value)"
                         />
-                        <p
-                            class="mt-3 numeric text-2xl font-semibold text-[var(--ui-ink)] sm:mt-4"
-                        >
-                            {{ card.value }}
-                        </p>
-                        <p
-                            class="mt-1 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
-                        >
-                            {{ card.label }}
-                        </p>
-                    </article>
+                    </div>
                 </section>
 
                 <section class="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
@@ -247,7 +227,7 @@ function inspectPeriod(): void {
                                 </p>
                             </div>
                             <span
-                                class="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
+                                class="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium"
                                 :class="
                                     summary.ready
                                         ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
@@ -344,14 +324,14 @@ function inspectPeriod(): void {
                         <span
                             v-else
                             aria-disabled="true"
-                            class="mt-5 inline-flex h-10 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-zinc-900/[0.06] px-[1.125rem] text-sm font-semibold text-zinc-500 dark:bg-white/10 dark:text-zinc-400"
+                            class="mt-5 inline-flex h-9 w-full cursor-not-allowed items-center justify-center gap-2 rounded-lg bg-[var(--ui-chart-bar)] px-3.5 text-[0.8125rem] font-semibold text-[var(--ui-ink-3)] pointer-coarse:h-11"
                         >
                             <Download class="size-4" aria-hidden="true" />
                             Exportação indisponível
                         </span>
                         <p
                             v-if="!summary.exportable"
-                            class="mt-3 text-xs/5 text-[var(--ui-critical)]"
+                            class="mt-3 text-xs/5 text-[var(--ui-ink-2)]"
                         >
                             Há documentos incompletos no período. Corrija os
                             registos indicados antes de gerar o ficheiro.

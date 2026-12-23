@@ -1237,7 +1237,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <button
                                     v-if="transportDocument?.can_cancel"
                                     type="button"
-                                    class="inline-flex h-10 items-center justify-center gap-2 rounded-full px-[1.125rem] text-sm font-semibold text-rose-700 ring-1 ring-rose-200 focus-ring ring-inset hover:bg-rose-50 dark:text-rose-300 dark:ring-rose-500/20 dark:hover:bg-rose-500/10"
+                                    class="dark:hover:bg-[var(--ui-critical-wash)]0/10 inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] focus-ring ring-inset hover:bg-[var(--ui-critical-wash)] pointer-coarse:h-11"
                                     @click="cancelDialogOpen = true"
                                 >
                                     <Ban

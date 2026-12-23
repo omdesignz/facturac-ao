@@ -528,13 +528,6 @@ function submitCheckout(): void {
                     title="Plano e cobrança"
                     description="Escolha o plano e pague na página segura da WiPay. O plano fica activo quando o pagamento é confirmado."
                 >
-                    <template #meta>
-                        <StatusBadge
-                            label="Pagamento seguro com WiPay"
-                            tone="info"
-                        />
-                        <StatusBadge :label="gateway.method" tone="neutral" />
-                    </template>
                 </PageHeader>
 
                 <section

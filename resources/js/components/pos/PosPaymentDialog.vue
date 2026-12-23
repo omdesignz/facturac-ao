@@ -495,7 +495,7 @@ function reload(): void {
 }
 
 const methodPill =
-    'flex min-h-10 cursor-pointer items-center justify-center rounded-full px-4 py-2 text-center text-sm font-medium text-zinc-700 ring-1 ring-zinc-900/10 ring-inset select-none hover:bg-zinc-900/[0.04] has-checked:bg-brand-950 has-checked:text-white has-checked:ring-brand-950 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 pointer-coarse:min-h-11 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5 dark:has-checked:bg-zinc-100 dark:has-checked:text-brand-950 dark:has-checked:ring-zinc-100';
+    'flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-medium text-zinc-700 ring-1 ring-zinc-900/10 ring-inset select-none hover:bg-zinc-900/[0.04] has-checked:bg-brand-950 has-checked:text-white has-checked:ring-brand-950 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 pointer-coarse:min-h-11 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5 dark:has-checked:bg-zinc-100 dark:has-checked:text-brand-950 dark:has-checked:ring-zinc-100';
 </script>
 
 <template>

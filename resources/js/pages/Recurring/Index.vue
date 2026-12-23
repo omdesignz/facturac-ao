@@ -403,7 +403,7 @@ const dueCount = computed(
                             <button
                                 v-if="profile.is_active"
                                 type="button"
-                                class="inline-flex h-10 items-center justify-center gap-2 rounded-full px-[1.125rem] text-sm font-semibold text-rose-700 ring-1 ring-rose-300 focus-ring transition ring-inset hover:bg-rose-50 dark:text-rose-300 dark:ring-rose-400/30 dark:hover:bg-rose-400/10"
+                                class="inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] focus-ring transition ring-inset hover:bg-[var(--ui-critical-wash)] pointer-coarse:h-11"
                                 @click="deactivate(profile)"
                             >
                                 <Pause class="size-4" aria-hidden="true" />

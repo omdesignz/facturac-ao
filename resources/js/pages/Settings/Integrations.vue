@@ -566,7 +566,7 @@ function date(value: string): string {
                                         <li
                                             v-for="scope in integration.scopes"
                                             :key="scope"
-                                            class="rounded-full bg-[var(--ui-wash)] px-2.5 py-1 text-xs font-medium text-[var(--ui-ink-2)]"
+                                            class="rounded-md bg-[var(--ui-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-ink-2)]"
                                         >
                                             {{ scopeLabel(scope) }}
                                         </li>

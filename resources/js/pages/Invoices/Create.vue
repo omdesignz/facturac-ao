@@ -3165,10 +3165,10 @@ function confirmIssue(): void {
                                         v-for="(typed, index) in typedLines"
                                         :key="index"
                                         :class="[
-                                            'inline-flex min-h-7 items-center rounded-full px-3 py-1 text-xs font-medium',
+                                            'inline-flex min-h-7 items-center rounded-md px-2.5 py-1 text-xs font-medium',
                                             typed.item
                                                 ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
-                                                : 'bg-[#fde7ea] text-[#9a1b30]',
+                                                : 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
                                         ]"
                                     >
                                         <template v-if="typed.item">
@@ -4718,7 +4718,7 @@ function confirmIssue(): void {
                                                     }}
                                                 </p>
                                                 <span
-                                                    class="mt-3 inline-flex rounded-full bg-zinc-200/80 px-2 py-0.5 text-xs font-semibold text-zinc-700 dark:bg-white/10 dark:text-zinc-300"
+                                                    class="mt-3 inline-flex rounded-md bg-[var(--ui-chart-bar)] px-2 py-0.5 text-xs font-medium text-[var(--ui-ink-2)]"
                                                     >Pode alterar</span
                                                 >
                                             </div>

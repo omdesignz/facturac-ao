@@ -408,7 +408,7 @@ function toggleDefault(): void {
                                 >
                                     <button
                                         type="button"
-                                        class="inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold ring-1 focus-ring transition ring-inset"
+                                        class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium ring-1 focus-ring transition ring-inset"
                                         :class="
                                             selected.is_default
                                                 ? 'text-amber-700 ring-amber-300 dark:text-amber-300 dark:ring-amber-400/30'

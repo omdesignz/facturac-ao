@@ -43,7 +43,7 @@ function narrowSpan(index: number): string {
         :aria-label="label"
         :class="[
             narrowColumns,
-            'grid w-full max-w-md gap-1 rounded-xl bg-zinc-900/[0.06] p-1 sm:flex sm:w-fit sm:max-w-full sm:[scrollbar-width:thin] sm:overflow-x-auto sm:overscroll-x-contain sm:rounded-full dark:bg-white/[0.08]',
+            'grid w-full max-w-md gap-1 rounded-xl bg-zinc-900/[0.06] p-1 sm:flex sm:w-fit sm:max-w-full sm:[scrollbar-width:thin] sm:overflow-x-auto sm:overscroll-x-contain dark:bg-white/[0.08]',
         ]"
     >
         <label
@@ -63,7 +63,7 @@ function narrowSpan(index: number): string {
                 @change="emit('update:modelValue', option.value)"
             />
             <span
-                class="grid min-h-12 flex-1 place-items-center rounded-full px-3 text-center text-sm font-semibold whitespace-nowrap text-zinc-700 peer-checked:bg-white peer-checked:text-zinc-950 peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-brand-600 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out sm:px-4 dark:text-zinc-300 dark:peer-checked:bg-zinc-100 dark:peer-checked:text-brand-950 dark:peer-focus-visible:outline-brand-300"
+                class="grid min-h-11 flex-1 place-items-center rounded-lg px-3 text-center text-[0.8125rem] font-medium whitespace-nowrap text-zinc-700 peer-checked:bg-white peer-checked:text-zinc-950 peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-brand-600 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out sm:px-4 dark:text-zinc-300 dark:peer-checked:bg-zinc-100 dark:peer-checked:text-brand-950 dark:peer-focus-visible:outline-brand-300"
             >
                 <span>{{ option.label }}</span>
                 <span

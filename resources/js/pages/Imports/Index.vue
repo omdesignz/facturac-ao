@@ -22,7 +22,6 @@ import DataTable from '@/components/DataTable.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FileInput from '@/components/FileInput.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import PageStat from '@/components/PageStat.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -343,30 +342,7 @@ function historyUrl(publicId: string): string {
                     eyebrow="Configuração · Importar dados"
                     title="Importar dados"
                     description="Importe clientes, produtos e serviços a partir do Excel, CSV ou da exportação de outra aplicação. Mostramos tudo o que vai entrar antes de gravar seja o que for."
-                >
-                    <template #meta>
-                        <StatusBadge
-                            label="Nada é gravado sem confirmar"
-                            tone="info"
-                        />
-                        <StatusBadge
-                            label="Ficheiros privados"
-                            tone="neutral"
-                        />
-                    </template>
-                    <template #stats>
-                        <PageStat
-                            label="Limite"
-                            :value="`${guardrails.maximum_rows.toLocaleString('pt-AO')} linhas`"
-                            compact
-                        />
-                        <PageStat
-                            label="Empresa"
-                            :value="company.legal_name"
-                            compact
-                        />
-                    </template>
-                </PageHeader>
+                />
 
                 <section
                     v-if="selected"
@@ -474,7 +450,7 @@ function historyUrl(publicId: string): string {
                                 <button
                                     v-if="selected.permissions.cancel"
                                     type="button"
-                                    class="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full px-[1.125rem] text-sm font-semibold text-rose-700 ring-1 ring-rose-600/20 transition ring-inset hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-600 disabled:opacity-50 dark:text-rose-300 dark:ring-rose-400/20 dark:hover:bg-rose-400/10"
+                                    class="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-critical)] ring-1 ring-[color-mix(in_oklch,var(--ui-critical)_28%,transparent)] transition ring-inset hover:bg-[var(--ui-critical-wash)] focus-visible:outline-2 focus-visible:outline-rose-600 disabled:opacity-50 pointer-coarse:h-11"
                                     :disabled="cancelForm.processing"
                                     @click="submitCancellation"
                                 >
@@ -1121,14 +1097,9 @@ function historyUrl(publicId: string): string {
                             class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                         >
                             <div>
-                                <p
-                                    class="text-[0.8125rem] text-[var(--ui-ink-3)]"
-                                >
-                                    Nova importação
-                                </p>
                                 <h2
                                     id="new-import-heading"
-                                    class="mt-1 text-lg font-semibold text-zinc-950 dark:text-white"
+                                    class="text-base font-semibold text-[var(--ui-ink)]"
                                 >
                                     Escolha a origem e o ficheiro
                                 </h2>
@@ -1141,7 +1112,7 @@ function historyUrl(publicId: string): string {
                             <a
                                 v-if="selectedTemplate"
                                 :href="selectedTemplate.template_url"
-                                class="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-600 dark:text-amber-300 dark:hover:text-amber-200 pointer-coarse:min-h-11"
+                                class="inline-flex shrink-0 items-center gap-2 rounded text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
                             >
                                 <Download class="size-4" aria-hidden="true" />
                                 Descarregar modelo
@@ -1182,14 +1153,20 @@ function historyUrl(publicId: string): string {
                             <div>
                                 <FileInput
                                     ref="fileField"
+                                    zone
                                     aria-label="Escolher o ficheiro a importar"
                                     accept=".xlsx,.xls,.csv"
                                     @change="chooseFile"
-                                />
-                                <p class="field-hint">
-                                    XLSX, XLS ou CSV · até
-                                    {{ guardrails.maximum_file_size_mb }} MB
-                                </p>
+                                >
+                                    XLSX, XLS ou CSV, até
+                                    {{ guardrails.maximum_file_size_mb }} MB e
+                                    {{
+                                        guardrails.maximum_rows.toLocaleString(
+                                            'pt-AO',
+                                        )
+                                    }}
+                                    linhas
+                                </FileInput>
                             </div>
 
                             <p
@@ -1244,10 +1221,9 @@ function historyUrl(publicId: string): string {
                             class="flex items-center justify-between border-b border-zinc-200 px-5 py-5 sm:px-6 dark:border-white/10"
                         >
                             <div>
-                                <p class="eyebrow text-zinc-400">Histórico</p>
                                 <h2
                                     id="history-heading"
-                                    class="mt-1 text-base font-semibold text-zinc-950 dark:text-white"
+                                    class="text-base font-semibold text-[var(--ui-ink)]"
                                 >
                                     Importações recentes
                                 </h2>
@@ -1333,7 +1309,7 @@ function historyUrl(publicId: string): string {
                 </div>
 
                 <section
-                    class="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-5 sm:p-6 dark:border-white/10 dark:bg-white/[0.02]"
+                    class="rounded-xl bg-[var(--ui-wash)] p-5"
                     aria-labelledby="saft-heading"
                 >
                     <div
@@ -1341,7 +1317,7 @@ function historyUrl(publicId: string): string {
                     >
                         <div class="flex items-start gap-3">
                             <div
-                                class="grid size-10 shrink-0 place-items-center rounded-xl surface text-zinc-500 dark:text-zinc-300"
+                                class="grid size-10 shrink-0 place-items-center rounded-lg text-[var(--ui-ink-3)]"
                             >
                                 <Database class="size-4.5" aria-hidden="true" />
                             </div>

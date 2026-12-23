@@ -1117,7 +1117,7 @@ const iconButton =
                                     />
                                     <span
                                         v-if="row.is_featured"
-                                        class="inline-flex h-[1.375rem] items-center rounded-full px-2 text-xs font-semibold whitespace-nowrap text-zinc-800 ring-1 ring-accent-500 ring-inset dark:text-accent-300 dark:ring-accent-400/60"
+                                        class="inline-flex h-[1.375rem] items-center rounded-md px-2 text-xs font-medium whitespace-nowrap text-zinc-800 ring-1 ring-accent-500 ring-inset dark:text-accent-300 dark:ring-accent-400/60"
                                         >Em destaque</span
                                     >
                                 </p>
@@ -1168,7 +1168,7 @@ const iconButton =
                                 v-for="period in row.periods"
                                 :key="period.interval"
                                 :class="[
-                                    'inline-flex min-h-7 items-center rounded-full bg-white px-3 py-1 numeric text-xs ring-1 ring-zinc-900/10 ring-inset dark:bg-white/5 dark:ring-white/10',
+                                    'inline-flex min-h-7 items-center rounded-md bg-white px-2.5 py-1 numeric text-xs ring-1 ring-zinc-900/10 ring-inset dark:bg-white/5 dark:ring-white/10',
                                     period.is_active
                                         ? 'font-medium text-zinc-800 dark:text-zinc-100'
                                         : 'text-zinc-500 line-through dark:text-zinc-400',
