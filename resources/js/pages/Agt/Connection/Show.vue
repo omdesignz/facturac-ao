@@ -312,8 +312,8 @@ const accessFields = reactive({
                             </ol>
                             <p class="mt-3 text-sm/6 text-[var(--ui-ink-3)]">
                                 As credenciais API, a chave do software e a
-                                homologação são tratadas pelo produtor Facturac.
-                                Não são as credenciais pessoais do seu Portal.
+                                homologação são tratadas por nós. Não são as
+                                credenciais pessoais do seu Portal.
                             </p>
                             <p
                                 v-if="connection.public_id"

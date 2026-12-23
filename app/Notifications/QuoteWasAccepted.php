@@ -44,7 +44,7 @@ class QuoteWasAccepted extends WorkspaceNotification
     {
         $amount = number_format($this->grossTotalMinor / 100, 2, ',', ' ');
 
-        $currency = $this->currencyCode === 'AOA' ? 'Kz' : $this->currencyCode;
+        $currency = $this->currencyLabel($this->currencyCode);
 
         return "{$this->customerName} aceitou {$amount} {$currency}. Já pode passar a factura.";
     }

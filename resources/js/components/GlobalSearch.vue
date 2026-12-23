@@ -567,7 +567,7 @@ onBeforeUnmount(() => {
         <button
             v-else
             type="button"
-            class="group flex h-10 w-full max-w-md min-w-0 items-center gap-3 rounded-lg bg-[var(--surface-raised)] ps-3.5 pe-2 text-left text-sm text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-ring transition hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink-2)] max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:px-0 xl:min-w-44 dark:bg-white/[0.06]"
+            class="group flex h-10 w-full max-w-md min-w-0 items-center gap-3 rounded-lg bg-[var(--surface-raised)] ps-3.5 pe-2 text-left text-sm text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-ring transition hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink-2)] max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:bg-transparent max-xl:px-0 max-xl:shadow-none xl:min-w-44 dark:bg-white/[0.06]"
             aria-haspopup="dialog"
             :aria-keyshortcuts="isApplePlatform ? 'Meta+K' : 'Control+K'"
             @click="openPalette"

@@ -98,8 +98,8 @@ const nextLink = computed(() => {
                 </h2>
                 <p class="mt-2 max-w-2xl text-sm/6 text-[var(--ui-ink-2)]">
                     Ambiente de testes. Estes passos não activam a emissão em
-                    produção. A homologação do software é responsabilidade do
-                    produtor Facturac.
+                    produção. O software já está certificado pela AGT, não
+                    precisa de o homologar.
                 </p>
             </div>
             <span

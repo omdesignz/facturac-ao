@@ -452,7 +452,7 @@ test('the export page follows the theme through the shared palette, not a dark o
 
 test('a count agrees with its noun, never "documento(s)"', function () {
     $hedged = [];
-    $files = [...File::allFiles(resource_path('js/pages')), ...File::allFiles(app_path('Http/Controllers'))];
+    $files = [...File::allFiles(resource_path('js/pages')), ...File::allFiles(app_path('Http/Controllers')), ...File::allFiles(app_path('Actions')), ...File::allFiles(app_path('Fiscal'))];
 
     foreach ($files as $file) {
         if (preg_match('/\p{Ll}\((s|es|ões)\)/u', $file->getContents())) {
@@ -683,7 +683,7 @@ test('the sign-in screenshot is drawn from 2x pixels in its frame shape, and the
 });
 
 it('keeps search hits quiet and names the first page the way the sidebar does', function () {
-    $palette = pageSource('components/GlobalSearch.vue');
+    $palette = (string) file_get_contents(resource_path('js/components/GlobalSearch.vue'));
 
     expect($palette)
         ->toContain('statusInk')
@@ -698,8 +698,8 @@ it('keeps search hits quiet and names the first page the way the sidebar does', 
 });
 
 it('shows money first in the till and the issue confirmation, and marks arrival with the dot', function () {
-    $payment = pageSource('components/pos/PosPaymentDialog.vue');
-    $issue = pageSource('pages/Invoices/Create.vue');
+    $payment = (string) file_get_contents(resource_path('js/components/pos/PosPaymentDialog.vue'));
+    $issue = (string) file_get_contents(resource_path('js/pages/Invoices/Create.vue'));
 
     expect($payment)
         ->toContain('animate-dot-arrive')

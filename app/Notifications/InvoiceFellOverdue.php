@@ -49,7 +49,7 @@ class InvoiceFellOverdue extends WorkspaceNotification
     {
         $amount = number_format($this->outstandingMinor / 100, 2, ',', ' ');
 
-        return "{$this->customerName} tem {$amount} {$this->currencyCode} por pagar.";
+        return "{$this->customerName} tem {$amount} {$this->currencyLabel($this->currencyCode)} por pagar.";
     }
 
     public function url(): ?string

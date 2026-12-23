@@ -999,7 +999,13 @@ function cell(value: string | number | null, key: string): string {
     box-shadow: var(--ui-card-shadow);
 }
 .report-field {
-    gap: 0.6rem;
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+}
+/* FormField already spaces its own label and control. */
+div.report-field {
+    display: block;
 }
 .report-grid {
     display: grid;
