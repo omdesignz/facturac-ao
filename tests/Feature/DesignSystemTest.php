@@ -585,12 +585,24 @@ test('the document filter row shows on a phone that it scrolls', function () {
 });
 
 test('every trend chart labels its value axis in amounts, and type mixes show shares in one ink', function (string $page) {
-    $source = (string) file_get_contents(resource_path("js/pages/{$page}.vue"));
+    $source = (string) file_get_contents(resource_path("js/{$page}.vue"));
 
     expect($source)
         ->toContain(':tick-format="axisAmount"')
         ->not->toContain('categorical');
-})->with(['Dashboard', 'Analytics/Index', 'Customers/Show']);
+})->with(['components/dashboard/TodayHero', 'pages/Analytics/Index', 'pages/Customers/Show']);
+
+test('Hoje opens on the brand mark: one ink hero whose line ends in the gold dot', function () {
+    $hero = (string) file_get_contents(resource_path('js/components/dashboard/TodayHero.vue'));
+
+    expect((string) file_get_contents(resource_path('js/pages/Dashboard.vue')))->toContain('<TodayHero')
+        // `.dark` gives everything inside the night tokens in both themes.
+        ->and($hero)->toContain('class="dark hero-ink viz')
+        ->toMatch('/\bsun\b\s*\/>/')
+        ->toContain('Ver tabela')
+        ->and((string) file_get_contents(resource_path('css/app.css')))
+        ->toMatch('/\.hero-ink\.viz \{[^}]*--viz-primary: var\(--color-accent-400\)/');
+});
 
 test('line chart keys come from the shared legend, which names only the lines drawn', function (string $page) {
     $source = (string) file_get_contents(resource_path("js/pages/{$page}.vue"));

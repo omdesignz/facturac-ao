@@ -60,6 +60,7 @@
     /* Fluid type: page titles, stat values and the public pages' headlines. */
     --text-page-title: clamp(1.375rem, 1.3rem + 0.35vw, 1.625rem);
     --text-stat: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
+    --text-hero-figure: clamp(2.125rem, 1.4rem + 2.6vw, 3.25rem);
     --text-hero: clamp(2.85rem, 1.87rem + 4.92vw, 5.25rem);
     --text-hero--line-height: 0.98;
     --text-hero--letter-spacing: -0.035em;
@@ -1786,6 +1787,28 @@ body {
 
 .dark .surface {
     background-color: var(--surface-raised);
+}
+
+/*
+ * The hero on Hoje: the app icon's ink tile, in both themes. It carries `.dark`,
+ * so everything inside takes the night tokens; the chart's one series is gold
+ * here, because on ink the brand colour has the contrast it lacks on white.
+ */
+.hero-ink {
+    background-color: #161616;
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.06),
+        0 1px 2px rgb(16 16 16 / 0.12),
+        0 18px 40px -22px rgb(16 16 16 / 0.45);
+}
+
+.hero-ink.viz {
+    --viz-surface: #161616;
+    --viz-primary: var(--color-accent-400);
+    --viz-comparison: rgb(255 255 255 / 0.26);
+    --viz-grid: rgb(255 255 255 / 0.055);
+    --viz-axis: rgb(255 255 255 / 0.12);
+    --viz-ink-muted: #85858d;
 }
 
 /* Fields: ink on focus, with a soft gold halo for the keyboard. */

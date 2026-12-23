@@ -2,30 +2,26 @@
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
     BadgeCheck,
-    CalendarDays,
     ChevronDown,
     ChevronRight,
     CircleGauge,
-    Clock3,
-    FileText,
-    HandCoins,
     Mail,
     Plus,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
-import ChartFrame from '@/components/charts/ChartFrame.vue';
-import ChartTrend from '@/components/charts/ChartTrend.vue';
 import DocumentBalanceOverview from '@/components/dashboard/DocumentBalanceOverview.vue';
 import type { DocumentOverview } from '@/components/dashboard/DocumentBalanceOverview.vue';
+import TodayHero from '@/components/dashboard/TodayHero.vue';
+import type { HeroFigure } from '@/components/dashboard/TodayHero.vue';
 import ReminderDialog from '@/components/ReminderDialog.vue';
 import TodayDecisions from '@/components/TodayDecisions.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { axisAmount } from '@/lib/chart-axis';
 import { initials } from '@/lib/initials';
 import { useCanPrepareDocuments } from '@/lib/navigation';
 import { relativeTime } from '@/lib/relative-time';
 import { decisionsFor } from '@/lib/today-decisions';
+import type { TrendDay } from '@/lib/today-trend';
 import { onboarding } from '@/routes';
 import { show as agtConnection } from '@/routes/agt/connection';
 import { index as agtSubmissions } from '@/routes/agt/submissions';
@@ -85,11 +81,6 @@ interface Collections {
     customer_count: number;
     totals: { key: string; label: string; total_minor: number }[];
     outstanding_minor: number;
-}
-
-interface TrendDay {
-    date: string;
-    billed_minor: number;
 }
 
 const props = defineProps<{
@@ -222,37 +213,6 @@ const currencyLabel = computed(() =>
     props.currencyCode === 'AOA' ? 'Kz' : props.currencyCode,
 );
 
-/* ------------------------------------------------------------------ period */
-
-const periods = [
-    { days: 7, label: '7 dias' },
-    { days: 30, label: '30 dias' },
-] as const;
-
-const periodDays = ref<7 | 30>(30);
-
-const periodTrend = computed(() =>
-    (props.trend ?? []).slice(-periodDays.value),
-);
-
-function total(days: TrendDay[]): number {
-    return days.reduce((sum, day) => sum + day.billed_minor, 0);
-}
-
-const billedInPeriod = computed(() => total(periodTrend.value));
-
-const billingDays = computed(
-    () => periodTrend.value.filter((day) => day.billed_minor > 0).length,
-);
-
-const averageLine = computed(() => {
-    if (billingDays.value === 0) {
-        return `Nada facturado nos últimos ${periodDays.value} dias`;
-    }
-
-    return `Média de ${formatAmount(billedInPeriod.value / billingDays.value)} ${currencyLabel.value} nos ${plural(billingDays.value, 'dia', 'dias')} com facturação`;
-});
-
 /* ------------------------------------------------------------- collections */
 
 function bucket(
@@ -291,22 +251,81 @@ const monthLabel = computed(() =>
         timeZone: TIMEZONE,
     }).format(nowDate.value),
 );
-const periodRows = computed(() =>
-    periodTrend.value.map((day) => [
-        new Intl.DateTimeFormat('pt-AO', {
-            day: 'numeric',
-            month: 'short',
+
+/** Bom dia until noon, boa noite from seven: the hour in Luanda, not here. */
+const greeting = computed(() => {
+    const hour = Number(
+        new Intl.DateTimeFormat('en-GB', {
+            hour: 'numeric',
+            hourCycle: 'h23',
             timeZone: TIMEZONE,
-        }).format(new Date(`${day.date}T12:00:00+01:00`)),
-        `${formatAmount(day.billed_minor)} ${currencyLabel.value}`,
-    ]),
-);
-const chartPoints = computed(() =>
-    periodTrend.value.map((day, index) => ({
-        label: periodRows.value[index][0],
-        value: day.billed_minor,
-    })),
-);
+        }).format(nowDate.value),
+    );
+    const words =
+        hour < 5 || hour >= 19
+            ? 'Boa noite'
+            : hour < 12
+              ? 'Bom dia'
+              : 'Boa tarde';
+    const firstName = user.value?.name.trim().split(/\s+/)[0];
+
+    return firstName ? `${words}, ${firstName}` : words;
+});
+
+const figures = computed<HeroFigure[]>(() => {
+    const kpis = props.kpis;
+
+    if (!kpis) {
+        return [];
+    }
+
+    const today = props.now.slice(0, 10);
+
+    return [
+        {
+            key: 'today',
+            label: 'Facturado hoje',
+            value: headlineAmount(kpis.billed_today_minor),
+            unit: currencyLabel.value,
+            note: plural(kpis.issued_today, 'documento', 'documentos'),
+            href: documentsIndex.url({ query: { from: today, to: today } }),
+        },
+        {
+            key: 'month',
+            label: 'Vendas emitidas este mês',
+            value: String(props.documentOverview?.issued ?? '—'),
+            note: `Em ${monthLabel.value}`,
+            href: documentsIndex.url({
+                query: {
+                    from: props.documentOverview?.from,
+                    to: props.documentOverview?.to,
+                },
+            }),
+        },
+        {
+            key: 'outstanding',
+            label: 'Por receber',
+            value: headlineAmount(kpis.outstanding_minor),
+            unit: currencyLabel.value,
+            note: props.collections
+                ? plural(
+                      props.collections.customer_count,
+                      'cliente',
+                      'clientes',
+                  )
+                : 'Saldo actual',
+            href: debtsIndex.url(),
+        },
+        {
+            key: 'overdue',
+            label: 'Em atraso',
+            value: headlineAmount(kpis.overdue_minor),
+            unit: currencyLabel.value,
+            note: `${plural(kpis.overdue_count, 'documento', 'documentos')}, de todos os meses`,
+            href: debtsIndex.url(),
+        },
+    ];
+});
 </script>
 
 <template>
@@ -316,11 +335,13 @@ const chartPoints = computed(() =>
             class="mx-auto flex max-w-[90rem] flex-col gap-5 px-4 pt-6 pb-10 sm:px-6"
         >
             <header class="flex flex-wrap items-center gap-4">
-                <div class="flex min-w-0 flex-1 items-baseline gap-3">
+                <div
+                    class="flex min-w-0 flex-1 items-baseline gap-x-3 gap-y-1 max-sm:flex-col"
+                >
                     <h1
                         class="text-page-title leading-[1.2] font-[650] tracking-[-0.025em]"
                     >
-                        Hoje
+                        {{ greeting }}
                     </h1>
                     <p class="text-xs text-[var(--ui-ink-3)]">{{ dateLine }}</p>
                 </div>
@@ -333,119 +354,14 @@ const chartPoints = computed(() =>
                 >
             </header>
 
-            <div
+            <TodayHero
                 v-if="showFigures && kpis"
-                class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] overflow-clip rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
-            >
-                <Link
-                    :href="
-                        documentsIndex.url({
-                            query: {
-                                from: now.slice(0, 10),
-                                to: now.slice(0, 10),
-                            },
-                        })
-                    "
-                    class="flex flex-col gap-2 p-4 focus-ring hover:bg-[var(--ui-head)] active:bg-[var(--ui-wash)]"
-                >
-                    <span
-                        class="flex items-center gap-2 text-xs text-[var(--ui-ink-2)]"
-                        ><FileText
-                            class="size-3.5"
-                            aria-hidden="true"
-                        />Facturado hoje</span
-                    >
-                    <span
-                        class="numeric text-stat leading-none font-[650] tracking-[-0.03em]"
-                        >{{ headlineAmount(kpis.billed_today_minor) }}
-                        <span class="text-sm font-medium">{{
-                            currencyLabel
-                        }}</span></span
-                    >
-                    <span class="text-xs text-[var(--ui-ink-3)]">{{
-                        plural(kpis.issued_today, 'documento', 'documentos')
-                    }}</span>
-                </Link>
-                <Link
-                    :href="debtsIndex.url()"
-                    class="flex flex-col gap-2 border-s border-[var(--ui-line)] p-4 focus-ring hover:bg-[var(--ui-head)] active:bg-[var(--ui-wash)]"
-                >
-                    <span
-                        class="flex items-center gap-2 text-xs text-[var(--ui-ink-2)]"
-                        ><HandCoins class="size-3.5" aria-hidden="true" />Por
-                        receber</span
-                    >
-                    <span
-                        class="numeric text-stat leading-none font-[650] tracking-[-0.03em]"
-                        >{{ headlineAmount(kpis.outstanding_minor) }}
-                        <span class="text-sm font-medium">{{
-                            currencyLabel
-                        }}</span></span
-                    >
-                    <span class="text-xs text-[var(--ui-ink-3)]">{{
-                        collections
-                            ? plural(
-                                  collections.customer_count,
-                                  'cliente',
-                                  'clientes',
-                              )
-                            : 'Saldo actual'
-                    }}</span>
-                </Link>
-                <Link
-                    :href="
-                        documentsIndex.url({
-                            query: {
-                                from: documentOverview?.from,
-                                to: documentOverview?.to,
-                            },
-                        })
-                    "
-                    class="flex flex-col gap-2 border-s border-[var(--ui-line)] p-4 focus-ring hover:bg-[var(--ui-head)] active:bg-[var(--ui-wash)]"
-                >
-                    <span
-                        class="flex items-center gap-2 text-xs text-[var(--ui-ink-2)]"
-                        ><CalendarDays
-                            class="size-3.5"
-                            aria-hidden="true"
-                        />Vendas emitidas este mês</span
-                    >
-                    <span
-                        class="numeric text-stat leading-none font-[650] tracking-[-0.03em]"
-                        >{{ documentOverview?.issued ?? '—' }}</span
-                    >
-                    <span
-                        class="text-xs text-[var(--ui-ink-3)] first-letter:uppercase"
-                        >{{ monthLabel }}</span
-                    >
-                </Link>
-                <Link
-                    :href="debtsIndex.url()"
-                    class="flex flex-col gap-2 border-s border-[var(--ui-line)] p-4 focus-ring hover:bg-[var(--ui-head)] active:bg-[var(--ui-wash)]"
-                >
-                    <span
-                        class="flex items-center gap-2 text-xs text-[var(--ui-ink-2)]"
-                        ><Clock3 class="size-3.5" aria-hidden="true" />Em
-                        atraso</span
-                    >
-                    <span
-                        class="numeric text-stat leading-none font-[650] tracking-[-0.03em]"
-                        >{{ headlineAmount(kpis.overdue_minor) }}
-                        <span class="text-sm font-medium">{{
-                            currencyLabel
-                        }}</span></span
-                    >
-                    <span class="text-xs text-[var(--ui-ink-3)]"
-                        >{{
-                            plural(
-                                kpis.overdue_count,
-                                'documento',
-                                'documentos',
-                            )
-                        }}, de todos os meses</span
-                    >
-                </Link>
-            </div>
+                :trend="trend"
+                :figures="figures"
+                :currency-label="currencyLabel"
+                :timezone="TIMEZONE"
+                :format-amount="formatAmount"
+            />
 
             <div class="flex flex-wrap gap-4">
                 <section
@@ -608,55 +524,6 @@ const chartPoints = computed(() =>
             </div>
 
             <div v-if="showFigures && focus" class="flex flex-wrap gap-4">
-                <ChartFrame
-                    class="min-w-0 flex-[1.5_1_33.75rem]"
-                    title="Facturação diária"
-                    :subtitle="trend ? averageLine : 'A carregar a facturação…'"
-                    :columns="['Dia', 'Facturado']"
-                    :rows="periodRows"
-                >
-                    <template #legend>
-                        <div
-                            role="group"
-                            aria-label="Período do gráfico"
-                            class="flex rounded-lg bg-[var(--ui-wash)] p-1"
-                        >
-                            <button
-                                v-for="period in periods"
-                                :key="period.days"
-                                type="button"
-                                :aria-pressed="periodDays === period.days"
-                                class="h-7 rounded px-2 text-xs focus-ring"
-                                :class="
-                                    periodDays === period.days
-                                        ? 'bg-[var(--surface-raised)] font-semibold shadow-[var(--ui-control-shadow)]'
-                                        : 'text-[var(--ui-ink-2)]'
-                                "
-                                @click="periodDays = period.days"
-                            >
-                                {{ period.label }}
-                            </button>
-                        </div>
-                    </template>
-                    <ChartTrend
-                        v-if="trend"
-                        :points="chartPoints"
-                        :format="
-                            (value) => `${formatAmount(value)} ${currencyLabel}`
-                        "
-                        :tick-format="axisAmount"
-                        series-label="Facturado"
-                        :height="200"
-                        :area="false"
-                        highlight-last
-                    />
-                    <div
-                        v-else
-                        class="h-[200px] animate-pulse rounded-lg bg-[var(--ui-wash)] motion-reduce:animate-none"
-                        role="status"
-                        aria-label="A carregar facturação"
-                    />
-                </ChartFrame>
                 <section
                     aria-labelledby="activity-title"
                     :class="[

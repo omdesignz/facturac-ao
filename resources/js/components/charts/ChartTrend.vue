@@ -2,6 +2,7 @@
 import { onClickOutside, useElementSize } from '@vueuse/core';
 import { computed, ref, useId, watch } from 'vue';
 import { axisNumber, niceTicks } from '@/lib/chart-axis';
+import { monotonePath, straightPath } from '@/lib/chart-path';
 
 export interface TrendPoint {
     label: string;
@@ -21,6 +22,10 @@ const props = withDefaults(
         height?: number;
         highlightLast?: boolean;
         area?: boolean;
+        /** A curve that never overshoots its points, for totals that only climb. */
+        smooth?: boolean;
+        /** The last point is the brand's gold dot, with its light around it. */
+        sun?: boolean;
     }>(),
     {
         height: 220,
@@ -28,6 +33,8 @@ const props = withDefaults(
         tickFormat: axisNumber,
         highlightLast: false,
         area: true,
+        smooth: false,
+        sun: false,
     },
 );
 
@@ -48,6 +55,7 @@ const TOOLTIP_MIN = 160;
 const box = ref<HTMLElement | null>(null);
 const tooltip = ref<HTMLElement | null>(null);
 const fillId = `trend-fill-${useId()}`;
+const sunId = `trend-sun-${useId()}`;
 
 /**
  * The viewBox follows the container's real pixel width, so a phone gets a
@@ -116,12 +124,12 @@ function y(value: number): number {
 }
 
 function path(pick: (point: TrendPoint) => number): string {
-    return props.points
-        .map(
-            (point, index) =>
-                `${index === 0 ? 'M' : 'L'}${x(index).toFixed(1)},${y(pick(point)).toFixed(1)}`,
-        )
-        .join(' ');
+    const spots = props.points.map((point, index): [number, number] => [
+        x(index),
+        y(pick(point)),
+    ]);
+
+    return props.smooth ? monotonePath(spots) : straightPath(spots);
 }
 
 const linePath = computed(() => path((point) => point.value));
@@ -303,7 +311,7 @@ const summary = computed(() => {
     <div ref="box" class="relative w-full min-w-0">
         <svg
             :viewBox="`0 0 ${WIDTH} ${height}`"
-            class="block w-full touch-pan-y rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent-400"
+            class="block w-full touch-pan-y overflow-visible rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent-400"
             :style="{ height: `${height}px` }"
             role="img"
             tabindex="0"
@@ -328,6 +336,23 @@ const summary = computed(() => {
                         stop-opacity="0"
                     />
                 </linearGradient>
+                <radialGradient v-if="sun" :id="sunId">
+                    <stop
+                        offset="0"
+                        stop-color="var(--color-accent-400)"
+                        stop-opacity="0.5"
+                    />
+                    <stop
+                        offset="0.35"
+                        stop-color="var(--color-accent-400)"
+                        stop-opacity="0.16"
+                    />
+                    <stop
+                        offset="1"
+                        stop-color="var(--color-accent-400)"
+                        stop-opacity="0"
+                    />
+                </radialGradient>
             </defs>
 
             <!-- Solid hairlines one step off the surface, the baseline one
@@ -377,6 +402,21 @@ const summary = computed(() => {
                 stroke-linejoin="round"
                 stroke-linecap="round"
             />
+
+            <g v-if="sun && points.length > 0" aria-hidden="true">
+                <circle
+                    :cx="x(lastIndex)"
+                    :cy="y(points[lastIndex].value)"
+                    r="72"
+                    :fill="`url(#${sunId})`"
+                />
+                <circle
+                    :cx="x(lastIndex)"
+                    :cy="y(points[lastIndex].value)"
+                    r="7"
+                    fill="var(--color-accent-400)"
+                />
+            </g>
 
             <template v-if="highlightLast && endLabel && hoverIndex === null">
                 <circle
