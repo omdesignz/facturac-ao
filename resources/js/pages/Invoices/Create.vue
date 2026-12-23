@@ -15,12 +15,10 @@ import {
     LoaderCircle,
     LockKeyhole,
     Plus,
-    ReceiptText,
     Save,
     Send,
     ShieldCheck,
     Trash2,
-    UserRound,
 } from '@lucide/vue';
 import {
     computed,
@@ -42,6 +40,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { addDaysToIsoDate } from '@/lib/dates';
 import { invoiceRecoveryDocument } from '@/lib/draft-recovery';
 import { roundFiscalLineAmount } from '@/lib/fiscal-rounding';
+import { initials } from '@/lib/initials';
 
 import { parseTypedLines } from '@/lib/typed-lines';
 import { useDraftRecovery } from '@/lib/use-draft-recovery';
@@ -1858,12 +1857,9 @@ function confirmIssue(): void {
             "
         />
 
-        <div
-            v-if="recovery.pending.value || recovery.message.value"
-            class="px-4 pt-4 sm:px-6"
-        >
+        <div v-if="recovery.pending.value" class="px-4 pt-4 sm:px-6">
             <DraftRecoveryNotice
-                :available="recovery.pending.value !== null"
+                available
                 :conflict="recovery.hasConflict.value"
                 :message="recovery.message.value"
                 @restore="recovery.restore"
@@ -1921,14 +1917,22 @@ function confirmIssue(): void {
                     Revisão {{ document.revision }}
                 </span>
                 <span class="flex-1" />
-                <span class="text-xs text-[var(--ui-ink-3)] max-md:hidden"
+                <span
+                    v-if="recovery.message.value && !recovery.pending.value"
+                    class="text-xs text-[var(--ui-ink-3)] max-md:order-last max-md:basis-full"
+                    role="status"
+                    >{{ recovery.message.value }}</span
+                >
+                <span
+                    v-else
+                    class="text-xs text-[var(--ui-ink-3)] max-md:hidden xl:hidden"
                     >Guardar não atribui número nem envia nada à AGT.</span
                 >
                 <div
-                    class="flex basis-full flex-wrap items-center justify-between gap-3 md:basis-auto"
+                    class="flex basis-full flex-wrap items-center justify-between gap-3 md:basis-auto xl:hidden"
                 >
                     <span
-                        class="numeric text-sm font-semibold text-[var(--ui-ink)] xl:hidden"
+                        class="numeric text-sm font-semibold text-[var(--ui-ink)]"
                         aria-label="Total do rascunho"
                         >{{
                             formatMoney(totals.gross, form.currency_code)
@@ -1967,13 +1971,15 @@ function confirmIssue(): void {
                         >
                             <div class="flex items-center gap-3">
                                 <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--ui-ink)] dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]"
+                                    class="grid size-10 shrink-0 place-items-center rounded-lg bg-[#161616] text-[0.8125rem] font-semibold text-accent-400 dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]"
                                     aria-hidden="true"
+                                    >{{
+                                        initials(
+                                            company.trade_name ??
+                                                company.legal_name,
+                                        )
+                                    }}</span
                                 >
-                                    <span
-                                        class="size-2.5 rounded-full bg-accent-400"
-                                    />
-                                </span>
                                 <span class="flex flex-col gap-0.5">
                                     <span
                                         class="text-sm font-[650] tracking-[-0.01em] text-[var(--ui-ink)]"
@@ -2065,7 +2071,7 @@ function confirmIssue(): void {
                                             : 'py-3'
                                     "
                                 >
-                                    <SectionHeading :icon="ReceiptText">
+                                    <SectionHeading>
                                         Dados do documento
                                         <template #description>
                                             {{ documentDetailsSummary }}
@@ -2073,7 +2079,7 @@ function confirmIssue(): void {
                                     >
                                     <AppButton
                                         variant="outline"
-                                        size="lg"
+                                        size="sm"
                                         v-if="!documentDetailsRequired"
                                         :aria-expanded="showDocumentDetails"
                                         aria-controls="document-details"
@@ -2426,36 +2432,20 @@ function confirmIssue(): void {
                                 <div
                                     class="flex flex-col gap-4 border-b border-[var(--ui-line)] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                                 >
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            class="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
-                                        >
-                                            <UserRound
-                                                class="size-5"
-                                                aria-hidden="true"
-                                            />
-                                        </span>
-                                        <div>
-                                            <h2
-                                                class="text-sm font-semibold text-[var(--ui-ink)]"
-                                            >
-                                                Cliente
-                                            </h2>
-                                            <p
-                                                class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                O nome e o NIF ficam registados
-                                                no rascunho.
-                                            </p>
-                                        </div>
-                                    </div>
+                                    <SectionHeading>
+                                        Cliente
+                                        <template #description>
+                                            O nome e o NIF ficam registados no
+                                            rascunho.
+                                        </template></SectionHeading
+                                    >
                                     <button
                                         v-if="
                                             selectedCustomer &&
                                             !isGuidedCreditNote
                                         "
                                         type="button"
-                                        class="text-sm font-semibold text-brand-700 hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-200"
+                                        class="self-start rounded text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] hover:underline sm:self-auto"
                                         @click="useManualCustomer"
                                     >
                                         Inserir outro cliente
@@ -2607,7 +2597,40 @@ function confirmIssue(): void {
                                         /></FormField>
 
                                         <FormField
-                                            class="sm:col-span-2 @4xl:col-span-2"
+                                            class="sm:col-span-5 @4xl:col-span-10"
+                                            for="customer-address"
+                                            label="Morada"
+                                            :error="
+                                                errorFor(
+                                                    'customer.address_line',
+                                                )
+                                            "
+                                            :error-id="
+                                                errorId('customer.address_line')
+                                            "
+                                            ><input
+                                                id="customer-address"
+                                                :aria-invalid="
+                                                    invalid(
+                                                        'customer.address_line',
+                                                    )
+                                                "
+                                                :aria-describedby="
+                                                    describedBy(
+                                                        '',
+                                                        'customer.address_line',
+                                                    )
+                                                "
+                                                v-model="
+                                                    form.customer.address_line
+                                                "
+                                                :readonly="customerLocked"
+                                                autocomplete="off"
+                                                class="block form-input"
+                                        /></FormField>
+
+                                        <FormField
+                                            class="sm:col-span-1 @4xl:col-span-2"
                                             for="customer-country"
                                             label="País"
                                             :error="
@@ -2639,39 +2662,6 @@ function confirmIssue(): void {
                                                 :readonly="customerLocked"
                                                 maxlength="2"
                                                 class="block form-input font-mono uppercase"
-                                        /></FormField>
-
-                                        <FormField
-                                            class="sm:col-span-4 @4xl:col-span-10"
-                                            for="customer-address"
-                                            label="Morada"
-                                            :error="
-                                                errorFor(
-                                                    'customer.address_line',
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId('customer.address_line')
-                                            "
-                                            ><input
-                                                id="customer-address"
-                                                :aria-invalid="
-                                                    invalid(
-                                                        'customer.address_line',
-                                                    )
-                                                "
-                                                :aria-describedby="
-                                                    describedBy(
-                                                        '',
-                                                        'customer.address_line',
-                                                    )
-                                                "
-                                                v-model="
-                                                    form.customer.address_line
-                                                "
-                                                :readonly="customerLocked"
-                                                autocomplete="off"
-                                                class="block form-input"
                                         /></FormField>
                                     </div>
                                 </div>
@@ -3140,18 +3130,6 @@ function confirmIssue(): void {
                                         linha de uma factura genérica.
                                     </p>
                                 </div>
-                                <AppButton
-                                    variant="outline"
-                                    id="add-line"
-                                    @click="addLine"
-                                    class="shrink-0"
-                                >
-                                    <Plus class="size-4" aria-hidden="true" />
-                                    <span class="hidden sm:inline"
-                                        >Adicionar linha</span
-                                    >
-                                    <span class="sm:hidden">Adicionar</span>
-                                </AppButton>
                             </div>
 
                             <FormField
@@ -3656,7 +3634,7 @@ function confirmIssue(): void {
                                     </div>
 
                                     <dl
-                                        class="grid grid-cols-2 gap-3 rounded-xl bg-stone-50 p-4 text-xs sm:grid-cols-3 dark:bg-white/[0.03]"
+                                        class="grid grid-cols-3 gap-3 rounded-lg bg-[var(--ui-wash)] px-3.5 py-3 text-xs"
                                     >
                                         <div>
                                             <dt
@@ -3692,16 +3670,14 @@ function confirmIssue(): void {
                                                 }}
                                             </dd>
                                         </div>
-                                        <div
-                                            class="col-span-2 sm:col-span-1 sm:text-right"
-                                        >
+                                        <div class="text-right">
                                             <dt
                                                 class="text-zinc-500 dark:text-zinc-400"
                                             >
                                                 Total
                                             </dt>
                                             <dd
-                                                class="mt-1 numeric font-bold whitespace-nowrap text-brand-700 dark:text-brand-300"
+                                                class="mt-1 numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     formatMoney(
@@ -3891,7 +3867,7 @@ function confirmIssue(): void {
                                     <div
                                         :class="[
                                             lineDetailGrid,
-                                            'col-start-2 col-end-8 mt-2 items-center gap-2',
+                                            'col-start-2 col-end-8 mt-1 items-center gap-1 quiet-fields',
                                         ]"
                                     >
                                         <SelectInput
@@ -4084,7 +4060,9 @@ function confirmIssue(): void {
                                 class="border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
                             >
                                 <AppButton
-                                    variant="outline"
+                                    variant="quiet"
+                                    size="sm"
+                                    class="-ms-2.5"
                                     id="add-line-end"
                                     @click="addLine"
                                 >
@@ -4437,7 +4415,9 @@ function confirmIssue(): void {
                                     </dd>
                                 </div>
                                 <div
-                                    v-if="requiresLines"
+                                    v-if="
+                                        requiresLines && totals.settlement > 0n
+                                    "
                                     class="flex items-center justify-between gap-4"
                                 >
                                     <dt class="text-[var(--ui-ink-2)]">
@@ -4527,10 +4507,8 @@ function confirmIssue(): void {
                             </p>
                         </section>
 
-                        <span class="hidden flex-1 xl:block" />
-
                         <section
-                            class="flex flex-1 flex-col gap-3 border-t border-[var(--ui-line)] px-5 py-5 sm:border-t-0 xl:flex-none xl:border-t"
+                            class="flex flex-1 flex-col gap-3 border-t border-[var(--ui-line)] px-5 py-5 sm:border-t-0 xl:flex-none"
                             aria-labelledby="issue-title"
                         >
                             <div>
@@ -4571,7 +4549,7 @@ function confirmIssue(): void {
 
                             <p
                                 v-if="issueBlockReason"
-                                class="rounded-lg bg-[color-mix(in_oklch,var(--ui-warning)_10%,transparent)] px-3 py-2.5 text-xs/5 text-[var(--ui-ink)]"
+                                class="rounded-lg bg-[var(--ui-well)] px-3 py-2.5 text-xs/5 text-[var(--ui-ink-2)]"
                             >
                                 {{ issueBlockReason }}
                             </p>
@@ -4633,12 +4611,9 @@ function confirmIssue(): void {
                                 Guardar rascunho
                             </AppButton>
                             <p
-                                class="flex items-center justify-center gap-1.5 text-center text-[0.71875rem] text-[var(--ui-ink-3)]"
+                                class="text-center text-[0.71875rem]/4 text-balance text-[var(--ui-ink-3)]"
                             >
-                                <LockKeyhole
-                                    class="size-3"
-                                    aria-hidden="true"
-                                />
+                                Guardar não atribui número nem envia nada à AGT.
                                 Depois de emitido, o documento não se apaga.
                             </p>
                         </section>

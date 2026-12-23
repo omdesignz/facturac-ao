@@ -613,6 +613,36 @@ input[type='search']::-webkit-search-decoration {
 }
 
 /**
+ * Fields that describe rather than decide, like the code and tax under an
+ * invoice line: text on the paper until a pointer or the keyboard is on them.
+ * An invalid one keeps its outline, because it has to be found.
+ */
+@utility quiet-fields {
+    &
+        .form-input:not(
+            :hover,
+            :focus,
+            [aria-expanded='true'],
+            [aria-invalid='true']
+        ) {
+        background-color: transparent;
+        outline-color: transparent;
+        box-shadow: none;
+    }
+
+    & .form-input:not(:focus) {
+        color: var(--ui-ink-2);
+    }
+
+    /* The chevron says "you can change this" once the pointer is asking. */
+    @media (hover: hover) {
+        & button.form-input:not(:hover, :focus, [aria-expanded='true']) > svg {
+            opacity: 0;
+        }
+    }
+}
+
+/**
  * A text field with something drawn inside it: a leading icon (search), or a
  * trailing unit («Kz», «%»). Wrap the field, then add the adornment as a
  * sibling. The wrapper makes room for it, so no page sets padding by hand; a
@@ -1411,13 +1441,13 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
     transition: none !important;
 }
 
-/* The landing FAQ opens and closes smoothly where the browser can animate it. */
+/* Disclosures open and close smoothly where the browser can animate it. */
 @media (prefers-reduced-motion: no-preference) {
     :root {
         interpolate-size: allow-keywords;
     }
 
-    .faq details::details-content {
+    details::details-content {
         block-size: 0;
         overflow: clip;
         transition:
@@ -1425,7 +1455,7 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
             content-visibility 200ms allow-discrete;
     }
 
-    .faq details[open]::details-content {
+    details[open]::details-content {
         block-size: auto;
     }
 }
@@ -2002,9 +2032,36 @@ summary {
     cursor: pointer;
 }
 
-summary::marker {
-    color: var(--color-zinc-400);
-    font-size: 0.75em;
+/* No browser triangle: the same chevron the menus use, turning as it opens. */
+summary:not([class*='flex'], [class*='list-none'], .faq *) {
+    list-style: none;
+
+    &::-webkit-details-marker {
+        display: none;
+    }
+
+    &::before {
+        content: '';
+        display: inline-block;
+        inline-size: 0.875rem;
+        block-size: 0.875rem;
+        margin-inline: -0.125rem 0.375rem;
+        vertical-align: -0.125rem;
+        background: var(--ui-ink-3);
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E")
+            center / contain no-repeat;
+        transition: rotate 160ms var(--ease-out);
+    }
+}
+
+details[open] > summary::before {
+    rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    summary::before {
+        transition: none;
+    }
 }
 
 summary:focus-visible {

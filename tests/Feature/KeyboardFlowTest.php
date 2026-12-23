@@ -54,7 +54,7 @@ test('a locked feature explains itself on the billing page it lands on', functio
 test('the composer leads with the customer and the lines', function () {
     $composer = pageSource('pages/Invoices/Create.vue');
 
-    expect(strpos($composer, 'id="add-line"'))
+    expect(strpos($composer, 'id="add-line-end"'))
         ->toBeLessThan(strpos($composer, 'Retenção na fonte e cativação'))
         ->and($composer)
         ->toContain('v-show="showDocumentDetails"')
