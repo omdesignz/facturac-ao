@@ -347,7 +347,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
             <div class="page-shell min-w-0 space-y-6">
                 <Link
                     :href="customersIndex.url()"
-                    class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+                    class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-[var(--ui-ink-2)] focus-ring transition hover:text-[var(--ui-ink)]"
                 >
                     <ArrowLeft class="size-4" aria-hidden="true" />
                     Clientes
@@ -427,10 +427,10 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     <a
                         v-if="customer.email"
                         :href="`mailto:${customer.email}`"
-                        class="inline-flex min-w-0 items-center gap-2 rounded [overflow-wrap:anywhere] text-zinc-700 focus-ring hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
+                        class="inline-flex min-w-0 items-center gap-2 rounded [overflow-wrap:anywhere] text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                     >
                         <Mail
-                            class="size-4 shrink-0 text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         {{ customer.email }}
@@ -438,39 +438,39 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     <a
                         v-if="customer.phone"
                         :href="`tel:${customer.phone}`"
-                        class="inline-flex min-w-0 items-center gap-2 rounded [overflow-wrap:anywhere] text-zinc-700 focus-ring hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
+                        class="inline-flex min-w-0 items-center gap-2 rounded [overflow-wrap:anywhere] text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                     >
                         <Phone
-                            class="size-4 shrink-0 text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         {{ customer.phone }}
                     </a>
                     <span
                         v-if="customer.address_line"
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
+                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                     >
                         <MapPin
-                            class="size-4 shrink-0 text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         {{ customer.address_line }}
                     </span>
                     <span
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-500 dark:text-zinc-400"
+                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
                     >
                         <Clock
-                            class="size-4 shrink-0 text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         Cliente desde {{ formatInstant(customer.created_at) }}
                     </span>
 
                     <span
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
+                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                     >
                         <CalendarClock
-                            class="size-4 shrink-0 text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         {{
@@ -485,12 +485,12 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                         :class="[
                             overLimit
                                 ? 'text-[var(--ui-critical)]'
-                                : 'text-zinc-700 dark:text-zinc-300',
+                                : 'text-[var(--ui-ink-2)]',
                             'inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]',
                         ]"
                     >
                         <Gauge
-                            class="size-4 shrink-0 text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         Limite {{ money(customer.credit_limit_minor) }}
@@ -498,10 +498,10 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                     <span
                         v-if="customer.auto_send_documents"
-                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
+                        class="inline-flex min-w-0 items-center gap-2 [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                     >
                         <Send
-                            class="size-4 shrink-0 text-zinc-400"
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         Documentos enviados por email
@@ -586,17 +586,11 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     v-if="statement.length > 0"
                     class="viz min-w-0 overflow-hidden rounded-2xl surface"
                 >
-                    <header
-                        class="border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
-                        <h2
-                            class="text-sm font-semibold text-zinc-950 dark:text-white"
-                        >
+                    <header class="border-b border-[var(--ui-line)] p-5">
+                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Conta corrente
                         </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                             Cada movimento e o saldo depois dele, do mais antigo
                             para o mais recente.
                         </p>
@@ -622,18 +616,16 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                             >
                                 <td>
                                     <p
-                                        class="numeric font-medium text-zinc-950 dark:text-white"
+                                        class="numeric font-medium text-[var(--ui-ink)]"
                                     >
                                         {{ entry.document_no ?? '—' }}
                                     </p>
-                                    <p
-                                        class="text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
+                                    <p class="text-xs text-[var(--ui-ink-3)]">
                                         {{ entry.document_type_label }}
                                     </p>
                                 </td>
                                 <td
-                                    class="whitespace-nowrap text-zinc-600 dark:text-zinc-400"
+                                    class="whitespace-nowrap text-[var(--ui-ink-2)]"
                                 >
                                     {{ formatDate(entry.document_date) }}
                                     <p
@@ -648,7 +640,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     :class="
                                         entry.movement_minor < 0
                                             ? 'text-[var(--ui-positive)]'
-                                            : 'text-zinc-950 dark:text-white'
+                                            : 'text-[var(--ui-ink)]'
                                     "
                                 >
                                     {{ entry.movement_minor < 0 ? '−' : '+'
@@ -657,7 +649,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     }}
                                 </td>
                                 <td
-                                    class="text-right numeric font-medium whitespace-nowrap text-zinc-950 dark:text-white"
+                                    class="text-right numeric font-medium whitespace-nowrap text-[var(--ui-ink)]"
                                 >
                                     {{ amount(entry.balance_minor) }}
                                 </td>
@@ -669,17 +661,11 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                 <section
                     class="viz min-w-0 overflow-hidden rounded-2xl surface"
                 >
-                    <header
-                        class="border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
-                        <h2
-                            class="text-sm font-semibold text-zinc-950 dark:text-white"
-                        >
+                    <header class="border-b border-[var(--ui-line)] p-5">
+                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Preços acordados
                         </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                             <template v-if="customer.price_list">
                                 Valem mais que a tabela
                                 <Link
@@ -709,7 +695,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                     <ul
                         v-if="agreedPrices.length > 0"
-                        class="divide-y divide-zinc-100 dark:divide-white/10"
+                        class="divide-y divide-[var(--ui-line)]"
                     >
                         <li
                             v-for="price in agreedPrices"
@@ -718,12 +704,12 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                         >
                             <div class="min-w-0 flex-1">
                                 <p
-                                    class="truncate text-sm font-medium text-zinc-950 dark:text-white"
+                                    class="truncate text-sm font-medium text-[var(--ui-ink)]"
                                 >
                                     {{ price.item }}
                                 </p>
                                 <p
-                                    class="numeric text-xs text-zinc-500 dark:text-zinc-400"
+                                    class="numeric text-xs text-[var(--ui-ink-3)]"
                                 >
                                     {{ price.code
                                     }}<span v-if="price.note">
@@ -734,7 +720,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                             <p class="text-right">
                                 <span
-                                    class="numeric text-sm font-medium text-zinc-950 dark:text-white"
+                                    class="numeric text-sm font-medium text-[var(--ui-ink)]"
                                     >{{ money(price.unit_price_minor) }}</span
                                 >
                                 <span
@@ -742,14 +728,14 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                         price.list_price_minor !==
                                         price.unit_price_minor
                                     "
-                                    class="block numeric text-xs text-zinc-500 line-through dark:text-zinc-400"
+                                    class="block numeric text-xs text-[var(--ui-ink-3)] line-through"
                                     >{{ money(price.list_price_minor) }}</span
                                 >
                             </p>
 
                             <button
                                 type="button"
-                                class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
                                 :title="`Remover o preço acordado de ${price.item}`"
                                 @click="removePrice(price.id, price.item)"
                             >
@@ -763,7 +749,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                     <p
                         v-else
-                        class="px-5 py-10 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
+                        class="px-5 py-10 text-center text-sm/6 text-[var(--ui-ink-3)]"
                     >
                         Sem preços acordados. Este cliente paga o preço de
                         tabela.
@@ -771,7 +757,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                     <form
                         v-if="catalogueOptions.length > 0"
-                        class="flex flex-col gap-3 border-t border-zinc-100 p-4 sm:flex-row sm:items-start dark:border-white/10"
+                        class="flex flex-col gap-3 border-t border-[var(--ui-line)] p-4 sm:flex-row sm:items-start"
                         @submit.prevent="addPrice"
                     >
                         <FormField
@@ -850,17 +836,15 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     class="viz min-w-0 overflow-hidden rounded-2xl surface"
                 >
                     <header
-                        class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 p-5 dark:border-white/10"
+                        class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] p-5"
                     >
                         <div>
                             <h2
-                                class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
                             >
                                 Documentos emitidos
                             </h2>
-                            <p
-                                class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                                 Cada documento com o que já foi pago e o que
                                 falta.
                             </p>
@@ -868,7 +852,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                         <p
                             v-if="summary.average_days_to_settle !== null"
-                            class="inline-flex items-center gap-2 rounded-lg bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
+                            class="inline-flex items-center gap-2 rounded-lg bg-[var(--ui-head)] px-3 py-1.5 text-xs font-medium text-[var(--ui-ink-2)]"
                         >
                             <CircleCheck
                                 class="size-3.5 text-[var(--ui-positive)]"
@@ -887,7 +871,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                     <div
                         v-if="documents.total === 0"
-                        class="px-5 py-14 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
+                        class="px-5 py-14 text-center text-sm/6 text-[var(--ui-ink-3)]"
                     >
                         Ainda não há documentos emitidos a este cliente.
                     </div>
@@ -943,18 +927,16 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     </a>
                                     <p
                                         v-else
-                                        class="numeric font-medium text-zinc-950 dark:text-white"
+                                        class="numeric font-medium text-[var(--ui-ink)]"
                                     >
                                         {{ document.document_no ?? '—' }}
                                     </p>
-                                    <p
-                                        class="text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
+                                    <p class="text-xs text-[var(--ui-ink-3)]">
                                         {{ document.document_type_label }}
                                     </p>
                                 </td>
                                 <td
-                                    class="whitespace-nowrap text-zinc-600 dark:text-zinc-400"
+                                    class="whitespace-nowrap text-[var(--ui-ink-2)]"
                                 >
                                     {{ formatDate(document.document_date) }}
                                     <p
@@ -962,7 +944,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                         :class="[
                                             document.overdue
                                                 ? 'text-[var(--ui-critical)]'
-                                                : 'text-zinc-500 dark:text-zinc-400',
+                                                : 'text-[var(--ui-ink-3)]',
                                             'text-xs',
                                         ]"
                                     >
@@ -983,15 +965,15 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     class="text-right numeric whitespace-nowrap"
                                     :class="
                                         document.is_credit
-                                            ? 'text-zinc-500 dark:text-zinc-400'
-                                            : 'text-zinc-950 dark:text-white'
+                                            ? 'text-[var(--ui-ink-3)]'
+                                            : 'text-[var(--ui-ink)]'
                                     "
                                 >
                                     {{ document.is_credit ? '−' : ''
                                     }}{{ amount(document.gross_total_minor) }}
                                 </td>
                                 <td
-                                    class="hidden text-right numeric whitespace-nowrap text-zinc-600 sm:table-cell dark:text-zinc-400"
+                                    class="hidden text-right numeric whitespace-nowrap text-[var(--ui-ink-2)] sm:table-cell"
                                 >
                                     {{
                                         document.is_billable
@@ -1006,7 +988,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             ? 'font-medium text-[var(--ui-critical)]'
                                             : document.outstanding_minor > 0
                                               ? 'text-[var(--ui-warning)]'
-                                              : 'text-zinc-500 dark:text-zinc-400'
+                                              : 'text-[var(--ui-ink-3)]'
                                     "
                                 >
                                     {{
@@ -1055,7 +1037,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             document.can_send &&
                                             document.sent_at
                                         "
-                                        class="mt-1 ml-auto max-w-40 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 ml-auto max-w-40 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         Último envio a
                                         {{ formatInstant(document.sent_at) }}
@@ -1076,9 +1058,9 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                     <div
                         v-if="documents.links.length > 3"
-                        class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 p-4 dark:border-white/10"
+                        class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-line)] p-4"
                     >
-                        <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                        <p class="text-xs text-[var(--ui-ink-3)]">
                             {{ documents.from }}–{{ documents.to }} de
                             {{ documents.total }}
                         </p>
@@ -1102,14 +1084,14 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     :class="
                                         link.active
                                             ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
-                                            : 'text-zinc-600 hover:bg-zinc-900/[0.05] dark:text-zinc-300 dark:hover:bg-white/5'
+                                            : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]'
                                     "
                                     >{{ decodeEntities(link.label) }}</Link
                                 >
                                 <span
                                     v-else
                                     aria-disabled="true"
-                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-zinc-300 dark:text-zinc-600"
+                                    class="inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-xs font-medium text-[var(--ui-ink-3)]"
                                     >{{ decodeEntities(link.label) }}</span
                                 >
                             </template>

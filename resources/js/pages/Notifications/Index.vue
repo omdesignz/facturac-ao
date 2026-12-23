@@ -115,7 +115,7 @@ const toneChip: Record<string, string> = {
     critical: 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
     warning: 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
     success: 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]',
-    neutral: 'bg-zinc-100 text-zinc-600 dark:bg-white/10 dark:text-zinc-300',
+    neutral: 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]',
 };
 
 const toneIcon: Record<string, Component> = {
@@ -179,14 +179,14 @@ function decodeEntities(label: string): string {
                         <button
                             v-if="unread > 0"
                             type="button"
-                            class="rounded-xl px-3 py-2 text-sm font-semibold text-zinc-700 ring-1 ring-zinc-300 focus-ring transition hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5"
+                            class="rounded-xl px-3 py-2 text-sm font-semibold text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line-strong)] focus-ring transition hover:bg-[var(--ui-wash)]"
                             @click="markAll"
                         >
                             Marcar todas como lidas
                         </button>
                         <button
                             type="button"
-                            class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                            class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
                             @click="clear"
                         >
                             <Trash2 class="size-4" aria-hidden="true" />
@@ -197,7 +197,7 @@ function decodeEntities(label: string): string {
 
                 <div class="flex flex-wrap items-center gap-3">
                     <div
-                        class="inline-flex rounded-xl bg-zinc-100 p-1 dark:bg-white/5"
+                        class="inline-flex rounded-xl bg-[var(--ui-well)] p-1"
                         role="group"
                         aria-label="Filtrar por estado"
                     >
@@ -214,8 +214,8 @@ function decodeEntities(label: string): string {
                             class="rounded-lg px-3 py-1.5 text-sm font-medium focus-ring transition pointer-coarse:min-h-11"
                             :class="
                                 filters.estado === option.value
-                                    ? 'bg-white text-zinc-950 shadow-sm dark:bg-white/10 dark:text-white'
-                                    : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
+                                    ? 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-sm'
+                                    : 'text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]'
                             "
                             :aria-pressed="filters.estado === option.value"
                             @click="
@@ -250,11 +250,11 @@ function decodeEntities(label: string): string {
                     <li
                         v-for="entry in notifications.data"
                         :key="entry.id"
-                        class="border-b border-zinc-100 last:border-0 dark:border-white/10"
+                        class="border-b border-[var(--ui-line)] last:border-0"
                     >
                         <button
                             type="button"
-                            class="flex w-full gap-4 px-5 py-4 text-left focus-ring transition hover:bg-zinc-50 dark:hover:bg-white/5"
+                            class="flex w-full gap-4 px-5 py-4 text-left focus-ring transition hover:bg-[var(--ui-wash)]"
                             :class="
                                 entry.read
                                     ? ''
@@ -278,7 +278,7 @@ function decodeEntities(label: string): string {
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-baseline gap-2">
                                     <span
-                                        class="min-w-0 flex-1 text-sm font-semibold text-zinc-950 dark:text-white"
+                                        class="min-w-0 flex-1 text-sm font-semibold text-[var(--ui-ink)]"
                                         >{{ entry.title }}</span
                                     >
                                     <span
@@ -288,11 +288,11 @@ function decodeEntities(label: string): string {
                                     />
                                 </span>
                                 <span
-                                    class="mt-1 block text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                    class="mt-1 block text-sm/6 text-[var(--ui-ink-2)]"
                                     >{{ entry.body }}</span
                                 >
                                 <span
-                                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400 dark:text-zinc-500"
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ui-ink-3)]"
                                 >
                                     <span v-if="entry.topic_label">{{
                                         entry.topic_label
@@ -310,7 +310,7 @@ function decodeEntities(label: string): string {
                     v-if="notifications.links.length > 3"
                     class="flex flex-wrap items-center justify-between gap-3"
                 >
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                    <p class="text-xs text-[var(--ui-ink-3)]">
                         {{ notifications.from }}–{{ notifications.to }} de
                         {{ notifications.total }}
                     </p>
@@ -323,7 +323,7 @@ function decodeEntities(label: string): string {
                                 'rounded-lg px-3 py-1.5 text-sm focus-ring transition',
                                 link.active
                                     ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
-                                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5',
+                                    : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]',
                                 link.url === null
                                     ? 'pointer-events-none opacity-40'
                                     : '',

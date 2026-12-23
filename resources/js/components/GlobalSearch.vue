@@ -515,7 +515,7 @@ onBeforeUnmount(() => {
         <button
             v-if="props.trigger === 'sidebar'"
             type="button"
-            class="flex h-8 w-full items-center gap-2 rounded-lg bg-[var(--surface-raised)] ps-2.5 pe-2 text-start text-[0.8125rem] font-medium text-zinc-500 shadow-[var(--ui-control-shadow)] focus-ring transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            class="flex h-8 w-full items-center gap-2 rounded-lg bg-[var(--surface-raised)] ps-2.5 pe-2 text-start text-[0.8125rem] font-medium text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-ring transition-colors hover:text-[var(--ui-ink)]"
             aria-haspopup="dialog"
             :aria-keyshortcuts="isApplePlatform ? 'Meta+K' : 'Control+K'"
             @click="openPalette"
@@ -527,7 +527,7 @@ onBeforeUnmount(() => {
             />
             <span class="min-w-0 flex-1 truncate">Procurar</span>
             <kbd
-                class="font-sans text-[0.6875rem] font-medium text-zinc-400 dark:text-zinc-500"
+                class="font-sans text-[0.6875rem] font-medium text-[var(--ui-ink-3)]"
                 aria-hidden="true"
                 >{{ shortcutKeys.join('') }}</kbd
             >
@@ -535,7 +535,7 @@ onBeforeUnmount(() => {
         <button
             v-else-if="props.trigger === 'rail'"
             type="button"
-            class="group/item relative grid size-9 place-items-center rounded-lg bg-[var(--surface-raised)] text-zinc-500 shadow-[var(--ui-control-shadow)] focus-ring transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            class="group/item relative grid size-9 place-items-center rounded-lg bg-[var(--surface-raised)] text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-ring transition-colors hover:text-[var(--ui-ink)]"
             aria-haspopup="dialog"
             :aria-keyshortcuts="isApplePlatform ? 'Meta+K' : 'Control+K'"
             @click="openPalette"
@@ -547,9 +547,9 @@ onBeforeUnmount(() => {
             />
             <span class="sr-only">Procurar</span>
             <span
-                class="pointer-events-none absolute start-full top-1/2 z-50 ms-3 flex -translate-y-1/2 items-center gap-2 rounded-md bg-white px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-zinc-900 opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/item:opacity-100 group-hover/item:delay-150 group-focus-visible/item:opacity-100 dark:bg-[#1a1a1e] dark:text-zinc-100"
+                class="pointer-events-none absolute start-full top-1/2 z-50 ms-3 flex -translate-y-1/2 items-center gap-2 rounded-md bg-[var(--surface-raised)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--ui-ink)] opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/item:opacity-100 group-hover/item:delay-150 group-focus-visible/item:opacity-100 dark:bg-[#1a1a1e]"
                 aria-hidden="true"
-                >Procurar<span class="text-zinc-400">{{
+                >Procurar<span class="text-[var(--ui-ink-3)]">{{
                     shortcutKeys.join('')
                 }}</span></span
             >
@@ -557,7 +557,7 @@ onBeforeUnmount(() => {
         <button
             v-else
             type="button"
-            class="group flex h-10 w-full max-w-md min-w-0 items-center gap-3 rounded-lg bg-[var(--surface-raised)] ps-3.5 pe-2 text-left text-sm text-zinc-500 shadow-[var(--ui-control-shadow)] focus-ring transition hover:bg-zinc-900/[0.07] hover:text-zinc-700 max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:px-0 xl:min-w-44 dark:bg-white/[0.06] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-200"
+            class="group flex h-10 w-full max-w-md min-w-0 items-center gap-3 rounded-lg bg-[var(--surface-raised)] ps-3.5 pe-2 text-left text-sm text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-ring transition hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink-2)] max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:px-0 xl:min-w-44 dark:bg-white/[0.06]"
             aria-haspopup="dialog"
             :aria-keyshortcuts="isApplePlatform ? 'Meta+K' : 'Control+K'"
             @click="openPalette"
@@ -573,7 +573,7 @@ onBeforeUnmount(() => {
                 <kbd
                     v-for="key in shortcutKeys"
                     :key="key"
-                    class="grid h-5 min-w-5 place-items-center rounded-md bg-white px-1.5 font-sans text-xs leading-none font-medium text-zinc-500 shadow-[0_0_0_1px_rgb(23_23_22/0.08)] dark:bg-white/10 dark:text-zinc-300 dark:shadow-none"
+                    class="grid h-5 min-w-5 place-items-center rounded-md bg-[var(--surface-raised)] px-1.5 font-sans text-xs leading-none font-medium text-[var(--ui-ink-3)] shadow-[0_0_0_1px_rgb(23_23_22/0.08)] dark:shadow-none"
                     >{{ key }}</kbd
                 >
             </span>
@@ -605,10 +605,10 @@ onBeforeUnmount(() => {
                             >
                                 <div class="flex items-center gap-2 p-2.5">
                                     <div
-                                        class="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl bg-zinc-900/[0.04] ps-4 pe-2 focus-within:outline-1 focus-within:-outline-offset-1 focus-within:outline-zinc-900/20 dark:bg-white/[0.06] dark:focus-within:outline-white/20"
+                                        class="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl bg-[var(--ui-well)] ps-4 pe-2 focus-within:outline-1 focus-within:-outline-offset-1 focus-within:outline-zinc-900/20 dark:focus-within:outline-white/20"
                                     >
                                         <Search
-                                            class="size-4.5 shrink-0 text-zinc-500 dark:text-zinc-400"
+                                            class="size-4.5 shrink-0 text-[var(--ui-ink-3)]"
                                             aria-hidden="true"
                                         />
                                         <ComboboxInput
@@ -616,7 +616,7 @@ onBeforeUnmount(() => {
                                             @keydown.enter.capture="
                                                 requestChoice
                                             "
-                                            class="h-full min-w-0 flex-1 bg-transparent text-[0.9375rem] text-zinc-950 outline-hidden placeholder:text-zinc-500 dark:text-white dark:placeholder:text-zinc-400"
+                                            class="h-full min-w-0 flex-1 bg-transparent text-[0.9375rem] text-[var(--ui-ink)] outline-hidden placeholder:text-[var(--ui-ink-3)]"
                                             placeholder="Número, cliente, NIF ou página…"
                                             autocomplete="off"
                                             spellcheck="false"
@@ -630,7 +630,7 @@ onBeforeUnmount(() => {
                                         />
                                         <LoaderCircle
                                             v-if="isSearching"
-                                            class="size-4 shrink-0 animate-spin-delayed text-zinc-500 dark:text-zinc-400"
+                                            class="size-4 shrink-0 animate-spin-delayed text-[var(--ui-ink-3)]"
                                             aria-hidden="true"
                                         />
                                         <kbd :class="[keyCap, 'hidden sm:grid']"
@@ -639,7 +639,7 @@ onBeforeUnmount(() => {
                                     </div>
                                     <button
                                         type="button"
-                                        class="tap-target shrink-0 rounded-full px-2 py-1 text-sm font-medium text-zinc-500 focus-ring hover:text-zinc-900 sm:hidden dark:text-zinc-400 dark:hover:text-white"
+                                        class="tap-target shrink-0 rounded-full px-2 py-1 text-sm font-medium text-[var(--ui-ink-3)] focus-ring hover:text-[var(--ui-ink)] sm:hidden"
                                         @click="closePalette"
                                     >
                                         Cancelar
@@ -664,12 +664,12 @@ onBeforeUnmount(() => {
                                         class="px-3 py-4"
                                     >
                                         <p
-                                            class="text-sm font-medium text-zinc-950 dark:text-white"
+                                            class="text-sm font-medium text-[var(--ui-ink)]"
                                         >
                                             Nada com «{{ trimmedQuery }}»
                                         </p>
                                         <p
-                                            class="mt-1 text-[0.8125rem] text-zinc-500 dark:text-zinc-400"
+                                            class="mt-1 text-[0.8125rem] text-[var(--ui-ink-3)]"
                                         >
                                             Procura-se pelo número do documento,
                                             pelo nome ou NIF do cliente e pelos
@@ -682,7 +682,7 @@ onBeforeUnmount(() => {
                                         role="presentation"
                                         :class="
                                             index > 0
-                                                ? 'mt-2 border-t border-zinc-900/[0.06] pt-3 dark:border-white/10'
+                                                ? 'mt-2 border-t border-[var(--ui-line)] pt-3'
                                                 : ''
                                         "
                                     >
@@ -698,7 +698,7 @@ onBeforeUnmount(() => {
                                                 v-if="!hasOnlyFallback"
                                                 :id="`palette-group-${index}`"
                                                 role="presentation"
-                                                class="ps-3 pe-3 pb-1.5 eyebrow text-zinc-500 dark:text-zinc-400"
+                                                class="ps-3 pe-3 pb-1.5 eyebrow text-[var(--ui-ink-3)]"
                                                 :class="
                                                     index === 0 ? 'pt-1.5' : ''
                                                 "
@@ -719,7 +719,7 @@ onBeforeUnmount(() => {
                                                             ? 'rounded-2xl py-2.5'
                                                             : 'min-h-10 rounded-xl py-2 pointer-coarse:min-h-11',
                                                         active
-                                                            ? 'bg-zinc-900/[0.05] dark:bg-white/[0.07]'
+                                                            ? 'bg-[var(--ui-well)]'
                                                             : '',
                                                     ]"
                                                 >
@@ -729,8 +729,8 @@ onBeforeUnmount(() => {
                                                             result.primary
                                                                 ? 'rounded-full bg-accent-400 text-brand-950'
                                                                 : active
-                                                                  ? 'text-zinc-950 dark:text-white'
-                                                                  : 'text-zinc-500 dark:text-zinc-400'
+                                                                  ? 'text-[var(--ui-ink)]'
+                                                                  : 'text-[var(--ui-ink-3)]'
                                                         "
                                                     >
                                                         <component
@@ -745,7 +745,7 @@ onBeforeUnmount(() => {
                                                         class="min-w-0 flex-1"
                                                     >
                                                         <span
-                                                            class="block truncate font-medium text-zinc-950 dark:text-white"
+                                                            class="block truncate font-medium text-[var(--ui-ink)]"
                                                             :class="
                                                                 result.mono
                                                                     ? 'font-mono text-[0.8125rem]'
@@ -756,7 +756,7 @@ onBeforeUnmount(() => {
                                                             }}</span
                                                         >
                                                         <span
-                                                            class="mt-0.5 block truncate text-xs text-zinc-500 dark:text-zinc-400"
+                                                            class="mt-0.5 block truncate text-xs text-[var(--ui-ink-3)]"
                                                             >{{
                                                                 result.hint
                                                             }}</span
@@ -776,14 +776,14 @@ onBeforeUnmount(() => {
                                                     </span>
                                                     <template v-else>
                                                         <span
-                                                            class="min-w-0 flex-1 truncate text-sm font-medium text-zinc-950 dark:text-white"
+                                                            class="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ui-ink)]"
                                                             >{{
                                                                 result.label
                                                             }}</span
                                                         >
                                                         <span
                                                             v-if="result.hint"
-                                                            class="ms-auto hidden shrink-0 ps-3 text-xs text-zinc-500 sm:block dark:text-zinc-400"
+                                                            class="ms-auto hidden shrink-0 ps-3 text-xs text-[var(--ui-ink-3)] sm:block"
                                                             >{{
                                                                 result.hint
                                                             }}</span
@@ -795,13 +795,13 @@ onBeforeUnmount(() => {
                                                         class="hidden shrink-0 sm:block"
                                                     >
                                                         <span
-                                                            class="numeric text-sm text-zinc-950 dark:text-white"
+                                                            class="numeric text-sm text-[var(--ui-ink)]"
                                                             >{{
                                                                 result.amount
                                                                     .figure
                                                             }}</span
                                                         ><span
-                                                            class="ms-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                                            class="ms-1 text-xs text-[var(--ui-ink-3)]"
                                                             >{{
                                                                 result.amount
                                                                     .currency
@@ -838,7 +838,7 @@ onBeforeUnmount(() => {
                                 </ComboboxOptions>
 
                                 <div
-                                    class="hidden items-center gap-5 border-t border-zinc-900/[0.06] px-4 py-2.5 text-xs text-zinc-500 sm:flex dark:border-white/10 dark:text-zinc-400"
+                                    class="hidden items-center gap-5 border-t border-[var(--ui-line)] px-4 py-2.5 text-xs text-[var(--ui-ink-3)] sm:flex"
                                 >
                                     <span class="flex items-center gap-1.5">
                                         <kbd :class="keyCap">↑</kbd>

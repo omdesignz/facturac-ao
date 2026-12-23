@@ -257,7 +257,7 @@ function formatDate(value: string | null): string {
                         {{ legalEntity.tax_identification_number }}
                     </p>
                     <ol
-                        class="mt-4 list-decimal space-y-2 pl-5 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="mt-4 list-decimal space-y-2 pl-5 text-sm/6 text-[var(--ui-ink-2)]"
                     >
                         <li>
                             Confirme o cadastro e obtenha a chave do
@@ -276,7 +276,7 @@ function formatDate(value: string | null): string {
                             séries.
                         </li>
                     </ol>
-                    <p class="mt-3 text-sm/6 text-zinc-500 dark:text-zinc-400">
+                    <p class="mt-3 text-sm/6 text-[var(--ui-ink-3)]">
                         As credenciais API, a chave do software e a homologação
                         são tratadas pelo produtor Facturac. Não são as
                         credenciais pessoais do seu Portal.
@@ -353,7 +353,7 @@ function formatDate(value: string | null): string {
                                     : 'Associar o meu acesso'
                             }}
                         </AppButton>
-                        <p class="text-xs/5 text-zinc-500 dark:text-zinc-400">
+                        <p class="text-xs/5 text-[var(--ui-ink-3)]">
                             Poderá ser pedida a palavra-passe da sua conta
                             Facturac para confirmar esta operação. Não é emitida
                             nenhuma factura.
@@ -425,12 +425,12 @@ function formatDate(value: string | null): string {
                                     />
                                 </div>
                                 <p
-                                    class="mt-5 text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="mt-5 text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     {{ connection.endpoint_host }}
                                 </p>
                                 <p
-                                    class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
                                 >
                                     Produção bloqueada até certificação e
                                     autorização explícita.
@@ -454,12 +454,12 @@ function formatDate(value: string | null): string {
                                     />
                                 </div>
                                 <p
-                                    class="mt-5 text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="mt-5 text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     Credenciais protegidas
                                 </p>
                                 <p
-                                    class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
                                 >
                                     {{
                                         connection.credential_identity ??
@@ -485,12 +485,12 @@ function formatDate(value: string | null): string {
                                     />
                                 </div>
                                 <p
-                                    class="mt-5 text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="mt-5 text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     Chaves sob custódia local
                                 </p>
                                 <p
-                                    class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
                                 >
                                     Apenas referências e impressões SHA-256 são
                                     persistidas.
@@ -524,7 +524,7 @@ function formatDate(value: string | null): string {
                             Configuração técnica assistida · apenas com o apoio
                             Facturac
                         </summary>
-                        <p class="my-4 text-sm/6 text-zinc-500">
+                        <p class="my-4 text-sm/6 text-[var(--ui-ink-3)]">
                             O percurso acima usa uma associação preparada. Estes
                             campos são para manutenção técnica acompanhada; não
                             precisa de os preencher para continuar se já tem
@@ -547,7 +547,7 @@ function formatDate(value: string | null): string {
                         >
                             <section class="rounded-2xl surface">
                                 <div
-                                    class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
+                                    class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-7"
                                 >
                                     <span
                                         class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
@@ -559,12 +559,12 @@ function formatDate(value: string | null): string {
                                     </span>
                                     <div>
                                         <h2
-                                            class="font-semibold text-zinc-950 dark:text-white"
+                                            class="font-semibold text-[var(--ui-ink)]"
                                         >
                                             Credenciais API do produtor
                                         </h2>
                                         <p
-                                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                            class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                         >
                                             A palavra-passe nunca regressa ao
                                             navegador. Deixe os campos em branco
@@ -623,7 +623,7 @@ function formatDate(value: string | null): string {
 
                             <section class="rounded-2xl surface">
                                 <div
-                                    class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
+                                    class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-7"
                                 >
                                     <span
                                         class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
@@ -635,12 +635,12 @@ function formatDate(value: string | null): string {
                                     </span>
                                     <div>
                                         <h2
-                                            class="font-semibold text-zinc-950 dark:text-white"
+                                            class="font-semibold text-[var(--ui-ink)]"
                                         >
                                             Identidade do software
                                         </h2>
                                         <p
-                                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                            class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                         >
                                             Dados assinados no contrato AGT e
                                             identificador do estabelecimento
@@ -721,7 +721,7 @@ function formatDate(value: string | null): string {
 
                             <section class="rounded-2xl surface">
                                 <div
-                                    class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
+                                    class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-7"
                                 >
                                     <span
                                         class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
@@ -733,12 +733,12 @@ function formatDate(value: string | null): string {
                                     </span>
                                     <div>
                                         <h2
-                                            class="font-semibold text-zinc-950 dark:text-white"
+                                            class="font-semibold text-[var(--ui-ink)]"
                                         >
                                             Referências das chaves
                                         </h2>
                                         <p
-                                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                            class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                         >
                                             Indique nomes relativos no cofre.
                                             Não cole PEM, conteúdo de chave ou
@@ -778,7 +778,7 @@ function formatDate(value: string | null): string {
                                             v-if="
                                                 connection.software_key_fingerprint
                                             "
-                                            class="mt-2 font-mono text-xs text-zinc-500 dark:text-zinc-400"
+                                            class="mt-2 font-mono text-xs text-[var(--ui-ink-3)]"
                                         >
                                             SHA-256
                                             {{
@@ -813,7 +813,7 @@ function formatDate(value: string | null): string {
                                             v-if="
                                                 connection.taxpayer_key_fingerprint
                                             "
-                                            class="mt-2 font-mono text-xs text-zinc-500 dark:text-zinc-400"
+                                            class="mt-2 font-mono text-xs text-[var(--ui-ink-3)]"
                                         >
                                             SHA-256
                                             {{
@@ -874,7 +874,7 @@ function formatDate(value: string | null): string {
                                         Antes de ligar
                                     </p>
                                     <h2
-                                        class="mt-1 font-semibold text-zinc-950 dark:text-white"
+                                        class="mt-1 font-semibold text-[var(--ui-ink)]"
                                     >
                                         Verificação local
                                     </h2>
@@ -889,7 +889,7 @@ function formatDate(value: string | null): string {
                             </div>
                             <ul
                                 role="list"
-                                class="mt-5 divide-y divide-zinc-100 dark:divide-white/10"
+                                class="mt-5 divide-y divide-[var(--ui-line)]"
                             >
                                 <li
                                     v-for="item in readiness.items"
@@ -908,12 +908,12 @@ function formatDate(value: string | null): string {
                                     />
                                     <div>
                                         <p
-                                            class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ item.label }}
                                         </p>
                                         <p
-                                            class="mt-0.5 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                            class="mt-0.5 text-xs/5 text-[var(--ui-ink-3)]"
                                         >
                                             {{ item.detail }}
                                         </p>
@@ -921,7 +921,7 @@ function formatDate(value: string | null): string {
                                 </li>
                             </ul>
                             <p
-                                class="mt-4 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                class="mt-4 text-sm/6 text-[var(--ui-ink-2)]"
                                 role="status"
                             >
                                 {{ connectionRecovery(checks[0]) }}
@@ -970,7 +970,7 @@ function formatDate(value: string | null): string {
                             </AppButton>
                             <p
                                 v-else
-                                class="mt-5 rounded-xl bg-zinc-50 p-3 text-xs/5 text-zinc-500 dark:bg-white/5 dark:text-zinc-400"
+                                class="mt-5 rounded-xl bg-[var(--ui-head)] p-3 text-xs/5 text-[var(--ui-ink-3)]"
                             >
                                 O seu papel permite consulta, mas não alteração
                                 ou teste desta ligação.
@@ -1039,7 +1039,7 @@ function formatDate(value: string | null): string {
                     class="scroll-mt-24 overflow-hidden rounded-2xl surface"
                 >
                     <div
-                        class="flex flex-col gap-4 border-b border-zinc-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-white/10"
+                        class="flex flex-col gap-4 border-b border-[var(--ui-line)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7"
                     >
                         <div>
                             <div class="flex items-center gap-2">
@@ -1047,15 +1047,11 @@ function formatDate(value: string | null): string {
                                     class="size-5 text-brand-700 dark:text-brand-300"
                                     aria-hidden="true"
                                 />
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Séries autorizadas
                                 </h2>
                             </div>
-                            <p
-                                class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                                 Comece por importar as séries existentes. Se não
                                 houver uma série FT adequada, peça uma nova
                                 abaixo. Se o pedido demorar ou falhar sem
@@ -1106,7 +1102,7 @@ function formatDate(value: string | null): string {
                         "
                         v-bind="requestSeries.form()"
                         :options="{ preserveScroll: true }"
-                        class="border-b border-zinc-100 bg-zinc-50/70 px-5 py-5 sm:px-7 dark:border-white/10 dark:bg-white/[0.025]"
+                        class="border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-5 py-5 sm:px-7"
                         #default="{ errors, processing }"
                     >
                         <div
@@ -1123,12 +1119,12 @@ function formatDate(value: string | null): string {
                                 </span>
                                 <div>
                                     <p
-                                        class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                     >
                                         Pedir uma nova série
                                     </p>
                                     <p
-                                        class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
                                     >
                                         Cria numeração fiscal na AGT de
                                         homologação e importa-a de seguida.
@@ -1138,7 +1134,7 @@ function formatDate(value: string | null): string {
                             <div>
                                 <label
                                     for="series-document-type"
-                                    class="block text-xs font-semibold text-zinc-600 dark:text-zinc-300"
+                                    class="block text-xs font-semibold text-[var(--ui-ink-2)]"
                                 >
                                     Tipo de documento
                                 </label>
@@ -1157,7 +1153,7 @@ function formatDate(value: string | null): string {
                             <div>
                                 <label
                                     for="series-year"
-                                    class="block text-xs font-semibold text-zinc-600 dark:text-zinc-300"
+                                    class="block text-xs font-semibold text-[var(--ui-ink-2)]"
                                 >
                                     Ano
                                 </label>
@@ -1223,12 +1219,12 @@ function formatDate(value: string | null): string {
                                     >
                                         <td>
                                             <p
-                                                class="text-sm font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                                class="text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{ fiscalSeries.series_code }}
                                             </p>
                                             <p
-                                                class="mt-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="mt-1 text-xs text-[var(--ui-ink-3)]"
                                             >
                                                 {{
                                                     fiscalSeries.document_type_label
@@ -1250,13 +1246,13 @@ function formatDate(value: string | null): string {
                                             />
                                         </td>
                                         <td
-                                            class="hidden text-sm text-zinc-600 sm:table-cell dark:text-zinc-300"
+                                            class="hidden text-sm text-[var(--ui-ink-2)] sm:table-cell"
                                         >
                                             <span class="font-mono text-xs">{{
                                                 fiscalSeries.invoicing_method
                                             }}</span>
                                             <p
-                                                class="mt-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="mt-1 text-xs text-[var(--ui-ink-3)]"
                                             >
                                                 {{
                                                     fiscalSeries.contingency_label
@@ -1264,20 +1260,20 @@ function formatDate(value: string | null): string {
                                             </p>
                                         </td>
                                         <td
-                                            class="text-right numeric text-sm font-semibold text-zinc-900 dark:text-white"
+                                            class="text-right numeric text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ fiscalSeries.next_number }}
                                         </td>
                                         <td class="text-right">
                                             <p
-                                                class="font-mono text-sm font-semibold text-zinc-900 dark:text-white"
+                                                class="font-mono text-sm font-semibold text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     fiscalSeries.remaining_numbers
                                                 }}
                                             </p>
                                             <p
-                                                class="mt-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="mt-1 text-xs text-[var(--ui-ink-3)]"
                                             >
                                                 sincronizada
                                                 {{
@@ -1294,16 +1290,16 @@ function formatDate(value: string | null): string {
                     </div>
                     <div v-else class="px-6 py-14 text-center">
                         <DatabaseZap
-                            class="mx-auto size-9 text-zinc-300 dark:text-zinc-600"
+                            class="mx-auto size-9 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         <h3
-                            class="mt-4 text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="mt-4 text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             Nenhuma série sincronizada
                         </h3>
                         <p
-                            class="mx-auto mt-1 max-w-md text-sm/6 text-zinc-500 dark:text-zinc-400"
+                            class="mx-auto mt-1 max-w-md text-sm/6 text-[var(--ui-ink-3)]"
                         >
                             Verifique primeiro a ligação. Depois importe da AGT
                             as séries autorizadas para esta empresa.
@@ -1313,7 +1309,7 @@ function formatDate(value: string | null): string {
 
                 <section class="overflow-hidden rounded-2xl surface">
                     <div
-                        class="flex flex-col gap-3 border-b border-zinc-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-white/10"
+                        class="flex flex-col gap-3 border-b border-[var(--ui-line)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7"
                     >
                         <div>
                             <div class="flex items-center gap-2">
@@ -1321,15 +1317,11 @@ function formatDate(value: string | null): string {
                                     class="size-5 text-brand-700 dark:text-brand-300"
                                     aria-hidden="true"
                                 />
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Evidências de ligação
                                 </h2>
                             </div>
-                            <p
-                                class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                                 Resumos técnicos sem credenciais, PEM ou
                                 payloads em claro.
                             </p>
@@ -1355,12 +1347,12 @@ function formatDate(value: string | null): string {
                             <tr v-for="check in checks" :key="check.public_id">
                                 <td class="align-top">
                                     <p
-                                        class="text-sm font-semibold whitespace-nowrap text-zinc-900 dark:text-white"
+                                        class="text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                     >
                                         {{ check.operation_label }}
                                     </p>
                                     <p
-                                        class="mt-1 flex items-center gap-1.5 text-xs whitespace-nowrap text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 flex items-center gap-1.5 text-xs whitespace-nowrap text-[var(--ui-ink-3)]"
                                     >
                                         <Clock3
                                             class="size-3.5"
@@ -1376,7 +1368,7 @@ function formatDate(value: string | null): string {
                                         :pulse="check.status === 'running'"
                                     />
                                     <p
-                                        class="mt-2 max-w-sm text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-2 max-w-sm text-xs/5 text-[var(--ui-ink-3)]"
                                     >
                                         {{ check.safe_message }}
                                     </p>
@@ -1389,13 +1381,11 @@ function formatDate(value: string | null): string {
                                 </td>
                                 <td class="align-top">
                                     <dl
-                                        class="space-y-1 font-mono text-[0.65rem] text-zinc-500 dark:text-zinc-400"
+                                        class="space-y-1 font-mono text-[0.65rem] text-[var(--ui-ink-3)]"
                                     >
                                         <div class="flex gap-2">
                                             <dt>HTTP</dt>
-                                            <dd
-                                                class="text-zinc-900 dark:text-white"
-                                            >
+                                            <dd class="text-[var(--ui-ink)]">
                                                 {{
                                                     check.http_status ?? 'local'
                                                 }}
@@ -1403,9 +1393,7 @@ function formatDate(value: string | null): string {
                                         </div>
                                         <div class="flex gap-2">
                                             <dt>AGT</dt>
-                                            <dd
-                                                class="text-zinc-900 dark:text-white"
-                                            >
+                                            <dd class="text-[var(--ui-ink)]">
                                                 {{ check.result_code ?? '—' }}
                                             </dd>
                                         </div>
@@ -1421,7 +1409,7 @@ function formatDate(value: string | null): string {
                                     </dl>
                                 </td>
                                 <td
-                                    class="text-right align-top text-sm whitespace-nowrap text-zinc-600 dark:text-zinc-300"
+                                    class="text-right align-top text-sm whitespace-nowrap text-[var(--ui-ink-2)]"
                                 >
                                     {{
                                         check.duration_ms === null
@@ -1434,16 +1422,16 @@ function formatDate(value: string | null): string {
                     </div>
                     <div v-else class="px-6 py-14 text-center">
                         <Landmark
-                            class="mx-auto size-8 text-zinc-300 dark:text-zinc-600"
+                            class="mx-auto size-8 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
                         <h3
-                            class="mt-4 text-sm font-semibold text-zinc-900 dark:text-white"
+                            class="mt-4 text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             Nenhuma verificação executada
                         </h3>
                         <p
-                            class="mx-auto mt-1 max-w-md text-sm/6 text-zinc-500 dark:text-zinc-400"
+                            class="mx-auto mt-1 max-w-md text-sm/6 text-[var(--ui-ink-3)]"
                         >
                             Conclua os requisitos locais. O primeiro teste
                             criará uma evidência segura desta ligação.

@@ -37,9 +37,7 @@ function isActive(href: string): boolean {
 function tabClass(href: string): string {
     return [
         'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold focus-ring',
-        isActive(href)
-            ? 'text-zinc-950 dark:text-white'
-            : 'text-zinc-500 dark:text-zinc-400',
+        isActive(href) ? 'text-[var(--ui-ink)]' : 'text-[var(--ui-ink-3)]',
     ].join(' ');
 }
 </script>
@@ -47,7 +45,7 @@ function tabClass(href: string): string {
 <template>
     <nav
         v-if="visible"
-        class="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-900/[0.07] bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-black/80"
+        class="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ui-line)] bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:bg-black/80"
         aria-label="Navegação"
     >
         <ul role="list" class="mx-auto flex h-16 max-w-md items-stretch px-2">
@@ -104,7 +102,7 @@ function tabClass(href: string): string {
                 <button
                     type="button"
                     aria-haspopup="dialog"
-                    class="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold text-zinc-500 focus-ring dark:text-zinc-400"
+                    class="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold text-[var(--ui-ink-3)] focus-ring"
                     @click="$emit('more')"
                 >
                     <Ellipsis

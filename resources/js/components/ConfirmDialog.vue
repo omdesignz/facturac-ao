@@ -93,13 +93,13 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
 
                                 <div class="min-w-0 flex-1">
                                     <DialogTitle
-                                        class="text-base font-semibold text-zinc-950 dark:text-white"
+                                        class="text-base font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ activePrompt.title }}
                                     </DialogTitle>
                                     <DialogDescription
                                         as="p"
-                                        class="mt-1.5 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-1.5 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         {{ activePrompt.message }}
                                     </DialogDescription>
@@ -113,7 +113,7 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                 <button
                                     ref="cancelButton"
                                     type="button"
-                                    class="tap-target inline-flex h-9 items-center justify-center rounded-lg px-3.5 text-[0.8125rem] font-medium text-zinc-800 ring-1 ring-zinc-900/10 focus-ring transition ring-inset hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5 pointer-coarse:h-11"
+                                    class="tap-target inline-flex h-9 items-center justify-center rounded-lg px-3.5 text-[0.8125rem] font-medium text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] focus-ring transition ring-inset hover:bg-[var(--ui-wash)] pointer-coarse:h-11"
                                     @click="answer(false)"
                                 >
                                     {{ activePrompt.cancelLabel ?? 'Cancelar' }}

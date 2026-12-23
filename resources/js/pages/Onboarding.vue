@@ -246,7 +246,7 @@ const taxRegimeOptions = computed(() =>
                     >
                         <section class="rounded-2xl surface">
                             <div
-                                class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
+                                class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-7"
                             >
                                 <span
                                     class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
@@ -258,12 +258,12 @@ const taxRegimeOptions = computed(() =>
                                 </span>
                                 <div>
                                     <h2
-                                        class="font-semibold text-zinc-950 dark:text-white"
+                                        class="font-semibold text-[var(--ui-ink)]"
                                     >
                                         Identidade legal
                                     </h2>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         Guardamos o NIF como texto para
                                         preservar zeros iniciais e
@@ -336,7 +336,7 @@ const taxRegimeOptions = computed(() =>
                                     />
                                     <FormError :message="errors.tax_regime" />
                                     <p
-                                        class="mt-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-2 text-xs/5 text-[var(--ui-ink-3)]"
                                     >
                                         Consulte o seu cadastro no Portal do
                                         Contribuinte. Não escolha pelo valor de
@@ -388,7 +388,7 @@ const taxRegimeOptions = computed(() =>
 
                         <section class="rounded-2xl surface">
                             <div
-                                class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
+                                class="flex gap-4 border-b border-[var(--ui-line)] p-5 sm:p-7"
                             >
                                 <span
                                     class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
@@ -397,12 +397,12 @@ const taxRegimeOptions = computed(() =>
                                 </span>
                                 <div>
                                     <h2
-                                        class="font-semibold text-zinc-950 dark:text-white"
+                                        class="font-semibold text-[var(--ui-ink)]"
                                     >
                                         Estabelecimento principal
                                     </h2>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         É daqui que saem as suas facturas. Pode
                                         acrescentar mais estabelecimentos quando
@@ -483,7 +483,7 @@ const taxRegimeOptions = computed(() =>
                             </fieldset>
 
                             <div
-                                class="flex flex-col gap-3 border-t border-zinc-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-white/10"
+                                class="flex flex-col gap-3 border-t border-[var(--ui-line)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7"
                             >
                                 <p
                                     v-if="!canUpdate"
@@ -499,7 +499,7 @@ const taxRegimeOptions = computed(() =>
                                 </p>
                                 <p
                                     v-else
-                                    class="text-xs text-zinc-500 dark:text-zinc-400"
+                                    class="text-xs text-[var(--ui-ink-3)]"
                                 >
                                     {{
                                         isDirty
@@ -534,9 +534,7 @@ const taxRegimeOptions = computed(() =>
                             >
                                 Logótipo, banco e arquivo · opcionais
                             </summary>
-                            <p
-                                class="mt-3 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-3 text-sm/6 text-[var(--ui-ink-3)]">
                                 Pode tratar destas opções mais tarde. Não
                                 impedem a preparação do acesso à AGT.
                             </p>
@@ -553,12 +551,12 @@ const taxRegimeOptions = computed(() =>
                                         </span>
                                         <div class="min-w-0 flex-1">
                                             <h2
-                                                class="font-semibold text-zinc-950 dark:text-white"
+                                                class="font-semibold text-[var(--ui-ink)]"
                                             >
                                                 Logótipo
                                             </h2>
                                             <p
-                                                class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                                class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                             >
                                                 Aparece no cabeçalho das
                                                 facturas e recibos. PNG ou JPEG
@@ -574,7 +572,7 @@ const taxRegimeOptions = computed(() =>
                                                     v-if="company.has_logo"
                                                     :src="logoUrl"
                                                     alt="Logótipo actual"
-                                                    class="h-12 w-auto rounded-lg bg-white object-contain p-1 ring-1 ring-zinc-200 dark:ring-white/10"
+                                                    class="h-12 w-auto rounded-lg bg-white object-contain p-1 ring-1 ring-[var(--ui-line)]"
                                                 />
 
                                                 <FileInput
@@ -587,7 +585,7 @@ const taxRegimeOptions = computed(() =>
                                                 <button
                                                     v-if="company.has_logo"
                                                     type="button"
-                                                    class="rounded-xl px-3 py-2 text-sm font-semibold text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                                    class="rounded-xl px-3 py-2 text-sm font-semibold text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
                                                     @click="removeLogo"
                                                 >
                                                     Remover
@@ -612,12 +610,12 @@ const taxRegimeOptions = computed(() =>
                                         </span>
                                         <div class="min-w-0 flex-1">
                                             <h2
-                                                class="font-semibold text-zinc-950 dark:text-white"
+                                                class="font-semibold text-[var(--ui-ink)]"
                                             >
                                                 Ficheiro SAF-T (AO)
                                             </h2>
                                             <p
-                                                class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                                class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                             >
                                                 Exportação para arquivo e
                                                 revisão contabilística. Escolha
@@ -629,7 +627,7 @@ const taxRegimeOptions = computed(() =>
                                             >
                                                 <div class="w-40">
                                                     <label
-                                                        class="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                                                        class="block text-xs font-medium text-[var(--ui-ink-2)]"
                                                         >De</label
                                                     >
                                                     <DateInput
@@ -641,7 +639,7 @@ const taxRegimeOptions = computed(() =>
                                                 </div>
                                                 <div class="w-40">
                                                     <label
-                                                        class="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                                                        class="block text-xs font-medium text-[var(--ui-ink-2)]"
                                                         >Até</label
                                                     >
                                                     <DateInput
@@ -674,12 +672,12 @@ const taxRegimeOptions = computed(() =>
                                 >
                                     <h2
                                         id="bank-details-heading"
-                                        class="font-semibold text-zinc-950 dark:text-white"
+                                        class="font-semibold text-[var(--ui-ink)]"
                                     >
                                         Dados bancários
                                     </h2>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         Aparecem nas facturas e notas de débito
                                         por pagar. Indique o IBAN ou o número da
@@ -737,7 +735,10 @@ const taxRegimeOptions = computed(() =>
                                                     : 'Guardar dados bancários'
                                             }}
                                         </AppButton>
-                                        <p v-else class="text-sm text-zinc-500">
+                                        <p
+                                            v-else
+                                            class="text-sm text-[var(--ui-ink-3)]"
+                                        >
                                             Um administrador pode configurar os
                                             dados bancários depois de guardar o
                                             perfil da empresa.

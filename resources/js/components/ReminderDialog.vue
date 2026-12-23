@@ -153,8 +153,8 @@ function send(): void {
             role="status"
             aria-label="A preparar o lembrete"
         >
-            <div class="h-4 w-2/3 rounded bg-zinc-900/[0.06]" />
-            <div class="h-32 rounded-xl bg-zinc-900/[0.06]" />
+            <div class="h-4 w-2/3 rounded bg-[var(--ui-well)]" />
+            <div class="h-32 rounded-xl bg-[var(--ui-well)]" />
         </div>
 
         <p
@@ -184,25 +184,20 @@ function send(): void {
 
             <dl v-else class="grid gap-1 text-sm/6">
                 <div v-if="draft.to === null" class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
-                        Para
-                    </dt>
+                    <dt class="w-20 shrink-0 text-[var(--ui-ink-3)]">Para</dt>
                     <dd>Sem email registado: envie pelo WhatsApp.</dd>
                 </div>
                 <div v-else class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
-                        Para
-                    </dt>
+                    <dt class="w-20 shrink-0 text-[var(--ui-ink-3)]">Para</dt>
                     <dd class="font-medium">{{ draft.to }}</dd>
                 </div>
                 <div class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
+                    <dt class="w-20 shrink-0 text-[var(--ui-ink-3)]">
                         Em atraso
                     </dt>
                     <dd class="numeric font-medium">
                         {{ money(draft.total_minor) }} {{ currency }}
-                        <span
-                            class="font-normal text-zinc-500 dark:text-zinc-400"
+                        <span class="font-normal text-[var(--ui-ink-3)]"
                             >·
                             {{ draft.documents.length }}
                             {{
@@ -214,9 +209,7 @@ function send(): void {
                     </dd>
                 </div>
                 <div v-if="lastSent" class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
-                        Antes
-                    </dt>
+                    <dt class="w-20 shrink-0 text-[var(--ui-ink-3)]">Antes</dt>
                     <dd>Último lembrete a {{ lastSent }}.</dd>
                 </div>
             </dl>
@@ -262,11 +255,11 @@ function send(): void {
             >
                 <p
                     id="reminder-whatsapp-question"
-                    class="text-sm/6 font-medium text-zinc-950 dark:text-white"
+                    class="text-sm/6 font-medium text-[var(--ui-ink)]"
                 >
                     Enviou a mensagem no WhatsApp?
                 </p>
-                <p class="text-sm/6 text-zinc-500 dark:text-zinc-400">
+                <p class="text-sm/6 text-[var(--ui-ink-3)]">
                     Assim fica registado que {{ customer?.name }} foi lembrado.
                 </p>
                 <p

@@ -37,7 +37,7 @@ function initials(name: string): string {
 <template>
     <Menu as="div" class="relative hidden lg:block">
         <MenuButton
-            class="grid size-9 place-items-center rounded-xl bg-zinc-900/[0.05] text-xs font-semibold text-zinc-800 focus-ring transition hover:bg-zinc-900/[0.09] dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/15"
+            class="grid size-9 place-items-center rounded-xl bg-[var(--ui-well)] text-xs font-semibold text-[var(--ui-ink)] focus-ring transition hover:bg-[var(--ui-well)]"
             :aria-label="`Mudar de espaço de trabalho. Actual: ${displayName}`"
         >
             <span aria-hidden="true">{{ initials(displayName) }}</span>
@@ -71,7 +71,7 @@ function initials(name: string): string {
                         :href="switchWorkspace.url(workspace.public_id)"
                         :disabled="workspace.current"
                         :class="[
-                            active ? 'bg-zinc-100 dark:bg-white/5' : '',
+                            active ? 'bg-[var(--ui-well)]' : '',
                             'flex w-full items-center gap-2 menu-item py-2 text-left text-sm disabled:cursor-default',
                         ]"
                     >
@@ -83,7 +83,7 @@ function initials(name: string): string {
                                 ></span
                             >
                             <span
-                                class="block truncate text-xs text-zinc-500 dark:text-zinc-400"
+                                class="block truncate text-xs text-[var(--ui-ink-3)]"
                                 >{{ workspace.role_label }}</span
                             >
                         </span>

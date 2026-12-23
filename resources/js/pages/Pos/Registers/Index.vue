@@ -163,11 +163,11 @@ function canDelete(register: RegisterRow): boolean {
                     v-if="establishments.length === 0"
                     :class="[wellSection, 'px-6 py-10 text-center']"
                 >
-                    <p class="font-semibold text-zinc-900 dark:text-white">
+                    <p class="font-semibold text-[var(--ui-ink)]">
                         Falta um estabelecimento activo
                     </p>
                     <p
-                        class="mx-auto mt-1 max-w-sm text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="mx-auto mt-1 max-w-sm text-sm/6 text-[var(--ui-ink-2)]"
                     >
                         Cada caixa pertence a um estabelecimento.
                     </p>
@@ -207,7 +207,7 @@ function canDelete(register: RegisterRow): boolean {
                                     class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
                                 >
                                     <span
-                                        class="font-semibold [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
+                                        class="font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
                                         >{{ register.name }}</span
                                     >
                                     <StatusBadge
@@ -229,12 +229,12 @@ function canDelete(register: RegisterRow): boolean {
                                     />
                                 </p>
                                 <p
-                                    class="mt-1 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+                                    class="mt-1 text-sm [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                                 >
                                     {{ register.establishment.name }}
                                 </p>
                                 <p
-                                    class="mt-1.5 numeric text-xs text-zinc-600 dark:text-zinc-400"
+                                    class="mt-1.5 numeric text-xs text-[var(--ui-ink-2)]"
                                 >
                                     <template v-if="register.open_session">
                                         Turno de
@@ -264,7 +264,7 @@ function canDelete(register: RegisterRow): boolean {
                             >
                                 <button
                                     type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.06] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
                                     @click="openEdit(register)"
                                 >
                                     <span class="sr-only"
@@ -275,7 +275,7 @@ function canDelete(register: RegisterRow): boolean {
                                 <button
                                     v-if="canDelete(register)"
                                     type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
                                     @click="remove(register)"
                                 >
                                     <span class="sr-only"
@@ -342,7 +342,7 @@ function canDelete(register: RegisterRow): boolean {
                 /></FormField>
 
                 <label
-                    class="flex w-fit items-center gap-3 text-sm text-zinc-700 dark:text-zinc-300"
+                    class="flex w-fit items-center gap-3 text-sm text-[var(--ui-ink-2)]"
                 >
                     <input
                         v-model="form.is_active"

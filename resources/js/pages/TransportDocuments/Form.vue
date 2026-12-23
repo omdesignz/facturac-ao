@@ -425,7 +425,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                     <div>
                         <Link
                             :href="transportDocumentsIndex.url()"
-                            class="inline-flex items-center gap-2 rounded text-sm font-semibold text-zinc-600 focus-ring hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white pointer-coarse:min-h-11"
+                            class="inline-flex items-center gap-2 rounded text-sm font-semibold text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
                         >
                             <ArrowLeft class="size-4" aria-hidden="true" />
                             Guias e transporte
@@ -623,7 +623,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     <div class="grid gap-4 sm:grid-cols-2">
                                         <label class="block sm:col-span-2">
                                             <span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >Nome ou razão social</span
                                             >
                                             <input
@@ -639,7 +639,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         </label>
                                         <label class="block">
                                             <span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >NIF</span
                                             >
                                             <input
@@ -660,7 +660,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         </label>
                                         <label class="block">
                                             <span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >País</span
                                             >
                                             <input
@@ -691,7 +691,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <div class="mt-5 grid gap-4 sm:grid-cols-2">
                                     <label class="block sm:col-span-2">
                                         <span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >Morada</span
                                         >
                                         <input
@@ -707,7 +707,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     </label>
                                     <label class="block">
                                         <span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >Localidade</span
                                         >
                                         <input
@@ -723,7 +723,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     </label>
                                     <label class="block">
                                         <span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >Província</span
                                         >
                                         <input
@@ -746,15 +746,15 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             >
                             <div class="mt-5 grid gap-6 lg:grid-cols-2">
                                 <div
-                                    class="rounded-xl border border-zinc-200 p-4 dark:border-white/10"
+                                    class="rounded-xl border border-[var(--ui-line)] p-4"
                                 >
-                                    <p class="eyebrow text-zinc-500">
+                                    <p class="eyebrow text-[var(--ui-ink-3)]">
                                         Origem / carga
                                     </p>
                                     <div class="mt-4 grid gap-4 sm:grid-cols-2">
                                         <label class="block sm:col-span-2"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >Morada</span
                                             ><input
                                                 v-model="form.origin.address"
@@ -766,7 +766,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >Localidade</span
                                             ><input
                                                 v-model="form.origin.city"
@@ -778,7 +778,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >Província</span
                                             ><input
                                                 v-model="form.origin.province"
@@ -787,7 +787,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >País</span
                                             ><input
                                                 v-model="
@@ -800,15 +800,15 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     </div>
                                 </div>
                                 <div
-                                    class="rounded-xl border border-zinc-200 p-4 dark:border-white/10"
+                                    class="rounded-xl border border-[var(--ui-line)] p-4"
                                 >
-                                    <p class="eyebrow text-zinc-500">
+                                    <p class="eyebrow text-[var(--ui-ink-3)]">
                                         Destino / descarga
                                     </p>
                                     <div class="mt-4 grid gap-4 sm:grid-cols-2">
                                         <label class="block sm:col-span-2"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >Morada</span
                                             ><input
                                                 v-model="
@@ -824,7 +824,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >Localidade</span
                                             ><input
                                                 v-model="form.destination.city"
@@ -838,7 +838,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >Província</span
                                             ><input
                                                 v-model="
@@ -849,7 +849,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block"
                                             ><span
-                                                class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                                 >País</span
                                             ><input
                                                 v-model="
@@ -886,12 +886,12 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <article
                                     v-for="(line, index) in form.lines"
                                     :key="index"
-                                    class="rounded-xl border border-zinc-200 p-4 dark:border-white/10"
+                                    class="rounded-xl border border-[var(--ui-line)] p-4"
                                 >
                                     <div class="grid gap-4 lg:grid-cols-12">
                                         <div class="lg:col-span-4">
                                             <label
-                                                class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
                                                 >Artigo</label
                                             >
                                             <SelectInput
@@ -913,7 +913,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         </div>
                                         <label class="block lg:col-span-2"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
                                                 >Código</span
                                             ><input
                                                 v-model="line.product_code"
@@ -927,7 +927,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block lg:col-span-3"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
                                                 >Descrição</span
                                             ><input
                                                 v-model="
@@ -943,7 +943,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block lg:col-span-1"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
                                                 >Qtd.</span
                                             ><input
                                                 v-model="line.quantity"
@@ -957,7 +957,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <label class="block lg:col-span-1"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
                                                 >Un.</span
                                             ><input
                                                 v-model="line.unit_of_measure"
@@ -969,7 +969,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         >
                                             <button
                                                 type="button"
-                                                class="icon-button text-zinc-400 focus-ring hover:bg-rose-50 hover:text-rose-700 disabled:hidden dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                                                class="icon-button text-[var(--ui-ink-3)] focus-ring hover:bg-rose-50 hover:text-rose-700 disabled:hidden dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
                                                 :disabled="
                                                     form.lines.length === 1
                                                 "
@@ -985,7 +985,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         <label
                                             class="block lg:col-span-2 lg:col-start-9"
                                             ><span
-                                                class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                                                class="mb-1.5 block text-xs font-semibold text-[var(--ui-ink-2)]"
                                                 >Preço unitário</span
                                             ><input
                                                 v-model="line.unit_price"
@@ -999,12 +999,12 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         /></label>
                                         <div class="text-right lg:col-span-2">
                                             <p
-                                                class="mb-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                                                class="mb-1.5 text-xs font-semibold text-[var(--ui-ink-2)]"
                                             >
                                                 Valor da linha
                                             </p>
                                             <p
-                                                class="numeric text-sm font-semibold text-zinc-950 dark:text-white"
+                                                class="numeric text-sm font-semibold text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     money(lineTotalMinor(line))
@@ -1097,25 +1097,25 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             <FormError :message="fieldError('lines')" />
 
                             <div
-                                class="mt-5 flex justify-end border-t border-zinc-100 pt-5 dark:border-white/10"
+                                class="mt-5 flex justify-end border-t border-[var(--ui-line)] pt-5"
                             >
                                 <dl class="w-full max-w-sm">
                                     <div
                                         class="flex items-baseline justify-between gap-4"
                                     >
                                         <dt
-                                            class="text-sm font-medium text-zinc-600 dark:text-zinc-400"
+                                            class="text-sm font-medium text-[var(--ui-ink-2)]"
                                         >
                                             Valor total da mercadoria
                                         </dt>
                                         <dd
-                                            class="numeric text-xl font-semibold text-zinc-950 dark:text-white"
+                                            class="numeric text-xl font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ money(totalMinor) }}
                                         </dd>
                                     </div>
                                     <p
-                                        class="mt-1 text-right text-xs text-zinc-500"
+                                        class="mt-1 text-right text-xs text-[var(--ui-ink-3)]"
                                     >
                                         Sem incidência fiscal; este é um
                                         documento de movimento.
@@ -1136,7 +1136,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <div class="mt-5 grid gap-4 sm:grid-cols-2">
                                     <label class="block sm:col-span-2"
                                         ><span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >Transportador</span
                                         ><input
                                             v-model="form.transporter.name"
@@ -1145,7 +1145,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     /></label>
                                     <label class="block"
                                         ><span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >NIF do transportador</span
                                         ><input
                                             v-model="
@@ -1157,7 +1157,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     /></label>
                                     <label class="block"
                                         ><span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >Matrícula</span
                                         ><input
                                             v-model="
@@ -1169,7 +1169,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     /></label>
                                     <label class="block"
                                         ><span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >Peso bruto (kg)</span
                                         ><input
                                             v-model="form.gross_weight_kg"
@@ -1178,7 +1178,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     /></label>
                                     <label class="block"
                                         ><span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                            class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                                             >Volumes</span
                                         ><input
                                             v-model="form.package_count"
@@ -1191,7 +1191,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             <article class="rounded-2xl surface p-5 sm:p-6">
                                 <label class="block"
                                     ><span
-                                        class="mb-1.5 block font-semibold text-zinc-950 dark:text-white"
+                                        class="mb-1.5 block font-semibold text-[var(--ui-ink)]"
                                         >Observações</span
                                     ><textarea
                                         v-model="form.notes"
@@ -1200,7 +1200,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         placeholder="Instruções de entrega, referência interna ou condição da mercadoria."
                                     />
                                 </label>
-                                <p class="mt-2 text-xs text-zinc-500">
+                                <p class="mt-2 text-xs text-[var(--ui-ink-3)]">
                                     As observações ficam congeladas com a
                                     emissão.
                                 </p>
@@ -1209,14 +1209,12 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                     </fieldset>
 
                     <section
-                        class="sticky bottom-4 z-20 rounded-2xl bg-white/95 p-4 shadow-xl ring-1 ring-zinc-900/10 backdrop-blur dark:bg-zinc-900/95 dark:ring-white/10"
+                        class="sticky bottom-4 z-20 rounded-2xl bg-white/95 p-4 shadow-xl ring-1 ring-[var(--ui-line)] backdrop-blur dark:bg-zinc-900/95"
                     >
                         <div
                             class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                         >
-                            <div
-                                class="text-sm text-zinc-500 dark:text-zinc-400"
-                            >
+                            <div class="text-sm text-[var(--ui-ink-3)]">
                                 <template v-if="readOnly"
                                     >Documento legal congelado após
                                     emissão.</template
@@ -1293,7 +1291,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
             <form class="space-y-4" @submit.prevent="submitCancellation">
                 <label class="block"
                     ><span
-                        class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                        class="mb-1.5 block text-sm font-medium text-[var(--ui-ink-2)]"
                         >Motivo da anulação</span
                     ><textarea
                         v-model="cancelForm.reason"
@@ -1306,7 +1304,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                 <div class="flex justify-end gap-2">
                     <button
                         type="button"
-                        class="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-zinc-600 focus-ring hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5"
+                        class="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)]"
                         @click="cancelDialogOpen = false"
                     >
                         Manter guia</button

@@ -52,10 +52,10 @@ function submit(): void {
                     @submit.prevent="submit"
                 >
                     <div
-                        class="flex items-center gap-3 border-b border-zinc-100 p-5 dark:border-white/10"
+                        class="flex items-center gap-3 border-b border-[var(--ui-line)] p-5"
                     >
                         <span
-                            class="grid size-10 place-items-center rounded-xl bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
+                            class="grid size-10 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                         >
                             <SlidersHorizontal
                                 class="size-5"
@@ -64,11 +64,11 @@ function submit(): void {
                         </span>
                         <div>
                             <h2
-                                class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
                             >
                                 Contactos e identidade
                             </h2>
-                            <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                            <p class="text-sm text-[var(--ui-ink-3)]">
                                 Deixar um campo em branco repõe o valor por
                                 omissão.
                             </p>
@@ -88,26 +88,24 @@ function submit(): void {
                                 :id="`setting-${field.key}`"
                                 v-model="form[field.key]"
                                 rows="2"
-                                class="w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset dark:bg-white/5 dark:text-white dark:ring-white/10"
+                                class="w-full rounded-xl border-0 bg-[var(--surface-raised)] px-3 py-2.5 text-sm text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] focus-ring ring-inset"
                             />
                             <input
                                 v-else
                                 :id="`setting-${field.key}`"
                                 v-model="form[field.key]"
                                 type="text"
-                                class="mt-2 w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset dark:bg-white/5 dark:text-white dark:ring-white/10"
+                                class="mt-2 w-full rounded-xl border-0 bg-[var(--surface-raised)] px-3 py-2.5 text-sm text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] focus-ring ring-inset"
                             />
 
-                            <p
-                                class="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-1.5 text-xs text-[var(--ui-ink-3)]">
                                 {{ field.help }}
                             </p></FormField
                         >
                     </div>
 
                     <div
-                        class="flex justify-end border-t border-zinc-100 p-5 dark:border-white/10"
+                        class="flex justify-end border-t border-[var(--ui-line)] p-5"
                     >
                         <AppButton
                             variant="ink"

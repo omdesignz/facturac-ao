@@ -517,7 +517,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                     <div class="sm:col-span-3">
                         <label for="item-exemption" class="field-label"
                             >Código de isenção
-                            <span class="text-zinc-400"
+                            <span class="text-[var(--ui-ink-3)]"
                                 >(se aplicável)</span
                             ></label
                         >
@@ -570,7 +570,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                      option only appears for products. -->
                 <div
                     v-if="form.type === 'product'"
-                    class="rounded-xl bg-zinc-50 p-4 dark:bg-white/5"
+                    class="rounded-xl bg-[var(--ui-head)] p-4"
                 >
                     <ToggleSwitch v-model="form.tracks_stock">
                         <template #label

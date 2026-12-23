@@ -73,7 +73,7 @@ function initials(name: string): string {
             <AppLogo aria-hidden="true" />
             <button
                 type="button"
-                class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
                 @click="$emit('close')"
             >
                 <span class="sr-only">Fechar navegação</span>
@@ -86,7 +86,7 @@ function initials(name: string): string {
         >
             <Menu as="div" class="relative w-full">
                 <MenuButton
-                    class="group flex w-full items-center gap-3 rounded-lg bg-[var(--ui-wash)] p-3 text-left focus-ring transition hover:bg-zinc-900/[0.07] dark:hover:bg-white/10"
+                    class="group flex w-full items-center gap-3 rounded-lg bg-[var(--ui-wash)] p-3 text-left focus-ring transition hover:bg-[var(--ui-well)]"
                     :aria-label="`Mudar de espaço de trabalho. Actual: ${displayName}`"
                 >
                     <span
@@ -96,16 +96,16 @@ function initials(name: string): string {
                     >
                     <span class="min-w-0 flex-1">
                         <span
-                            class="block truncate text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="block truncate text-sm font-semibold text-[var(--ui-ink)]"
                             >{{ displayName }}</span
                         >
                         <span
-                            class="mt-0.5 block truncate text-xs text-zinc-500 dark:text-zinc-400"
+                            class="mt-0.5 block truncate text-xs text-[var(--ui-ink-3)]"
                             >{{ workspaceDetail }}</span
                         >
                     </span>
                     <ChevronsUpDown
-                        class="size-4 shrink-0 text-zinc-400"
+                        class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                         aria-hidden="true"
                     />
                 </MenuButton>
@@ -121,7 +121,7 @@ function initials(name: string): string {
                         class="absolute left-0 z-30 mt-2 max-h-[min(24rem,calc(100dvh-2rem))] w-full origin-top overflow-y-auto overscroll-contain menu-panel p-1.5"
                     >
                         <p
-                            class="px-2.5 pt-1.5 pb-2 eyebrow text-zinc-500 dark:text-zinc-400"
+                            class="px-2.5 pt-1.5 pb-2 eyebrow text-[var(--ui-ink-3)]"
                         >
                             Espaços de trabalho
                         </p>
@@ -138,7 +138,7 @@ function initials(name: string): string {
                                 :href="switchWorkspace.url(workspace.public_id)"
                                 :disabled="workspace.current"
                                 :class="[
-                                    active ? 'bg-zinc-100 dark:bg-white/5' : '',
+                                    active ? 'bg-[var(--ui-well)]' : '',
                                     'flex w-full items-center gap-2 menu-item py-2 text-left text-sm disabled:cursor-default',
                                 ]"
                             >
@@ -152,7 +152,7 @@ function initials(name: string): string {
                                         ></span
                                     >
                                     <span
-                                        class="block truncate text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="block truncate text-xs text-[var(--ui-ink-3)]"
                                         >{{ workspace.role_label }}</span
                                     >
                                 </span>
@@ -172,7 +172,7 @@ function initials(name: string): string {
                     <li v-for="group in groups" :key="group.key">
                         <p
                             v-if="group.items.length > 1"
-                            class="px-3 eyebrow text-zinc-500 dark:text-zinc-400"
+                            class="px-3 eyebrow text-[var(--ui-ink-3)]"
                         >
                             {{ group.name }}
                         </p>
@@ -192,8 +192,8 @@ function initials(name: string): string {
                                     "
                                     :class="[
                                         activeItem === item
-                                            ? 'bg-zinc-900/[0.06] font-semibold text-zinc-950 dark:bg-white/10 dark:text-white'
-                                            : 'text-zinc-700 hover:bg-zinc-900/[0.04] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white',
+                                            ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
+                                            : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]',
                                         'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm focus-ring transition',
                                     ]"
                                     @click="$emit('navigate')"
@@ -203,7 +203,7 @@ function initials(name: string): string {
                                         :class="[
                                             activeItem === item
                                                 ? 'text-accent-600 dark:text-accent-400'
-                                                : 'text-zinc-400',
+                                                : 'text-[var(--ui-ink-3)]',
                                             'size-5 shrink-0',
                                         ]"
                                         :stroke-width="1.75"
@@ -222,7 +222,7 @@ function initials(name: string): string {
 
         <div
             v-if="canPrepareDocuments"
-            class="shrink-0 border-t border-zinc-900/[0.06] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-white/10"
+            class="shrink-0 border-t border-[var(--ui-line)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
             <AppButton
                 variant="gold"

@@ -144,13 +144,13 @@ const dragging = ref(false);
             </template>
             <span
                 v-else
-                class="inline-flex h-9 items-center justify-center rounded-lg bg-white px-3.5 text-[0.8125rem] font-medium whitespace-nowrap text-zinc-900 shadow-[var(--ui-control-shadow)] transition peer-hover:bg-[var(--ui-wash)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 peer-disabled:opacity-50 peer-aria-invalid:ring-2 peer-aria-invalid:ring-rose-500 dark:bg-transparent dark:text-zinc-200 dark:peer-hover:bg-white/5 dark:peer-focus-visible:outline-brand-300 dark:peer-aria-invalid:ring-rose-400 forced-colors:border forced-colors:border-[ButtonText] pointer-coarse:h-11"
+                class="inline-flex h-9 items-center justify-center rounded-lg bg-[var(--surface-raised)] px-3.5 text-[0.8125rem] font-medium whitespace-nowrap text-[var(--ui-ink)] shadow-[var(--ui-control-shadow)] transition peer-hover:bg-[var(--ui-wash)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 peer-disabled:opacity-50 peer-aria-invalid:ring-2 peer-aria-invalid:ring-rose-500 dark:bg-transparent dark:peer-hover:bg-white/5 dark:peer-focus-visible:outline-brand-300 dark:peer-aria-invalid:ring-rose-400 forced-colors:border forced-colors:border-[ButtonText] pointer-coarse:h-11"
                 >{{ label }}</span
             >
         </span>
         <span
             v-if="!zone"
-            class="min-w-0 truncate text-[0.8125rem] text-zinc-600 dark:text-zinc-400"
+            class="min-w-0 truncate text-[0.8125rem] text-[var(--ui-ink-2)]"
             :title="names.length === 1 ? summary : undefined"
             >{{ summary }}</span
         >

@@ -28,7 +28,7 @@ const shortcut = computed(() =>
 <template>
     <button
         type="button"
-        class="group/toggle relative -ms-1.5 grid size-8 shrink-0 place-items-center rounded-lg text-[var(--ui-ink-3)] focus-ring transition-colors hover:bg-zinc-900/[0.05] hover:text-[var(--ui-ink)] active:scale-[0.96] dark:hover:bg-white/[0.06]"
+        class="group/toggle relative -ms-1.5 grid size-8 shrink-0 place-items-center rounded-lg text-[var(--ui-ink-3)] focus-ring transition-colors hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] active:scale-[0.96]"
         :aria-label="label"
         :aria-expanded="!sidebarCompact"
         aria-keyshortcuts="Meta+Backslash Control+Backslash"
@@ -55,7 +55,7 @@ const shortcut = computed(() =>
         </svg>
 
         <span
-            class="pointer-events-none absolute start-0 top-full z-50 mt-2 flex items-center gap-2 rounded-md bg-white py-1.5 ps-2.5 pe-1.5 text-xs font-medium whitespace-nowrap text-zinc-900 opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/toggle:opacity-100 group-hover/toggle:delay-300 group-focus-visible/toggle:opacity-100 dark:bg-[#1a1a1e] dark:text-zinc-100"
+            class="pointer-events-none absolute start-0 top-full z-50 mt-2 flex items-center gap-2 rounded-md bg-[var(--surface-raised)] py-1.5 ps-2.5 pe-1.5 text-xs font-medium whitespace-nowrap text-[var(--ui-ink)] opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/toggle:opacity-100 group-hover/toggle:delay-300 group-focus-visible/toggle:opacity-100 dark:bg-[#1a1a1e]"
             aria-hidden="true"
         >
             {{ sidebarCompact ? 'Expandir' : 'Recolher' }}

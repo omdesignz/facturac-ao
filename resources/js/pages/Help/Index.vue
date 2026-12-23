@@ -131,7 +131,7 @@ const whatsappHref = computed(
                     />
                     <div class="flex-1">
                         <h2 class="font-semibold">Aprenda a usar o facturac</h2>
-                        <p class="text-sm/6 text-zinc-600 dark:text-zinc-400">
+                        <p class="text-sm/6 text-[var(--ui-ink-2)]">
                             Guia interactivo, listas de conferência e PDF para
                             ter sempre à mão.
                         </p>
@@ -149,12 +149,12 @@ const whatsappHref = computed(
                             aria-hidden="true"
                         />
                         <p
-                            class="mt-3 text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="mt-3 text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             Email
                         </p>
                         <p
-                            class="mt-1 text-sm break-all text-zinc-600 dark:text-zinc-400"
+                            class="mt-1 text-sm break-all text-[var(--ui-ink-2)]"
                         >
                             {{ channels.support_email }}
                         </p>
@@ -169,13 +169,11 @@ const whatsappHref = computed(
                             aria-hidden="true"
                         />
                         <p
-                            class="mt-3 text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="mt-3 text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             Telefone
                         </p>
-                        <p
-                            class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm text-[var(--ui-ink-2)]">
                             {{ channels.support_phone }}
                         </p>
                     </a>
@@ -191,37 +189,33 @@ const whatsappHref = computed(
                             aria-hidden="true"
                         />
                         <p
-                            class="mt-3 text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="mt-3 text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             WhatsApp
                         </p>
-                        <p
-                            class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm text-[var(--ui-ink-2)]">
                             {{ channels.support_whatsapp }}
                         </p>
                     </a>
                 </section>
 
                 <p
-                    class="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400"
+                    class="flex items-center gap-2 text-sm text-[var(--ui-ink-3)]"
                 >
                     <Clock class="size-4" aria-hidden="true" />
                     {{ channels.support_hours }}
                 </p>
 
                 <section class="overflow-hidden rounded-2xl surface">
-                    <header
-                        class="border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
+                    <header class="border-b border-[var(--ui-line)] p-5">
                         <h2
-                            class="text-base font-semibold text-zinc-950 dark:text-white"
+                            class="text-base font-semibold text-[var(--ui-ink)]"
                         >
                             Perguntas frequentes
                         </h2>
                     </header>
 
-                    <div class="divide-y divide-zinc-100 dark:divide-white/10">
+                    <div class="divide-y divide-[var(--ui-line)]">
                         <Disclosure
                             v-for="topic in topics"
                             :key="topic.question"
@@ -231,20 +225,20 @@ const whatsappHref = computed(
                                 class="flex w-full items-center justify-between gap-4 p-5 text-start focus-ring"
                             >
                                 <span
-                                    class="text-sm font-medium text-zinc-950 dark:text-white"
+                                    class="text-sm font-medium text-[var(--ui-ink)]"
                                 >
                                     {{ topic.question }}
                                 </span>
                                 <ChevronDown
                                     :class="[
                                         open ? 'rotate-180' : '',
-                                        'size-4 shrink-0 text-zinc-400 transition-transform',
+                                        'size-4 shrink-0 text-[var(--ui-ink-3)] transition-transform',
                                     ]"
                                     aria-hidden="true"
                                 />
                             </DisclosureButton>
                             <DisclosurePanel
-                                class="px-5 pb-5 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                class="px-5 pb-5 text-sm/6 text-[var(--ui-ink-2)]"
                             >
                                 {{ topic.answer }}
                             </DisclosurePanel>
@@ -253,17 +247,13 @@ const whatsappHref = computed(
                 </section>
 
                 <section class="overflow-hidden rounded-2xl surface">
-                    <header
-                        class="border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
+                    <header class="border-b border-[var(--ui-line)] p-5">
                         <h2
-                            class="text-base font-semibold text-zinc-950 dark:text-white"
+                            class="text-base font-semibold text-[var(--ui-ink)]"
                         >
                             Registar uma reclamação
                         </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                             Fica registada no nosso livro de reclamações, com
                             referência própria. Respondemos em
                             {{ channels.response_days }} dias úteis.
@@ -369,17 +359,15 @@ const whatsappHref = computed(
                     v-if="complaints.length > 0"
                     class="overflow-hidden rounded-2xl surface"
                 >
-                    <header
-                        class="border-b border-zinc-100 p-5 dark:border-white/10"
-                    >
+                    <header class="border-b border-[var(--ui-line)] p-5">
                         <h2
-                            class="text-base font-semibold text-zinc-950 dark:text-white"
+                            class="text-base font-semibold text-[var(--ui-ink)]"
                         >
                             As suas reclamações
                         </h2>
                     </header>
 
-                    <ul class="divide-y divide-zinc-100 dark:divide-white/10">
+                    <ul class="divide-y divide-[var(--ui-line)]">
                         <li
                             v-for="complaint in complaints"
                             :key="complaint.reference"
@@ -387,7 +375,7 @@ const whatsappHref = computed(
                         >
                             <div class="flex flex-wrap items-center gap-3">
                                 <span
-                                    class="numeric text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="numeric text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     {{ complaint.reference }}
                                 </span>
@@ -402,25 +390,25 @@ const whatsappHref = computed(
                                     Fora do prazo
                                 </span>
                                 <span
-                                    class="ms-auto text-xs text-zinc-500 dark:text-zinc-400"
+                                    class="ms-auto text-xs text-[var(--ui-ink-3)]"
                                 >
                                     {{ formatDate(complaint.created_at) }}
                                 </span>
                             </div>
 
                             <p
-                                class="mt-2 text-sm font-medium text-zinc-950 dark:text-white"
+                                class="mt-2 text-sm font-medium text-[var(--ui-ink)]"
                             >
                                 {{ complaint.subject }}
                             </p>
-                            <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                            <p class="text-sm text-[var(--ui-ink-3)]">
                                 {{ complaint.category_label }} · resposta até
                                 {{ formatDate(complaint.response_due_at) }}
                             </p>
 
                             <p
                                 v-if="complaint.resolution"
-                                class="mt-3 rounded-xl bg-zinc-50 p-3 text-sm/6 text-zinc-700 dark:bg-white/5 dark:text-zinc-300"
+                                class="mt-3 rounded-xl bg-[var(--ui-head)] p-3 text-sm/6 text-[var(--ui-ink-2)]"
                             >
                                 {{ complaint.resolution }}
                             </p>
@@ -429,14 +417,14 @@ const whatsappHref = computed(
                 </section>
 
                 <section
-                    class="flex flex-col gap-3 rounded-2xl bg-zinc-50 p-5 text-sm/6 text-zinc-600 sm:flex-row sm:items-start dark:bg-white/5 dark:text-zinc-400"
+                    class="flex flex-col gap-3 rounded-2xl bg-[var(--ui-head)] p-5 text-sm/6 text-[var(--ui-ink-2)] sm:flex-row sm:items-start"
                 >
                     <Scale
-                        class="size-5 shrink-0 text-zinc-400"
+                        class="size-5 shrink-0 text-[var(--ui-ink-3)]"
                         aria-hidden="true"
                     />
                     <div>
-                        <p class="font-semibold text-zinc-950 dark:text-white">
+                        <p class="font-semibold text-[var(--ui-ink)]">
                             Se a nossa resposta não o satisfizer
                         </p>
                         <p class="mt-1">
@@ -453,7 +441,7 @@ const whatsappHref = computed(
                             class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1"
                         >
                             <ShieldCheck
-                                class="size-4 text-zinc-400"
+                                class="size-4 text-[var(--ui-ink-3)]"
                                 aria-hidden="true"
                             />
                             Questões sobre dados pessoais:
@@ -464,7 +452,7 @@ const whatsappHref = computed(
                             >
                             <Link
                                 href="/privacidade"
-                                class="text-zinc-500 underline underline-offset-4 dark:text-zinc-400"
+                                class="text-[var(--ui-ink-3)] underline underline-offset-4"
                                 >Política de Privacidade</Link
                             >
                         </p>

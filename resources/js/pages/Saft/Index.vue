@@ -145,14 +145,10 @@ function inspectPeriod(): void {
                             aria-hidden="true"
                         />
                         <div>
-                            <h2
-                                class="font-semibold text-zinc-950 dark:text-white"
-                            >
+                            <h2 class="font-semibold text-[var(--ui-ink)]">
                                 Preparar exportação
                             </h2>
-                            <p
-                                class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-1 text-sm text-[var(--ui-ink-3)]">
                                 Um SAF-T pertence a um único exercício. Pode
                                 limitar o ficheiro a um estabelecimento.
                             </p>
@@ -213,14 +209,10 @@ function inspectPeriod(): void {
                             class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                         >
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Verificações do ficheiro
                                 </h2>
-                                <p
-                                    class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
-                                >
+                                <p class="mt-1 text-sm text-[var(--ui-ink-3)]">
                                     {{ summary.period.scope_label }} ·
                                     {{ displayDate(summary.period.from) }} a
                                     {{ displayDate(summary.period.to) }}
@@ -256,9 +248,7 @@ function inspectPeriod(): void {
                             </span>
                         </div>
 
-                        <ul
-                            class="mt-5 divide-y divide-zinc-100 dark:divide-white/10"
-                        >
+                        <ul class="mt-5 divide-y divide-[var(--ui-line)]">
                             <li
                                 v-for="check in summary.readiness"
                                 :key="check.key"
@@ -287,12 +277,12 @@ function inspectPeriod(): void {
                                 </span>
                                 <div>
                                     <p
-                                        class="text-sm font-semibold text-zinc-800 dark:text-zinc-200"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ check.label }}
                                     </p>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         {{ check.detail }}
                                     </p>
@@ -302,12 +292,10 @@ function inspectPeriod(): void {
                     </article>
 
                     <aside class="h-fit rounded-2xl surface p-5 sm:p-6">
-                        <h2 class="font-semibold text-zinc-950 dark:text-white">
+                        <h2 class="font-semibold text-[var(--ui-ink)]">
                             Ficheiro de facturação
                         </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                             Inclui os documentos emitidos no período, mesmo os
                             anulados. Rascunhos não fazem parte do ficheiro.
                         </p>
@@ -344,33 +332,23 @@ function inspectPeriod(): void {
                             antes da entrega oficial à AGT.
                         </p>
                         <dl
-                            class="mt-5 space-y-2 border-t border-zinc-100 pt-4 text-xs dark:border-white/10"
+                            class="mt-5 space-y-2 border-t border-[var(--ui-line)] pt-4 text-xs"
                         >
                             <div class="flex justify-between gap-3">
-                                <dt class="text-zinc-500 dark:text-zinc-400">
-                                    Versão
-                                </dt>
-                                <dd
-                                    class="numeric text-zinc-800 dark:text-zinc-200"
-                                >
+                                <dt class="text-[var(--ui-ink-3)]">Versão</dt>
+                                <dd class="numeric text-[var(--ui-ink)]">
                                     {{ schema.version }}
                                 </dd>
                             </div>
                             <div class="flex justify-between gap-3">
-                                <dt class="text-zinc-500 dark:text-zinc-400">
-                                    Âmbito
-                                </dt>
-                                <dd class="text-zinc-800 dark:text-zinc-200">
+                                <dt class="text-[var(--ui-ink-3)]">Âmbito</dt>
+                                <dd class="text-[var(--ui-ink)]">
                                     {{ schema.scope }}
                                 </dd>
                             </div>
                             <div class="flex justify-between gap-3">
-                                <dt class="text-zinc-500 dark:text-zinc-400">
-                                    Formato
-                                </dt>
-                                <dd class="text-zinc-800 dark:text-zinc-200">
-                                    XML
-                                </dd>
+                                <dt class="text-[var(--ui-ink-3)]">Formato</dt>
+                                <dd class="text-[var(--ui-ink)]">XML</dd>
                             </div>
                         </dl>
                     </aside>

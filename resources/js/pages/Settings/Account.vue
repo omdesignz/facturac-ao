@@ -181,7 +181,7 @@ async function deleteAccount(): Promise<void> {
 
                 <section class="overflow-hidden rounded-2xl surface">
                     <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+                        class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
                     >
                         <div class="flex gap-4">
                             <span
@@ -193,13 +193,11 @@ async function deleteAccount(): Promise<void> {
                                 />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Exportar os dados
                                 </h2>
                                 <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Clientes, artigos, tabelas de preços,
                                     orçamentos e todos os documentos emitidos,
@@ -230,7 +228,7 @@ async function deleteAccount(): Promise<void> {
                     </div>
 
                     <div v-if="exports.length > 0" class="p-6">
-                        <p class="eyebrow text-zinc-500">
+                        <p class="eyebrow text-[var(--ui-ink-3)]">
                             Exportações recentes
                         </p>
                         <ul class="mt-3 space-y-2">
@@ -240,19 +238,17 @@ async function deleteAccount(): Promise<void> {
                                 class="flex items-center justify-between gap-4 text-sm"
                             >
                                 <span
-                                    class="truncate numeric text-zinc-600 dark:text-zinc-400"
+                                    class="truncate numeric text-[var(--ui-ink-2)]"
                                     >{{ file.name }}</span
                                 >
                                 <span
-                                    class="shrink-0 numeric text-xs text-zinc-500 dark:text-zinc-500"
+                                    class="shrink-0 numeric text-xs text-[var(--ui-ink-3)]"
                                     >{{ formatSize(file.size) }} ·
                                     {{ formatDate(file.created_at) }}</span
                                 >
                             </li>
                         </ul>
-                        <p
-                            class="mt-3 text-xs text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-3 text-xs text-[var(--ui-ink-3)]">
                             Guardadas no servidor até serem removidas pela
                             manutenção. Se já as descarregou, não precisa de
                             fazer nada.
@@ -261,7 +257,7 @@ async function deleteAccount(): Promise<void> {
                 </section>
 
                 <section
-                    class="overflow-hidden rounded-2xl border border-rose-200 bg-white dark:border-rose-400/20 dark:bg-zinc-900"
+                    class="overflow-hidden rounded-2xl border border-rose-200 bg-[var(--surface-raised)] dark:border-rose-400/20"
                 >
                     <div class="flex gap-4 p-6">
                         <span
@@ -270,14 +266,10 @@ async function deleteAccount(): Promise<void> {
                             <ShieldAlert class="size-5" aria-hidden="true" />
                         </span>
                         <div class="min-w-0">
-                            <h2
-                                class="font-semibold text-zinc-950 dark:text-white"
-                            >
+                            <h2 class="font-semibold text-[var(--ui-ink)]">
                                 Eliminar a conta
                             </h2>
-                            <p
-                                class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                            >
+                            <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                                 Antes de decidir, exporte os seus dados acima.
                                 Depois disto não há forma de os recuperar.
                             </p>
@@ -331,7 +323,7 @@ async function deleteAccount(): Promise<void> {
 
                             <ul
                                 v-if="deletion.can_delete"
-                                class="mt-4 space-y-2 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                class="mt-4 space-y-2 text-sm/6 text-[var(--ui-ink-2)]"
                             >
                                 <li
                                     v-if="
@@ -340,7 +332,7 @@ async function deleteAccount(): Promise<void> {
                                     class="flex items-start gap-2"
                                 >
                                     <Building2
-                                        class="mt-1 size-3.5 shrink-0 text-zinc-400"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
                                         aria-hidden="true"
                                     />
                                     <span
@@ -358,7 +350,7 @@ async function deleteAccount(): Promise<void> {
                                     class="flex items-start gap-2"
                                 >
                                     <Building2
-                                        class="mt-1 size-3.5 shrink-0 text-zinc-400"
+                                        class="mt-1 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
                                         aria-hidden="true"
                                     />
                                     <span

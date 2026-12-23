@@ -535,9 +535,7 @@ const dueCount = computed(
                     /></FormField>
                 </div>
 
-                <div
-                    class="space-y-3 rounded-xl bg-zinc-50 p-4 dark:bg-white/5"
-                >
+                <div class="space-y-3 rounded-xl bg-[var(--ui-head)] p-4">
                     <div
                         v-for="(line, index) in form.lines"
                         :key="index"
@@ -588,7 +586,7 @@ const dueCount = computed(
                             <button
                                 v-if="form.lines.length > 1"
                                 type="button"
-                                class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10"
+                                class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10"
                                 @click="form.lines.splice(index, 1)"
                             >
                                 <span class="sr-only">Remover linha</span>
@@ -599,7 +597,7 @@ const dueCount = computed(
 
                     <button
                         type="button"
-                        class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-700 ring-1 ring-zinc-300 focus-ring transition hover:bg-white dark:text-zinc-200 dark:ring-white/15"
+                        class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line-strong)] focus-ring transition hover:bg-white"
                         @click="form.lines.push(emptyLine())"
                     >
                         <Plus class="size-4" aria-hidden="true" />
@@ -612,7 +610,7 @@ const dueCount = computed(
                 </ToggleSwitch>
 
                 <label
-                    class="flex w-fit items-start gap-3 text-sm text-zinc-700 dark:text-zinc-300"
+                    class="flex w-fit items-start gap-3 text-sm text-[var(--ui-ink-2)]"
                 >
                     <input
                         v-model="form.auto_issue"
@@ -621,9 +619,7 @@ const dueCount = computed(
                     />
                     <span>
                         Autorizar emissão automática por 30 dias
-                        <span
-                            class="block text-xs text-zinc-500 dark:text-zinc-400"
-                        >
+                        <span class="block text-xs text-[var(--ui-ink-3)]">
                             Sem isto fica um rascunho para rever. Com isto o
                             documento é comunicado à AGT sem ninguém confirmar.
                         </span>

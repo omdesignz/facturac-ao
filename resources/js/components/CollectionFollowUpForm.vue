@@ -86,7 +86,10 @@ function discardAndReload(): void {
         >
             Seguimento concluído
         </p>
-        <p v-if="followUp.updated_by" class="mt-3 text-xs text-zinc-500">
+        <p
+            v-if="followUp.updated_by"
+            class="mt-3 text-xs text-[var(--ui-ink-3)]"
+        >
             Última alteração por {{ followUp.updated_by }}.
         </p>
         <form
@@ -176,15 +179,15 @@ function discardAndReload(): void {
         </form>
         <dl v-else class="mt-5 space-y-2 text-sm">
             <div>
-                <dt class="text-zinc-500">Próximo contacto</dt>
+                <dt class="text-[var(--ui-ink-3)]">Próximo contacto</dt>
                 <dd>{{ followUpDate(followUp.next_contact_on) }}</dd>
             </div>
             <div>
-                <dt class="text-zinc-500">Pagamento prometido</dt>
+                <dt class="text-[var(--ui-ink-3)]">Pagamento prometido</dt>
                 <dd>{{ followUpDate(followUp.promised_payment_on) }}</dd>
             </div>
             <div>
-                <dt class="text-zinc-500">Nota interna</dt>
+                <dt class="text-[var(--ui-ink-3)]">Nota interna</dt>
                 <dd class="whitespace-pre-wrap">
                     {{ followUp.note ?? 'Sem nota.' }}
                 </dd>

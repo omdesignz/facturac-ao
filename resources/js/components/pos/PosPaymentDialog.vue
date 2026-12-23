@@ -495,7 +495,7 @@ function reload(): void {
 }
 
 const methodPill =
-    'flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-medium text-zinc-700 ring-1 ring-zinc-900/10 ring-inset select-none hover:bg-zinc-900/[0.04] has-checked:bg-brand-950 has-checked:text-white has-checked:ring-brand-950 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 pointer-coarse:min-h-11 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5 dark:has-checked:bg-zinc-100 dark:has-checked:text-brand-950 dark:has-checked:ring-zinc-100';
+    'flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-4 py-2 text-center text-sm font-medium text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)] ring-inset select-none hover:bg-[var(--ui-wash)] has-checked:bg-brand-950 has-checked:text-white has-checked:ring-brand-950 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 pointer-coarse:min-h-11 dark:has-checked:bg-zinc-100 dark:has-checked:text-brand-950 dark:has-checked:ring-zinc-100';
 </script>
 
 <template>
@@ -556,7 +556,7 @@ const methodPill =
                                         />
                                     </span>
                                     <DialogTitle
-                                        class="min-w-0 text-base font-semibold text-zinc-950 dark:text-white"
+                                        class="min-w-0 text-base font-semibold text-[var(--ui-ink)]"
                                     >
                                         <span
                                             v-if="result.sale.document_no"
@@ -575,24 +575,24 @@ const methodPill =
                                         "
                                     >
                                         <p
-                                            class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                            class="eyebrow text-[var(--ui-ink-3)]"
                                         >
                                             Troco
                                         </p>
                                         <p
-                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
+                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 formatMinor(
                                                     result.sale.change_minor,
                                                 )
                                             }}<span
-                                                class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                                                class="ms-2 text-base font-normal tracking-normal text-[var(--ui-ink-3)]"
                                                 >{{ suffix }}</span
                                             >
                                         </p>
                                         <p
-                                            class="mt-3 numeric text-sm text-zinc-600 dark:text-zinc-400"
+                                            class="mt-3 numeric text-sm text-[var(--ui-ink-2)]"
                                         >
                                             Total
                                             {{
@@ -611,28 +611,28 @@ const methodPill =
                                     </template>
                                     <template v-else>
                                         <p
-                                            class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                            class="eyebrow text-[var(--ui-ink-3)]"
                                         >
                                             {{
                                                 result.sale.payment_method_label
                                             }}
                                         </p>
                                         <p
-                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
+                                            class="mt-2 numeric text-[clamp(2.25rem,12vw,3.5rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 formatMinor(
                                                     result.sale.total_minor,
                                                 )
                                             }}<span
-                                                class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                                                class="ms-2 text-base font-normal tracking-normal text-[var(--ui-ink-3)]"
                                                 >{{ suffix }}</span
                                             >
                                         </p>
                                     </template>
                                     <p
                                         v-if="result.sale.replayed"
-                                        class="mt-4 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-4 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         Esta venda já tinha sido emitida. Não
                                         foi cobrada outra vez.
@@ -667,21 +667,21 @@ const methodPill =
                             <form v-else novalidate @submit.prevent="confirm">
                                 <div :inert="isSending">
                                     <DialogTitle
-                                        class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                        class="eyebrow text-[var(--ui-ink-3)]"
                                     >
                                         Cobrar
                                     </DialogTitle>
                                     <p
-                                        class="mt-2 numeric text-[clamp(1.875rem,9vw,2.5rem)] leading-none font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
+                                        class="mt-2 numeric text-[clamp(1.875rem,9vw,2.5rem)] leading-none font-semibold tracking-[-0.03em] text-[var(--ui-ink)]"
                                     >
                                         {{ formatMinor(snapshot.total)
                                         }}<span
-                                            class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                                            class="ms-2 text-base font-normal tracking-normal text-[var(--ui-ink-3)]"
                                             >{{ suffix }}</span
                                         >
                                     </p>
                                     <p
-                                        class="mt-2 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+                                        class="mt-2 text-sm [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                                     >
                                         {{ snapshot.customerLabel }} ·
                                         {{ snapshot.units }}
@@ -815,7 +815,7 @@ const methodPill =
 
                                     <fieldset class="mt-6">
                                         <legend
-                                            class="mb-2.5 eyebrow text-zinc-500 dark:text-zinc-400"
+                                            class="mb-2.5 eyebrow text-[var(--ui-ink-3)]"
                                         >
                                             Meio de pagamento
                                         </legend>
@@ -873,7 +873,7 @@ const methodPill =
                                                 @focus="selectAll"
                                             />
                                             <span
-                                                class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
+                                                class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-[var(--ui-ink-3)]"
                                                 aria-hidden="true"
                                                 >{{ suffix }}</span
                                             >
@@ -952,24 +952,24 @@ const methodPill =
                                                 v-else-if="changeMinor === null"
                                             >
                                                 <span
-                                                    class="text-sm text-zinc-600 dark:text-zinc-400"
+                                                    class="text-sm text-[var(--ui-ink-2)]"
                                                     >Indique o valor recebido,
                                                     por exemplo 5 000.</span
                                                 >
                                             </template>
                                             <template v-else>
                                                 <span
-                                                    class="text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                    class="text-sm font-medium text-[var(--ui-ink-2)]"
                                                     >Troco</span
                                                 >
                                                 <span
-                                                    class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
+                                                    class="numeric text-lg font-semibold text-[var(--ui-ink)]"
                                                     >{{
                                                         formatMinor(
                                                             changeMinor,
                                                         )
                                                     }}<span
-                                                        class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                                                        class="ms-1 text-xs font-normal text-[var(--ui-ink-3)]"
                                                         >{{ suffix }}</span
                                                     ></span
                                                 >
@@ -978,7 +978,7 @@ const methodPill =
                                     >
                                     <p
                                         v-else
-                                        class="mt-6 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-6 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         Confirme o pagamento no terminal antes
                                         de emitir.

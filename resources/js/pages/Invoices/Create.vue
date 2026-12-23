@@ -1869,7 +1869,7 @@ function confirmIssue(): void {
 
         <div v-if="repeatSource" class="px-4 pt-4 sm:px-6">
             <p
-                class="rounded-xl border border-zinc-200 p-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-300"
+                class="rounded-xl border border-[var(--ui-line)] p-4 text-sm text-[var(--ui-ink-2)]"
                 role="status"
             >
                 Nova factura a partir de {{ repeatSource.document_no }}. Os
@@ -2398,7 +2398,7 @@ function confirmIssue(): void {
                                         />
                                         <p
                                             id="availability-help"
-                                            class="mt-1 text-xs text-zinc-500"
+                                            class="mt-1 text-xs text-[var(--ui-ink-3)]"
                                         >
                                             Data e hora da operação, em Angola.
                                             Pode diferir da emissão.
@@ -2683,7 +2683,7 @@ function confirmIssue(): void {
                                         Facturas liquidadas
                                     </h2>
                                     <p
-                                        class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         Escolha o que este recibo paga. O valor
                                         não pode exceder o que ainda falta em
@@ -2725,7 +2725,7 @@ function confirmIssue(): void {
 
                             <p
                                 v-if="form.settlements.length === 0"
-                                class="px-5 py-10 text-center text-sm/6 text-zinc-500 sm:px-6 dark:text-zinc-400"
+                                class="px-5 py-10 text-center text-sm/6 text-[var(--ui-ink-3)] sm:px-6"
                             >
                                 {{
                                     adjustableDocuments.length === 0
@@ -2737,7 +2737,7 @@ function confirmIssue(): void {
                             <ul
                                 v-else
                                 role="list"
-                                class="divide-y divide-zinc-100 dark:divide-white/10"
+                                class="divide-y divide-[var(--ui-line)]"
                             >
                                 <li
                                     v-for="(row, index) in form.settlements"
@@ -2816,7 +2816,7 @@ function confirmIssue(): void {
                                     <button
                                         :id="`remove-settlement-${index}`"
                                         type="button"
-                                        class="icon-button justify-self-start text-zinc-500 focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
                                         @click="removeSettlement(index)"
                                     >
                                         <span class="sr-only"
@@ -2836,11 +2836,11 @@ function confirmIssue(): void {
                                 class="flex items-center justify-between border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
                             >
                                 <span
-                                    class="text-sm font-medium text-zinc-600 dark:text-zinc-300"
+                                    class="text-sm font-medium text-[var(--ui-ink-2)]"
                                     >Total do recibo</span
                                 >
                                 <span
-                                    class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
+                                    class="numeric text-lg font-semibold text-[var(--ui-ink)]"
                                     >{{
                                         formatMoney(BigInt(settlementTotal))
                                     }}</span
@@ -3117,7 +3117,7 @@ function confirmIssue(): void {
                                         Bens e serviços
                                     </h2>
                                     <p
-                                        class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         Quantidades, descontos e impostos são
                                         calculados por linha.
@@ -3208,7 +3208,7 @@ function confirmIssue(): void {
                                             :id="`mobile-remove-line-${line.key}`"
                                             type="button"
                                             :disabled="form.lines.length === 1"
-                                            class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-25 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-25 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
                                             @click="removeLine(index)"
                                         >
                                             <span class="sr-only"
@@ -3637,13 +3637,11 @@ function confirmIssue(): void {
                                         class="grid grid-cols-3 gap-3 rounded-lg bg-[var(--ui-wash)] px-3.5 py-3 text-xs"
                                     >
                                         <div>
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
+                                            <dt class="text-[var(--ui-ink-3)]">
                                                 Líquido
                                             </dt>
                                             <dd
-                                                class="mt-1 numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                                class="mt-1 numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     formatMoney(
@@ -3654,13 +3652,11 @@ function confirmIssue(): void {
                                             </dd>
                                         </div>
                                         <div>
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
+                                            <dt class="text-[var(--ui-ink-3)]">
                                                 Imposto
                                             </dt>
                                             <dd
-                                                class="mt-1 numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                                class="mt-1 numeric font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{
                                                     formatMoney(
@@ -3671,9 +3667,7 @@ function confirmIssue(): void {
                                             </dd>
                                         </div>
                                         <div class="text-right">
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
+                                            <dt class="text-[var(--ui-ink-3)]">
                                                 Total
                                             </dt>
                                             <dd
@@ -4020,7 +4014,7 @@ function confirmIssue(): void {
                                 <h3 class="text-sm font-semibold">
                                     Linhas do documento original
                                 </h3>
-                                <p class="text-sm text-zinc-500">
+                                <p class="text-sm text-[var(--ui-ink-3)]">
                                     Indique que linha do documento original está
                                     a corrigir em cada linha desta nota.
                                 </p>
@@ -4089,7 +4083,7 @@ function confirmIssue(): void {
                                 >
                                     Guias de origem dos artigos
                                 </summary>
-                                <p class="mt-2 text-sm text-zinc-500">
+                                <p class="mt-2 text-sm text-[var(--ui-ink-3)]">
                                     Associe os artigos às guias que está a
                                     facturar, mesmo que parcialmente.
                                 </p>
@@ -4169,9 +4163,7 @@ function confirmIssue(): void {
                                 class="flex flex-wrap items-center justify-between gap-4 border-t border-b border-[var(--ui-line)] px-5 py-4 sm:px-6"
                             >
                                 <div>
-                                    <p
-                                        class="text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
+                                    <p class="text-xs text-[var(--ui-ink-3)]">
                                         Imposto que o adquirente retém e entrega
                                         directamente à AGT. Informativo: não
                                         altera o total do documento.
@@ -4194,17 +4186,14 @@ function confirmIssue(): void {
 
                             <p
                                 v-if="form.withholdings.length === 0"
-                                class="px-5 py-6 text-sm text-zinc-500 sm:px-6 dark:text-zinc-400"
+                                class="px-5 py-6 text-sm text-[var(--ui-ink-3)] sm:px-6"
                             >
                                 Nada retido. A maioria dos clientes paga o total
                                 da factura; adicione uma retenção só quando o
                                 adquirente a praticar.
                             </p>
 
-                            <ul
-                                v-else
-                                class="divide-y divide-zinc-100 dark:divide-white/10"
-                            >
+                            <ul v-else class="divide-y divide-[var(--ui-line)]">
                                 <li
                                     v-for="(row, index) in form.withholdings"
                                     :key="index"
@@ -4281,12 +4270,12 @@ function confirmIssue(): void {
 
                                     <div class="sm:text-right">
                                         <span
-                                            class="block text-sm font-medium text-zinc-900 dark:text-white"
+                                            class="block text-sm font-medium text-[var(--ui-ink)]"
                                         >
                                             Valor retido
                                         </span>
                                         <span
-                                            class="mt-2 block py-2.5 numeric text-sm font-semibold text-zinc-950 dark:text-white"
+                                            class="mt-2 block py-2.5 numeric text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{
                                                 formatMoney(
@@ -4296,7 +4285,7 @@ function confirmIssue(): void {
                                             }}
                                         </span>
                                         <span
-                                            class="block text-xs text-zinc-500 dark:text-zinc-400"
+                                            class="block text-xs text-[var(--ui-ink-3)]"
                                         >
                                             sobre
                                             {{
@@ -4311,7 +4300,7 @@ function confirmIssue(): void {
                                     <button
                                         :id="`remove-withholding-${index}`"
                                         type="button"
-                                        class="icon-button justify-self-start text-zinc-500 focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                        class="icon-button justify-self-start text-[var(--ui-ink-3)] focus-ring hover:bg-rose-50 hover:text-rose-700 sm:justify-self-auto dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
                                         @click="removeWithholding(index)"
                                     >
                                         <span class="sr-only"
@@ -4360,7 +4349,7 @@ function confirmIssue(): void {
                                 <label for="notes" class="sr-only">
                                     Observações
                                     <span
-                                        class="font-normal text-zinc-500 dark:text-zinc-400"
+                                        class="font-normal text-[var(--ui-ink-3)]"
                                         >(opcional)</span
                                     >
                                 </label>
@@ -4679,7 +4668,7 @@ function confirmIssue(): void {
                                         </span>
                                         <DialogTitle
                                             as="h2"
-                                            class="mt-4 text-[1.6875rem] leading-[1.12] font-normal tracking-[-0.025em] text-zinc-950 dark:text-white"
+                                            class="mt-4 text-[1.6875rem] leading-[1.12] font-normal tracking-[-0.025em] text-[var(--ui-ink)]"
                                         >
                                             Emitir {{ issueDemonstrative }}
                                             {{
@@ -4687,7 +4676,7 @@ function confirmIssue(): void {
                                             }}?
                                         </DialogTitle>
                                         <p
-                                            class="mt-2.5 text-[0.9rem]/6 text-zinc-600 dark:text-zinc-400"
+                                            class="mt-2.5 text-[0.9rem]/6 text-[var(--ui-ink-2)]"
                                         >
                                             {{ issueAddressee }} Depois de
                                             emitido, o documento já não pode ser
@@ -4704,12 +4693,12 @@ function confirmIssue(): void {
                                                 class="rounded-lg bg-[var(--ui-wash)] px-4 py-4"
                                             >
                                                 <p
-                                                    class="text-[0.8rem] text-zinc-600 dark:text-zinc-400"
+                                                    class="text-[0.8rem] text-[var(--ui-ink-2)]"
                                                 >
                                                     Agora · Rascunho
                                                 </p>
                                                 <p
-                                                    class="mt-2.5 numeric text-[1.5rem] leading-none tracking-[-0.025em] text-zinc-950 dark:text-white"
+                                                    class="mt-2.5 numeric text-[1.5rem] leading-none tracking-[-0.025em] text-[var(--ui-ink)]"
                                                 >
                                                     {{
                                                         formatMoney(
@@ -4726,12 +4715,12 @@ function confirmIssue(): void {
                                                 class="rounded-[1.125rem] bg-accent-50 px-4 py-4 ring-[1.5px] ring-accent-400 ring-inset dark:bg-accent-400/[0.07]"
                                             >
                                                 <p
-                                                    class="text-[0.8rem] text-zinc-600 dark:text-zinc-400"
+                                                    class="text-[0.8rem] text-[var(--ui-ink-2)]"
                                                 >
                                                     Depois · Emitido
                                                 </p>
                                                 <p
-                                                    class="mt-2.5 truncate font-mono text-[1.3rem] leading-none tracking-[-0.01em] text-zinc-950 dark:text-white"
+                                                    class="mt-2.5 truncate font-mono text-[1.3rem] leading-none tracking-[-0.01em] text-[var(--ui-ink)]"
                                                 >
                                                     {{
                                                         nextDocumentNumber ??
@@ -4750,15 +4739,15 @@ function confirmIssue(): void {
                                             <div
                                                 v-for="fact in issueFacts"
                                                 :key="fact.label"
-                                                class="flex min-h-[2.875rem] items-center justify-between gap-5 border-b border-zinc-900/[0.07] py-2 text-[0.85rem]"
+                                                class="flex min-h-[2.875rem] items-center justify-between gap-5 border-b border-[var(--ui-line)] py-2 text-[0.85rem]"
                                             >
                                                 <dt
-                                                    class="text-zinc-500 dark:text-zinc-400"
+                                                    class="text-[var(--ui-ink-3)]"
                                                 >
                                                     {{ fact.label }}
                                                 </dt>
                                                 <dd
-                                                    class="text-right font-medium text-zinc-950 dark:text-white"
+                                                    class="text-right font-medium text-[var(--ui-ink)]"
                                                     :class="{
                                                         numeric: fact.numeric,
                                                     }"
@@ -4769,7 +4758,7 @@ function confirmIssue(): void {
                                         </dl>
 
                                         <p
-                                            class="mt-4 flex items-center gap-2.5 rounded-lg bg-[var(--ui-wash)] px-3.5 py-2.5 text-[0.78rem] text-zinc-600 dark:text-zinc-400"
+                                            class="mt-4 flex items-center gap-2.5 rounded-lg bg-[var(--ui-wash)] px-3.5 py-2.5 text-[0.78rem] text-[var(--ui-ink-2)]"
                                         >
                                             <ShieldCheck
                                                 class="size-4 shrink-0"

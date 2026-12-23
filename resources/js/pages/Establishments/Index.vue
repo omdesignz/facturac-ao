@@ -243,7 +243,7 @@ const withoutSeries = computed(() =>
                                     :class="[
                                         establishment.is_head_office
                                             ? 'bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300'
-                                            : 'bg-zinc-100 text-zinc-500 dark:bg-white/5 dark:text-zinc-400',
+                                            : 'bg-[var(--ui-well)] text-[var(--ui-ink-3)]',
                                         'grid size-11 shrink-0 place-items-center rounded-xl',
                                     ]"
                                 >
@@ -258,11 +258,11 @@ const withoutSeries = computed(() =>
                                         class="flex flex-wrap items-center gap-2"
                                     >
                                         <span
-                                            class="font-semibold text-zinc-950 dark:text-white"
+                                            class="font-semibold text-[var(--ui-ink)]"
                                             >{{ establishment.name }}</span
                                         >
                                         <span
-                                            class="rounded-md bg-zinc-100 px-1.5 py-0.5 numeric text-xs font-medium text-zinc-600 dark:bg-white/10 dark:text-zinc-300"
+                                            class="rounded-md bg-[var(--ui-well)] px-1.5 py-0.5 numeric text-xs font-medium text-[var(--ui-ink-2)]"
                                             >{{ establishment.code }}</span
                                         >
                                         <span
@@ -283,10 +283,10 @@ const withoutSeries = computed(() =>
                                     </p>
 
                                     <p
-                                        class="mt-1 flex items-start gap-1.5 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        class="mt-1 flex items-start gap-1.5 text-sm/6 text-[var(--ui-ink-2)]"
                                     >
                                         <MapPin
-                                            class="mt-1 size-3.5 shrink-0 text-zinc-400"
+                                            class="mt-1 size-3.5 shrink-0 text-[var(--ui-ink-3)]"
                                             aria-hidden="true"
                                         />
                                         <span
@@ -307,7 +307,7 @@ const withoutSeries = computed(() =>
                                     </p>
 
                                     <p
-                                        class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         <span
                                             class="inline-flex items-center gap-1.5"
@@ -360,7 +360,7 @@ const withoutSeries = computed(() =>
                             >
                                 <button
                                     type="button"
-                                    class="icon-button text-zinc-400 focus-ring transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-white/5 dark:hover:text-white"
+                                    class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink-2)]"
                                     @click="openEdit(establishment)"
                                 >
                                     <span class="sr-only"
@@ -371,7 +371,7 @@ const withoutSeries = computed(() =>
                                 <button
                                     v-if="!establishment.is_head_office"
                                     type="button"
-                                    class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                    class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
                                     @click="remove(establishment)"
                                 >
                                     <span class="sr-only"
@@ -389,10 +389,7 @@ const withoutSeries = computed(() =>
                     </li>
                 </ul>
 
-                <p
-                    v-if="headOffice"
-                    class="text-xs text-zinc-500 dark:text-zinc-400"
-                >
+                <p v-if="headOffice" class="text-xs text-[var(--ui-ink-3)]">
                     A sede é o endereço que segue para a AGT como morada do
                     contribuinte. Para a mudar, marque outro estabelecimento
                     como sede.
@@ -479,7 +476,7 @@ const withoutSeries = computed(() =>
                 </div>
 
                 <label
-                    class="flex w-fit items-center gap-3 text-sm text-zinc-700 dark:text-zinc-300"
+                    class="flex w-fit items-center gap-3 text-sm text-[var(--ui-ink-2)]"
                 >
                     <input
                         v-model="form.is_head_office"
@@ -499,7 +496,7 @@ const withoutSeries = computed(() =>
 
                 <p
                     v-if="editing?.is_head_office"
-                    class="text-xs text-zinc-500 dark:text-zinc-400"
+                    class="text-xs text-[var(--ui-ink-3)]"
                 >
                     A sede está sempre activa. Para a mudar, marque outro
                     estabelecimento como sede.

@@ -24,7 +24,7 @@ defineProps<{
         <p class="numeric">{{ shown }} de {{ total }}</p>
         <LoaderCircle
             v-if="loading"
-            class="size-4 animate-spin-delayed text-zinc-400"
+            class="size-4 animate-spin-delayed text-[var(--ui-ink-3)]"
             aria-hidden="true"
         />
         <AppButton v-else-if="hasMore && manualMode" size="sm" @click="fetch()">

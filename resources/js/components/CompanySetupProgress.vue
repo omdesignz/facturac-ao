@@ -70,7 +70,7 @@ const nextLink = computed(() => {
     >
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
-                <p class="eyebrow text-zinc-500 dark:text-zinc-400">
+                <p class="eyebrow text-[var(--ui-ink-3)]">
                     Da empresa à primeira factura
                 </p>
                 <h2 id="setup-heading" class="mt-1 text-xl font-semibold">
@@ -80,9 +80,7 @@ const nextLink = computed(() => {
                             : 'Vamos preparar a sua empresa'
                     }}
                 </h2>
-                <p
-                    class="mt-2 max-w-2xl text-sm/6 text-zinc-600 dark:text-zinc-400"
-                >
+                <p class="mt-2 max-w-2xl text-sm/6 text-[var(--ui-ink-2)]">
                     Ambiente de testes. Estes passos não activam a emissão em
                     produção. A homologação do software é responsabilidade do
                     produtor Facturac.
@@ -108,7 +106,11 @@ const nextLink = computed(() => {
                 <component
                     :is="item.done ? Check : CircleDashed"
                     class="mt-0.5 size-5 shrink-0"
-                    :class="item.done ? 'text-emerald-600' : 'text-zinc-400'"
+                    :class="
+                        item.done
+                            ? 'text-emerald-600'
+                            : 'text-[var(--ui-ink-3)]'
+                    "
                     aria-hidden="true"
                 />
                 <div>
@@ -118,14 +120,14 @@ const nextLink = computed(() => {
                             item.done ? ': concluído' : ': por concluir'
                         }}</span>
                     </p>
-                    <p class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400">
+                    <p class="mt-1 text-xs/5 text-[var(--ui-ink-3)]">
                         {{ item.detail }}
                     </p>
                 </div>
             </li>
         </ol>
         <div
-            class="mt-6 flex flex-wrap items-center gap-4 border-t border-zinc-100 pt-5 dark:border-white/10"
+            class="mt-6 flex flex-wrap items-center gap-4 border-t border-[var(--ui-line)] pt-5"
         >
             <AppButton
                 variant="gold"
@@ -138,7 +140,7 @@ const nextLink = computed(() => {
             <AppButton variant="gold" size="lg" v-else :href="nextLink.href">{{
                 nextLink.label
             }}</AppButton>
-            <p class="max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400">
+            <p class="max-w-xl text-sm/6 text-[var(--ui-ink-3)]">
                 {{
                     nextItem
                         ? `Próximo passo: ${nextItem.label.toLowerCase()}.`

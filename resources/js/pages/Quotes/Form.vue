@@ -459,7 +459,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
             <div class="page-shell space-y-6">
                 <Link
                     :href="quotesIndex.url()"
-                    class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white pointer-coarse:min-h-11"
+                    class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-[var(--ui-ink-2)] focus-ring transition hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
                 >
                     <ArrowLeft class="size-4" aria-hidden="true" />
                     Orçamentos
@@ -626,7 +626,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
 
                         <section class="overflow-hidden rounded-2xl surface">
                             <header
-                                class="flex items-center justify-between border-b border-zinc-100 p-5 dark:border-white/10"
+                                class="flex items-center justify-between border-b border-[var(--ui-line)] p-5"
                             >
                                 <SectionHeading :icon="ListOrdered">
                                     Linhas
@@ -673,7 +673,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                     >
                                         <label
                                             :for="`quote-line-${index}-item`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
+                                            class="block text-xs font-medium text-[var(--ui-ink-3)]"
                                             >Artigo</label
                                         >
                                         <div class="mt-1.5">
@@ -711,7 +711,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                     <div class="sm:col-span-3 lg:col-span-1">
                                         <label
                                             :for="`quote-line-${index}-quantity`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
+                                            class="block text-xs font-medium text-[var(--ui-ink-3)]"
                                             >Quantidade</label
                                         >
                                         <input
@@ -731,7 +731,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                     <div class="sm:col-span-3 lg:col-span-2">
                                         <label
                                             :for="`quote-line-${index}-price`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
+                                            class="block text-xs font-medium text-[var(--ui-ink-3)]"
                                             >Preço</label
                                         >
                                         <input
@@ -751,7 +751,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                     <div class="sm:col-span-3 lg:col-span-1">
                                         <label
                                             :for="`quote-line-${index}-discount`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
+                                            class="block text-xs font-medium text-[var(--ui-ink-3)]"
                                             >Desconto %</label
                                         >
                                         <input
@@ -773,7 +773,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
 
                                     <div class="sm:col-span-6 lg:col-span-2">
                                         <label
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
+                                            class="block text-xs font-medium text-[var(--ui-ink-3)]"
                                             >Tratamento fiscal</label
                                         >
                                         <div class="mt-1.5">
@@ -806,11 +806,11 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                     >
                                         <div>
                                             <span
-                                                class="block text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="block text-xs text-[var(--ui-ink-3)]"
                                                 >Total</span
                                             >
                                             <span
-                                                class="numeric text-sm font-semibold text-zinc-950 dark:text-white"
+                                                class="numeric text-sm font-semibold text-[var(--ui-ink)]"
                                                 >{{
                                                     money(
                                                         lineAmounts(line).gross,
@@ -834,7 +834,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         </div>
                                         <button
                                             type="button"
-                                            class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                            class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
                                             @click="removeLine(index)"
                                         >
                                             <span class="sr-only"
@@ -854,13 +854,11 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                             >
                                 <dl class="w-full max-w-sm space-y-2 text-sm">
                                     <div class="flex justify-between gap-6">
-                                        <dt
-                                            class="text-zinc-500 dark:text-zinc-400"
-                                        >
+                                        <dt class="text-[var(--ui-ink-3)]">
                                             Subtotal
                                         </dt>
                                         <dd
-                                            class="numeric text-zinc-700 dark:text-zinc-200"
+                                            class="numeric text-[var(--ui-ink-2)]"
                                         >
                                             {{ money(quoteTotals.base) }}
                                         </dd>
@@ -869,9 +867,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         v-if="quoteTotals.discount > 0n"
                                         class="flex justify-between gap-6"
                                     >
-                                        <dt
-                                            class="text-zinc-500 dark:text-zinc-400"
-                                        >
+                                        <dt class="text-[var(--ui-ink-3)]">
                                             Descontos
                                         </dt>
                                         <dd
@@ -881,39 +877,35 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                                         </dd>
                                     </div>
                                     <div class="flex justify-between gap-6">
-                                        <dt
-                                            class="text-zinc-500 dark:text-zinc-400"
-                                        >
+                                        <dt class="text-[var(--ui-ink-3)]">
                                             Líquido
                                         </dt>
                                         <dd
-                                            class="numeric text-zinc-700 dark:text-zinc-200"
+                                            class="numeric text-[var(--ui-ink-2)]"
                                         >
                                             {{ money(quoteTotals.net) }}
                                         </dd>
                                     </div>
                                     <div class="flex justify-between gap-6">
-                                        <dt
-                                            class="text-zinc-500 dark:text-zinc-400"
-                                        >
+                                        <dt class="text-[var(--ui-ink-3)]">
                                             IVA
                                         </dt>
                                         <dd
-                                            class="numeric text-zinc-700 dark:text-zinc-200"
+                                            class="numeric text-[var(--ui-ink-2)]"
                                         >
                                             {{ money(quoteTotals.tax) }}
                                         </dd>
                                     </div>
                                     <div
-                                        class="flex justify-between gap-6 border-t border-zinc-200 pt-3 dark:border-white/10"
+                                        class="flex justify-between gap-6 border-t border-[var(--ui-line)] pt-3"
                                     >
                                         <dt
-                                            class="font-semibold text-zinc-950 dark:text-white"
+                                            class="font-semibold text-[var(--ui-ink)]"
                                         >
                                             Total do orçamento
                                         </dt>
                                         <dd
-                                            class="numeric text-xl font-semibold text-zinc-950 dark:text-white"
+                                            class="numeric text-xl font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ money(quoteTotals.gross) }}
                                         </dd>
@@ -925,7 +917,7 @@ const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
                         <section class="rounded-2xl surface p-5">
                             <label for="quote-notes" class="field-label"
                                 >Notas
-                                <span class="text-zinc-400"
+                                <span class="text-[var(--ui-ink-3)]"
                                     >(aparecem no orçamento)</span
                                 ></label
                             >

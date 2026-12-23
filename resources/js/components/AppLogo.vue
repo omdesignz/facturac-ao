@@ -32,7 +32,7 @@ withDefaults(
             :class="[
                 'h-[1.6em] w-auto shrink-0',
                 inverted
-                    ? 'text-stone-50'
+                    ? 'text-[var(--ui-ink-3)]'
                     : 'text-brand-950 dark:text-stone-50',
             ]"
             aria-hidden="true"
@@ -42,7 +42,7 @@ withDefaults(
                 :class="[
                     'h-[1.375em] w-auto',
                     inverted
-                        ? 'text-stone-50'
+                        ? 'text-[var(--ui-ink-3)]'
                         : 'text-brand-950 dark:text-stone-50',
                 ]"
                 aria-hidden="true"
@@ -57,9 +57,7 @@ withDefaults(
                 v-if="tagline"
                 :class="[
                     'eyebrow',
-                    inverted
-                        ? 'text-stone-300/75'
-                        : 'text-zinc-500 dark:text-zinc-400',
+                    inverted ? 'text-stone-300/75' : 'text-[var(--ui-ink-3)]',
                 ]"
                 aria-hidden="true"
             >

@@ -364,7 +364,7 @@ defineExpose({ focusSearch, announce });
                     Procurar artigo por nome, código ou código de barras
                 </label>
                 <Search
-                    class="pointer-events-none absolute inset-s-4 top-1/2 size-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400"
+                    class="pointer-events-none absolute inset-s-4 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-ink-3)]"
                     aria-hidden="true"
                 />
                 <input
@@ -378,7 +378,7 @@ defineExpose({ focusSearch, announce });
                     enterkeyhint="search"
                     placeholder="Nome, código ou código de barras…"
                     aria-keyshortcuts="/ F2"
-                    class="h-12 w-full [appearance:none] rounded-xl bg-[var(--surface-raised)] ps-11 pe-11 text-base text-zinc-950 shadow-[var(--ui-control-shadow)] outline-hidden placeholder:text-zinc-500 focus:bg-white focus:ring-2 focus:ring-brand-950 lg:pe-14 dark:bg-white/[0.06] dark:text-white dark:placeholder:text-zinc-400 dark:focus:bg-zinc-900 dark:focus:ring-zinc-200 [&::-webkit-search-cancel-button]:hidden"
+                    class="h-12 w-full [appearance:none] rounded-xl bg-[var(--surface-raised)] ps-11 pe-11 text-base text-[var(--ui-ink)] shadow-[var(--ui-control-shadow)] outline-hidden placeholder:text-[var(--ui-ink-3)] focus:bg-[var(--surface-raised)] focus:ring-2 focus:ring-brand-950 lg:pe-14 dark:bg-white/[0.06] dark:focus:ring-zinc-200 [&::-webkit-search-cancel-button]:hidden"
                     @keydown="onSearchKeydown"
                 />
                 <div
@@ -393,7 +393,7 @@ defineExpose({ focusSearch, announce });
                     <button
                         v-if="query !== ''"
                         type="button"
-                        class="icon-button rounded-lg text-zinc-500 focus-ring hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                        class="icon-button rounded-lg text-[var(--ui-ink-3)] focus-ring hover:text-[var(--ui-ink)]"
                         @click="
                             clearQuery();
                             focusSearch();
@@ -428,7 +428,7 @@ defineExpose({ focusSearch, announce });
                     :class="
                         kind === option.value
                             ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
-                            : 'text-zinc-600 hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white'
+                            : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
                     "
                     @click="kind = option.value"
                 >
@@ -446,10 +446,10 @@ defineExpose({ focusSearch, announce });
             :class="[wellSection, 'px-6 py-14 text-center']"
         >
             <Package
-                class="mx-auto size-8 text-zinc-400 dark:text-zinc-500"
+                class="mx-auto size-8 text-[var(--ui-ink-3)]"
                 aria-hidden="true"
             />
-            <p class="mt-4 font-semibold text-zinc-900 dark:text-white">
+            <p class="mt-4 font-semibold text-[var(--ui-ink)]">
                 Ainda não há artigos activos.
             </p>
             <Link :href="catalogueIndex.url()" :class="[buttonOutline, 'mt-6']">
@@ -459,7 +459,7 @@ defineExpose({ focusSearch, announce });
 
         <p
             v-else-if="shown.length === 0"
-            class="px-1 py-10 text-center text-sm text-zinc-600 dark:text-zinc-400"
+            class="px-1 py-10 text-center text-sm text-[var(--ui-ink-2)]"
         >
             Nenhum artigo corresponde à procura.
         </p>
@@ -491,7 +491,7 @@ defineExpose({ focusSearch, announce });
                     @click="onTileClick(item, $event)"
                 >
                     <span
-                        class="line-clamp-2 text-sm/5 font-medium [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
+                        class="line-clamp-2 text-sm/5 font-medium [overflow-wrap:anywhere] text-[var(--ui-ink)]"
                         >{{ item.name }}</span
                     >
                     <span
@@ -522,10 +522,10 @@ defineExpose({ focusSearch, announce });
                         </span>
                     </span>
                     <span
-                        class="mt-auto block pt-2 numeric text-base/5 font-semibold text-zinc-950 dark:text-white"
+                        class="mt-auto block pt-2 numeric text-base/5 font-semibold text-[var(--ui-ink)]"
                         >{{ priceOf(item)
                         }}<span
-                            class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                            class="ms-1 text-xs font-normal text-[var(--ui-ink-3)]"
                             >{{ currencyLabel(currencyCode) }}</span
                         ></span
                     >
@@ -546,7 +546,7 @@ defineExpose({ focusSearch, announce });
 
         <p
             v-if="matches.length > MAX_TILES"
-            class="mt-4 text-center text-sm text-zinc-600 dark:text-zinc-400"
+            class="mt-4 text-center text-sm text-[var(--ui-ink-2)]"
         >
             A mostrar {{ MAX_TILES }} de {{ matches.length }}. Refine a procura.
         </p>

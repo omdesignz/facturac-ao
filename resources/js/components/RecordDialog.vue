@@ -80,19 +80,19 @@ function afterLeave(): void {
                         >
                             <p
                                 v-if="eyebrow"
-                                class="eyebrow text-zinc-500 dark:text-zinc-400"
+                                class="eyebrow text-[var(--ui-ink-3)]"
                             >
                                 {{ eyebrow }}
                             </p>
                             <DialogTitle
-                                class="pr-12 text-[1.625rem] leading-[1.12] display text-zinc-950 dark:text-white"
+                                class="pr-12 text-[1.625rem] leading-[1.12] display text-[var(--ui-ink)]"
                                 :class="eyebrow ? 'mt-2' : ''"
                             >
                                 {{ title }}
                             </DialogTitle>
                             <p
                                 v-if="description"
-                                class="mt-2 max-w-[34rem] text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                class="mt-2 max-w-[34rem] text-sm/6 text-[var(--ui-ink-3)]"
                             >
                                 {{ description }}
                             </p>
@@ -105,7 +105,7 @@ function afterLeave(): void {
                                  the first field, not on its own close button. -->
                             <button
                                 type="button"
-                                class="absolute top-5 right-5 icon-button rounded-lg text-zinc-400 focus-ring transition hover:bg-zinc-900/[0.05] hover:text-zinc-800 sm:top-6 sm:right-6 dark:hover:bg-white/10 dark:hover:text-white"
+                                class="absolute top-5 right-5 icon-button rounded-lg text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] sm:top-6 sm:right-6"
                                 @click="$emit('close')"
                             >
                                 <span class="sr-only">Fechar</span>

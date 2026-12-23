@@ -161,12 +161,12 @@ const label = computed(
                                 </span>
 
                                 <DialogTitle
-                                    class="mt-5 text-lg font-semibold text-zinc-950 dark:text-white"
+                                    class="mt-5 text-lg font-semibold text-[var(--ui-ink)]"
                                 >
                                     A sua sessão está a terminar
                                 </DialogTitle>
                                 <p
-                                    class="mt-2 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-2 text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     As sessões de trabalho têm uma duração fixa.
                                     Comece outra para continuar — nenhum

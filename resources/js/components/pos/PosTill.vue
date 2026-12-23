@@ -382,20 +382,20 @@ const paymentLines = computed(() => cart.salePayloadLines());
         <!-- Below lg the sale lives behind this bar, always one thumb away. -->
         <div
             v-if="!isDesktop"
-            class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900/[0.07] bg-stone-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6 dark:border-white/10 dark:bg-zinc-950/95"
+            class="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--ui-line)] bg-[var(--ui-head)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6"
         >
             <div class="mx-auto flex max-w-[120rem] items-center gap-3">
                 <div class="min-w-0 flex-1">
-                    <p class="numeric text-xs text-zinc-600 dark:text-zinc-400">
+                    <p class="numeric text-xs text-[var(--ui-ink-2)]">
                         {{ cart.unitCount.value }}
                         {{ cart.unitCount.value === 1 ? 'artigo' : 'artigos' }}
                     </p>
                     <p
-                        class="truncate numeric text-lg/6 font-semibold text-zinc-950 dark:text-white"
+                        class="truncate numeric text-lg/6 font-semibold text-[var(--ui-ink)]"
                     >
                         {{ formatMinor(cart.totals.value.grossMinor)
                         }}<span
-                            class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                            class="ms-1 text-xs font-normal text-[var(--ui-ink-3)]"
                             >{{ suffix }}</span
                         >
                     </p>
@@ -451,14 +451,14 @@ const paymentLines = computed(() => cart.salePayloadLines());
                                     class="flex shrink-0 items-center justify-between gap-3 px-4 pt-3 pb-1 sm:px-5"
                                 >
                                     <DialogTitle
-                                        class="text-[1.625rem] leading-[1.12] display text-zinc-950 dark:text-white"
+                                        class="text-[1.625rem] leading-[1.12] display text-[var(--ui-ink)]"
                                     >
                                         Venda
                                     </DialogTitle>
                                     <button
                                         ref="sheetClose"
                                         type="button"
-                                        class="icon-button rounded-full text-zinc-500 focus-ring hover:bg-zinc-900/[0.05] hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                                        class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
                                         @click="sheetOpen = false"
                                     >
                                         <span class="sr-only">Fechar</span>

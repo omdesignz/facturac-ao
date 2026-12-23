@@ -140,7 +140,7 @@ async function remove(passkey: Passkey): Promise<void> {
 <template>
     <section class="overflow-clip rounded-2xl surface">
         <div
-            class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+            class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
         >
             <div class="flex gap-4">
                 <span
@@ -149,12 +149,8 @@ async function remove(passkey: Passkey): Promise<void> {
                     <Fingerprint class="size-5" aria-hidden="true" />
                 </span>
                 <div>
-                    <h2 class="font-semibold text-zinc-950 dark:text-white">
-                        Passkeys
-                    </h2>
-                    <p
-                        class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
+                    <h2 class="font-semibold text-[var(--ui-ink)]">Passkeys</h2>
+                    <p class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]">
                         Entre com a impressão digital, o rosto ou o PIN do
                         aparelho, sem escrever a palavra-passe. A chave nunca
                         sai do seu dispositivo, por isso não há nada que possa
@@ -184,7 +180,7 @@ async function remove(passkey: Passkey): Promise<void> {
             <ul
                 v-if="props.passkeys.length > 0"
                 role="list"
-                class="divide-y divide-zinc-100 px-6 dark:divide-white/10"
+                class="divide-y divide-[var(--ui-line)] px-6"
             >
                 <li
                     v-for="passkey in props.passkeys"
@@ -193,13 +189,11 @@ async function remove(passkey: Passkey): Promise<void> {
                 >
                     <div class="min-w-0">
                         <p
-                            class="truncate text-sm font-semibold text-zinc-900 dark:text-white"
+                            class="truncate text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             {{ passkey.name }}
                         </p>
-                        <p
-                            class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-0.5 text-xs text-[var(--ui-ink-3)]">
                             Criada a {{ formatDate(passkey.created_at) }} ·
                             Última utilização:
                             {{ formatDate(passkey.last_used_at) }}
@@ -258,7 +252,7 @@ async function remove(passkey: Passkey): Promise<void> {
                 </div>
                 <p
                     id="passkey-name-hint"
-                    class="mt-2 text-xs text-zinc-500 dark:text-zinc-400"
+                    class="mt-2 text-xs text-[var(--ui-ink-3)]"
                 >
                     Deixe em branco para usar “{{ suggestedName }}”.
                 </p>

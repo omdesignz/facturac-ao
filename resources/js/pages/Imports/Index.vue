@@ -373,7 +373,7 @@ function historyUrl(publicId: string): string {
                                         {{ step.id }}
                                     </span>
                                     <span
-                                        class="text-sm font-medium text-zinc-950 dark:text-white"
+                                        class="text-sm font-medium text-[var(--ui-ink)]"
                                         >{{ step.name }}</span
                                     >
                                 </div>
@@ -387,20 +387,20 @@ function historyUrl(publicId: string): string {
                                         >{{ step.id }}</span
                                     >
                                     <span
-                                        class="text-sm font-medium text-zinc-950 dark:text-white"
+                                        class="text-sm font-medium text-[var(--ui-ink)]"
                                         >{{ step.name }}</span
                                     >
                                 </div>
                                 <div
                                     v-else
-                                    class="flex flex-col border-l-4 border-zinc-200 py-2 pl-4 md:border-t-4 md:border-l-0 md:pt-4 md:pb-0 md:pl-0 dark:border-white/10"
+                                    class="flex flex-col border-l-4 border-[var(--ui-line)] py-2 pl-4 md:border-t-4 md:border-l-0 md:pt-4 md:pb-0 md:pl-0"
                                 >
                                     <span
-                                        class="text-sm font-medium text-zinc-400 dark:text-zinc-500"
+                                        class="text-sm font-medium text-[var(--ui-ink-3)]"
                                         >{{ step.id }}</span
                                     >
                                     <span
-                                        class="text-sm font-medium text-zinc-600 dark:text-zinc-400"
+                                        class="text-sm font-medium text-[var(--ui-ink-2)]"
                                         >{{ step.name }}</span
                                     >
                                 </div>
@@ -419,7 +419,7 @@ function historyUrl(publicId: string): string {
                             aria-labelledby="selected-import-heading"
                         >
                             <div
-                                class="flex flex-col gap-4 border-b border-zinc-200 px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7 dark:border-white/10"
+                                class="flex flex-col gap-4 border-b border-[var(--ui-line)] px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7"
                             >
                                 <div class="min-w-0">
                                     <div
@@ -427,7 +427,7 @@ function historyUrl(publicId: string): string {
                                     >
                                         <h2
                                             id="selected-import-heading"
-                                            class="truncate text-base font-semibold text-zinc-950 dark:text-white"
+                                            class="truncate text-base font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ selected.original_name }}
                                         </h2>
@@ -440,7 +440,7 @@ function historyUrl(publicId: string): string {
                                         />
                                     </div>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         {{ selected.type_label }} ·
                                         {{ selected.source_label }} ·
@@ -469,7 +469,7 @@ function historyUrl(publicId: string): string {
                             </div>
 
                             <dl
-                                class="grid divide-y divide-zinc-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-white/5"
+                                class="grid divide-y divide-[var(--ui-line)] sm:grid-cols-4 sm:divide-x sm:divide-y-0"
                             >
                                 <div class="px-5 py-4 sm:px-6">
                                     <dt
@@ -478,7 +478,7 @@ function historyUrl(publicId: string): string {
                                         Linhas
                                     </dt>
                                     <dd
-                                        class="mt-1 text-xl font-semibold text-zinc-950 dark:text-white"
+                                        class="mt-1 text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{
                                             selected.total_rows.toLocaleString(
@@ -510,7 +510,7 @@ function historyUrl(publicId: string): string {
                                         :class="
                                             selected.invalid_rows > 0
                                                 ? 'text-[var(--ui-critical)]'
-                                                : 'text-zinc-950 dark:text-white'
+                                                : 'text-[var(--ui-ink)]'
                                         "
                                     >
                                         {{ selected.invalid_rows }}
@@ -523,7 +523,7 @@ function historyUrl(publicId: string): string {
                                         Importadas
                                     </dt>
                                     <dd
-                                        class="mt-1 text-xl font-semibold text-zinc-950 dark:text-white"
+                                        class="mt-1 text-xl font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ selected.imported_rows }}
                                     </dd>
@@ -531,10 +531,10 @@ function historyUrl(publicId: string): string {
                             </dl>
 
                             <div
-                                class="border-t border-zinc-100 px-5 py-4 sm:px-7 dark:border-white/5"
+                                class="border-t border-[var(--ui-line)] px-5 py-4 sm:px-7"
                             >
                                 <div
-                                    class="grid gap-3 text-xs text-zinc-500 sm:grid-cols-2 dark:text-zinc-400"
+                                    class="grid gap-3 text-xs text-[var(--ui-ink-3)] sm:grid-cols-2"
                                 >
                                     <p class="truncate">
                                         <span class="font-semibold"
@@ -643,12 +643,12 @@ function historyUrl(publicId: string): string {
                                     </p>
                                     <h2
                                         id="mapping-heading"
-                                        class="mt-1 text-lg font-semibold text-zinc-950 dark:text-white"
+                                        class="mt-1 text-lg font-semibold text-[var(--ui-ink)]"
                                     >
                                         Diga-nos o que significa cada coluna
                                     </h2>
                                     <p
-                                        class="mt-1 max-w-2xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 max-w-2xl text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         As sugestões foram feitas pelos nomes
                                         dos cabeçalhos. Confirme antes de
@@ -668,12 +668,12 @@ function historyUrl(publicId: string): string {
                                 <div
                                     v-for="field in selected.mapping_fields"
                                     :key="field.key"
-                                    class="grid gap-2 rounded-xl border border-zinc-200 p-4 sm:grid-cols-[minmax(12rem,0.9fr)_minmax(14rem,1.1fr)] sm:items-center dark:border-white/10"
+                                    class="grid gap-2 rounded-xl border border-[var(--ui-line)] p-4 sm:grid-cols-[minmax(12rem,0.9fr)_minmax(14rem,1.1fr)] sm:items-center"
                                 >
                                     <div>
                                         <label
                                             :for="`mapping-${field.key}`"
-                                            class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                            class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ field.label }}
                                             <span
@@ -683,7 +683,7 @@ function historyUrl(publicId: string): string {
                                             >
                                         </label>
                                         <p
-                                            class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                            class="mt-0.5 text-xs text-[var(--ui-ink-3)]"
                                         >
                                             Exemplo: {{ field.example }}
                                         </p>
@@ -725,9 +725,7 @@ function historyUrl(publicId: string): string {
                                 <div
                                     class="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between"
                                 >
-                                    <p
-                                        class="text-xs/5 text-zinc-500 dark:text-zinc-400"
-                                    >
+                                    <p class="text-xs/5 text-[var(--ui-ink-3)]">
                                         Validar não cria nem altera clientes ou
                                         artigos.
                                     </p>
@@ -761,12 +759,12 @@ function historyUrl(publicId: string): string {
                             aria-labelledby="preview-heading"
                         >
                             <div
-                                class="flex flex-col gap-2 border-b border-zinc-200 px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7 dark:border-white/10"
+                                class="flex flex-col gap-2 border-b border-[var(--ui-line)] px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-7"
                             >
                                 <div>
                                     <h2
                                         id="preview-heading"
-                                        class="text-base font-semibold text-zinc-950 dark:text-white"
+                                        class="text-base font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{
                                             invalidRowsVisible.length > 0
@@ -775,7 +773,7 @@ function historyUrl(publicId: string): string {
                                         }}
                                     </h2>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                     >
                                         Mostramos até
                                         {{ selected.visible_row_limit }} linhas;
@@ -822,14 +820,14 @@ function historyUrl(publicId: string): string {
                                             >
                                                 <tr>
                                                     <td
-                                                        class="text-sm font-semibold whitespace-nowrap text-zinc-900 dark:text-white"
+                                                        class="text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                                     >
                                                         {{ row.row_number }}
                                                     </td>
                                                     <td
                                                         v-for="header in selected.headers"
                                                         :key="header"
-                                                        class="max-w-72 truncate text-sm whitespace-nowrap text-zinc-600 dark:text-zinc-300"
+                                                        class="max-w-72 truncate text-sm whitespace-nowrap text-[var(--ui-ink-2)]"
                                                         :title="
                                                             row.source_values[
                                                                 header
@@ -1044,14 +1042,14 @@ function historyUrl(publicId: string): string {
                                 </div>
                                 <h2
                                     id="privacy-heading"
-                                    class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     Controlos de privacidade
                                 </h2>
                             </div>
                             <ul
                                 role="list"
-                                class="mt-4 space-y-3 text-sm/6 text-zinc-600 dark:text-zinc-300"
+                                class="mt-4 space-y-3 text-sm/6 text-[var(--ui-ink-2)]"
                             >
                                 <li class="flex gap-2.5">
                                     <Check
@@ -1104,7 +1102,7 @@ function historyUrl(publicId: string): string {
                                     Escolha a origem e o ficheiro
                                 </h2>
                                 <p
-                                    class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Use o nosso modelo para reduzir correcções.
                                 </p>
@@ -1126,7 +1124,7 @@ function historyUrl(publicId: string): string {
                             <div class="grid gap-4 sm:grid-cols-2">
                                 <label class="block">
                                     <span
-                                        class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >O que vai importar?</span
                                     >
                                     <SelectInput
@@ -1138,7 +1136,7 @@ function historyUrl(publicId: string): string {
                                 </label>
                                 <label class="block">
                                     <span
-                                        class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >De onde vem?</span
                                     >
                                     <SelectInput
@@ -1180,7 +1178,7 @@ function historyUrl(publicId: string): string {
                                 class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
                             >
                                 <p
-                                    class="flex items-start gap-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                    class="flex items-start gap-2 text-xs/5 text-[var(--ui-ink-3)]"
                                 >
                                     <LockKeyhole
                                         class="mt-0.5 size-3.5 shrink-0"
@@ -1218,7 +1216,7 @@ function historyUrl(publicId: string): string {
                         aria-labelledby="history-heading"
                     >
                         <div
-                            class="flex items-center justify-between border-b border-zinc-200 px-5 py-5 sm:px-6 dark:border-white/10"
+                            class="flex items-center justify-between border-b border-[var(--ui-line)] px-5 py-5 sm:px-6"
                         >
                             <div>
                                 <h2
@@ -1229,7 +1227,7 @@ function historyUrl(publicId: string): string {
                                 </h2>
                             </div>
                             <History
-                                class="size-5 text-zinc-400"
+                                class="size-5 text-[var(--ui-ink-3)]"
                                 aria-hidden="true"
                             />
                         </div>
@@ -1237,7 +1235,7 @@ function historyUrl(publicId: string): string {
                         <ul
                             v-if="imports.length > 0"
                             role="list"
-                            class="divide-y divide-zinc-100 dark:divide-white/5"
+                            class="divide-y divide-[var(--ui-line)]"
                         >
                             <li
                                 v-for="dataImport in imports"
@@ -1247,10 +1245,10 @@ function historyUrl(publicId: string): string {
                                     data-nav-row
                                     :href="historyUrl(dataImport.public_id)"
                                     preserve-scroll
-                                    class="group flex items-start gap-3 px-5 py-4 transition hover:bg-zinc-50 sm:px-6 dark:hover:bg-white/[0.03]"
+                                    class="group flex items-start gap-3 px-5 py-4 transition hover:bg-[var(--ui-wash)] sm:px-6"
                                 >
                                     <div
-                                        class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
+                                        class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
                                     >
                                         <Users
                                             v-if="
@@ -1270,12 +1268,12 @@ function historyUrl(publicId: string): string {
                                             class="flex items-start justify-between gap-3"
                                         >
                                             <p
-                                                class="truncate text-sm font-semibold text-zinc-900 dark:text-white"
+                                                class="truncate text-sm font-semibold text-[var(--ui-ink)]"
                                             >
                                                 {{ dataImport.original_name }}
                                             </p>
                                             <ArrowRight
-                                                class="mt-0.5 size-4 shrink-0 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:text-zinc-600 dark:group-hover:text-accent-400"
+                                                class="mt-0.5 size-4 shrink-0 text-[var(--ui-ink-3)] transition group-hover:translate-x-0.5 group-hover:text-brand-600 dark:group-hover:text-accent-400"
                                                 aria-hidden="true"
                                             />
                                         </div>
@@ -1287,7 +1285,7 @@ function historyUrl(publicId: string): string {
                                                 :tone="dataImport.status_tone"
                                             />
                                             <span
-                                                class="text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="text-xs text-[var(--ui-ink-3)]"
                                             >
                                                 {{ dataImport.total_rows }}
                                                 linhas
@@ -1324,12 +1322,12 @@ function historyUrl(publicId: string): string {
                             <div>
                                 <h2
                                     id="saft-heading"
-                                    class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
                                 >
                                     SAF-T (AO) terá um fluxo dedicado
                                 </h2>
                                 <p
-                                    class="mt-1 max-w-3xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 max-w-3xl text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Um SAF-T não é uma folha de cálculo
                                     qualquer. Estamos a preparar a validação do

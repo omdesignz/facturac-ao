@@ -19,25 +19,23 @@ const headline = computed(() => assistantHeadline(props.result));
 </script>
 <template>
     <article class="rounded-lg bg-[var(--ui-wash)] p-5">
-        <h2 class="font-semibold text-zinc-950 dark:text-white">
-            Factos consultados
-        </h2>
+        <h2 class="font-semibold text-[var(--ui-ink)]">Factos consultados</h2>
         <template v-if="headline.length > 0">
             <div class="mt-3 space-y-2">
                 <p
                     v-for="(line, index) in headline"
                     :key="index"
-                    class="text-base break-words whitespace-pre-wrap text-zinc-950 [unicode-bidi:plaintext] dark:text-white"
+                    class="text-base break-words whitespace-pre-wrap text-[var(--ui-ink)] [unicode-bidi:plaintext]"
                 >
                     {{ line }}
                 </p>
             </div>
-            <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <p class="mt-2 text-xs text-[var(--ui-ink-3)]">
                 {{ lines[1] }}
             </p>
             <details class="mt-4 text-sm">
                 <summary
-                    class="-my-2 cursor-pointer rounded py-2 text-zinc-600 focus-ring select-none dark:text-zinc-400"
+                    class="-my-2 cursor-pointer rounded py-2 text-[var(--ui-ink-2)] focus-ring select-none"
                 >
                     Ver detalhe
                 </summary>
@@ -61,7 +59,7 @@ const headline = computed(() => assistantHeadline(props.result));
                 {{ line }}
             </li>
         </ul>
-        <p class="mt-4 text-xs break-all text-zinc-500 dark:text-zinc-400">
+        <p class="mt-4 text-xs break-all text-[var(--ui-ink-3)]">
             Fonte: {{ result.tool }} · {{ result.result_id }} ·
             {{ assistantTimestamp(result.read_at) }}
         </p>

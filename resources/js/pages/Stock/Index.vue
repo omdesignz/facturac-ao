@@ -264,7 +264,7 @@ function isInbound(quantity: string): boolean {
                     class="overflow-hidden rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
                 >
                     <div
-                        class="flex flex-col gap-3 border-b border-zinc-900/[0.07] p-4 sm:flex-row sm:items-center dark:border-white/10"
+                        class="flex flex-col gap-3 border-b border-[var(--ui-line)] p-4 sm:flex-row sm:items-center"
                     >
                         <label class="field-adorned w-full sm:max-w-xs">
                             <span class="sr-only">Procurar artigo</span>
@@ -288,7 +288,7 @@ function isInbound(quantity: string): boolean {
                         </div>
 
                         <label
-                            class="flex items-center gap-2 text-sm text-zinc-700 sm:ms-auto dark:text-zinc-300"
+                            class="flex items-center gap-2 text-sm text-[var(--ui-ink-2)] sm:ms-auto"
                         >
                             <input
                                 v-model="lowOnly"
@@ -332,18 +332,16 @@ function isInbound(quantity: string): boolean {
                             </template>
                             <tr v-for="level in levels" :key="level.id">
                                 <td>
-                                    <p
-                                        class="font-medium text-zinc-950 dark:text-white"
-                                    >
+                                    <p class="font-medium text-[var(--ui-ink)]">
                                         {{ level.name }}
                                     </p>
                                     <p
-                                        class="numeric text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="numeric text-xs text-[var(--ui-ink-3)]"
                                     >
                                         {{ level.code }}
                                     </p>
                                 </td>
-                                <td class="text-zinc-600 dark:text-zinc-400">
+                                <td class="text-[var(--ui-ink-2)]">
                                     {{ level.establishment }}
                                 </td>
                                 <td class="text-right">
@@ -353,30 +351,30 @@ function isInbound(quantity: string): boolean {
                                                 ? 'text-[var(--ui-critical)]'
                                                 : level.below_reorder
                                                   ? 'text-[var(--ui-warning)]'
-                                                  : 'text-zinc-950 dark:text-white',
+                                                  : 'text-[var(--ui-ink)]',
                                             'numeric font-medium',
                                         ]"
                                     >
                                         {{ level.quantity }}
                                     </span>
                                     <span
-                                        class="ms-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="ms-1 text-xs text-[var(--ui-ink-3)]"
                                         >{{ level.unit_of_measure }}</span
                                     >
                                     <p
                                         v-if="level.reorder_level"
-                                        class="text-xs text-zinc-400 dark:text-zinc-500"
+                                        class="text-xs text-[var(--ui-ink-3)]"
                                     >
                                         mín. {{ level.reorder_level }}
                                     </p>
                                 </td>
                                 <td
-                                    class="hidden text-right numeric text-zinc-600 lg:table-cell dark:text-zinc-400"
+                                    class="hidden text-right numeric text-[var(--ui-ink-2)] lg:table-cell"
                                 >
                                     {{ money(level.average_cost_minor) }}
                                 </td>
                                 <td
-                                    class="text-right numeric font-medium text-zinc-950 dark:text-white"
+                                    class="text-right numeric font-medium text-[var(--ui-ink)]"
                                 >
                                     {{ money(level.value_minor) }}
                                 </td>
@@ -388,17 +386,11 @@ function isInbound(quantity: string): boolean {
                 <section
                     class="overflow-hidden rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
                 >
-                    <header
-                        class="border-b border-zinc-900/[0.07] p-4 dark:border-white/10"
-                    >
-                        <h2
-                            class="text-sm font-semibold text-zinc-950 dark:text-white"
-                        >
+                    <header class="border-b border-[var(--ui-line)] p-4">
+                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Últimos movimentos
                         </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
                             Cada entrada e saída, incluindo as automáticas dos
                             documentos emitidos.
                         </p>
@@ -412,10 +404,7 @@ function isInbound(quantity: string): boolean {
                         description="Cada entrada e saída aparece aqui, incluindo as dos documentos emitidos."
                     />
 
-                    <ul
-                        v-else
-                        class="divide-y divide-zinc-900/[0.06] dark:divide-white/10"
-                    >
+                    <ul v-else class="divide-y divide-[var(--ui-line)]">
                         <li
                             v-for="movement in movements"
                             :key="movement.public_id"
@@ -437,23 +426,21 @@ function isInbound(quantity: string): boolean {
                             />
 
                             <span
-                                class="numeric font-medium text-zinc-950 dark:text-white"
+                                class="numeric font-medium text-[var(--ui-ink)]"
                             >
                                 {{ movement.quantity }}
                             </span>
 
                             <span
-                                class="min-w-0 flex-1 truncate text-zinc-700 dark:text-zinc-300"
+                                class="min-w-0 flex-1 truncate text-[var(--ui-ink-2)]"
                             >
                                 {{ movement.item }}
-                                <span class="text-zinc-400 dark:text-zinc-500"
+                                <span class="text-[var(--ui-ink-3)]"
                                     >· {{ movement.establishment }}</span
                                 >
                             </span>
 
-                            <span
-                                class="text-xs text-zinc-500 dark:text-zinc-400"
-                            >
+                            <span class="text-xs text-[var(--ui-ink-3)]">
                                 {{ movement.type_label }}
                                 <span v-if="movement.reference"
                                     >· {{ movement.reference }}</span
@@ -461,14 +448,12 @@ function isInbound(quantity: string): boolean {
                             </span>
 
                             <span
-                                class="numeric text-xs text-zinc-400 dark:text-zinc-500"
+                                class="numeric text-xs text-[var(--ui-ink-3)]"
                             >
                                 saldo {{ movement.balance_after }}
                             </span>
 
-                            <span
-                                class="text-xs text-zinc-400 dark:text-zinc-500"
-                            >
+                            <span class="text-xs text-[var(--ui-ink-3)]">
                                 {{ formatDate(movement.moved_at) }}
                             </span>
                         </li>

@@ -133,10 +133,10 @@ function submit(): void {
 
             <div v-if="!canSell" :class="[wellSection, 'flex gap-3 p-5']">
                 <LockKeyhole
-                    class="mt-0.5 size-5 shrink-0 text-zinc-500 dark:text-zinc-400"
+                    class="mt-0.5 size-5 shrink-0 text-[var(--ui-ink-3)]"
                     aria-hidden="true"
                 />
-                <p class="text-sm/6 text-zinc-700 dark:text-zinc-300">
+                <p class="text-sm/6 text-[var(--ui-ink-2)]">
                     O seu perfil permite consultar, não vender.
                 </p>
             </div>
@@ -175,9 +175,7 @@ function submit(): void {
                             : undefined
                     "
                 >
-                    <legend
-                        class="mb-3 eyebrow text-zinc-500 dark:text-zinc-400"
-                    >
+                    <legend class="mb-3 eyebrow text-[var(--ui-ink-3)]">
                         Escolha a caixa
                     </legend>
 
@@ -222,11 +220,11 @@ function submit(): void {
                                     ]"
                                 >
                                     <span
-                                        class="block font-semibold [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
+                                        class="block font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
                                         >{{ register.name }}</span
                                     >
                                     <span
-                                        class="mt-0.5 block text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+                                        class="mt-0.5 block text-sm [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
                                         >{{ register.establishment.name }}</span
                                     >
                                 </span>
@@ -250,13 +248,13 @@ function submit(): void {
                             </label>
                             <p
                                 v-if="stateOf(register) === 'no-series'"
-                                class="mt-1.5 ps-4 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                class="mt-1.5 ps-4 text-sm/6 text-[var(--ui-ink-2)]"
                             >
                                 Esta caixa não pode vender até a AGT atribuir
                                 uma série de Factura/Recibo.
                                 <Link
                                     :href="agtConnection.url()"
-                                    class="rounded font-semibold text-zinc-900 underline underline-offset-4 focus-ring dark:text-white"
+                                    class="rounded font-semibold text-[var(--ui-ink)] underline underline-offset-4 focus-ring"
                                     >Pedir ou sincronizar séries</Link
                                 >
                             </p>
@@ -273,7 +271,7 @@ function submit(): void {
                                 (register) => stateOf(register) === 'busy',
                             )
                         "
-                        class="mt-3 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                        class="mt-3 text-sm/6 text-[var(--ui-ink-2)]"
                         role="status"
                     >
                         Nenhuma caixa está livre neste momento.
@@ -307,14 +305,14 @@ function submit(): void {
                             "
                         />
                         <span
-                            class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
+                            class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                             >{{ currencyLabel(currencyCode) }}</span
                         >
                     </div>
                     <p
                         id="pos-opening-float-hint"
-                        class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
+                        class="mt-2 text-sm text-[var(--ui-ink-2)]"
                     >
                         O dinheiro que já está na gaveta ao abrir.
                     </p></FormField

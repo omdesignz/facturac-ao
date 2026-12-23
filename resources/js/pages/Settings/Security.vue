@@ -301,9 +301,7 @@ watch(
                     >
                         Segurança da conta
                     </h1>
-                    <p
-                        class="mt-3 max-w-2xl text-sm/6 text-zinc-600 dark:text-zinc-400"
-                    >
+                    <p class="mt-3 max-w-2xl text-sm/6 text-[var(--ui-ink-2)]">
                         Este ecrã exige confirmação recente da palavra-passe.
                         Segredos TOTP e códigos de recuperação nunca são
                         enviados para a AGT.
@@ -315,7 +313,7 @@ watch(
                     class="overflow-hidden rounded-2xl surface"
                 >
                     <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+                        class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
                     >
                         <div class="flex gap-4">
                             <span
@@ -324,13 +322,11 @@ watch(
                                 <Timer class="size-5" aria-hidden="true" />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Sessão de trabalho
                                 </h2>
                                 <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Cada sessão dura um tempo fixo, contado pelo
                                     servidor. Não é reiniciada por actualizar a
@@ -371,9 +367,7 @@ watch(
                             Guardar
                         </AppButton>
                     </div>
-                    <p
-                        class="px-6 pb-6 text-xs text-zinc-500 dark:text-zinc-400"
-                    >
+                    <p class="px-6 pb-6 text-xs text-[var(--ui-ink-3)]">
                         Guardar começa já uma sessão nova com a duração
                         escolhida.
                     </p>
@@ -381,7 +375,7 @@ watch(
 
                 <section class="overflow-hidden rounded-2xl surface">
                     <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+                        class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
                     >
                         <div class="flex gap-4">
                             <span
@@ -390,13 +384,11 @@ watch(
                                 <Bell class="size-5" aria-hidden="true" />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Notificações
                                 </h2>
                                 <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     O que quer saber, e por onde. Os acessos do
                                     suporte à sua conta chegam sempre — não é
@@ -418,13 +410,11 @@ watch(
                                 :key="topic.value"
                             >
                                 <td>
-                                    <p
-                                        class="font-medium text-zinc-950 dark:text-white"
-                                    >
+                                    <p class="font-medium text-[var(--ui-ink)]">
                                         {{ topic.label }}
                                     </p>
                                     <p
-                                        class="mt-0.5 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-xs/5 text-[var(--ui-ink-3)]"
                                     >
                                         {{ topic.description }}
                                     </p>
@@ -456,7 +446,7 @@ watch(
                     </div>
 
                     <div
-                        class="flex items-center justify-end border-t border-zinc-100 p-6 dark:border-white/10"
+                        class="flex items-center justify-end border-t border-[var(--ui-line)] p-6"
                     >
                         <AppButton
                             variant="ink"
@@ -475,7 +465,7 @@ watch(
 
                 <section class="overflow-hidden rounded-2xl surface">
                     <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+                        class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
                     >
                         <div class="flex gap-4">
                             <span
@@ -487,13 +477,11 @@ watch(
                                 />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Sessões abertas
                                 </h2>
                                 <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Onde a sua conta está aberta neste momento.
                                     Se não reconhecer um dispositivo, termine-o
@@ -504,14 +492,14 @@ watch(
                         <button
                             v-if="sessions.length > 1"
                             type="button"
-                            class="w-fit shrink-0 rounded-xl px-3.5 py-2 text-sm font-semibold text-zinc-700 ring-1 ring-zinc-300 focus-ring transition hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5"
+                            class="w-fit shrink-0 rounded-xl px-3.5 py-2 text-sm font-semibold text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line-strong)] focus-ring transition hover:bg-[var(--ui-wash)]"
                             @click="endOtherSessions"
                         >
                             Terminar as outras
                         </button>
                     </div>
 
-                    <ul class="divide-y divide-zinc-100 dark:divide-white/10">
+                    <ul class="divide-y divide-[var(--ui-line)]">
                         <li
                             v-for="session in sessions"
                             :key="session.id"
@@ -519,7 +507,7 @@ watch(
                         >
                             <div class="min-w-0">
                                 <p
-                                    class="flex flex-wrap items-center gap-2 text-sm font-medium text-zinc-950 dark:text-white"
+                                    class="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--ui-ink)]"
                                 >
                                     {{ session.browser }} no
                                     {{ session.platform }}
@@ -530,7 +518,7 @@ watch(
                                     />
                                 </p>
                                 <p
-                                    class="mt-1 numeric text-xs text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 numeric text-xs text-[var(--ui-ink-3)]"
                                 >
                                     {{
                                         session.ip_address ??
@@ -544,7 +532,7 @@ watch(
                             <button
                                 v-if="!session.is_current"
                                 type="button"
-                                class="icon-button shrink-0 text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                class="icon-button shrink-0 text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
                                 @click="endSession(session)"
                             >
                                 <span class="sr-only"
@@ -558,7 +546,7 @@ watch(
 
                     <p
                         v-if="sessions.length === 0"
-                        class="px-6 pb-6 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                        class="px-6 pb-6 text-sm/6 text-[var(--ui-ink-3)]"
                     >
                         Não há registo de sessões para mostrar.
                     </p>
@@ -568,7 +556,7 @@ watch(
 
                 <section class="overflow-hidden rounded-2xl surface">
                     <div
-                        class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+                        class="flex flex-col gap-5 border-b border-[var(--ui-line)] p-6 sm:flex-row sm:items-start sm:justify-between"
                     >
                         <div class="flex gap-4">
                             <span
@@ -577,13 +565,11 @@ watch(
                                 <Smartphone class="size-5" aria-hidden="true" />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Autenticação de dois factores
                                 </h2>
                                 <p
-                                    class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     Use qualquer aplicação compatível com TOTP.
                                     Para proprietários, administradores e
@@ -644,7 +630,7 @@ watch(
                         class="grid grid-cols-1 gap-8 p-6 lg:grid-cols-[13rem_minmax(0,1fr)]"
                     >
                         <div
-                            class="grid min-h-52 place-items-center rounded-2xl bg-white p-3 ring-1 ring-zinc-200 dark:ring-white/10"
+                            class="grid min-h-52 place-items-center rounded-2xl bg-white p-3 ring-1 ring-[var(--ui-line)]"
                         >
                             <LoaderCircle
                                 v-if="qrRequest.processing"
@@ -672,12 +658,12 @@ watch(
                                 Passo final
                             </p>
                             <h3
-                                class="mt-2 text-lg font-semibold text-zinc-950 dark:text-white"
+                                class="mt-2 text-lg font-semibold text-[var(--ui-ink)]"
                             >
                                 Leia o QR e confirme o código
                             </h3>
                             <ol
-                                class="mt-4 space-y-2 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                class="mt-4 space-y-2 text-sm/6 text-[var(--ui-ink-2)]"
                             >
                                 <li>
                                     1. Adicione uma nova conta na aplicação
@@ -733,7 +719,7 @@ watch(
                                 <button
                                     type="submit"
                                     :disabled="processing"
-                                    class="inline-flex items-center gap-2 text-sm font-semibold text-zinc-500 transition hover:text-rose-700 disabled:opacity-60 dark:text-zinc-400 dark:hover:text-rose-300"
+                                    class="inline-flex items-center gap-2 text-sm font-semibold text-[var(--ui-ink-3)] transition hover:text-rose-700 disabled:opacity-60 dark:hover:text-rose-300"
                                 >
                                     <ShieldOff
                                         class="size-4"
@@ -796,7 +782,7 @@ watch(
 
                         <div
                             v-if="recoveryCodeList.length > 0"
-                            class="mt-6 rounded-2xl bg-zinc-950 p-5 text-white ring-1 ring-zinc-800"
+                            class="dark mt-6 rounded-2xl bg-[#161616] p-5 text-white"
                         >
                             <div
                                 class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
@@ -805,7 +791,9 @@ watch(
                                     <h3 class="font-semibold">
                                         Códigos de recuperação
                                     </h3>
-                                    <p class="mt-1 text-xs/5 text-zinc-400">
+                                    <p
+                                        class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
+                                    >
                                         Guarde-os fora deste dispositivo. Cada
                                         código só funciona uma vez.
                                     </p>
@@ -834,7 +822,7 @@ watch(
                                 <code
                                     v-for="code in recoveryCodeList"
                                     :key="code"
-                                    class="rounded-lg bg-white/5 px-3 py-2 font-mono text-sm text-zinc-200"
+                                    class="rounded-lg bg-white/5 px-3 py-2 font-mono text-sm text-[var(--ui-ink-3)]"
                                     >{{ code }}</code
                                 >
                             </div>
@@ -861,12 +849,10 @@ watch(
                 </section>
 
                 <section class="rounded-2xl surface p-6">
-                    <h2 class="font-semibold text-zinc-950 dark:text-white">
+                    <h2 class="font-semibold text-[var(--ui-ink)]">
                         Para emitir documentos
                     </h2>
-                    <p
-                        class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
+                    <p class="mt-1 max-w-xl text-sm/6 text-[var(--ui-ink-3)]">
                         Vale para toda a empresa: facturas, recibos, notas,
                         guias e vendas no ponto de venda, na web e no telemóvel.
                         A palavra-passe continua a ser pedida antes de emitir.
@@ -909,18 +895,16 @@ watch(
                     >
                         <div class="flex gap-4">
                             <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-zinc-100 dark:bg-white/5"
+                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)]"
                             >
                                 <GoogleMark />
                             </span>
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Conta Google
                                 </h2>
                                 <p
-                                    class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
                                 >
                                     {{
                                         socialConnections.google

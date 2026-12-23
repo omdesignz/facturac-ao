@@ -362,7 +362,7 @@ function abbreviate(value: string | null): string {
                                     >
                                         <td>
                                             <p
-                                                class="text-sm font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
+                                                class="text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
                                             >
                                                 {{ submission.document_no }}
                                             </p>
@@ -405,7 +405,7 @@ function abbreviate(value: string | null): string {
                                             />
                                         </td>
                                         <td
-                                            class="hidden text-right numeric text-sm font-semibold whitespace-nowrap text-zinc-900 sm:table-cell dark:text-white"
+                                            class="hidden text-right numeric text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)] sm:table-cell"
                                         >
                                             {{
                                                 formatMoney(
@@ -538,7 +538,7 @@ function abbreviate(value: string | null): string {
                                 aria-hidden="true"
                             />
                             <h2
-                                class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
                             >
                                 Linha temporal fiscal
                             </h2>
@@ -556,7 +556,7 @@ function abbreviate(value: string | null): string {
                                     v-if="
                                         eventIndex < selected.events.length - 1
                                     "
-                                    class="absolute top-6 left-2.5 h-full w-px bg-zinc-200 dark:bg-white/10"
+                                    class="absolute top-6 left-2.5 h-full w-px bg-[var(--ui-line-strong)]"
                                     aria-hidden="true"
                                 />
                                 <span
@@ -568,22 +568,19 @@ function abbreviate(value: string | null): string {
                                 </span>
                                 <div class="min-w-0">
                                     <p
-                                        class="text-sm font-semibold text-zinc-900 dark:text-white"
+                                        class="text-sm font-semibold text-[var(--ui-ink)]"
                                     >
                                         {{ event.label }}
                                     </p>
                                     <p
-                                        class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="mt-0.5 text-xs text-[var(--ui-ink-3)]"
                                     >
                                         {{ formatDate(event.occurred_at) }}
                                     </p>
                                 </div>
                             </li>
                         </ol>
-                        <p
-                            v-else
-                            class="mt-4 text-sm text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p v-else class="mt-4 text-sm text-[var(--ui-ink-3)]">
                             A primeira evidência será apresentada após a
                             emissão.
                         </p>
@@ -596,14 +593,14 @@ function abbreviate(value: string | null): string {
                                 aria-hidden="true"
                             />
                             <h2
-                                class="text-sm font-semibold text-zinc-950 dark:text-white"
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
                             >
                                 Últimas comunicações
                             </h2>
                         </div>
                         <ul
                             v-if="selected.attempts.length > 0"
-                            class="mt-4 divide-y divide-zinc-100 dark:divide-white/10"
+                            class="mt-4 divide-y divide-[var(--ui-line)]"
                         >
                             <li
                                 v-for="attempt in selected.attempts"
@@ -615,20 +612,20 @@ function abbreviate(value: string | null): string {
                                 >
                                     <div>
                                         <p
-                                            class="text-xs font-semibold text-zinc-900 dark:text-white"
+                                            class="text-xs font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ attempt.operation_label }} · #{{
                                                 attempt.attempt_number
                                             }}
                                         </p>
                                         <p
-                                            class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                            class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
                                         >
                                             {{ attempt.safe_message }}
                                         </p>
                                     </div>
                                     <span
-                                        class="font-mono text-xs text-zinc-500 dark:text-zinc-400"
+                                        class="font-mono text-xs text-[var(--ui-ink-3)]"
                                     >
                                         HTTP
                                         {{ attempt.http_status ?? '—' }}
@@ -642,44 +639,37 @@ function abbreviate(value: string | null): string {
                                 </p>
                             </li>
                         </ul>
-                        <p
-                            v-else
-                            class="mt-4 text-sm text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p v-else class="mt-4 text-sm text-[var(--ui-ink-3)]">
                             A entrega ainda não iniciou uma comunicação.
                         </p>
                     </section>
 
                     <section
-                        class="rounded-2xl bg-zinc-50 p-5 ring-1 ring-zinc-200 dark:bg-white/[0.03] dark:ring-white/10"
+                        class="rounded-2xl bg-[var(--ui-head)] p-5 ring-1 ring-[var(--ui-line)]"
                     >
                         <div class="flex items-center gap-2">
                             <Fingerprint
-                                class="size-4 text-zinc-500"
+                                class="size-4 text-[var(--ui-ink-3)]"
                                 aria-hidden="true"
                             />
-                            <h2
-                                class="eyebrow text-zinc-600 dark:text-zinc-300"
-                            >
+                            <h2 class="eyebrow text-[var(--ui-ink-2)]">
                                 Prova de integridade
                             </h2>
                         </div>
                         <dl
-                            class="mt-4 space-y-3 font-mono text-[0.65rem] text-zinc-500 dark:text-zinc-400"
+                            class="mt-4 space-y-3 font-mono text-[0.65rem] text-[var(--ui-ink-3)]"
                         >
                             <div>
                                 <dt>SUBMISSÃO</dt>
                                 <dd
-                                    class="mt-0.5 break-all text-zinc-800 dark:text-zinc-200"
+                                    class="mt-0.5 break-all text-[var(--ui-ink)]"
                                 >
                                     {{ selected.submission_uuid }}
                                 </dd>
                             </div>
                             <div>
                                 <dt>SHA-256 PEDIDO</dt>
-                                <dd
-                                    class="mt-0.5 text-zinc-800 dark:text-zinc-200"
-                                >
+                                <dd class="mt-0.5 text-[var(--ui-ink)]">
                                     {{
                                         abbreviate(selected.request_body_sha256)
                                     }}
@@ -687,9 +677,7 @@ function abbreviate(value: string | null): string {
                             </div>
                             <div v-if="selected.last_response_body_sha256">
                                 <dt>SHA-256 RESPOSTA</dt>
-                                <dd
-                                    class="mt-0.5 text-zinc-800 dark:text-zinc-200"
-                                >
+                                <dd class="mt-0.5 text-[var(--ui-ink)]">
                                     {{
                                         abbreviate(
                                             selected.last_response_body_sha256,
@@ -698,9 +686,7 @@ function abbreviate(value: string | null): string {
                                 </dd>
                             </div>
                         </dl>
-                        <p
-                            class="mt-4 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-4 text-xs/5 text-[var(--ui-ink-3)]">
                             Os bytes assinados permanecem cifrados e não são
                             enviados ao navegador.
                         </p>

@@ -30,16 +30,11 @@ defineProps<{
                 }}
             </caption>
             <thead>
-                <tr
-                    class="border-b border-zinc-900/[0.07] dark:border-white/10"
-                >
+                <tr class="border-b border-[var(--ui-line)]">
                     <slot name="head" />
                 </tr>
             </thead>
-            <tbody
-                :id="bodyId"
-                class="divide-y divide-zinc-900/[0.06] dark:divide-white/10"
-            >
+            <tbody :id="bodyId" class="divide-y divide-[var(--ui-line)]">
                 <slot />
             </tbody>
         </table>

@@ -519,7 +519,7 @@ const suggestionClasses =
                     aria-label="Processamento externo de perguntas"
                     :class="[wellClasses, 'space-y-4']"
                 >
-                    <h2 class="font-semibold text-zinc-950 dark:text-white">
+                    <h2 class="font-semibold text-[var(--ui-ink)]">
                         Antes de perguntar
                     </h2>
                     <AssistantPrivacyNotice
@@ -542,7 +542,7 @@ const suggestionClasses =
                     :class="wellClasses"
                 >
                     <summary
-                        class="-my-2 cursor-pointer rounded py-2 font-semibold text-zinc-950 focus-ring select-none dark:text-white"
+                        class="-my-2 cursor-pointer rounded py-2 font-semibold text-[var(--ui-ink)] focus-ring select-none"
                     >
                         Como funciona
                     </summary>
@@ -557,7 +557,7 @@ const suggestionClasses =
                 <form class="space-y-6" @submit.prevent="submit">
                     <div class="space-y-2">
                         <label
-                            class="block text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="block text-sm font-semibold text-[var(--ui-ink)]"
                             for="assistant-question"
                             >Pergunta</label
                         >
@@ -583,7 +583,7 @@ const suggestionClasses =
                         <p
                             v-if="showQuestionCount"
                             id="assistant-question-count"
-                            class="text-right numeric text-xs text-zinc-500 dark:text-zinc-400"
+                            class="text-right numeric text-xs text-[var(--ui-ink-3)]"
                         >
                             {{ http.question.length }} de
                             {{ QUESTION_MAX_LENGTH }}
@@ -636,7 +636,7 @@ const suggestionClasses =
                                         suggestionClasses,
                                         hasDocumentReference
                                             ? ''
-                                            : 'text-zinc-500 hover:text-zinc-500 dark:text-zinc-400 dark:hover:text-zinc-400',
+                                            : 'text-[var(--ui-ink-3)] hover:text-[var(--ui-ink-3)]',
                                     ]"
                                     @click="suggestDocumentStatus"
                                 >
@@ -647,7 +647,7 @@ const suggestionClasses =
                         <p
                             v-if="documentPrompt && !hasDocumentReference"
                             role="status"
-                            class="text-sm text-zinc-600 dark:text-zinc-400"
+                            class="text-sm text-[var(--ui-ink-2)]"
                         >
                             {{
                                 canAddReference
@@ -659,17 +659,16 @@ const suggestionClasses =
 
                     <div class="space-y-2">
                         <label
-                            class="block text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="block text-sm font-semibold text-[var(--ui-ink)]"
                             for="assistant-reference-search"
                             >Referências
-                            <span
-                                class="font-normal text-zinc-500 dark:text-zinc-400"
+                            <span class="font-normal text-[var(--ui-ink-3)]"
                                 >(opcional)</span
                             ></label
                         >
                         <p
                             id="assistant-reference-help"
-                            class="text-sm text-zinc-600 dark:text-zinc-400"
+                            class="text-sm text-[var(--ui-ink-2)]"
                         >
                             Escreva o nome de um cliente ou o número de um
                             documento e escolha até duas referências.
@@ -691,7 +690,7 @@ const suggestionClasses =
                                             ? UserRound
                                             : FileText
                                     "
-                                    class="size-4 shrink-0 text-zinc-400"
+                                    class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                                     aria-hidden="true"
                                 />
                                 <span class="truncate">{{
@@ -699,7 +698,7 @@ const suggestionClasses =
                                 }}</span>
                                 <button
                                     type="button"
-                                    class="relative grid size-6 shrink-0 place-items-center rounded-md text-zinc-500 focus-ring transition after:absolute after:-inset-2 after:content-[''] hover:bg-zinc-900/10 hover:text-zinc-950 dark:hover:bg-white/10 dark:hover:text-white"
+                                    class="relative grid size-6 shrink-0 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring transition after:absolute after:-inset-2 after:content-[''] hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink)]"
                                     @click="removeReference(reference)"
                                 >
                                     <span class="sr-only"
@@ -745,7 +744,7 @@ const suggestionClasses =
                             >
                                 <p
                                     v-if="isSearching"
-                                    class="flex items-center gap-2 px-2.5 py-2 text-sm text-zinc-500 dark:text-zinc-400"
+                                    class="flex items-center gap-2 px-2.5 py-2 text-sm text-[var(--ui-ink-3)]"
                                 >
                                     <LoaderCircle
                                         class="size-4 animate-spin-delayed"
@@ -755,7 +754,7 @@ const suggestionClasses =
                                 </p>
                                 <p
                                     v-else-if="visibleCandidates.length === 0"
-                                    class="px-2.5 py-2 text-sm text-zinc-500 dark:text-zinc-400"
+                                    class="px-2.5 py-2 text-sm text-[var(--ui-ink-3)]"
                                 >
                                     Nenhum cliente ou documento encontrado.
                                 </p>
@@ -778,9 +777,9 @@ const suggestionClasses =
                                         "
                                         :class="[
                                             index === activeCandidate
-                                                ? 'bg-zinc-100 dark:bg-white/5'
+                                                ? 'bg-[var(--ui-well)]'
                                                 : '',
-                                            'flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-white/5',
+                                            'flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-[var(--ui-wash)]',
                                         ]"
                                         @mousedown.prevent="
                                             addReference(candidate)
@@ -792,7 +791,7 @@ const suggestionClasses =
                                                     ? UserRound
                                                     : FileText
                                             "
-                                            class="size-4 shrink-0 text-zinc-400"
+                                            class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                                             aria-hidden="true"
                                         />
                                         <span class="min-w-0 flex-1">
@@ -801,7 +800,7 @@ const suggestionClasses =
                                                 >{{ candidate.label }}</span
                                             >
                                             <span
-                                                class="block truncate text-xs text-zinc-500 dark:text-zinc-400"
+                                                class="block truncate text-xs text-[var(--ui-ink-3)]"
                                                 >{{ candidate.hint }}</span
                                             >
                                         </span>
@@ -839,7 +838,7 @@ const suggestionClasses =
                         </button>
                         <p
                             v-if="!canAsk"
-                            class="text-sm text-zinc-600 dark:text-zinc-400"
+                            class="text-sm text-[var(--ui-ink-2)]"
                         >
                             {{
                                 providerState.available
@@ -898,17 +897,17 @@ const suggestionClasses =
                                 :result="result"
                                 :context="answer.context"
                             />
-                            <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                            <p class="text-xs text-[var(--ui-ink-3)]">
                                 Cada fonte representa uma consulta própria.
                             </p>
                             <details class="text-sm">
                                 <summary
-                                    class="-my-2 cursor-pointer rounded py-2 text-zinc-600 focus-ring select-none dark:text-zinc-400"
+                                    class="-my-2 cursor-pointer rounded py-2 text-[var(--ui-ink-2)] focus-ring select-none"
                                 >
                                     Detalhes técnicos
                                 </summary>
                                 <dl
-                                    class="mt-3 grid gap-x-4 gap-y-1 font-mono text-xs break-all text-zinc-600 sm:grid-cols-[auto_1fr] dark:text-zinc-400"
+                                    class="mt-3 grid gap-x-4 gap-y-1 font-mono text-xs break-all text-[var(--ui-ink-2)] sm:grid-cols-[auto_1fr]"
                                 >
                                     <dt>Pedido</dt>
                                     <dd>{{ answer.request_id }}</dd>

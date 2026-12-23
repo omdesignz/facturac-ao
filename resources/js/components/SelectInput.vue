@@ -520,12 +520,12 @@ const triggerClasses = computed(() =>
             <span
                 :class="[
                     'min-w-0 flex-1 truncate',
-                    selected ? '' : 'text-zinc-500 dark:text-zinc-400',
+                    selected ? '' : 'text-[var(--ui-ink-3)]',
                 ]"
                 >{{ selected ? selected.label : placeholder }}</span
             >
             <ChevronsUpDown
-                class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400"
+                class="size-4 shrink-0 text-[var(--ui-ink-3)]"
                 aria-hidden="true"
             />
         </button>
@@ -579,10 +579,8 @@ const triggerClasses = computed(() =>
                         :aria-selected="option.value === modelValue"
                         :aria-disabled="option.disabled ? 'true' : undefined"
                         :class="[
-                            'flex min-h-10 cursor-default items-start gap-2 menu-item py-2 text-zinc-900 select-none dark:text-white pointer-coarse:min-h-11',
-                            index === activeIndex
-                                ? 'bg-zinc-900/[0.06] dark:bg-white/10'
-                                : '',
+                            'flex min-h-10 cursor-default items-start gap-2 menu-item py-2 text-[var(--ui-ink)] select-none pointer-coarse:min-h-11',
+                            index === activeIndex ? 'bg-[var(--ui-well)]' : '',
                             option.disabled ? 'opacity-50' : '',
                         ]"
                         @click="choose(index)"
@@ -604,7 +602,7 @@ const triggerClasses = computed(() =>
                             >
                             <span
                                 v-if="option.hint"
-                                class="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400"
+                                class="mt-0.5 block text-xs text-[var(--ui-ink-3)]"
                                 >{{ option.hint }}</span
                             >
                         </span>
@@ -619,7 +617,7 @@ const triggerClasses = computed(() =>
                 <p
                     v-if="visible.length === 0"
                     role="status"
-                    class="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400"
+                    class="px-3 py-3 text-sm text-[var(--ui-ink-3)]"
                 >
                     Nenhum resultado
                 </p>

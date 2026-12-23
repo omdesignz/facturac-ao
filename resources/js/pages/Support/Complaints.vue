@@ -194,10 +194,10 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                     class="flex flex-col items-center gap-2 rounded-2xl surface px-4 py-16 text-center"
                 >
                     <ClipboardList
-                        class="size-8 text-zinc-300 dark:text-zinc-600"
+                        class="size-8 text-[var(--ui-ink-3)]"
                         aria-hidden="true"
                     />
-                    <p class="text-sm/6 text-zinc-500 dark:text-zinc-400">
+                    <p class="text-sm/6 text-[var(--ui-ink-3)]">
                         Nenhuma reclamação neste filtro.
                     </p>
                 </div>
@@ -210,7 +210,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                     >
                         <div class="flex flex-wrap items-center gap-3">
                             <span
-                                class="numeric text-sm font-semibold text-zinc-950 dark:text-white"
+                                class="numeric text-sm font-semibold text-[var(--ui-ink)]"
                             >
                                 {{ complaint.reference }}
                             </span>
@@ -225,7 +225,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                                 Fora do prazo
                             </span>
                             <span
-                                class="ms-auto text-xs text-zinc-500 dark:text-zinc-400"
+                                class="ms-auto text-xs text-[var(--ui-ink-3)]"
                             >
                                 Entrou {{ formatDate(complaint.created_at) }} ·
                                 resposta até
@@ -234,29 +234,29 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                         </div>
 
                         <p
-                            class="mt-3 text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="mt-3 text-sm font-semibold text-[var(--ui-ink)]"
                         >
                             {{ complaint.subject }}
                         </p>
-                        <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                        <p class="text-xs text-[var(--ui-ink-3)]">
                             {{ complaint.category_label }}
                         </p>
 
                         <p
-                            class="mt-3 text-sm/6 whitespace-pre-line text-zinc-700 dark:text-zinc-300"
+                            class="mt-3 text-sm/6 whitespace-pre-line text-[var(--ui-ink-2)]"
                         >
                             {{ complaint.body }}
                         </p>
 
                         <div
-                            class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400"
+                            class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ui-ink-3)]"
                         >
                             <span class="font-medium">{{
                                 complaint.contact_name
                             }}</span>
                             <a
                                 :href="`mailto:${complaint.contact_email}`"
-                                class="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white"
+                                class="inline-flex items-center gap-1.5 hover:text-[var(--ui-ink)]"
                             >
                                 <Mail class="size-3.5" aria-hidden="true" />
                                 {{ complaint.contact_email }}
@@ -264,7 +264,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                             <a
                                 v-if="complaint.contact_phone"
                                 :href="`tel:${complaint.contact_phone}`"
-                                class="inline-flex items-center gap-1.5 hover:text-zinc-950 dark:hover:text-white"
+                                class="inline-flex items-center gap-1.5 hover:text-[var(--ui-ink)]"
                             >
                                 <Phone class="size-3.5" aria-hidden="true" />
                                 {{ complaint.contact_phone }}
@@ -276,7 +276,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
 
                         <p
                             v-if="complaint.resolution"
-                            class="mt-4 rounded-xl bg-zinc-50 p-3 text-sm/6 whitespace-pre-line text-zinc-700 dark:bg-white/5 dark:text-zinc-300"
+                            class="mt-4 rounded-xl bg-[var(--ui-head)] p-3 text-sm/6 whitespace-pre-line text-[var(--ui-ink-2)]"
                         >
                             {{ complaint.resolution }}
                         </p>
@@ -304,7 +304,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                         :class="[
                             link.active
                                 ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
-                                : 'text-zinc-600 ring-1 ring-zinc-200 dark:text-zinc-400 dark:ring-white/10',
+                                : 'text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)]',
                             link.url === null
                                 ? 'pointer-events-none opacity-40'
                                 : '',
@@ -344,7 +344,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                         id="complaint-resolution"
                         v-model="form.resolution"
                         rows="5"
-                        class="w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset dark:bg-white/5 dark:text-white dark:ring-white/10"
+                        class="w-full rounded-xl border-0 bg-[var(--surface-raised)] px-3 py-2.5 text-sm text-[var(--ui-ink)] ring-1 ring-[var(--ui-line)] focus-ring ring-inset"
                     />
                 </FormField>
 
