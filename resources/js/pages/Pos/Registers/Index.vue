@@ -14,12 +14,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { focusFirstInvalid } from '@/lib/focus';
-import {
-    buttonOutline,
-    formatClock,
-    wellItem,
-    wellSection,
-} from '@/lib/pos-ui';
+import { buttonOutline, formatClock, wellSection } from '@/lib/pos-ui';
 import { index as establishmentsIndex } from '@/routes/establishments';
 import { show as posShow } from '@/routes/pos';
 import {
@@ -130,7 +125,7 @@ function canDelete(register: RegisterRow): boolean {
         <Head title="Caixas" />
 
         <div class="px-4 pt-6 pb-10 sm:px-6">
-            <div class="max-w-4xl space-y-6">
+            <div class="page-shell space-y-6">
                 <FlashBanner />
 
                 <PageHeader
@@ -195,11 +190,14 @@ function canDelete(register: RegisterRow): boolean {
                     </AppButton>
                 </EmptyState>
 
-                <ul v-if="registers.length > 0" class="grid gap-2.5">
+                <ul
+                    v-if="registers.length > 0"
+                    class="divide-y divide-[var(--ui-line)] overflow-hidden rounded-xl surface"
+                >
                     <li
                         v-for="register in registers"
                         :key="register.public_id"
-                        :class="[wellItem, 'p-4 sm:p-5']"
+                        class="px-5 py-4"
                     >
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
@@ -207,53 +205,41 @@ function canDelete(register: RegisterRow): boolean {
                                     class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
                                 >
                                     <span
-                                        class="font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
+                                        class="text-sm font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
                                         >{{ register.name }}</span
                                     >
                                     <StatusBadge
-                                        :label="
-                                            register.is_active
-                                                ? 'Activa'
-                                                : 'Inactiva'
-                                        "
-                                        :tone="
-                                            register.is_active
-                                                ? 'neutral'
-                                                : 'draft'
-                                        "
-                                    />
-                                    <StatusBadge
-                                        v-if="register.open_session"
-                                        label="Em uso"
-                                        tone="info"
+                                        v-if="!register.is_active"
+                                        label="Inactiva"
+                                        tone="draft"
                                     />
                                 </p>
                                 <p
-                                    class="mt-1 text-sm [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
+                                    class="mt-0.5 numeric text-[0.8125rem]/5 [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
                                 >
-                                    {{ register.establishment.name }}
-                                </p>
-                                <p
-                                    class="mt-1.5 numeric text-xs text-[var(--ui-ink-2)]"
-                                >
-                                    <template v-if="register.open_session">
-                                        Turno de
-                                        {{
-                                            register.open_session.opened_by_name
-                                        }}
-                                        desde
-                                        {{
-                                            formatClock(
-                                                register.open_session.opened_at,
-                                            )
-                                        }}
-                                        ·
-                                    </template>
-                                    {{ register.sessions_count }}
+                                    {{ register.establishment.name }},
                                     {{
                                         register.sessions_count === 1
-                                            ? 'turno'
-                                            : 'turnos'
+                                            ? '1 turno'
+                                            : `${register.sessions_count} turnos`
+                                    }}
+                                </p>
+                                <!-- The dot is the till someone is standing at. -->
+                                <p
+                                    v-if="register.open_session"
+                                    class="mt-1.5 flex items-center gap-2 numeric text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                                >
+                                    <span
+                                        class="size-1.5 shrink-0 rounded-full bg-accent-400"
+                                        aria-hidden="true"
+                                    />
+                                    Turno de
+                                    {{ register.open_session.opened_by_name }}
+                                    aberto desde as
+                                    {{
+                                        formatClock(
+                                            register.open_session.opened_at,
+                                        )
                                     }}
                                 </p>
                             </div>
@@ -264,7 +250,7 @@ function canDelete(register: RegisterRow): boolean {
                             >
                                 <button
                                     type="button"
-                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
+                                    class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
                                     @click="openEdit(register)"
                                 >
                                     <span class="sr-only"
@@ -275,7 +261,7 @@ function canDelete(register: RegisterRow): boolean {
                                 <button
                                     v-if="canDelete(register)"
                                     type="button"
-                                    class="icon-button rounded-full text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                    class="icon-button text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
                                     @click="remove(register)"
                                 >
                                     <span class="sr-only"

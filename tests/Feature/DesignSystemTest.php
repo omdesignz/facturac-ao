@@ -508,6 +508,17 @@ test('the quote and the transport guide are filled in on one sheet', function (s
         ->not->toContain('SupplierID');
 })->with(['Quotes/Form', 'TransportDocuments/Form']);
 
+test('company setup shows the invoice as it is typed and never writes an old value over it', function () {
+    $setup = (string) file_get_contents(resource_path('js/pages/Onboarding.vue'));
+
+    expect($setup)
+        ->toContain('<CompanyPaperPreview')
+        ->toContain('v-model="fields.legal_name"')
+        ->not->toMatch('/\s:value="\s*company\./')
+        ->and((string) file_get_contents(resource_path('js/pages/Agt/Connection/Show.vue')))
+        ->toMatch('/v-model="\s*accessFields\.product_id\s*"/');
+});
+
 test('company setup and imports draw their progress with the same line', function () {
     expect((string) file_get_contents(resource_path('js/components/CompanySetupProgress.vue')))->toContain('<StepLine')
         ->and((string) file_get_contents(resource_path('js/pages/Imports/Index.vue')))

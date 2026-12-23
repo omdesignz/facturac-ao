@@ -22,7 +22,7 @@ import {
     ShieldOff,
     TriangleAlert,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
@@ -202,6 +202,20 @@ function formatDate(value: string | null): string {
         timeZone: 'Africa/Luanda',
     }).format(new Date(value));
 }
+
+/*
+ * Bound, not just prefilled: a re-render would otherwise put the saved values
+ * back over what was typed when a save is refused.
+ */
+const accessFields = reactive({
+    product_id: props.connection.product_id ?? '',
+    product_version: props.connection.product_version ?? '',
+    software_validation_number:
+        props.connection.software_validation_number ?? '',
+    establishment_number: props.connection.establishment_number ?? '',
+    software_key_reference: props.connection.software_key_reference ?? '',
+    taxpayer_key_reference: props.connection.taxpayer_key_reference ?? '',
+});
 </script>
 
 <template>
@@ -564,7 +578,9 @@ function formatDate(value: string | null): string {
                                                 name="product_id"
                                                 type="text"
                                                 required
-                                                :value="connection.product_id"
+                                                v-model="
+                                                    accessFields.product_id
+                                                "
                                                 placeholder="facturac.ao"
                                                 class="block form-input"
                                         /></FormField>
@@ -578,8 +594,8 @@ function formatDate(value: string | null): string {
                                                 name="product_version"
                                                 type="text"
                                                 required
-                                                :value="
-                                                    connection.product_version
+                                                v-model="
+                                                    accessFields.product_version
                                                 "
                                                 placeholder="1.0.0"
                                                 class="block form-input font-mono"
@@ -596,8 +612,8 @@ function formatDate(value: string | null): string {
                                                 name="software_validation_number"
                                                 type="text"
                                                 required
-                                                :value="
-                                                    connection.software_validation_number
+                                                v-model="
+                                                    accessFields.software_validation_number
                                                 "
                                                 placeholder="Número atribuído ao software"
                                                 class="block form-input font-mono"
@@ -612,8 +628,8 @@ function formatDate(value: string | null): string {
                                                 name="establishment_number"
                                                 type="text"
                                                 required
-                                                :value="
-                                                    connection.establishment_number
+                                                v-model="
+                                                    accessFields.establishment_number
                                                 "
                                                 placeholder="Identificador da sede na AGT"
                                                 class="block form-input font-mono"
@@ -666,8 +682,8 @@ function formatDate(value: string | null): string {
                                                 name="software_key_reference"
                                                 type="text"
                                                 required
-                                                :value="
-                                                    connection.software_key_reference
+                                                v-model="
+                                                    accessFields.software_key_reference
                                                 "
                                                 placeholder="software/vap-hml"
                                                 class="mt-2 block form-input font-mono"
@@ -701,8 +717,8 @@ function formatDate(value: string | null): string {
                                                 name="taxpayer_key_reference"
                                                 type="text"
                                                 required
-                                                :value="
-                                                    connection.taxpayer_key_reference
+                                                v-model="
+                                                    accessFields.taxpayer_key_reference
                                                 "
                                                 placeholder="taxpayer/nif-hml"
                                                 class="mt-2 block form-input font-mono"

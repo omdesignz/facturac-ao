@@ -5,7 +5,6 @@ import {
     Check,
     CircleCheck,
     Download,
-    FileCode2,
     RefreshCw,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -112,6 +111,12 @@ function inspectPeriod(): void {
         { preserveState: true, replace: true, preserveScroll: true },
     );
 }
+
+/** What needs attention first; what passed after it, in the server's order. */
+const orderedChecks = computed(() => [
+    ...props.summary.readiness.filter((check) => !check.ready),
+    ...props.summary.readiness.filter((check) => check.ready),
+]);
 </script>
 
 <template>
@@ -139,16 +144,16 @@ function inspectPeriod(): void {
                 </header>
 
                 <section class="rounded-xl surface p-5 sm:p-6">
-                    <div class="flex items-start gap-3">
-                        <FileCode2
-                            class="mt-0.5 size-5 text-[var(--ui-ink-3)]"
-                            aria-hidden="true"
-                        />
+                    <div>
                         <div>
-                            <h2 class="font-semibold text-[var(--ui-ink)]">
+                            <h2
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
+                            >
                                 Preparar exportação
                             </h2>
-                            <p class="mt-1 text-sm text-[var(--ui-ink-3)]">
+                            <p
+                                class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                            >
                                 Um SAF-T pertence a um único exercício. Pode
                                 limitar o ficheiro a um estabelecimento.
                             </p>
@@ -209,10 +214,14 @@ function inspectPeriod(): void {
                             class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                         >
                             <div>
-                                <h2 class="font-semibold text-[var(--ui-ink)]">
+                                <h2
+                                    class="text-sm font-semibold text-[var(--ui-ink)]"
+                                >
                                     Verificações do ficheiro
                                 </h2>
-                                <p class="mt-1 text-sm text-[var(--ui-ink-3)]">
+                                <p
+                                    class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                >
                                     {{ summary.period.scope_label }} ·
                                     {{ displayDate(summary.period.from) }} a
                                     {{ displayDate(summary.period.to) }}
@@ -250,9 +259,10 @@ function inspectPeriod(): void {
 
                         <ul class="mt-5 divide-y divide-[var(--ui-line)]">
                             <li
-                                v-for="check in summary.readiness"
+                                v-for="check in orderedChecks"
                                 :key="check.key"
-                                class="flex gap-3 py-4 first:pt-0 last:pb-0"
+                                class="flex gap-3 first:pt-0 last:pb-0"
+                                :class="check.ready ? 'py-2.5' : 'py-4'"
                             >
                                 <span
                                     class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full"
@@ -282,7 +292,7 @@ function inspectPeriod(): void {
                                         {{ check.label }}
                                     </p>
                                     <p
-                                        class="mt-1 text-sm/6 text-[var(--ui-ink-3)]"
+                                        class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                                     >
                                         {{ check.detail }}
                                     </p>
@@ -292,10 +302,12 @@ function inspectPeriod(): void {
                     </article>
 
                     <aside class="h-fit rounded-xl surface p-5 sm:p-6">
-                        <h2 class="font-semibold text-[var(--ui-ink)]">
+                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
                             Ficheiro de facturação
                         </h2>
-                        <p class="mt-1 text-sm/6 text-[var(--ui-ink-3)]">
+                        <p
+                            class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                        >
                             Inclui os documentos emitidos no período, mesmo os
                             anulados. Rascunhos não fazem parte do ficheiro.
                         </p>
@@ -354,8 +366,12 @@ function inspectPeriod(): void {
                     </aside>
                 </section>
 
-                <section class="notice notice-info">
-                    <p class="font-semibold">Âmbito e obrigação de submissão</p>
+                <section
+                    class="max-w-4xl px-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                >
+                    <h2 class="font-semibold text-[var(--ui-ink-2)]">
+                        Âmbito e obrigação de submissão
+                    </h2>
                     <p class="mt-1">
                         Este ficheiro SAF-T de facturação (tipo F) inclui
                         facturas e notas, recibos e orçamentos enviados. As
