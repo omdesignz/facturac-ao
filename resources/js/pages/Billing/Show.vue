@@ -845,9 +845,9 @@ function submitCheckout(): void {
                                     class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
                                     aria-hidden="true"
                                 />
-                                Valor exacto do plano em AOA. Não guardamos PINs
-                                nem dados bancários; o método é escolhido na
-                                página segura da WiPay.
+                                O valor cobrado é o preço exacto do plano. Não
+                                guardamos PINs nem dados bancários; o método é
+                                escolhido na página segura da WiPay.
                             </div>
                         </div>
                     </aside>

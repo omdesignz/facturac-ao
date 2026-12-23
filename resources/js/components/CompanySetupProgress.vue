@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, CircleDashed } from '@lucide/vue';
+import { Check } from '@lucide/vue';
 import { computed } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import { onboarding } from '@/routes';
@@ -65,7 +65,7 @@ const nextLink = computed(() => {
 
 <template>
     <section
-        class="rounded-2xl surface p-5 sm:p-7"
+        class="rounded-xl surface p-5 sm:p-6"
         aria-labelledby="setup-heading"
     >
         <div class="flex flex-wrap items-start justify-between gap-4">
@@ -73,7 +73,10 @@ const nextLink = computed(() => {
                 <p class="eyebrow text-[var(--ui-ink-3)]">
                     Da empresa à primeira factura
                 </p>
-                <h2 id="setup-heading" class="mt-1 text-xl font-semibold">
+                <h2
+                    id="setup-heading"
+                    class="mt-1 text-lg font-semibold tracking-[-0.015em]"
+                >
                     {{
                         progress.ready_for_draft
                             ? 'Pode preparar a sua factura de teste'
@@ -91,30 +94,59 @@ const nextLink = computed(() => {
                 >Produção por autorizar</span
             >
         </div>
+        <!-- The gold dot is where you are: it moves along the line as steps close. -->
         <ol
-            class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
+            class="mt-6 grid gap-y-0 xl:grid-cols-5"
             aria-label="Progresso de configuração"
         >
             <li
-                v-for="item in progress.items"
+                v-for="(item, index) in progress.items"
                 :key="item.key"
                 :aria-current="
                     item.key === progress.next_step ? 'step' : undefined
                 "
-                class="flex gap-3"
+                class="relative flex gap-3 pb-5 last:pb-0 xl:block xl:pe-6 xl:pb-0"
             >
-                <component
-                    :is="item.done ? Check : CircleDashed"
-                    class="mt-0.5 size-5 shrink-0"
+                <span
+                    v-if="index < progress.items.length - 1"
+                    class="absolute start-[0.6875rem] top-6 bottom-0 w-px xl:start-6 xl:end-0 xl:top-[0.6875rem] xl:bottom-auto xl:h-px xl:w-auto"
                     :class="
                         item.done
-                            ? 'text-emerald-600'
-                            : 'text-[var(--ui-ink-3)]'
+                            ? 'bg-[var(--ui-ink)]'
+                            : 'bg-[var(--ui-line-strong)]'
                     "
                     aria-hidden="true"
                 />
-                <div>
-                    <p class="text-sm font-semibold">
+                <span
+                    class="relative grid size-6 shrink-0 place-items-center rounded-full"
+                    :class="
+                        item.done
+                            ? 'bg-[var(--ui-ink)] text-[var(--surface-raised)]'
+                            : item.key === progress.next_step
+                              ? 'bg-[#161616] dark:ring-1 dark:ring-white/15'
+                              : 'bg-[var(--surface-raised)] shadow-[inset_0_0_0_1.5px_var(--ui-line-strong)]'
+                    "
+                    aria-hidden="true"
+                >
+                    <Check
+                        v-if="item.done"
+                        class="size-3.5"
+                        :stroke-width="2.6"
+                    />
+                    <span
+                        v-else-if="item.key === progress.next_step"
+                        class="size-2 rounded-full bg-accent-400"
+                    />
+                </span>
+                <div class="xl:mt-3">
+                    <p
+                        class="text-[0.8125rem] font-semibold"
+                        :class="
+                            item.done || item.key === progress.next_step
+                                ? 'text-[var(--ui-ink)]'
+                                : 'text-[var(--ui-ink-2)]'
+                        "
+                    >
                         {{ item.label
                         }}<span class="sr-only">{{
                             item.done ? ': concluído' : ': por concluir'

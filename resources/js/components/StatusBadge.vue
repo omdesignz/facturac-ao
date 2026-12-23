@@ -81,7 +81,7 @@ const marks: Partial<Record<StatusTone, Component>> = {
             quiet && quietStyles[tone]
                 ? quietStyles[tone]
                 : [styles[tone], marks[tone] ? 'ps-1.5 pe-2' : 'px-2'],
-            'inline-flex h-[1.375rem] max-w-full min-w-0 items-center gap-[0.3125rem] rounded-[5px] text-xs font-[550] whitespace-nowrap',
+            'inline-flex h-[1.375rem] w-fit max-w-full min-w-0 items-center gap-[0.3125rem] rounded-[5px] text-xs font-[550] whitespace-nowrap',
         ]"
     >
         <component
