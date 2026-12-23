@@ -441,15 +441,14 @@ function convert(): void {
     router.post(convertQuote.url(props.quote.public_id));
 }
 
-const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
-    {
-        draft: 'neutral',
-        sent: 'warning',
-        accepted: 'success',
-        rejected: 'danger',
-        expired: 'neutral',
-        converted: 'success',
-    };
+const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
+    draft: 'draft',
+    sent: 'info',
+    accepted: 'success',
+    rejected: 'neutral',
+    expired: 'neutral',
+    converted: 'success',
+};
 </script>
 
 <template>
@@ -667,9 +666,11 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                 <li
                                     v-for="(line, index) in form.lines"
                                     :key="index"
-                                    class="grid gap-4 p-5 sm:grid-cols-12"
+                                    class="grid grid-cols-2 gap-x-3 gap-y-4 p-5 sm:grid-cols-12 sm:gap-x-4"
                                 >
-                                    <div class="sm:col-span-12 lg:col-span-4">
+                                    <div
+                                        class="col-span-2 sm:col-span-12 lg:col-span-4"
+                                    >
                                         <label
                                             :for="`quote-line-${index}-item`"
                                             class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
@@ -801,7 +802,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     </div>
 
                                     <div
-                                        class="flex items-end justify-between gap-3 sm:col-span-12 lg:col-span-2"
+                                        class="col-span-2 flex items-end justify-between gap-3 sm:col-span-12 lg:col-span-2"
                                     >
                                         <div>
                                             <span
@@ -849,7 +850,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                             </ul>
 
                             <div
-                                class="flex justify-end border-t border-zinc-100 bg-stone-50/70 p-5 dark:border-white/10 dark:bg-white/[0.02]"
+                                class="flex justify-end border-t border-[var(--ui-line)] bg-[var(--ui-head)] p-5"
                             >
                                 <dl class="w-full max-w-sm space-y-2 text-sm">
                                     <div class="flex justify-between gap-6">
@@ -864,7 +865,10 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             {{ money(quoteTotals.base) }}
                                         </dd>
                                     </div>
-                                    <div class="flex justify-between gap-6">
+                                    <div
+                                        v-if="quoteTotals.discount > 0n"
+                                        class="flex justify-between gap-6"
+                                    >
                                         <dt
                                             class="text-zinc-500 dark:text-zinc-400"
                                         >

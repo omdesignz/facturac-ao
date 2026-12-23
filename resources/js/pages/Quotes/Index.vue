@@ -77,15 +77,14 @@ function formatDate(value: string): string {
     return dateFormatter.format(new Date(value));
 }
 
-const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
-    {
-        draft: 'neutral',
-        sent: 'warning',
-        accepted: 'success',
-        rejected: 'danger',
-        expired: 'neutral',
-        converted: 'success',
-    };
+const statusTone: Record<string, 'success' | 'info' | 'draft' | 'neutral'> = {
+    draft: 'draft',
+    sent: 'info',
+    accepted: 'success',
+    rejected: 'neutral',
+    expired: 'neutral',
+    converted: 'success',
+};
 
 /** Laravel emits &laquo;/&raquo; entities for the previous and next links. */
 function decodeEntities(label: string): string {
@@ -205,6 +204,7 @@ function decodeEntities(label: string): string {
                                     class="mt-1 flex items-center gap-2 text-xs sm:hidden"
                                 >
                                     <StatusBadge
+                                        quiet
                                         :tone="
                                             statusTone[quote.status] ??
                                             'neutral'
@@ -242,6 +242,7 @@ function decodeEntities(label: string): string {
                             </td>
                             <td class="max-sm:hidden">
                                 <StatusBadge
+                                    quiet
                                     :tone="
                                         statusTone[quote.status] ?? 'neutral'
                                     "

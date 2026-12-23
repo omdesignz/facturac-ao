@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Filter, Plus, Search, Truck } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Plus, Printer, SlidersHorizontal, Truck } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
 import DateInput from '@/components/DateInput.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
-import PageStat from '@/components/PageStat.vue';
+import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { currencyLabel } from '@/lib/pos-ui';
 import {
     create as createTransportDocument,
     edit as editTransportDocument,
@@ -82,12 +83,12 @@ const establishment = ref(props.filters.establishment);
 const from = ref<string | null>(props.filters.from || null);
 const to = ref<string | null>(props.filters.to || null);
 
-const statusOptions: SelectOption<string>[] = [
-    { value: 'all', label: 'Todos os estados' },
-    { value: 'draft', label: 'Rascunho' },
-    { value: 'issued', label: 'Emitido' },
-    { value: 'cancelled', label: 'Anulado' },
-];
+const statusOptions = computed(() => [
+    { value: 'all', label: 'Todas', count: props.summary.total },
+    { value: 'draft', label: 'Rascunhos', count: props.summary.draft },
+    { value: 'issued', label: 'Emitidas', count: props.summary.issued },
+    { value: 'cancelled', label: 'Anuladas', count: props.summary.cancelled },
+]);
 const typeOptions = computed<SelectOption<string>[]>(() => [
     { value: '', label: 'Todos os tipos' },
     ...props.options.types,
@@ -96,40 +97,13 @@ const establishmentOptions = computed<SelectOption<string>[]>(() => [
     { value: '', label: 'Todos os estabelecimentos' },
     ...props.options.establishments,
 ]);
+/** The filters behind the button; the search and the state are always in view. */
 const activeFilterCount = computed(
     () =>
-        [
-            search.value.trim(),
-            status.value !== 'all' ? status.value : '',
-            type.value,
-            establishment.value,
-            from.value,
-            to.value,
-        ].filter(Boolean).length,
+        [type.value, establishment.value, from.value, to.value].filter(Boolean)
+            .length,
 );
-
-const statusCards = computed(() => [
-    {
-        label: 'Total',
-        detail: 'movimentos registados',
-        count: props.summary.total,
-    },
-    {
-        label: 'Rascunhos',
-        detail: 'a preparar',
-        count: props.summary.draft,
-    },
-    {
-        label: 'Emitidos',
-        detail: 'prontos para circular',
-        count: props.summary.issued,
-    },
-    {
-        label: 'Anulados',
-        detail: 'mantidos no SAF-T',
-        count: props.summary.cancelled,
-    },
-]);
+const showFilters = ref(activeFilterCount.value > 0);
 
 function applyFilters(): void {
     router.get(
@@ -146,14 +120,20 @@ function applyFilters(): void {
     );
 }
 
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch(search, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 250);
+});
+watch([status, type, establishment, from, to], applyFilters);
+onBeforeUnmount(() => clearTimeout(searchTimer));
+
 function clearFilters(): void {
-    search.value = '';
-    status.value = 'all';
     type.value = '';
     establishment.value = '';
     from.value = null;
     to.value = null;
-    applyFilters();
 }
 
 const dateFormatter = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium' });
@@ -167,7 +147,7 @@ function formatDate(value: string): string {
 }
 
 function money(document: TransportDocumentRow): string {
-    return `${moneyFormatter.format(document.gross_total_minor / 100)} ${document.currency_code}`;
+    return `${moneyFormatter.format(document.gross_total_minor / 100)} ${currencyLabel(document.currency_code)}`;
 }
 
 function decodeEntities(label: string): string {
@@ -178,12 +158,11 @@ function decodeEntities(label: string): string {
         .trim();
 }
 
-const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
-    {
-        draft: 'warning',
-        issued: 'success',
-        cancelled: 'danger',
-    };
+const statusTone: Record<string, 'success' | 'draft' | 'neutral' | 'danger'> = {
+    draft: 'draft',
+    issued: 'success',
+    cancelled: 'danger',
+};
 </script>
 
 <template>
@@ -195,6 +174,12 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
             <TitleBar section="Vender" title="Guias e transporte">
                 <template #actions>
+                    <SearchField
+                        v-if="summary.total > 0"
+                        v-model="search"
+                        label="Procurar guias"
+                        placeholder="Número, cliente ou matrícula"
+                    />
                     <AppButton
                         v-if="permissions.create"
                         variant="gold"
@@ -212,87 +197,93 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                 </template>
             </TitleBar>
 
-            <dl
+            <div
                 v-if="summary.total > 0"
-                class="grid grid-cols-2 gap-y-4 border-b border-[var(--ui-line)] px-4 py-4 sm:flex sm:flex-wrap sm:px-6"
+                class="flex min-h-11 items-center gap-2 border-b border-[var(--ui-line)] px-4 py-1.5 sm:px-6"
             >
-                <PageStat
-                    v-for="card in statusCards"
-                    :key="card.label"
-                    :label="card.label"
-                    :value="card.count"
-                    :detail="card.detail"
-                />
-            </dl>
+                <div
+                    class="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto"
+                    role="group"
+                    aria-label="Filtrar por estado"
+                >
+                    <button
+                        v-for="option in statusOptions"
+                        :key="option.value"
+                        type="button"
+                        :aria-pressed="status === option.value"
+                        class="inline-flex h-[1.625rem] shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.78125rem] focus-ring transition-colors pointer-coarse:h-9"
+                        :class="
+                            status === option.value
+                                ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
+                                : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
+                        "
+                        @click="status = option.value"
+                    >
+                        {{ option.label }}
+                        <span
+                            v-if="option.count > 0"
+                            class="numeric font-normal text-[var(--ui-ink-3)]"
+                            >{{ option.count }}</span
+                        >
+                    </button>
+                </div>
+                <button
+                    type="button"
+                    :aria-expanded="showFilters"
+                    aria-controls="guide-filters"
+                    class="inline-flex h-[1.625rem] shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] pointer-coarse:h-9"
+                    @click="showFilters = !showFilters"
+                >
+                    <SlidersHorizontal class="size-3.5" aria-hidden="true" />
+                    <span class="max-sm:sr-only">Filtros</span>
+                    <span
+                        v-if="activeFilterCount > 0"
+                        class="grid h-4 min-w-4 place-items-center rounded-full bg-[var(--color-accent-400)] px-1 numeric text-[0.6875rem] font-semibold text-[#171717]"
+                        >{{ activeFilterCount }}</span
+                    >
+                </button>
+            </div>
 
             <section
-                v-if="summary.total > 0"
-                class="border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-4 py-3 sm:px-6"
+                v-if="summary.total > 0 && showFilters"
+                id="guide-filters"
+                class="grid grid-cols-2 gap-2 px-4 pt-3 sm:px-6 lg:flex lg:items-center"
                 aria-label="Filtros"
             >
-                <form
-                    class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(15rem,1.5fr)_repeat(3,minmax(10rem,1fr))]"
-                    @submit.prevent="applyFilters"
+                <SelectInput
+                    v-model="type"
+                    :options="typeOptions"
+                    aria-label="Tipo de guia"
+                    class="max-lg:col-span-2 lg:w-52"
+                />
+                <SelectInput
+                    v-if="options.establishments.length > 1"
+                    v-model="establishment"
+                    :options="establishmentOptions"
+                    aria-label="Estabelecimento"
+                    class="max-lg:col-span-2 lg:w-60"
+                />
+                <DateInput
+                    v-model="from"
+                    placeholder="Desde"
+                    aria-label="Data inicial"
+                    class="lg:w-40"
+                />
+                <DateInput
+                    v-model="to"
+                    placeholder="Até"
+                    aria-label="Data final"
+                    class="lg:w-40"
+                />
+                <AppButton
+                    v-if="activeFilterCount > 0"
+                    variant="quiet"
+                    size="sm"
+                    class="justify-self-start"
+                    @click="clearFilters"
                 >
-                    <label class="field-adorned">
-                        <span class="sr-only">Pesquisar guias</span>
-                        <Search
-                            class="field-adornment-start size-4"
-                            aria-hidden="true"
-                        />
-                        <input
-                            v-model="search"
-                            type="search"
-                            placeholder="Número, destinatário, NIF ou matrícula"
-                            class="form-input"
-                        />
-                    </label>
-                    <SelectInput
-                        v-model="status"
-                        :options="statusOptions"
-                        aria-label="Estado"
-                    />
-                    <SelectInput
-                        v-model="type"
-                        :options="typeOptions"
-                        aria-label="Tipo de guia"
-                    />
-                    <SelectInput
-                        v-model="establishment"
-                        :options="establishmentOptions"
-                        aria-label="Estabelecimento"
-                    />
-
-                    <div
-                        class="flex flex-col gap-3 sm:flex-row sm:items-center md:col-span-2 xl:col-span-4"
-                    >
-                        <div class="grid flex-1 gap-3 sm:grid-cols-2">
-                            <DateInput
-                                v-model="from"
-                                placeholder="Desde"
-                                aria-label="Data inicial"
-                            />
-                            <DateInput
-                                v-model="to"
-                                placeholder="Até"
-                                aria-label="Data final"
-                            />
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <AppButton variant="ink" type="submit">
-                                <Filter class="size-4" aria-hidden="true" />
-                                Aplicar
-                            </AppButton>
-                            <AppButton
-                                v-if="activeFilterCount > 0"
-                                variant="quiet"
-                                @click="clearFilters"
-                            >
-                                Limpar ({{ activeFilterCount }})
-                            </AppButton>
-                        </div>
-                    </div>
-                </form>
+                    Limpar filtros
+                </AppButton>
             </section>
 
             <EmptyState
@@ -317,16 +308,19 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     <DataTable edge
                         ><template #head>
                             <th>Documento</th>
-                            <th>Contraparte</th>
-                            <th>Percurso</th>
-                            <th>Data</th>
-                            <th>Estado</th>
+                            <th class="max-md:hidden">Destinatário</th>
+                            <th class="max-lg:hidden">Destino</th>
+                            <th class="max-md:hidden">Data</th>
+                            <th class="max-md:hidden">Estado</th>
                             <th class="text-right">Valor</th>
+                            <th class="w-0">
+                                <span class="sr-only">Imprimir</span>
+                            </th>
                         </template>
                         <tr
                             v-for="document in documents.data"
                             :key="document.public_id"
-                            class="align-top hover:bg-[var(--ui-wash)]"
+                            class="hover:bg-[var(--ui-wash)]"
                         >
                             <td>
                                 <Link
@@ -347,8 +341,29 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     {{ document.document_type_label }} ·
                                     {{ document.establishment.code }}
                                 </p>
+                                <!-- Phone: who receives it, when and its state, under the number. -->
+                                <p
+                                    class="mt-1 truncate text-xs text-[var(--ui-ink-2)] md:hidden"
+                                >
+                                    {{ document.recipient_name }}
+                                </p>
+                                <p
+                                    class="mt-1 flex items-center gap-2 text-xs text-[var(--ui-ink-3)] md:hidden"
+                                >
+                                    <StatusBadge
+                                        :label="document.status_label"
+                                        :tone="
+                                            statusTone[document.status] ??
+                                            'neutral'
+                                        "
+                                        quiet
+                                    />
+                                    <span class="numeric">{{
+                                        formatDate(document.movement_date)
+                                    }}</span>
+                                </p>
                             </td>
-                            <td>
+                            <td class="max-md:hidden">
                                 <p
                                     class="text-[0.8125rem] font-medium text-[var(--ui-ink)]"
                                 >
@@ -363,7 +378,9 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     }}
                                 </p>
                             </td>
-                            <td class="text-[0.8125rem] text-[var(--ui-ink-2)]">
+                            <td
+                                class="text-[0.8125rem] text-[var(--ui-ink-2)] max-lg:hidden"
+                            >
                                 <p>
                                     {{
                                         document.destination ||
@@ -372,24 +389,39 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                 </p>
                                 <p
                                     v-if="document.vehicle_registration"
-                                    class="mt-1 numeric text-xs"
+                                    class="mt-px numeric text-xs text-[var(--ui-ink-3)]"
                                 >
                                     Matrícula
                                     {{ document.vehicle_registration }}
                                 </p>
                             </td>
                             <td
-                                class="numeric text-[0.8125rem] whitespace-nowrap text-[var(--ui-ink-2)]"
+                                class="numeric text-[0.8125rem] whitespace-nowrap text-[var(--ui-ink-2)] max-md:hidden"
                             >
                                 {{ formatDate(document.movement_date) }}
                             </td>
-                            <td>
+                            <td class="max-md:hidden">
                                 <StatusBadge
                                     :label="document.status_label"
                                     :tone="
                                         statusTone[document.status] ?? 'neutral'
                                     "
+                                    quiet
                                 />
+                            </td>
+                            <td
+                                class="text-right numeric text-[0.8125rem] font-semibold whitespace-nowrap text-[var(--ui-ink)]"
+                            >
+                                <span
+                                    v-if="document.gross_total_minor === 0"
+                                    class="font-normal text-[var(--ui-ink-3)]"
+                                    >Sem valor</span
+                                >
+                                <template v-else>{{
+                                    money(document)
+                                }}</template>
+                            </td>
+                            <td class="w-0 ps-0 text-right">
                                 <a
                                     v-if="document.can_print"
                                     :href="
@@ -397,14 +429,18 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             document.public_id,
                                         )
                                     "
-                                    class="mt-1.5 block w-fit rounded text-xs font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] hover:underline"
-                                    >Abrir impressão</a
+                                    class="inline-grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink)] pointer-coarse:size-11"
+                                    :title="`Imprimir ${document.document_no}`"
                                 >
-                            </td>
-                            <td
-                                class="text-right numeric text-[0.8125rem] font-semibold whitespace-nowrap text-[var(--ui-ink)]"
-                            >
-                                {{ money(document) }}
+                                    <Printer
+                                        class="size-3.5"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="sr-only"
+                                        >Imprimir
+                                        {{ document.document_no }}</span
+                                    >
+                                </a>
                             </td>
                         </tr>
                     </DataTable>
