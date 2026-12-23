@@ -178,7 +178,7 @@ onMounted(() => window.addEventListener('keydown', handleKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 
 const itemBase =
-    'group/item relative flex items-center rounded-lg text-sm focus-ring transition-colors';
+    'group/item relative flex items-center rounded-lg text-[0.84375rem] focus-ring transition-colors';
 const itemActive =
     'bg-white font-semibold text-zinc-950 shadow-[0_0_0_1px_var(--ui-hairline),0_1px_2px_rgb(16_16_16/0.05)] dark:bg-[#18181b] dark:text-white dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_0_1px_#27272c]';
 const itemIdle =
@@ -314,7 +314,7 @@ const tooltip =
                 'mt-1 flex min-h-0 flex-1 flex-col',
                 sidebarCompact
                     ? 'items-center'
-                    : 'overflow-y-auto overscroll-contain',
+                    : 'overflow-y-auto overscroll-contain fade-end pb-4',
             ]"
         >
             <div
@@ -334,7 +334,7 @@ const tooltip =
                 />
                 <p
                     v-else-if="section.label"
-                    class="flex h-6 items-center px-2 text-[0.71875rem] font-semibold text-zinc-500 dark:text-zinc-500"
+                    class="flex h-6 items-center px-2.5 text-[0.71875rem] font-semibold text-zinc-500 dark:text-zinc-500"
                 >
                     {{ section.label }}
                 </p>
@@ -351,7 +351,7 @@ const tooltip =
                         item.active ? itemActive : itemIdle,
                         sidebarCompact
                             ? 'size-9 justify-center'
-                            : 'h-10 gap-2.5 px-3',
+                            : 'h-9 gap-2.5 px-2.5',
                     ]"
                 >
                     <component
@@ -385,7 +385,7 @@ const tooltip =
                     class="flex flex-col gap-px pt-3.5"
                 >
                     <DisclosureButton
-                        class="flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-500 focus-ring transition-colors hover:text-zinc-800 dark:hover:text-zinc-200"
+                        class="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[0.8125rem] font-medium text-zinc-500 focus-ring transition-colors hover:text-zinc-800 dark:hover:text-zinc-200"
                     >
                         Mais opções
                         <ChevronDown
@@ -406,7 +406,7 @@ const tooltip =
                             :class="[
                                 itemBase,
                                 item.active ? itemActive : itemIdle,
-                                'h-10 gap-2.5 px-3',
+                                'h-9 gap-2.5 px-2.5',
                             ]"
                         >
                             <component

@@ -403,6 +403,11 @@ input[type='search']::-webkit-search-decoration {
     padding-inline: 0.75rem;
 }
 
+/** A scrolling list dissolves at its foot instead of being cut mid-row. */
+@utility fade-end {
+    mask-image: linear-gradient(to top, transparent, #000 1.25rem);
+}
+
 /** Keyboard focus treatment shared by every interactive element. */
 @utility focus-ring {
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:focus-visible:outline-brand-300;
