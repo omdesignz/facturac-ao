@@ -23,16 +23,18 @@ defineProps<{
             <div class="max-w-3xl min-w-0">
                 <!-- The sidebar and the bar already show where the page sits. -->
                 <p class="sr-only">{{ eyebrow }}</p>
-                <h1
-                    class="text-page-title leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                >
-                    {{ title }}
-                </h1>
-                <div
-                    v-if="$slots.meta"
-                    class="mt-3 flex flex-wrap items-center gap-2"
-                >
-                    <slot name="meta" />
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <h1
+                        class="text-page-title leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
+                    >
+                        {{ title }}
+                    </h1>
+                    <div
+                        v-if="$slots.meta"
+                        class="flex flex-wrap items-center gap-2"
+                    >
+                        <slot name="meta" />
+                    </div>
                 </div>
                 <p
                     v-if="description"

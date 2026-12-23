@@ -696,3 +696,20 @@ it('keeps search hits quiet and names the first page the way the sidebar does', 
         ->toContain('background-color: var(--ui-scrim);')
         ->toContain('box-shadow: var(--ui-dialog-shadow);');
 });
+
+it('shows money first in the till and the issue confirmation, and marks arrival with the dot', function () {
+    $payment = pageSource('components/pos/PosPaymentDialog.vue');
+    $issue = pageSource('pages/Invoices/Create.vue');
+
+    expect($payment)
+        ->toContain('animate-dot-arrive')
+        ->toContain('v-if="canChooseDocument"')
+        ->toContain('tenderText(props.totalMinor)')
+        ->not->toContain('font-mono')
+        ->and($issue)
+        ->toContain('animate-line-draw')
+        ->toContain('animate-line-end')
+        ->and(file_get_contents(resource_path('css/app.css')))
+        ->toMatch('/@utility animate-line-draw \{[^}]*@media \(prefers-reduced-motion: no-preference\)/s')
+        ->toMatch('/@utility animate-dot-arrive \{[^}]*@media \(prefers-reduced-motion: no-preference\)/s');
+});

@@ -298,7 +298,7 @@ defineExpose({ revealLine });
                 <span class="truncate">{{ customerLabel }}</span>
                 <span
                     v-if="customerNif"
-                    class="shrink-0 font-mono text-xs font-normal text-[var(--ui-ink-3)]"
+                    class="shrink-0 numeric text-xs font-normal text-[var(--ui-ink-3)]"
                     >{{ customerNif }}</span
                 >
                 <span class="sr-only">. Mudar o cliente</span>

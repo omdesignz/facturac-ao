@@ -300,14 +300,22 @@ const paymentLines = computed(() => cart.salePayloadLines());
                         size="sm"
                         @click="movementOpen = true"
                     >
-                        Movimento<span class="max-sm:sr-only"> de caixa</span>
+                        <span
+                            >Movimento<span class="max-sm:sr-only">
+                                de caixa</span
+                            ></span
+                        >
                     </AppButton>
                     <AppButton
                         variant="outline"
                         size="sm"
                         @click="summaryOpen = true"
                     >
-                        Resumo<span class="max-sm:sr-only"> do turno</span>
+                        <span
+                            >Resumo<span class="max-sm:sr-only">
+                                do turno</span
+                            ></span
+                        >
                     </AppButton>
                     <AppButton
                         variant="outline"

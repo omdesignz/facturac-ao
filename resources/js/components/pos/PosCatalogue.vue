@@ -497,7 +497,7 @@ defineExpose({ focusSearch, announce });
                     <span
                         class="mt-1 flex items-baseline justify-between gap-2 text-xs text-[var(--ui-ink-3)]"
                     >
-                        <span class="truncate font-mono text-[0.6875rem]">{{
+                        <span class="truncate numeric text-xs">{{
                             item.code
                         }}</span>
                         <span

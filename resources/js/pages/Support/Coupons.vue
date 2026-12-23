@@ -377,7 +377,7 @@ async function remove(row: CouponRow): Promise<void> {
                         autocomplete="off"
                         autocapitalize="characters"
                         spellcheck="false"
-                        class="block form-input font-mono uppercase"
+                        class="block form-input numeric uppercase"
                         :aria-invalid="form.errors.code ? 'true' : undefined"
                         :aria-describedby="
                             form.errors.code

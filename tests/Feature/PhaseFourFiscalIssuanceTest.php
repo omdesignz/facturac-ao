@@ -789,7 +789,7 @@ test('the issue dialog previews the number exactly as the series will compose it
     expect($page)
         ->toContain('`${form.document_type} ${series.series_code.trim().toUpperCase()}/${series.next_number}`')
         ->toContain('Depois · Emitido')
-        ->toContain('Fica no histórico com o seu nome, a')
+        ->toMatch('/Fica\s+no\s+histórico\s+com\s+o\s+seu\s+nome,\s+a\s+hora/u')
         ->toContain('Confirmar emissão');
 });
 

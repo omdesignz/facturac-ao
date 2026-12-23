@@ -537,7 +537,7 @@ async function deactivate(customer: Customer): Promise<void> {
                             autocomplete="off"
                             autocapitalize="characters"
                             spellcheck="false"
-                            class="block form-input font-mono uppercase"
+                            class="block form-input numeric uppercase"
                             :aria-invalid="
                                 form.errors.tax_identification_number
                                     ? 'true'

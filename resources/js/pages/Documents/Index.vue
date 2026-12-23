@@ -2017,7 +2017,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             "
                                             class="mt-1 text-xs text-[var(--ui-ink-3)]"
                                         >
-                                            <span class="font-mono">{{
+                                            <span class="numeric">{{
                                                 selected.snapshot.agt_error_codes.join(
                                                     ' · ',
                                                 )

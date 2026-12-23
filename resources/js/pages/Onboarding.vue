@@ -308,7 +308,7 @@ const taxRegimeOptions = computed(() =>
                                             v-model="
                                                 fields.tax_identification_number
                                             "
-                                            class="block form-input font-mono uppercase"
+                                            class="block form-input numeric uppercase"
                                     /></FormField>
                                     <FormField
                                         class="sm:col-span-3"
@@ -390,7 +390,7 @@ const taxRegimeOptions = computed(() =>
                                             type="text"
                                             required
                                             v-model="fields.main_cae_code"
-                                            class="block form-input font-mono uppercase"
+                                            class="block form-input numeric uppercase"
                                             placeholder="Ex.: 62010"
                                     /></FormField>
                                 </fieldset>
@@ -429,7 +429,7 @@ const taxRegimeOptions = computed(() =>
                                             type="text"
                                             required
                                             v-model="fields.establishment_code"
-                                            class="block form-input font-mono uppercase"
+                                            class="block form-input numeric uppercase"
                                     /></FormField>
                                     <FormField
                                         class="sm:col-span-4"

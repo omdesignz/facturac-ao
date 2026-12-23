@@ -318,14 +318,14 @@ defineExpose({ searchField });
 
             <form
                 id="pos-customer-typed"
-                class="rounded-lg bg-[var(--ui-wash)] p-4 sm:p-5"
+                class="border-t border-[var(--ui-line)] pt-5"
                 novalidate
                 @submit.prevent="useTyped"
             >
                 <h3 class="text-sm font-semibold text-[var(--ui-ink)]">
                     Outro cliente
                 </h3>
-                <p class="mt-1 text-sm/6 text-[var(--ui-ink-2)]">
+                <p class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]">
                     Para quem quer o NIF no talão sem ficar guardado.
                 </p>
 
@@ -366,7 +366,7 @@ defineExpose({ searchField });
                             autocapitalize="characters"
                             spellcheck="false"
                             maxlength="40"
-                            class="block form-input font-mono uppercase"
+                            class="block form-input numeric uppercase"
                             :aria-invalid="
                                 typedTried && nifProblem ? 'true' : undefined
                             "

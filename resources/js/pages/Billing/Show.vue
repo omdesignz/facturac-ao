@@ -713,7 +713,7 @@ function submitCheckout(): void {
                             >
                         </p>
                         <p
-                            class="mt-4 font-mono text-xs break-all text-[var(--ui-ink-3)]"
+                            class="mt-4 numeric text-xs break-all text-[var(--ui-ink-3)]"
                         >
                             {{ activePayment.public_id }}
                         </p>
@@ -1357,7 +1357,7 @@ function submitCheckout(): void {
                                                 {{ charge.plan_name }}
                                             </p>
                                             <p
-                                                class="mt-0.5 font-mono text-[0.7rem] text-[var(--ui-ink-3)]"
+                                                class="mt-0.5 numeric text-[0.7rem] text-[var(--ui-ink-3)]"
                                             >
                                                 {{ charge.public_id }}
                                             </p>
@@ -1370,7 +1370,7 @@ function submitCheckout(): void {
                                                     aria-hidden="true"
                                                 />
                                                 Código
-                                                <span class="font-mono">{{
+                                                <span class="numeric">{{
                                                     charge.coupon.code
                                                 }}</span>
                                                 · −{{
@@ -1387,7 +1387,7 @@ function submitCheckout(): void {
                                         >
                                             <span
                                                 v-if="charge.reference"
-                                                class="font-mono font-medium tracking-wide"
+                                                class="numeric font-medium tracking-wide"
                                             >
                                                 Registo antigo:
                                                 {{ charge.reference.entity }}
@@ -1396,7 +1396,7 @@ function submitCheckout(): void {
                                             </span>
                                             <span
                                                 v-else-if="charge.payment"
-                                                class="font-mono text-xs"
+                                                class="numeric text-xs"
                                             >
                                                 WiPay ·
                                                 {{ charge.payment.public_id }}
@@ -1614,7 +1614,7 @@ function submitCheckout(): void {
                                                         : 'Desconto'
                                                 }}
                                                 <span
-                                                    class="font-mono text-xs text-[var(--ui-ink-2)]"
+                                                    class="numeric text-xs text-[var(--ui-ink-2)]"
                                                     >{{
                                                         appliedCoupon.code
                                                     }}</span
@@ -1684,7 +1684,7 @@ function submitCheckout(): void {
                                             <span class="truncate"
                                                 >Código
                                                 <strong
-                                                    class="font-mono font-semibold text-[var(--ui-ink)]"
+                                                    class="numeric font-semibold text-[var(--ui-ink)]"
                                                     >{{
                                                         appliedCoupon.code
                                                     }}</strong
@@ -1727,7 +1727,7 @@ function submitCheckout(): void {
                                                 autocomplete="off"
                                                 autocapitalize="characters"
                                                 spellcheck="false"
-                                                class="form-input min-w-0 flex-1 font-mono uppercase"
+                                                class="form-input min-w-0 flex-1 numeric uppercase"
                                                 :disabled="
                                                     checkoutForm.processing ||
                                                     couponRequest.processing

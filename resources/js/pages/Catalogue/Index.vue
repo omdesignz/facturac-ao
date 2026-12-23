@@ -427,7 +427,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             v-model="form.code"
                             type="text"
                             required
-                            class="block form-input font-mono uppercase"
+                            class="block form-input numeric uppercase"
                     /></FormField>
 
                     <FormField
@@ -525,7 +525,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             id="item-exemption"
                             v-model="form.tax_exemption_code"
                             type="text"
-                            class="mt-2 block form-input font-mono uppercase"
+                            class="mt-2 block form-input numeric uppercase"
                         />
                         <FormError :message="form.errors.tax_exemption_code" />
                     </div>
@@ -545,7 +545,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             spellcheck="false"
                             autocomplete="off"
                             maxlength="64"
-                            class="block form-input font-mono"
+                            class="block form-input numeric"
                             :aria-invalid="
                                 form.errors.barcode ? 'true' : undefined
                             "

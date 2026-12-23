@@ -1525,6 +1525,48 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
     }
 }
 
+/** The brand's dot coming to rest: a sale is issued. Once, and only on arrival. */
+@keyframes dot-arrive {
+    from {
+        opacity: 0;
+        translate: 0 0.875rem;
+    }
+}
+
+@utility animate-dot-arrive {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: dot-arrive 420ms var(--ease-out) 80ms both;
+    }
+}
+
+/** The step from draft to issued, drawn once as its confirmation opens. */
+@keyframes line-draw {
+    from {
+        scale: 0 1;
+    }
+}
+
+@utility animate-line-draw {
+    transform-origin: left;
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: line-draw 480ms var(--ease-out) 160ms both;
+    }
+}
+
+@keyframes line-end {
+    from {
+        opacity: 0;
+        scale: 0.4;
+    }
+}
+
+@utility animate-line-end {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: line-end 260ms var(--ease-out) 460ms both;
+    }
+}
+
 @keyframes busy-fade {
     50% {
         opacity: 0.35;
