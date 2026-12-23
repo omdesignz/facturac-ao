@@ -2304,7 +2304,7 @@ summary:focus-visible {
 /*
  * The phones on the public pages. Sizes are device points (--u), taken from the
  * real devices: 393pt wide with a 54pt status bar for the iPhone, 412dp with a
- * 40dp status bar for the Android. The screen stays white in both themes,
+ * 40dp status bar for the Android. The screen stays light in both themes,
  * because it is a picture of the app in its light theme.
  */
 .device {
@@ -2352,7 +2352,8 @@ summary:focus-visible {
     position: relative;
     overflow: hidden;
     border-radius: calc(55 * var(--u));
-    background: #fff;
+    /* The app's own page colour, so the status bar and the capture are one screen. */
+    background: #f7f7f5;
 }
 
 .device-status {
