@@ -14,11 +14,11 @@ final readonly class AgtSeriesData
         public FiscalDocumentType $documentType,
         public FiscalSeriesStatus $status,
         public ?string $creationDate,
-        public string $firstDocumentApproved,
-        public string $lastDocumentApproved,
+        public ?string $firstDocumentApproved,
+        public ?string $lastDocumentApproved,
         public ?string $firstDocumentCreated,
         public ?string $lastDocumentCreated,
         public string $invoicingMethod,
-        public FiscalSeriesContingency $contingency,
+        public ?FiscalSeriesContingency $contingency,
     ) {}
 }

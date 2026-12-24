@@ -3,6 +3,7 @@ paths:
   - app/Actions/SaveCompanyProfile.php
   - app/Actions/UpdateCollectionFollowUp.php
   - app/Actions/PrepareRepeatInvoice.php
+  - app/Actions/ImportAgtSeriesAuthorization.php
 ---
 
 # Actions
@@ -18,3 +19,6 @@ Repeating FT/FR is a read-only seed for a fresh FT. Historical lines have no cat
 
 ## Decimal capable mobile repeat clients opt in
 Supersedes the whole-quantity-only native restriction: quantity_format=decimal returns exact decimal strings and combines duplicate articles using checked scaled integers. The default response remains whole JSON integers and refuses fractional sources for older apps. Web keeps separate exact lines. Native invoice/quote composition and recovery use exact decimal strings, decode legacy integer recovery without changing the pending client key or intent, and never restore by automatically submitting.
+
+## Import only a bound sandbox series creation authorization
+The homologation-only importer reconciles a server-captured successful creation result with its original signed request and current listed series. It checks hashes, pinned key fingerprints/signatures, company/workspace/connection, establishment, product/version/certificate, type/year, range quantity and current usage. Preserve local numbering on replay and audit the creation hashes. Generic SOFTWARE listings alone never grant issuance authority.

@@ -92,7 +92,7 @@ final class FiscalDocumentPayloadBuilder
                     return [
                         'lineNo' => $index + 1,
                         'sourceDocumentID' => [
-                            'OriginatingON' => $settlement->settled_document_no,
+                            'originatingON' => $settlement->settled_document_no,
                             'documentDate' => $settlement->settledDocument->document_date->toDateString(),
                         ],
                         $amountField => CanonicalNumber::fromMinorUnits($settlement->net_amount_minor),

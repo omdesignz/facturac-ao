@@ -178,7 +178,7 @@ test('an RG receipt issues without goods and settles net and VAT rather than tre
         ->and($document)->not->toHaveKey('lines')
         ->and($document['paymentReceipt']['sourceDocuments'][0])->toBe([
             'creditAmount' => 100, 'lineNo' => 1,
-            'sourceDocumentID' => ['OriginatingON' => 'FT ORIGINAL/1', 'documentDate' => $source->document_date->toDateString()],
+            'sourceDocumentID' => ['documentDate' => $source->document_date->toDateString(), 'originatingON' => 'FT ORIGINAL/1'],
         ])
         ->and($document['documentTotals'])->toBe(['grossTotal' => 114, 'netTotal' => 100, 'taxPayable' => 14])
         ->and($draft->fresh()->status)->toBe(FiscalDocumentStatus::Issued);

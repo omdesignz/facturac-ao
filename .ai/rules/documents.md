@@ -13,3 +13,9 @@ TransportDocumentPresenter now derives positions 1/11/21/31 only from a verified
 
 ## Homologation requires adjustment source-line references
 AGT schema-2 homologation on 2026-10-13 rejected the app-generated NC payload without lines[].referenceInfo.referenceItemLineNo. NC and ND portal fixtures passed after setting 1 for their known single-line original FT. Carry the actual original line number for adjustments; never default every line to 1 or infer from its new position. Portal fixture passes are not proof that the app builder emits this field. Evidence: output/agt-certification-1.1.0/results.json.
+
+## Receipt JSON and SAF-T element casing differ
+AGT homologation rejected schema-2 receipt sourceDocumentID.OriginatingON with E01 on 2026-12-24; the JSON key must be originatingON (lowercase initial o). SAF-T XML still uses OriginatingON. Change newly built JSON requests only; never rewrite frozen request bytes or reuse a submissionUUID with a changed body. Evidence: output/agt-sandbox-2026-12-24/register-RG-response.txt and register-RG-corrected-response.txt.
+
+## AGT literal empty error placeholders
+AGT homologation returns [""] for empty requestErrorList and document errorList. Treat only literal empty-string entries as empty placeholders after the existing list-container, hash, binding and duplicate-member checks. Keep every nonempty or malformed entry effective and preserve raw response bytes. Evidence: output/agt-sandbox-2026-12-24/vap-invoice-final-verification.json; AgtProjectionReviewTest covers placeholder acceptance and poison entries.

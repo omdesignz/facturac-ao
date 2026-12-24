@@ -116,6 +116,30 @@ class SubmitAgtDocument implements ShouldBeUnique, ShouldQueueAfterCommit
                 return $submission->id;
             }
 
+            if ($result->httpStatus === 200 && $result->requestId !== null && $result->errorCodes === ['E99']) {
+                $submission->update([
+                    'status' => AgtSubmissionStatus::Received,
+                    'request_id' => $result->requestId,
+                    'last_response_body_sha256' => $result->responseBodySha256,
+                    'last_http_status' => $result->httpStatus,
+                    'last_error_codes' => $result->errorCodes,
+                    'safe_message' => 'A AGT indicou um pedido anterior; o estado do documento será confirmado antes de considerar a emissão validada.',
+                    'next_attempt_at' => now()->addSeconds($this->pollInterval()),
+                    'failed_at' => null,
+                ]);
+                activity('fiscal-document')->performedOn($submission)->event('agt-existing-request-reconciliation-scheduled')
+                    ->withProperties([
+                        'workspace_id' => $submission->workspace_id,
+                        'legal_entity_id' => $submission->legal_entity_id,
+                        'environment' => $submission->environment,
+                        'request_id' => $result->requestId,
+                        'request_body_sha256' => $submission->request_body_sha256,
+                        'response_body_sha256' => $result->responseBodySha256,
+                    ])->log('Consulta de confirmação de um pedido AGT anterior agendada.');
+
+                return $submission->id;
+            }
+
             if ($result->retryable && $submission->attempt_count < $this->tries) {
                 $delay = $this->retryDelay($submission->attempt_count);
                 $submission->update([

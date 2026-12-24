@@ -314,18 +314,32 @@ final readonly class RestAgtGateway implements AgtGateway
         $payload = $this->payload($response);
         $resultCode = $this->normalizedCode($payload['resultCode'] ?? null);
         $errorCodes = $this->responseErrors($payload, 'errorList');
-        $rawSeries = data_get($payload, 'seriesInfo')
-            ?? data_get($payload, 'seriresInfo')
-            ?? data_get($payload, 'seriesListResult.seriesInfo');
-        $rawSeries = is_array($rawSeries) && array_is_list($rawSeries) ? $rawSeries : null;
-        $series = $rawSeries === null ? [] : $this->series($rawSeries);
         $declaredCount = $this->positiveOrZeroInteger(
             data_get($payload, 'seriesResultCount')
                 ?? data_get($payload, 'seriesListResult.seriesResultCount'),
         );
+        $seriesPayload = $payload['seriesListResult'] ?? $payload;
+        $countProvided = array_key_exists('seriesResultCount', $payload)
+            || (is_array($seriesPayload) && array_key_exists('seriesResultCount', $seriesPayload));
+        $rawSeries = null;
+
+        if (is_array($seriesPayload)) {
+            if (array_key_exists('seriesInfo', $seriesPayload)) {
+                $rawSeries = $seriesPayload['seriesInfo'];
+            } elseif (array_key_exists('seriresInfo', $seriesPayload)) {
+                $rawSeries = $seriesPayload['seriresInfo'];
+            } elseif ($declaredCount === 0 && in_array($resultCode, ['0', '1'], true)) {
+                $rawSeries = [];
+            }
+        }
+
+        $rawSeries = is_array($rawSeries) && array_is_list($rawSeries) ? $rawSeries : null;
+        $series = $rawSeries === null ? [] : $this->series($rawSeries);
         $contractValid = $rawSeries !== null
             && count($series) === count($rawSeries)
-            && ($declaredCount === null || $declaredCount === count($rawSeries));
+            && (! $countProvided || $declaredCount !== null)
+            && ($declaredCount === null || $declaredCount === count($rawSeries))
+            && ($resultCode === null || in_array($resultCode, ['0', '1'], true));
         $successful = $response->successful() && $errorCodes === [] && $contractValid;
 
         return new AgtSeriesListResult(
@@ -423,9 +437,9 @@ final readonly class RestAgtGateway implements AgtGateway
                 || $seriesYear === null
                 || $documentType === null
                 || $status === null
-                || $contingency === null
-                || $firstApproved === null
-                || $lastApproved === null
+                || (isset($item['seriesContingencyIndicator']) && $contingency === null)
+                || (filled($item['firstDocumentApproved'] ?? null) && $firstApproved === null)
+                || (filled($item['lastDocumentApproved'] ?? null) && $lastApproved === null)
                 || $invoicingMethod === null) {
                 continue;
             }
@@ -595,14 +609,17 @@ final readonly class RestAgtGateway implements AgtGateway
 
         $value = Str::upper(trim($value));
 
-        return in_array($value, ['FEPC', 'FESF', 'SF'], true) ? $value : null;
+        return in_array($value, ['FEPC', 'FESF', 'SF', 'SOFTWARE'], true) ? $value : null;
     }
 
     private function date(mixed $value): ?string
     {
-        return is_string($value) && preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value) === 1
-            ? $value
-            : null;
+        if (! is_string($value)
+            || preg_match('/\A(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?\z/', $value, $matches) !== 1) {
+            return null;
+        }
+
+        return $matches[1];
     }
 
     private function positiveInteger(mixed $value): ?int

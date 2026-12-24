@@ -224,3 +224,27 @@ test('review an early incomplete attempt cannot hide later contradictory protect
     AgtSubmissionExecution::complete($claim, reviewResult($claim), fn (AgtSubmission $locked) => $locked->update(['status' => AgtSubmissionStatus::Valid, 'next_attempt_at' => null]));
     expect(CurrentAgtState::acceptanceEvidenceSatisfied($submission->fiscalDocument))->toBeFalse();
 });
+
+test('literal empty-string AGT placeholders preserve authoritative validation and reconstruction', function () {
+    $submission = reviewBoundSubmission();
+    $claim = AgtSubmissionExecution::claim($submission->id, AgtSubmissionAttemptOperation::QueryStatus);
+    $result = reviewResult($claim, [
+        'requestErrorList' => [''], 'errorEntry' => [''],
+        'documentStatusList' => [['errorList' => ['']]],
+    ]);
+    expect(AgtEvidence::interpret($claim, $result)['reported_state'])->toBe('valid');
+    AgtSubmissionExecution::complete($claim, $result, fn (AgtSubmission $locked) => $locked->update(['status' => AgtSubmissionStatus::Valid, 'next_attempt_at' => null]));
+
+    expect(CurrentAgtState::acceptanceEvidenceSatisfied($submission->fiscalDocument))->toBeTrue()
+        ->and(AgtEvidence::fromAttempt($submission->fresh(), $submission->attempts()->sole())['reported_state'])->toBe('valid');
+});
+
+test('nonempty or malformed entries beside AGT placeholders cannot authorize validation', function (mixed $entry) {
+    $submission = reviewBoundSubmission();
+    $result = reviewResult($submission, ['documentStatusList' => [['errorList' => ['', $entry]]]]);
+
+    expect(AgtEvidence::interpret($submission, $result)['reported_state'])->toBeNull();
+})->with([
+    'real error' => ['E01'], 'whitespace' => [' '], 'null entry' => [null],
+    'false entry' => [false], 'object entry' => [(object) []],
+]);

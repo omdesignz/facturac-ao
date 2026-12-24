@@ -298,7 +298,7 @@ test('the AGT payload carries a payment receipt with its source documents', func
         ->and($payload['paymentReceipt']['sourceDocuments'][0])->toMatchArray([
             'lineNo' => 1,
             'sourceDocumentID' => [
-                'OriginatingON' => 'FT TESTE/1',
+                'originatingON' => 'FT TESTE/1',
                 'documentDate' => $company['invoice']->document_date->toDateString(),
             ],
         ])

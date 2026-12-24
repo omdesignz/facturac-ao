@@ -2,6 +2,7 @@
 
 use App\Actions\ApproveRecurringInvoice;
 use App\Actions\ConvertRecurringProfile;
+use App\Actions\ImportAgtSeriesAuthorization;
 use App\Actions\IssueFiscalDocument;
 use App\Actions\SaveFiscalDocumentDraft;
 use App\Actions\SyncAgtSeries;
@@ -11,6 +12,10 @@ use App\AgtEnvironment;
 use App\AgtOperation;
 use App\AgtSubmissionStatus;
 use App\Fiscal\Agt\Contracts\AgtGateway;
+use App\Fiscal\Agt\Data\AgtSeriesData;
+use App\Fiscal\Agt\Data\AgtSeriesRequestResult;
+use App\Fiscal\Agt\Support\CanonicalJson;
+use App\Fiscal\Agt\V2_0\AgtRequestPayloadBuilder;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\Fiscal\Documents\FiscalDocumentNumber;
 use App\FiscalDocumentEventType;
@@ -35,6 +40,8 @@ use App\Models\User;
 use App\Models\WorkspaceMembership;
 use App\WorkspaceRole;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -45,6 +52,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Fortify;
 use Spatie\Activitylog\Models\Activity;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * @return array{fingerprint: string}
@@ -643,6 +651,33 @@ test('a protected series request uses the AGT contract and imports the authoriza
     Http::assertSentCount(2);
 });
 
+test('abbreviated AGT listings cannot replace authorized ranges or enable issuing', function () {
+    $company = phaseFourState();
+    $before = $company['series']->fresh()->getAttributes();
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response([
+        'resultCode' => '1', 'seriesResultCount' => '1',
+        'seriesInfo' => [[
+            'seriesCode' => 'FT26HML', 'seriesYear' => (int) now('Africa/Luanda')->format('Y'),
+            'documentType' => 'FT', 'seriesStatus' => 'A',
+            'seriesCreationDate' => now()->toDateTimeLocalString(),
+            'firstDocumentNumber' => '1', 'firstDocumentCreated' => '', 'lastDocumentCreated' => '',
+            'invoicingMethod' => 'SOFTWARE',
+        ]],
+    ])]);
+
+    $result = app(SyncAgtSeries::class)->execute(
+        $company['connection'], $company['legal_entity'], $company['establishment'], $company['user'],
+    );
+
+    expect($result['successful'])->toBeFalse()
+        ->and($result['synchronized'])->toBe(0)
+        ->and($result['message'])->toContain('limites autorizados')
+        ->and($company['series']->fresh()->getAttributes())->toBe($before)
+        ->and(FiscalSeries::query()->where('legal_entity_id', $company['legal_entity']->id)->count())->toBe(1)
+        ->and(AgtConnectionCheck::query()->latest('id')->firstOrFail()->status)->toBe(AgtConnectionCheckStatus::Failed);
+});
+
 test('a series cannot be requested outside the current AGT year window', function () {
     $company = phaseFourState();
     Http::preventStrayRequests();
@@ -899,3 +934,324 @@ test('adjustment issuance freezes the original line reference or blocks without 
     }
     Http::assertNothingSent();
 })->with([FiscalDocumentType::CreditNote, FiscalDocumentType::DebitNote])->with([3, null, 99]);
+
+/** @return array{body: string, authorization: AgtSeriesRequestResult, listed: AgtSeriesData} */
+function phaseFourSeriesCreationEvidence(array $company): array
+{
+    $connection = $company['connection'];
+    $connection->update(['establishment_number' => $company['establishment']->code]);
+    $payload = app(AgtRequestPayloadBuilder::class)->requestSeries(
+        $connection, $company['legal_entity'], FiscalDocumentType::Invoice,
+        (int) now('Africa/Luanda')->format('Y'), FiscalSeriesContingency::Normal, (string) Str::uuid(), now('UTC'),
+    );
+    $body = app(CanonicalJson::class)->encode($payload);
+
+    return [
+        'body' => $body,
+        'authorization' => new AgtSeriesRequestResult(
+            true, '/solicitarSerie', 200, hash('sha256', $body), hash('sha256', 'synthetic-creation-response'),
+            '1', [], 'FT26IMPORTED', 750, '1', '750', 'Série autorizada.', 1,
+        ),
+        'listed' => new AgtSeriesData(
+            'FT26IMPORTED', (int) now('Africa/Luanda')->format('Y'), FiscalDocumentType::Invoice,
+            FiscalSeriesStatus::Open, now()->toDateString(), null, null, null, null, 'SOFTWARE', null,
+        ),
+    ];
+}
+
+test('a signed creation receipt imports its exact scoped authorization without rewinding numbers', function () {
+    $company = phaseFourState();
+    $evidence = phaseFourSeriesCreationEvidence($company);
+    $importer = app(ImportAgtSeriesAuthorization::class);
+    $series = $importer->execute(
+        $company['connection'], $company['legal_entity'], $company['establishment'], $company['user'],
+        $evidence['body'], $evidence['authorization'], $evidence['listed'],
+    );
+
+    expect($series->first_authorized_number)->toBe(1)
+        ->and($series->last_authorized_number)->toBe(750)
+        ->and($series->next_number)->toBe(1)
+        ->and($series->environment)->toBe('homologation')
+        ->and($series->invoicing_method)->toBe('FESF')
+        ->and($series->contingency_indicator)->toBe(FiscalSeriesContingency::Normal);
+    $series->update(['next_number' => 12, 'last_issued_number' => 11, 'status' => FiscalSeriesStatus::InUse]);
+    $again = $importer->execute(
+        $company['connection'], $company['legal_entity'], $company['establishment'], $company['user'],
+        $evidence['body'], $evidence['authorization'], $evidence['listed'],
+    );
+
+    expect($again->id)->toBe($series->id)->and($again->next_number)->toBe(12)
+        ->and($again->status)->toBe(FiscalSeriesStatus::InUse)
+        ->and(Activity::query()->where('event', 'agt-series-authorization-imported')->latest('id')->firstOrFail()
+            ->properties['creation_response_body_sha256'])->toBe($evidence['authorization']->responseBodySha256);
+});
+
+test('creation authorization import rejects altered signatures or mismatched context without storing a series', function (string $mutation) {
+    $company = phaseFourState();
+    $evidence = phaseFourSeriesCreationEvidence($company);
+    $request = json_decode($evidence['body'], true, flags: JSON_THROW_ON_ERROR);
+    $listed = $evidence['listed'];
+    if ($mutation === 'signature') {
+        $request['jwsSignature'] = 'altered.signature';
+    } elseif ($mutation === 'taxpayer') {
+        $request['taxRegistrationNumber'] = '5000000099';
+    } elseif ($mutation === 'software') {
+        $request['softwareInfo']['softwareInfoDetail']['productVersion'] = 'different';
+    } elseif ($mutation === 'series') {
+        $listed = new AgtSeriesData(
+            'FT26OTHER', $listed->seriesYear, $listed->documentType, $listed->status,
+            $listed->creationDate, null, null, null, null, 'SOFTWARE', null,
+        );
+    }
+    $body = app(CanonicalJson::class)->encode($request);
+    $authorization = new AgtSeriesRequestResult(
+        true, '/solicitarSerie', 200, hash('sha256', $body), hash('sha256', 'synthetic-creation-response'),
+        '1', [], 'FT26IMPORTED', $mutation === 'quantity' ? 749 : 750, '1', '750', 'Série autorizada.', 1,
+    );
+    expect(fn () => app(ImportAgtSeriesAuthorization::class)->execute(
+        $company['connection'], $company['legal_entity'], $company['establishment'], $company['user'],
+        $body, $authorization, $listed,
+    ))->toThrow(DomainException::class);
+    expect(FiscalSeries::query()->where('series_code', 'FT26IMPORTED')->exists())->toBeFalse();
+})->with(['signature', 'taxpayer', 'software', 'series', 'quantity']);
+
+test('creation authorization import enforces active management authority and homologation scope', function (string $condition) {
+    $company = phaseFourState();
+    $evidence = phaseFourSeriesCreationEvidence($company);
+    if ($condition === 'viewer') {
+        WorkspaceMembership::query()->where('user_id', $company['user']->id)
+            ->where('workspace_id', $company['legal_entity']->workspace_id)->update(['role' => WorkspaceRole::Viewer->value]);
+    } else {
+        $connection = $company['connection']->replicate();
+        $connection->environment = AgtEnvironment::Production;
+        $connection->save();
+        $company['connection'] = $connection;
+        config()->set('agt.environments.production.enabled', true);
+    }
+
+    $attempt = fn () => app(ImportAgtSeriesAuthorization::class)->execute(
+        $company['connection'], $company['legal_entity'], $company['establishment'], $company['user'],
+        $evidence['body'], $evidence['authorization'], $evidence['listed'],
+    );
+    if ($condition === 'viewer') {
+        expect($attempt)->toThrow(HttpException::class);
+    } else {
+        expect($attempt)->toThrow(DomainException::class);
+    }
+    expect(FiscalSeries::query()->where('series_code', 'FT26IMPORTED')->exists())->toBeFalse();
+})->with(['viewer', 'production']);
+
+/** @return array{company: array<string, mixed>, submission: AgtSubmission, body: string, uuid: string, cursor: int} */
+function phaseFourFailureSubmission(): array
+{
+    $company = phaseFourState();
+    Queue::fake();
+    Notification::fake();
+    Http::preventStrayRequests();
+    $submission = app(IssueFiscalDocument::class)->execute($company['draft'], $company['user'], $company['series']->public_id, $company['draft']->revision);
+
+    return ['company' => $company, 'submission' => $submission, 'body' => $submission->request_body,
+        'uuid' => $submission->submission_uuid, 'cursor' => $company['series']->fresh()->next_number];
+}
+
+test('transient registration failures retry identical frozen bytes without allocating another fiscal number', function (int $status) {
+    $case = phaseFourFailureSubmission();
+    $submission = $case['submission'];
+    Http::fake(['*' => Http::sequence()->push(['errorList' => [['idError' => 'E98']]], $status)->push(['requestID' => '123456789012345'], 200)]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Retrying)
+        ->and($submission->fresh()->next_attempt_at->isFuture())->toBeTrue();
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    Http::assertSentCount(1);
+    $submission->refresh()->update(['next_attempt_at' => null]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+
+    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Received)
+        ->and($submission->fresh()->submission_uuid)->toBe($case['uuid'])
+        ->and($submission->fresh()->request_body)->toBe($case['body'])
+        ->and($submission->attempts()->pluck('request_body')->unique()->all())->toBe([$case['body']])
+        ->and($case['company']['series']->fresh()->next_number)->toBe($case['cursor']);
+    Http::assertSentCount(2);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    Http::assertSentCount(2);
+})->with([408, 425, 429, 500, 502, 503, 504]);
+
+test('a lost acknowledgement replays the same UUID and bytes against an idempotent receiver simulation', function () {
+    $case = phaseFourFailureSubmission();
+    $submission = $case['submission'];
+    $remoteLedger = [];
+    $calls = 0;
+    Http::fake(function (Request $request) use (&$remoteLedger, &$calls) {
+        $calls++;
+        $payload = json_decode($request->body(), true, flags: JSON_THROW_ON_ERROR);
+        $uuid = $payload['submissionUUID'];
+        $hash = hash('sha256', $request->body());
+        if (! isset($remoteLedger[$uuid])) {
+            $remoteLedger[$uuid] = $hash;
+            throw new ConnectionException('Injected acknowledgement loss after remote receipt');
+        }
+        expect($remoteLedger[$uuid])->toBe($hash);
+
+        return Http::response(['requestID' => '123456789012345']);
+    });
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Retrying);
+    $submission->refresh()->update(['next_attempt_at' => null]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    expect($calls)->toBe(2)->and($remoteLedger)->toHaveCount(1)
+        ->and($submission->fresh()->request_id)->toBe('123456789012345')
+        ->and($case['company']['series']->fresh()->next_number)->toBe($case['cursor']);
+});
+
+test('permanent registration failures remain unvalidated and do not loop or consume a second number', function (int $status, mixed $payload) {
+    $case = phaseFourFailureSubmission();
+    $submission = $case['submission'];
+    Http::fake(['*' => Http::response($payload, $status)]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status)->toBe(is_string($payload) ? AgtSubmissionStatus::Failed : AgtSubmissionStatus::Rejected)
+        ->and(CurrentAgtState::validated($submission->fiscalDocument))->toBeFalse()
+        ->and($submission->fresh()->request_id)->toBeNull()
+        ->and($submission->fresh()->next_attempt_at)->toBeNull();
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    Http::assertSentCount(1);
+    expect($submission->fresh()->request_body)->toBe($case['body'])
+        ->and($case['company']['series']->fresh()->next_number)->toBe($case['cursor']);
+})->with([
+    'unauthorized' => [401, ['errorList' => [['idError' => 'E_AUTH']]]],
+    'forbidden' => [403, ['errorList' => [['idError' => 'E_AUTH']]]],
+    'invalid structure' => [422, ['errorList' => [['idError' => 'E01']]]],
+    'HTTP 200 rejection' => [200, ['requestID' => '', 'errorList' => [['idError' => 'E01']]]],
+    'malformed acknowledgement' => [200, 'not-json'],
+]);
+
+test('retry exhaustion keeps immutable evidence and stops after the bounded attempt count', function () {
+    $case = phaseFourFailureSubmission();
+    $submission = $case['submission'];
+    Http::fake(['*' => Http::response([], 503)]);
+    foreach ([10, 30, 120, 300, null] as $index => $delay) {
+        $submission->refresh()->update(['next_attempt_at' => null]);
+        (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+        $submission->refresh();
+        expect($submission->attempt_count)->toBe($index + 1);
+        if ($delay !== null) {
+            expect($submission->status)->toBe(AgtSubmissionStatus::Retrying)
+                ->and($submission->next_attempt_at->getTimestamp())->toBeGreaterThanOrEqual(now()->getTimestamp() + $delay - 2);
+        }
+    }
+    expect($submission->status)->toBe(AgtSubmissionStatus::Failed)
+        ->and($submission->next_attempt_at)->toBeNull()
+        ->and($submission->attempts()->count())->toBe(5)
+        ->and($submission->attempts()->pluck('request_body')->unique()->all())->toBe([$case['body']]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    Http::assertSentCount(5);
+    expect($case['company']['series']->fresh()->next_number)->toBe($case['cursor']);
+});
+
+test('transient and processing status results defer polling and then retain authoritative validation', function (int $status, array $intermediate) {
+    $case = phaseFourFailureSubmission();
+    $submission = $case['submission'];
+    Http::fake(['*' => Http::response(['requestID' => '123456789012345'])]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    $submission->refresh()->update(['next_attempt_at' => null]);
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::sequence()->push($intermediate, $status)->push([
+        'resultCode' => '0', 'requestErrorList' => [''], 'documentStatusList' => [[
+            'documentNo' => $submission->fiscalDocument->document_no, 'documentStatus' => 'V', 'errorList' => [''],
+        ]],
+    ])]);
+    (new PollAgtSubmissionStatus($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status->canPoll())->toBeTrue()
+        ->and($submission->fresh()->next_attempt_at->isFuture())->toBeTrue()
+        ->and(CurrentAgtState::validated($submission->fiscalDocument))->toBeFalse();
+    (new PollAgtSubmissionStatus($submission->id))->handle(app(AgtGateway::class));
+    Http::assertSentCount(1);
+    $submission->refresh()->update(['next_attempt_at' => null]);
+    (new PollAgtSubmissionStatus($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Valid)
+        ->and(CurrentAgtState::acceptanceEvidenceSatisfied($submission->fiscalDocument))->toBeTrue()
+        ->and($submission->fresh()->request_body)->toBe($case['body'])
+        ->and($case['company']['series']->fresh()->next_number)->toBe($case['cursor']);
+})->with([
+    'premature 7' => [200, ['resultCode' => '7', 'requestErrorList' => ['']]],
+    'processing 8' => [200, ['resultCode' => '8', 'requestErrorList' => ['']]],
+    'processing E96' => [422, ['requestErrorList' => [['idError' => 'E96']]]],
+    'premature E97' => [422, ['requestErrorList' => [['idError' => 'E97']]]],
+    'rate limit' => [429, ['requestErrorList' => [['idError' => 'E98']]]],
+    'service unavailable' => [503, []],
+]);
+
+test('invalid cancelled and malformed final responses never become valid or trigger registration again', function (array|string $response, AgtSubmissionStatus $expected) {
+    $case = phaseFourFailureSubmission();
+    $submission = $case['submission'];
+    Http::fake(['*' => Http::response(['requestID' => '123456789012345'])]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    $submission->refresh()->update(['next_attempt_at' => null]);
+    if (is_array($response) && isset($response['documentStatusList'])) {
+        $response['documentStatusList'][0]['documentNo'] = $submission->fiscalDocument->document_no;
+    }
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response($response)]);
+    (new PollAgtSubmissionStatus($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status)->toBe($expected)
+        ->and(CurrentAgtState::validated($submission->fiscalDocument))->toBeFalse()
+        ->and($submission->fresh()->next_attempt_at)->toBeNull();
+    (new PollAgtSubmissionStatus($submission->id))->handle(app(AgtGateway::class));
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    Http::assertSentCount(1);
+})->with([
+    'invalid' => [['resultCode' => '2', 'requestErrorList' => [], 'documentStatusList' => [['documentNo' => '', 'documentStatus' => 'I', 'errorList' => [['idError' => 'E01']]]]], AgtSubmissionStatus::Invalid],
+    'cancelled' => [['resultCode' => '9', 'requestErrorList' => []], AgtSubmissionStatus::Cancelled],
+    'malformed JSON' => ['not-json', AgtSubmissionStatus::Failed],
+    'malformed error list' => [['resultCode' => '0', 'requestErrorList' => false], AgtSubmissionStatus::Failed],
+]);
+
+test('lost acknowledgement with a duplicate request ID reconciles only after a bound final status', function (bool $matchingDocument) {
+    $case = phaseFourFailureSubmission();
+    $submission = $case['submission'];
+    $calls = 0;
+    $bodies = [];
+    Http::fake(function (Request $request) use (&$calls, &$bodies) {
+        $calls++;
+        $bodies[] = $request->body();
+        if ($calls === 1) {
+            throw new ConnectionException('Injected lost acknowledgement');
+        }
+
+        return Http::response(['requestID' => '123456789012345', 'errorList' => [['idError' => 'E99']]]);
+    });
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    $submission->refresh()->update(['next_attempt_at' => null]);
+    (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Received)
+        ->and($submission->fresh()->last_error_codes)->toBe(['E99'])
+        ->and(CurrentAgtState::validated($submission->fiscalDocument))->toBeFalse()
+        ->and(array_unique($bodies))->toBe([$case['body']]);
+    $submission->refresh()->update(['next_attempt_at' => null]);
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response([
+        'resultCode' => '0', 'requestErrorList' => [''], 'documentStatusList' => [[
+            'documentNo' => $matchingDocument ? $submission->fiscalDocument->document_no : 'FT DIFFERENT/1',
+            'documentStatus' => 'V', 'errorList' => [''],
+        ]],
+    ])]);
+    (new PollAgtSubmissionStatus($submission->id))->handle(app(AgtGateway::class));
+    expect($submission->fresh()->status)->toBe($matchingDocument ? AgtSubmissionStatus::Valid : AgtSubmissionStatus::Failed)
+        ->and(CurrentAgtState::acceptanceEvidenceSatisfied($submission->fiscalDocument))->toBe($matchingDocument)
+        ->and($case['company']['series']->fresh()->next_number)->toBe($case['cursor'])
+        ->and($submission->fresh()->submission_uuid)->toBe($case['uuid']);
+})->with([true, false]);
+
+test('duplicate errors without an unambiguous original request ID cannot schedule reconciliation', function (array $response) {
+    $case = phaseFourFailureSubmission();
+    Http::fake(['*' => Http::response($response)]);
+    (new SubmitAgtDocument($case['submission']->id))->handle(app(AgtGateway::class));
+    expect($case['submission']->fresh()->status)->toBe(AgtSubmissionStatus::Rejected)
+        ->and($case['submission']->fresh()->request_id)->toBeNull()
+        ->and($case['submission']->fresh()->next_attempt_at)->toBeNull();
+})->with([
+    'missing request ID' => [['errorList' => [['idError' => 'E99']]]],
+    'additional error' => [['requestID' => '123456789012345', 'errorList' => [['idError' => 'E99'], ['idError' => 'E01']]]],
+]);
