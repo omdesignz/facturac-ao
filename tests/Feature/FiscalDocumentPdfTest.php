@@ -32,6 +32,7 @@ const FROZEN_LAYOUTS = [
     'v4' => '622d00fb0592d8d0c1f7e19b79b343640676f4e2cab4d6dca3b9344a78c0a264',
     'v5' => 'f1937f06e32a89fb5ba929d2ec462a5349b9b031024c6d7c267b4f85fe5c9107',
     'v6' => 'a6b45c4d519dba9d41d4fb0e372de0638d8d98b61623b7806988a6c66392f85f',
+    'v7' => '57cc8115c0a402bc680814c55cc28e150641f914cdd745167d3ff551bce85425',
     'v3' => '9bbc27d2710db39bf2fce4bff2f0ea6ebfadcbbdba4e37bcd3d311ca36f014f4',
 ];
 
@@ -672,6 +673,7 @@ test('the new layout leaves issued v2 documents on their recorded template', fun
 });
 
 test('the new layout retains fiscal data and labels settled documents accurately', function (FiscalDocumentType $type) {
+    config()->set('fiscal.print.layout', 'v3');
     $fixture = pdfFixture();
     $document = documentWithLines($fixture, lines: 1, type: $type);
     DB::table('fiscal_documents')->where('id', $document->id)->update([
@@ -759,7 +761,7 @@ test('payment instructions only accompany unpaid invoices and debit notes', func
 ]);
 
 test('new fiscal PDFs retain the verification QR without an explanatory caption', function () {
-    expect(config('fiscal.print.layout'))->toBe('v6');
+    expect(config('fiscal.print.layout'))->toBe('v7');
     $html = view('documents.pdf.v6._authenticity', [
         'document' => ['support_email' => 'apoio@example.test'],
         'qrImage' => 'data:image/png;base64,example',
@@ -768,7 +770,7 @@ test('new fiscal PDFs retain the verification QR without an explanatory caption'
         ->not->toContain('Verificar na AGT');
 });
 
-test('transport provenance preserves old print fingerprints and is protected in layout v6', function () {
+test('transport provenance preserves old print fingerprints and is protected in current layouts', function (string $layout) {
     $fixture = pdfFixture();
     $prints = app(FiscalDocumentPrints::class);
     config()->set('fiscal.print.layout', 'v5');
@@ -779,14 +781,14 @@ test('transport provenance preserves old print fingerprints and is protected in 
     ]);
     expect($prints->verified($legacy)->layout_version)->toBe('v5');
 
-    config()->set('fiscal.print.layout', 'v6');
+    config()->set('fiscal.print.layout', $layout);
     $current = documentWithLines($fixture, lines: 1);
     $prints->record($current);
     DB::table('fiscal_document_lines')->where('fiscal_document_id', $current->id)->update([
         'order_references' => json_encode([['document_no' => 'GR SOURCE/2', 'document_date' => '2026-06-02']]),
     ]);
     expect(fn () => $prints->verified($current))->toThrow(PrintRecordMismatch::class);
-});
+})->with(['v6', 'v7']);
 
 test('AGT adjustment line metadata does not invalidate existing print layouts', function (string $layout) {
     $fixture = pdfFixture();
@@ -797,4 +799,57 @@ test('AGT adjustment line metadata does not invalidate existing print layouts', 
     DB::table('fiscal_document_lines')->where('fiscal_document_id', $document->id)
         ->update(['reference_line_number' => 3]);
     expect($prints->verified($document)->source_sha256)->toBe($hash);
-})->with(['v1', 'v2', 'v3', 'v4', 'v5', 'v6']);
+})->with(['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7']);
+
+test('new print records distinguish discounts from payment on issue', function (FiscalDocumentType $type) {
+    config()->set('fiscal.print.layout', 'v7');
+    $document = documentWithLines(pdfFixture(), lines: 1, type: $type);
+    DB::table('fiscal_documents')->where('id', $document->id)->update(['settlement_total_minor' => 1018]);
+    DB::table('fiscal_document_lines')->where('fiscal_document_id', $document->id)->update(['settlement_amount_minor' => 1018]);
+    $document = $document->fresh();
+    $prints = app(FiscalDocumentPrints::class);
+    $record = $prints->record($document);
+    $data = app(FiscalDocumentPresenter::class)->forPrint($document, $record);
+
+    expect($data['discount_total_minor'])->toBe(1018)
+        ->and($data['totals']['settled_minor'])->toBe($type->isPaidOnIssue() ? $document->gross_total_minor : 0);
+
+    $format = app(PrintFormat::class);
+    $html = view('documents.pdf.v7.invoice', [
+        'document' => $data,
+        'settlements' => [],
+        'logo' => null,
+        'money' => fn (int $minor): string => $format->money($minor),
+        'number' => fn (string $value, int $minimumDecimals = 0): string => $format->decimal($value, $minimumDecimals),
+        'percent' => fn (string $value): string => $format->percent($value),
+    ])->render();
+
+    expect($html)->toContain('Valor de descontos')->toContain('10,18')
+        ->and(str_contains($html, '>Pago<'))->toBe($type->isPaidOnIssue())
+        ->and($prints->pdf($document))->toStartWith('%PDF-');
+})->with([
+    FiscalDocumentType::Invoice,
+    FiscalDocumentType::GenericInvoice,
+    FiscalDocumentType::DebitNote,
+    FiscalDocumentType::CreditNote,
+    FiscalDocumentType::InvoiceReceipt,
+    FiscalDocumentType::SalesTicket,
+]);
+
+test('the payment correction preserves historical print data and fingerprints', function () {
+    config()->set('fiscal.print.layout', 'v6');
+    $document = documentWithLines(pdfFixture(), lines: 1);
+    DB::table('fiscal_documents')->where('id', $document->id)->update(['settlement_total_minor' => 1018]);
+    $document = $document->fresh();
+    $prints = app(FiscalDocumentPrints::class);
+    $record = $prints->record($document);
+    $hash = $record->source_sha256;
+    $before = app(FiscalDocumentPresenter::class)->forPrint($document, $record);
+
+    config()->set('fiscal.print.layout', 'v7');
+
+    expect($prints->verified($document)->source_sha256)->toBe($hash)
+        ->and($prints->verified($document)->layout_version)->toBe('v6')
+        ->and(app(FiscalDocumentPresenter::class)->forPrint($document, $record))->toBe($before)
+        ->and($before['totals']['settled_minor'])->toBe(1018);
+});

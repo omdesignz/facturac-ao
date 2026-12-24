@@ -147,7 +147,7 @@ class FiscalDocumentPresenter
                 'net_minor' => $document->net_total_minor,
                 'tax_minor' => $document->tax_payable_minor,
                 'gross_minor' => $document->gross_total_minor,
-                'settled_minor' => $document->settlement_total_minor,
+                'settled_minor' => $this->paidOnIssue($document, $print),
                 // The same total in kwanzas, for the currency block. Equal to
                 // the gross on the documents that never left the kwanza.
                 'gross_base_minor' => $this->calculator->convertedAmount(
@@ -407,6 +407,15 @@ class FiscalDocumentPresenter
     private function discountTotal(FiscalDocument $document): int
     {
         return (int) $document->lines->sum('settlement_amount_minor');
+    }
+
+    private function paidOnIssue(FiscalDocument $document, ?FiscalDocumentPrint $print): int
+    {
+        if ($print !== null && in_array($print->layout_version, ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'], true)) {
+            return $document->settlement_total_minor;
+        }
+
+        return $document->document_type->isPaidOnIssue() ? $document->gross_total_minor : 0;
     }
 
     /** Scaled integers back to the decimal string a person reads. */

@@ -66,7 +66,7 @@ class FiscalDocumentPrintSource
         $row = (array) DB::table('fiscal_documents')->where('id', $document->id)->first();
 
         $columns = self::DOCUMENT_COLUMNS;
-        if (in_array($layoutVersion, ['v4', 'v5', 'v6'], true)) {
+        if (in_array($layoutVersion, ['v4', 'v5', 'v6', 'v7'], true)) {
             $columns = [...$columns, 'goods_available_at', 'goods_available_location'];
         }
 
@@ -86,7 +86,7 @@ class FiscalDocumentPrintSource
                     array_diff_key((array) $child, [
                         'created_at' => true, 'updated_at' => true,
                         'reference_line_number' => true,
-                        ...($layoutVersion !== 'v6' && $table === 'fiscal_document_lines'
+                        ...(! in_array($layoutVersion, ['v6', 'v7'], true) && $table === 'fiscal_document_lines'
                             ? ['origin_transport_line_id' => true, 'order_references' => true] : []),
                     ]),
                 ))

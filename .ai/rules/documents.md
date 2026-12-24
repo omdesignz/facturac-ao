@@ -19,3 +19,6 @@ AGT homologation rejected schema-2 receipt sourceDocumentID.OriginatingON with E
 
 ## AGT literal empty error placeholders
 AGT homologation returns [""] for empty requestErrorList and document errorList. Treat only literal empty-string entries as empty placeholders after the existing list-container, hash, binding and duplicate-member checks. Keep every nonempty or malformed entry effective and preserve raw response bytes. Evidence: output/agt-sandbox-2026-12-24/vap-invoice-final-verification.json; AgtProjectionReviewTest covers placeholder acceptance and poison entries.
+
+## Discount settlement totals are not cash payments on printed invoices
+settlement_total_minor is the AGT discount total, not money received. New print layout v7 derives paid-on-issue only for FR/TV from their gross total; FT/GF/ND/NC show no payment merely because they have discounts. Preserve v1–v6 presenter values and frozen templates for already issued records. V7 reuses the separately pinned v6 sheets and retains v6 goods/transport provenance in its fingerprint. Evidence: the live discounted FT /32 exposed the old false Pago 10.18; regression tests cover the correction and historical print stability.
