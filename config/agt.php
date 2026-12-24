@@ -73,6 +73,15 @@ return [
         'rate_limit_per_minute' => (int) env('AGT_RATE_LIMIT_PER_MINUTE', 30),
     ],
 
+    'staging_secrets' => [
+        'producer_username' => env('AGT_HML_PRODUCER_USERNAME'),
+        'producer_password' => env('AGT_HML_PRODUCER_PASSWORD'),
+        'signing_keys' => [
+            'software/facturac-ao-hml' => env('AGT_HML_SOFTWARE_PRIVATE_KEY_B64'),
+            'taxpayer/5001050788-hml' => env('AGT_HML_VAP_PRIVATE_KEY_B64'),
+        ],
+    ],
+
     'signing' => [
         'key_directory' => env('AGT_SIGNING_KEY_DIRECTORY', storage_path('app/private/agt-keys')),
         'minimum_rsa_bits' => 2048,
