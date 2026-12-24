@@ -376,7 +376,7 @@ function proofToneClasses(tone: 'valid' | 'pending' | 'neutral'): string {
 const forSmallBusiness = computed(() => [
     `Em português e em kwanzas, com as ${props.provinceCount} províncias.`,
     'Vários estabelecimentos na mesma conta.',
-    'Facturas noutras moedas, com o câmbio indicado.',
+    'Facturas e recibos em AOA (Kz).',
 ]);
 
 /** What the till promises, in the order a sale happens. */

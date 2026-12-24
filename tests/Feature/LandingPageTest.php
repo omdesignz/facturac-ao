@@ -90,7 +90,10 @@ test('the phones are whole devices, so the app bar at the foot of the screen sho
 });
 
 test('the homepage does not advertise SAF-T, which electronic invoicing does not require', function () {
-    expect((string) file_get_contents(resource_path('js/pages/Landing.vue')))->not->toContain('SAF-T');
+    expect((string) file_get_contents(resource_path('js/pages/Landing.vue')))
+        ->not->toContain('SAF-T')
+        ->not->toContain('Facturas noutras moedas')
+        ->toContain('Facturas e recibos em AOA (Kz).');
 });
 
 test('the catalogue lists document access without advertising SAF-T', function () {
