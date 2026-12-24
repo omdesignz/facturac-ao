@@ -11,6 +11,7 @@ use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\AgtOperation;
 use App\AgtSubmissionStatus;
+use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\Contracts\AgtGateway;
 use App\Fiscal\Agt\Data\AgtSeriesData;
 use App\Fiscal\Agt\Data\AgtSeriesRequestResult;
@@ -242,8 +243,67 @@ beforeEach(function () {
     phaseFourState(phaseFourCompany());
 });
 
+test('unsupported or unavailable series cannot allocate a number or enqueue fiscal delivery', function (array $changes) {
+    $company = phaseFourState();
+    Queue::fake();
+    Http::preventStrayRequests();
+    $company['series']->update($changes);
+    $nextNumber = $company['series']->fresh()->next_number;
+    $revision = $company['draft']->revision;
+
+    expect(fn () => app(IssueFiscalDocument::class)->execute(
+        $company['draft'],
+        $company['user'],
+        $company['series']->public_id,
+        $revision,
+    ))->toThrow(FiscalFinalizationBlocked::class);
+
+    expect($company['series']->fresh()->next_number)->toBe($nextNumber)
+        ->and($company['draft']->fresh()->document_no)->toBeNull()
+        ->and($company['draft']->fresh()->revision)->toBe($revision)
+        ->and(AgtSubmission::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with([
+    'contingency requires its own authorized flow' => [['contingency_indicator' => FiscalSeriesContingency::Contingency]],
+    'closed range' => [['status' => FiscalSeriesStatus::Closed]],
+    'exhausted range' => [['next_number' => 501]],
+    'different fiscal year' => [fn (): array => ['series_year' => (int) now('Africa/Luanda')->format('Y') + 1]],
+    'different invoicing method' => [['invoicing_method' => 'FEPC']],
+]);
+
 afterEach(function () {
     File::deleteDirectory((string) phaseFourState()['key_directory']);
+});
+
+test('a positive document cannot issue a line that truncates to zero cents', function () {
+    $company = phaseFourState();
+    Queue::fake();
+    Http::preventStrayRequests();
+    $line = [
+        'operation_type' => 'SG', 'operation_date' => null, 'product_code' => 'NORMAL',
+        'product_description' => 'Serviço', 'quantity' => '1', 'unit_of_measure' => 'UN',
+        'unit_price' => '100.00', 'discount_percentage' => '0', 'tax_type' => 'IVA',
+        'tax_code' => 'NOR', 'tax_percentage' => '14', 'tax_exemption_code' => null,
+    ];
+    $draft = app(SaveFiscalDocumentDraft::class)->execute($company['legal_entity'], $company['user'], [
+        'document_type' => 'FT', 'document_date' => now()->toDateString(), 'due_date' => null,
+        'currency_code' => 'AOA', 'establishment_public_id' => $company['establishment']->public_id,
+        'customer_public_id' => null,
+        'customer' => ['name' => 'Consumidor final', 'tax_identification_number' => '999999999', 'country_code' => 'AO', 'address_line' => null],
+        'notes' => null, 'references_document_public_id' => null, 'adjustment_reason' => null,
+        'lines' => [$line, array_replace($line, ['product_code' => 'TINY', 'quantity' => '0.001', 'unit_price' => '0.01'])],
+    ]);
+
+    expect(fn () => app(IssueFiscalDocument::class)->execute(
+        $draft, $company['user'], $company['series']->public_id, $draft->revision,
+    ))->toThrow(FiscalFinalizationBlocked::class, 'Cada linha deve ter um valor sem imposto superior a zero');
+
+    expect($company['series']->fresh()->next_number)->toBe(100)
+        ->and($draft->fresh()->document_no)->toBeNull()
+        ->and(AgtSubmission::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
 });
 
 test('recurring issuance rechecks current authority without using browser workspace selection', function (string $condition, bool $allowed) {

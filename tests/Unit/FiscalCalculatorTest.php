@@ -3,6 +3,7 @@
 use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Calculation\FiscalCalculator;
+use App\FiscalDocumentType;
 
 /** @return array<string, string|null> */
 function fiscalCalculationLine(array $overrides = []): array
@@ -60,6 +61,19 @@ test('tax contribution is always rounded upward to the next cent', function () {
         ->and($calculation->lines[1]->taxAmountMinor)->toBe(2_315)
         ->and($calculation->taxPayableMinor)->toBe(2_316);
 });
+
+test('tax uses the exact discounted quantity product before the net line is rounded', function (FiscalDocumentType $type, int $netMinor) {
+    $calculation = (new FiscalCalculator)->calculate([
+        fiscalCalculationLine(['quantity' => '1.0001', 'unit_price' => '1.00', 'discount_percentage' => '0']),
+    ], $type);
+
+    expect($calculation->netTotalMinor)->toBe($netMinor)
+        ->and($calculation->taxPayableMinor)->toBe(15)
+        ->and($calculation->grossTotalMinor)->toBe($netMinor + 15);
+})->with([
+    'invoice credit' => [FiscalDocumentType::Invoice, 100],
+    'credit note debit' => [FiscalDocumentType::CreditNote, 101],
+]);
 
 test('it retains four decimal quantity precision and aggregates mixed treatments', function () {
     $calculation = (new FiscalCalculator)->calculate([

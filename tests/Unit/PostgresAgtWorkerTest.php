@@ -6,6 +6,7 @@ use App\AgtConnectionStatus;
 use App\AgtSubmissionAttemptOperation;
 use App\AgtSubmissionStatus;
 use App\Fiscal\Agt\Contracts\JwsSigner;
+use App\Fiscal\Documents\AgtSubmissionExecution;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\Jobs\SubmitAgtDocument;
 use App\Models\AgtConnection;
@@ -19,6 +20,7 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Queue\DatabaseQueue;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -99,13 +101,27 @@ function agtWorkerIssue(): array
     return compact('submission', 'series');
 }
 
-/** @return list<array{exit: int, output: string}> */
+/** Disconnect PDO handles retained by resolved stores before forking workers. */
+function disconnectAgtWorkerStores(): void
+{
+    $queue = app('queue')->connection('database');
+    $store = Cache::store('database')->getStore();
+    if (! $queue instanceof DatabaseQueue || ! $store instanceof DatabaseStore) {
+        throw new RuntimeException('The worker gate requires database-backed stores.');
+    }
+    $queue->getDatabase()->disconnect();
+    $store->getConnection()->disconnect();
+    $store->getLockConnection()->disconnect();
+    DB::purge('pgsql');
+}
+
+/** @return list<array{exit: int, output: string, backend_pid: int}> */
 function agtDatabaseWorkers(int $workers = 1): array
 {
     $directory = sys_get_temp_dir().'/agt-worker-'.bin2hex(random_bytes(8));
     mkdir($directory, 0700);
     $pids = [];
-    DB::purge('pgsql');
+    disconnectAgtWorkerStores();
     try {
         for ($index = 0; $index < $workers; $index++) {
             $pid = pcntl_fork();
@@ -123,8 +139,10 @@ function agtDatabaseWorkers(int $workers = 1): array
                     usleep(1000);
                 }
                 try {
+                    $backendPid = (int) app('queue')->connection('database')->getDatabase()
+                        ->selectOne('SELECT pg_backend_pid() AS pid')->pid;
                     $exit = Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'agt', '--once' => true, '--sleep' => 0, '--timeout' => 25, '--tries' => 5, '--memory' => 512, '--no-interaction' => true]);
-                    file_put_contents($directory.'/result-'.$index, json_encode(['exit' => $exit, 'output' => Artisan::output()], JSON_THROW_ON_ERROR));
+                    file_put_contents($directory.'/result-'.$index, json_encode(['exit' => $exit, 'output' => Artisan::output(), 'backend_pid' => $backendPid], JSON_THROW_ON_ERROR));
                     exit(0);
                 } catch (Throwable $exception) {
                     file_put_contents($directory.'/result-'.$index, json_encode(['exit' => 1, 'output' => $exception->getMessage()], JSON_THROW_ON_ERROR));
@@ -148,10 +166,13 @@ function agtDatabaseWorkers(int $workers = 1): array
                 }
                 usleep(1000);
             }
-            expect(pcntl_wexitstatus($status))->toBe(0);
+            $workerIndex = array_search($pid, $pids, true);
+            $resultFile = $directory.'/result-'.$workerIndex;
+            expect(pcntl_wexitstatus($status))->toBe(0, is_file($resultFile) ? file_get_contents($resultFile) : 'Worker result missing');
         }
         $results = array_map(fn (int $index): array => json_decode(file_get_contents($directory.'/result-'.$index), true, flags: JSON_THROW_ON_ERROR), range(0, $workers - 1));
         expect(array_column($results, 'exit'))->toBe(array_fill(0, $workers, 0));
+        expect(count(array_unique(array_column($results, 'backend_pid'))))->toBe($workers);
 
         return $results;
     } finally {
@@ -206,8 +227,16 @@ test('PostgreSQL workers consume committed unique issuance and delayed polls thr
     agtWorkerAdvanceDue($submission);
     $this->artisan('agt:dispatch-due-submissions')->assertSuccessful();
     expect(DB::table('jobs')->count())->toBe(1);
-    agtDatabaseWorkers(2);
-    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Processing)
+    $pollWorkers = agtDatabaseWorkers(2);
+    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Processing, json_encode([
+        'workers' => $pollWorkers,
+        'jobs' => DB::table('jobs')->get(['attempts', 'reserved_at', 'available_at'])->all(),
+        'next_attempt_at' => $submission->fresh()->next_attempt_at?->toIso8601String(),
+        'lease' => $submission->fresh()->operation_lease_expires_at?->toIso8601String(),
+        'database_now' => AgtSubmissionExecution::databaseNow()->toIso8601String(),
+        'php_now' => now()->toIso8601String(),
+        'rate_limit' => config('agt.transport.rate_limit_per_minute'),
+    ], JSON_THROW_ON_ERROR))
         ->and(CurrentAgtState::validated($submission->fiscalDocument))->toBeFalse()
         ->and(DB::table('jobs')->count())->toBe(1);
     agtWorkerAdvanceDue($submission);

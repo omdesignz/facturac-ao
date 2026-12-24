@@ -411,6 +411,10 @@ final readonly class IssueFiscalDocument
             throw FiscalFinalizationBlocked::because('A factura deve ter pelo menos uma linha e total positivo.');
         }
 
+        if ($document->lines->contains(fn (FiscalDocumentLine $line): bool => $line->net_amount_minor <= 0)) {
+            throw FiscalFinalizationBlocked::because('Cada linha deve ter um valor sem imposto superior a zero após descontos e arredondamento.');
+        }
+
         if (mb_strlen($document->customer_name) > 200
             || ($document->adjustment_reason !== null && mb_strlen($document->adjustment_reason) > 60)
             || $document->lines->contains(fn (FiscalDocumentLine $line): bool => mb_strlen($line->product_description) > 200 || mb_strlen($line->unit_of_measure) > 20
