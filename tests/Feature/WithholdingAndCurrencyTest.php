@@ -424,6 +424,28 @@ test('a currency the company cannot invoice in is refused', function () {
         ->assertSessionHasErrors('currency_code');
 });
 
+test('foreign currencies are rejected when creating or updating a fiscal draft even with a valid rate', function (string $currency) {
+    $fixture = pdfFixture();
+    $customer = Customer::factory()->create([
+        'workspace_id' => $fixture['legalEntity']->workspace_id,
+        'legal_entity_id' => $fixture['legalEntity']->id,
+    ]);
+    $document = app(SaveFiscalDocumentDraft::class)->execute(
+        $fixture['legalEntity'], $fixture['owner'], documentProfile($fixture, $customer),
+    );
+    $before = $document->refresh()->getAttributes();
+    $count = FiscalDocument::query()->count();
+    $payload = [...documentRequest($fixture, $customer), 'currency_code' => $currency, 'exchange_rate' => '912.5'];
+
+    $this->actingAs($fixture['owner'])->post(route('invoices.store'), $payload)
+        ->assertSessionHasErrors('currency_code');
+    $this->put(route('invoices.update', $document), [...$payload, 'revision' => $document->revision])
+        ->assertSessionHasErrors('currency_code');
+
+    expect(FiscalDocument::query()->count())->toBe($count)
+        ->and($document->fresh()->getAttributes())->toBe($before);
+})->with(['USD', 'EUR', 'ZAR', 'GBP', 'BRL', 'CNY', 'NAD']);
+
 test('a stray rate on a kwanza document is ignored, not stored', function () {
     $fixture = pdfFixture();
     $customer = Customer::factory()->create([
@@ -471,8 +493,6 @@ test('a rate is turned into basis points on the way in', function () {
     $this->actingAs($fixture['owner'])
         ->post(route('invoices.store'), [
             ...documentRequest($fixture, $customer),
-            'currency_code' => 'USD',
-            'exchange_rate' => '912.5',
             'withholdings' => [['type' => 'II', 'rate_percentage' => '6.5']],
         ])
         ->assertRedirect();
@@ -480,8 +500,8 @@ test('a rate is turned into basis points on the way in', function () {
     $document = FiscalDocument::query()->latest('id')->firstOrFail();
 
     expect($document->withholdings->first()->rate_basis_points)->toBe(650)
-        ->and($document->exchange_rate_micro)->toBe(912_500_000)
-        ->and($document->currency_code)->toBe('USD');
+        ->and($document->exchange_rate_micro)->toBe(1_000_000)
+        ->and($document->currency_code)->toBe('AOA');
 });
 
 // ------------------------------------------------------------ the customer

@@ -1014,11 +1014,18 @@ const issueFacts = computed(() => {
     ];
 });
 
+const hasIssuableCurrency = computed(
+    () =>
+        form.currency_code === 'AOA' &&
+        parseScaled(form.exchange_rate, 6) === 1_000_000n,
+);
+
 const canOpenIssue = computed(
     () =>
         props.document.public_id !== null &&
         props.permissions.issue &&
         props.guardrails.issuing_verified &&
+        hasIssuableCurrency.value &&
         compatibleSeries.value.length > 0 &&
         issueForm.series_public_id !== '' &&
         !form.isDirty &&
@@ -1032,6 +1039,7 @@ const canStartIssue = computed(
     () =>
         props.permissions.issue &&
         props.guardrails.issuing_verified &&
+        hasIssuableCurrency.value &&
         compatibleSeries.value.length > 0 &&
         issueForm.series_public_id !== '' &&
         props.establishments.length > 0 &&
@@ -1039,6 +1047,10 @@ const canStartIssue = computed(
         !issueForm.processing,
 );
 const issueBlockReason = computed(() => {
+    if (!hasIssuableCurrency.value) {
+        return 'Esta versão permite emitir apenas em AOA (Kz), com câmbio de 1 para 1. Reveja a moeda e os valores do rascunho.';
+    }
+
     if (!props.permissions.issue) {
         return 'O seu papel não permite emitir este documento.';
     }
@@ -1243,6 +1255,15 @@ const withholdingTypeOptions = computed<ListboxOption[]>(() =>
     })),
 );
 const isForeignCurrency = computed(() => form.currency_code !== 'AOA');
+
+watch(
+    () => form.currency_code,
+    (currency) => {
+        if (currency === 'AOA') {
+            form.exchange_rate = '1';
+        }
+    },
+);
 
 /**
  * What each withholding comes to, shown as the rate is typed.
@@ -1825,7 +1846,7 @@ function closeIssueDialog(): void {
 }
 
 function confirmIssue(): void {
-    if (props.document.public_id === null) {
+    if (props.document.public_id === null || !hasIssuableCurrency.value) {
         return;
     }
 
@@ -2302,38 +2323,32 @@ function confirmIssue(): void {
                                             id="currency"
                                             :invalid="invalid('currency_code')"
                                             :describedby="
-                                                describedBy('', 'currency_code')
+                                                describedBy(
+                                                    'currency-scope',
+                                                    'currency_code',
+                                                )
                                             "
                                             v-model="form.currency_code"
                                             :options="currencyOptions"
-                                            :disabled="isGuidedCreditNote"
-                                    /></FormField>
-
-                                    <FormField
-                                        v-if="isForeignCurrency"
-                                        class="sm:col-span-3"
-                                        for="exchange-rate"
-                                        label="Câmbio"
-                                        :error="form.errors.exchange_rate"
-                                        :error-id="errorId('exchange_rate')"
-                                        ><input
-                                            id="exchange-rate"
-                                            :aria-invalid="
-                                                invalid('exchange_rate')
+                                            :disabled="
+                                                isGuidedCreditNote ||
+                                                !isForeignCurrency
                                             "
-                                            :aria-describedby="
-                                                describedBy('', 'exchange_rate')
-                                            "
-                                            v-model="form.exchange_rate"
-                                            inputmode="decimal"
-                                            class="block form-input numeric"
                                         />
-                                        <p class="field-hint">
-                                            Kwanzas por 1
-                                            {{ form.currency_code }}. É este o
-                                            valor que a AGT recebe convertido.
-                                        </p></FormField
-                                    >
+                                        <p
+                                            id="currency-scope"
+                                            class="field-hint"
+                                        >
+                                            Esta versão emite apenas em AOA
+                                            (Kz).
+                                            <template v-if="isForeignCurrency">
+                                                Este rascunho está em
+                                                {{ form.currency_code }}. Reveja
+                                                os valores antes de alterar a
+                                                moeda.
+                                            </template>
+                                        </p>
+                                    </FormField>
 
                                     <FormField
                                         class="sm:col-span-3"

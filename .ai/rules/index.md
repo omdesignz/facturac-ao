@@ -4,7 +4,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 
 | Applies to | Rule file |
 | --- | --- |
-| app/Actions/SaveCompanyProfile.php, app/Actions/UpdateCollectionFollowUp.php, app/Actions/PrepareRepeatInvoice.php, app/Actions/ImportAgtSeriesAuthorization.php | .ai/rules/actions.md |
+| app/Actions/SaveCompanyProfile.php, app/Actions/UpdateCollectionFollowUp.php, app/Actions/PrepareRepeatInvoice.php, app/Actions/ImportAgtSeriesAuthorization.php, app/Actions/IssueFiscalDocument.php | .ai/rules/actions.md |
 | app/Fiscal/Agt/** | .ai/rules/agt.md |
 | app/Analytics/Transaction* | .ai/rules/analytics.md |
 | app/Billing/** | .ai/rules/billing.md |

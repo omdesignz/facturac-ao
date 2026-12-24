@@ -276,6 +276,75 @@ afterEach(function () {
     File::deleteDirectory((string) phaseFourState()['key_directory']);
 });
 
+test('AOA-only issuance refuses foreign currencies and non-unit kwanza rates before any fiscal side effect', function (string $currency, int $rate) {
+    $company = phaseFourState();
+    Queue::fake();
+    Http::preventStrayRequests();
+    $company['draft']->update(['currency_code' => $currency, 'exchange_rate_micro' => $rate]);
+    $before = $company['series']->fresh()->only(['next_number', 'last_issued_number', 'last_document_date', 'status']);
+    $revision = $company['draft']->revision;
+
+    expect(fn () => app(IssueFiscalDocument::class)->execute(
+        $company['draft'], $company['user'], $company['series']->public_id, $revision,
+    ))->toThrow(FiscalFinalizationBlocked::class, 'apenas em AOA');
+
+    $draft = $company['draft']->fresh();
+    expect($company['series']->fresh()->only(array_keys($before)))->toBe($before)
+        ->and($draft->document_no)->toBeNull()
+        ->and($draft->document_jws)->toBeNull()
+        ->and($draft->issued_at)->toBeNull()
+        ->and($draft->revision)->toBe($revision)
+        ->and($draft->isMutable())->toBeTrue()
+        ->and($draft->currency_code)->toBe($currency)
+        ->and($draft->exchange_rate_micro)->toBe($rate)
+        ->and($draft->printRecord()->exists())->toBeFalse()
+        ->and($draft->events()->exists())->toBeFalse()
+        ->and(AgtSubmission::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with([
+    'USD' => ['USD', 1_000_000_000],
+    'EUR' => ['EUR', 1_000_000_000],
+    'ZAR' => ['ZAR', 1_000_000_000],
+    'GBP' => ['GBP', 1_000_000_000],
+    'BRL' => ['BRL', 1_000_000_000],
+    'CNY' => ['CNY', 1_000_000_000],
+    'NAD' => ['NAD', 1_000_000_000],
+    'foreign currency at unit rate' => ['USD', 1_000_000],
+    'AOA with inflated rate' => ['AOA', 2_000_000],
+    'AOA with fractional rate' => ['AOA', 999_999],
+    'AOA with zero rate' => ['AOA', 0],
+]);
+
+test('the AOA-only boundary applies to every issuable document type', function (FiscalDocumentType $type) {
+    $company = phaseFourState();
+    Queue::fake();
+    Http::preventStrayRequests();
+    $company['draft']->update(['document_type' => $type, 'currency_code' => 'USD']);
+
+    expect(fn () => app(IssueFiscalDocument::class)->execute(
+        $company['draft'], $company['user'], $company['series']->public_id, $company['draft']->revision,
+    ))->toThrow(FiscalFinalizationBlocked::class, 'apenas em AOA');
+    expect($company['series']->fresh()->next_number)->toBe(100)
+        ->and($company['draft']->fresh()->document_no)->toBeNull()
+        ->and(AgtSubmission::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with(FiscalDocumentType::issuable());
+
+test('the composer offers only AOA and preserves an existing foreign draft for explicit correction', function () {
+    $company = phaseFourState();
+    $this->actingAs($company['user'])->get(route('invoices.create'))
+        ->assertInertia(fn (Assert $page) => $page->component('Invoices/Create')
+            ->where('currencies', ['AOA'])->where('document.currency_code', 'AOA'));
+
+    $company['draft']->update(['currency_code' => 'USD', 'exchange_rate_micro' => 912_500_000]);
+    $this->get(route('invoices.edit', $company['draft']))
+        ->assertInertia(fn (Assert $page) => $page->component('Invoices/Create')
+            ->where('currencies', ['AOA'])->where('document.currency_code', 'USD')
+            ->where('document.exchange_rate', '912.500000'));
+});
+
 test('a positive document cannot issue a line that truncates to zero cents', function () {
     $company = phaseFourState();
     Queue::fake();

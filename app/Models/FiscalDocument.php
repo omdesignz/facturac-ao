@@ -134,6 +134,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Hidden(['document_jws'])]
 class FiscalDocument extends Model
 {
+    public const string ISSUANCE_CURRENCY = 'AOA';
+
     /** @use HasFactory<FiscalDocumentFactory> */
     use HasFactory, HasUlids;
 

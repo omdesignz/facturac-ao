@@ -107,6 +107,13 @@ final readonly class IssueFiscalDocument
                 );
             }
 
+            if ($document->currency_code !== FiscalDocument::ISSUANCE_CURRENCY
+                || $document->exchange_rate_micro !== 1_000_000) {
+                throw FiscalFinalizationBlocked::because(
+                    'Esta versão permite emitir apenas em AOA (Kz), com câmbio de 1 para 1. Reveja a moeda e os valores do rascunho.',
+                );
+            }
+
             $this->transportOrigins->assertIssuable($document);
 
             // Before the series, so every path takes the original first and two

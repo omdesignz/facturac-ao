@@ -4,6 +4,7 @@ paths:
   - app/Actions/UpdateCollectionFollowUp.php
   - app/Actions/PrepareRepeatInvoice.php
   - app/Actions/ImportAgtSeriesAuthorization.php
+  - app/Actions/IssueFiscalDocument.php
 ---
 
 # Actions
@@ -22,3 +23,6 @@ Supersedes the whole-quantity-only native restriction: quantity_format=decimal r
 
 ## Import only a bound sandbox series creation authorization
 The homologation-only importer reconciles a server-captured successful creation result with its original signed request and current listed series. It checks hashes, pinned key fingerprints/signatures, company/workspace/connection, establishment, product/version/certificate, type/year, range quantity and current usage. Preserve local numbering on replay and audit the creation hashes. Generic SOFTWARE listings alone never grant issuance authority.
+
+## Launch issuance is AOA only
+Owner limits this FE release to AOA; foreign currencies are deferred to a future version. Enforce currency AOA and stored exchange_rate_micro=1000000 inside the shared issuance transaction before numbering, signing, stock or outbox writes. Web draft validation and the composer offer only AOA. Keep existing foreign sandbox/historical records readable; do not rewrite signed payloads or silently convert their amounts. The general currency catalogue is not an issuance authorization.

@@ -31,7 +31,10 @@ class StoreFiscalDocumentRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['lines.*.unit_price.regex' => 'O preço não pode passar de 9 999 999 999 999,99.'];
+        return [
+            'lines.*.unit_price.regex' => 'O preço não pode passar de 9 999 999 999 999,99.',
+            'currency_code.in' => 'Esta versão permite emitir apenas em AOA (Kz).',
+        ];
     }
 
     /**
@@ -108,7 +111,7 @@ class StoreFiscalDocumentRequest extends FormRequest
             'goods_available_at' => ['nullable', 'date_format:Y-m-d\\TH:i', 'required_with:goods_available_location'],
             'goods_available_location' => ['nullable', 'string', 'max:255', 'required_with:goods_available_at'],
             'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:document_date'],
-            'currency_code' => ['required', Rule::in((array) config('fiscal.currencies', ['AOA']))],
+            'currency_code' => ['required', Rule::in([FiscalDocument::ISSUANCE_CURRENCY])],
             /*
              * Kwanzas per one unit of the document's currency. Required as soon
              * as the document leaves the kwanza, because the AGT compares the
