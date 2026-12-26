@@ -149,7 +149,7 @@ test('PostgreSQL billing final review commits during the actual statement snapsh
             } elseif ($operation === 'insert') {
                 billingIssue($f, $profile);
             } else {
-                $changed = [...$profile, 'currency_code' => 'USD', 'exchange_rate_micro' => 900_000_000];
+                $changed = [...$profile, 'currency_code' => 'AOA', 'exchange_rate_micro' => 1_000_000];
                 $changed['lines'][0]['unit_price'] = '237';
                 $saved = app(SaveFiscalDocumentDraft::class)->execute($f['entity'], $user, $changed, $draft, $draft->revision);
                 $series = billingPrepareIssuance($f, 'FT');
@@ -186,8 +186,12 @@ test('PostgreSQL billing final review commits during the actual statement snapsh
         ->and($results[1]['observed_wait'])->toBeTrue();
     if (in_array($operation, ['insert', 'issue'], true)) {
         expect($after)->not->toBe($before);
-        $currency = $operation === 'issue' ? 6 : 0;
-        expect((int) $after[$currency]['invoiced_gross_minor'] - (int) $before[$currency]['invoiced_gross_minor'])->toBe($operation === 'issue' ? 27018 : 11400);
+        $beforeByCurrency = array_column($before, null, 'currency_code');
+        $afterByCurrency = array_column($after, null, 'currency_code');
+        expect((int) $afterByCurrency['AOA']['invoiced_gross_minor'] - (int) $beforeByCurrency['AOA']['invoiced_gross_minor'])->toBe($operation === 'issue' ? 27018 : 11400)
+            ->and($afterByCurrency['AOA']['billed_document_count'] - $beforeByCurrency['AOA']['billed_document_count'])->toBe(1);
+        unset($beforeByCurrency['AOA'], $afterByCurrency['AOA']);
+        expect($afterByCurrency)->toBe($beforeByCurrency);
     } else {
         expect($after)->toBe($before);
     }

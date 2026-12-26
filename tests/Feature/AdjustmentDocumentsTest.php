@@ -3,6 +3,7 @@
 use App\Actions\IssueFiscalDocument;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\Support\CanonicalJson;
+use App\Fiscal\Documents\CreditNoteAllowance;
 use App\Fiscal\Documents\V2_0\FiscalDocumentPayloadBuilder;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
@@ -442,13 +443,35 @@ test('a credit note credits a line in the unit and at the price, discount and ta
     'an exemption' => ['tax', ['tax' => ['code' => 'ISE', 'percentage' => '0', 'exemption_code' => 'M02']], 'O imposto tem de ser o do documento original: IVA 14%.'],
 ]);
 
-test('a credit note keeps the currency of the document it corrects', function () {
+test('a foreign-currency credit note is rejected before any draft is written', function () {
     $company = adjustmentCompany();
 
     $this->actingAs($company['user'])->post(route('invoices.store'), adjustmentPayload($company, [
         'currency_code' => 'USD',
         'exchange_rate' => '900',
-    ]))->assertSessionHasErrors(['currency_code' => 'A nota de crédito tem de usar a moeda do documento original (AOA).']);
+    ]))->assertSessionHasErrors(['currency_code' => 'Esta versão permite emitir apenas em AOA (Kz).']);
+
+    expect(FiscalDocument::where('document_type', FiscalDocumentType::CreditNote)->count())->toBe(0);
+});
+
+test('the credit note domain rule still requires the currency of its original', function () {
+    $company = adjustmentCompany();
+
+    $this->actingAs($company['user'])->post(route('invoices.store'), adjustmentPayload($company))
+        ->assertSessionHasNoErrors();
+
+    $note = FiscalDocument::where('document_type', FiscalDocumentType::CreditNote)->firstOrFail();
+    $allowance = app(CreditNoteAllowance::class);
+    expect($allowance->refusal($note))->toBeNull();
+
+    // Exercise the domain rule independently of the AOA-only HTTP validator.
+    $note->forceFill(['currency_code' => 'USD', 'exchange_rate_micro' => 900_000_000]);
+
+    expect($allowance->refusal($note))->toBe([
+        'field' => 'currency_code',
+        'message' => 'A nota de crédito tem de usar a moeda do documento original (AOA).',
+        'line_number' => null,
+    ])->and($note->fresh()->currency_code)->toBe('AOA');
 });
 
 test('a debit note may charge more, and at another price, than the original line', function () {
