@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $software_key_fingerprint
  * @property string|null $taxpayer_key_reference
  * @property string|null $taxpayer_key_fingerprint
+ * @property array<string, string>|null $device_signing
  * @property AgtConnectionStatus $status
  * @property CarbonImmutable|null $configured_at
  * @property CarbonImmutable|null $verified_at
@@ -57,7 +58,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'verified_at',
     'last_failed_at',
 ])]
-#[Hidden(['basic_auth_username', 'basic_auth_password'])]
+#[Hidden(['basic_auth_username', 'basic_auth_password', 'device_signing'])]
 class AgtConnection extends Model
 {
     /** @use HasFactory<AgtConnectionFactory> */
@@ -126,6 +127,7 @@ class AgtConnection extends Model
             'environment' => AgtEnvironment::class,
             'basic_auth_username' => 'encrypted',
             'basic_auth_password' => 'encrypted',
+            'device_signing' => 'encrypted:array',
             'status' => AgtConnectionStatus::class,
             'configured_at' => 'immutable_datetime',
             'verified_at' => 'immutable_datetime',

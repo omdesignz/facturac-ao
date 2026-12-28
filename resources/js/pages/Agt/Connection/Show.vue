@@ -117,6 +117,13 @@ interface SeriesRequestOptions {
 }
 
 const props = defineProps<{
+    productionSigning: {
+        series: string;
+        year: number;
+        establishment: string;
+        next: number;
+        verified_at: string;
+    } | null;
     setupProgress: SetupProgress;
     associationAvailable: boolean;
     legalEntity: LegalEntity;
@@ -239,6 +246,71 @@ function formatDate(value: string | null): string {
                         />
                     </template>
                 </PageHeader>
+
+                <section
+                    v-if="productionSigning"
+                    aria-labelledby="device-title"
+                    class="rounded-2xl surface p-5 sm:p-7"
+                >
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3"
+                    >
+                        <h2
+                            id="device-title"
+                            class="flex items-center gap-2 text-lg font-semibold"
+                        >
+                            <ShieldCheck
+                                class="size-5 text-emerald-600 dark:text-emerald-400"
+                                aria-hidden="true"
+                            />
+                            Assinatura em produção activa
+                        </h2>
+                        <StatusBadge label="Emissão bloqueada" tone="neutral" />
+                    </div>
+                    <p class="mt-2 text-sm/6 text-zinc-600 dark:text-zinc-400">
+                        Cada assinatura requer aprovação do representante no
+                        dispositivo. A chave privada fica consigo.
+                    </p>
+                    <dl
+                        class="mt-5 grid grid-cols-2 gap-4 border-t border-zinc-200 pt-4 text-sm sm:grid-cols-4 dark:border-zinc-800"
+                    >
+                        <div>
+                            <dt class="text-zinc-500 dark:text-zinc-400">
+                                Série FT · {{ productionSigning.year }}
+                            </dt>
+                            <dd class="mt-1 font-semibold break-all">
+                                {{ productionSigning.series }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-zinc-500 dark:text-zinc-400">
+                                Estabelecimento
+                            </dt>
+                            <dd class="mt-1 font-semibold">
+                                {{ productionSigning.establishment }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-zinc-500 dark:text-zinc-400">
+                                Próximo número
+                            </dt>
+                            <dd class="mt-1 font-semibold tabular-nums">
+                                {{ productionSigning.next }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-zinc-500 dark:text-zinc-400">
+                                Ligação verificada
+                            </dt>
+                            <dd class="mt-1 font-semibold">
+                                {{ formatDate(productionSigning.verified_at) }}
+                            </dd>
+                        </div>
+                    </dl>
+                </section>
+                <h2 v-if="productionSigning" class="text-lg font-semibold">
+                    Ambiente de testes
+                </h2>
 
                 <CompanySetupProgress
                     :progress="setupProgress"
@@ -1017,8 +1089,8 @@ function formatDate(value: string | null): string {
                                         class="mt-0.5 size-4 shrink-0"
                                         aria-hidden="true"
                                     />
-                                    A produção abre depois de a AGT validar a
-                                    homologação.
+                                    A verificação em testes não activa a emissão
+                                    em produção.
                                 </li>
                             </ul>
                             <a

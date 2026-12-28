@@ -54,6 +54,7 @@ final class PosSeriesResolver
             ->whereColumn('next_number', '<=', 'last_authorized_number')
             ->when($environment !== null, fn (Builder $query) => $query->where('environment', $environment))
             ->whereHas('agtConnection', fn (Builder $query) => $query
+                ->whereNull('device_signing')
                 ->where('status', AgtConnectionStatus::Verified)
                 ->where('schema_version', '2.0'));
     }

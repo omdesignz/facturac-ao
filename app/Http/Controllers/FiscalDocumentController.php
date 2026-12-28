@@ -270,7 +270,7 @@ class FiscalDocumentController extends Controller
             ->where('contingency_indicator', FiscalSeriesContingency::Normal)
             ->where('invoicing_method', 'FESF')
             ->whereColumn('next_number', '<=', 'last_authorized_number')
-            ->whereHas('agtConnection', fn ($query) => $query->where('status', 'verified')->where('schema_version', '2.0'))
+            ->whereHas('agtConnection', fn ($query) => $query->whereNull('device_signing')->where('status', 'verified')->where('schema_version', '2.0'))
             ->orderByDesc('series_year')
             ->orderBy('series_code')
             ->get();

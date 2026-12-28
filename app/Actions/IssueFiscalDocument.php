@@ -445,6 +445,10 @@ final readonly class IssueFiscalDocument
             );
         }
 
+        if ($connection->device_signing !== null) {
+            throw FiscalFinalizationBlocked::because('A ligação está reservada à assinatura no dispositivo. A emissão continua bloqueada.');
+        }
+
         if ($connection->status !== AgtConnectionStatus::Verified
             || ! $connection->environment->isEnabled()
             || ! $connection->hasBasicCredentials()

@@ -160,6 +160,7 @@ final readonly class IssueTransportDocument
     {
         return AgtConnection::query()
             ->where('legal_entity_id', $document->legal_entity_id)
+            ->whereNull('device_signing')
             ->whereIn('status', [
                 AgtConnectionStatus::Verified,
                 AgtConnectionStatus::Ready,

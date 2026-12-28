@@ -17,9 +17,8 @@ final readonly class OpenSslJwsSigner implements JwsSigner
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function sign(array $payload, string $keyReference): string
+    public function signingInput(array $payload): string
     {
-        $resolvedKey = $this->keyResolver->resolve($keyReference);
         $configuredHeader = config('agt.signing.jws_header', [
             'typ' => 'JWT',
             'alg' => 'RS256',
@@ -30,7 +29,15 @@ final readonly class OpenSslJwsSigner implements JwsSigner
 
         $protectedHeader = $this->base64Url($this->canonicalJson->encode($header));
         $encodedPayload = $this->base64Url($this->canonicalJson->encode($payload));
-        $signingInput = "{$protectedHeader}.{$encodedPayload}";
+
+        return "{$protectedHeader}.{$encodedPayload}";
+    }
+
+    /** @param array<string, mixed> $payload */
+    public function sign(array $payload, string $keyReference): string
+    {
+        $resolvedKey = $this->keyResolver->resolve($keyReference);
+        $signingInput = $this->signingInput($payload);
         $signed = openssl_sign(
             $signingInput,
             $signature,
@@ -50,7 +57,7 @@ final readonly class OpenSslJwsSigner implements JwsSigner
         return $this->keyResolver->resolve($keyReference)->fingerprint;
     }
 
-    private function base64Url(string $value): string
+    public function base64Url(string $value): string
     {
         return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
     }

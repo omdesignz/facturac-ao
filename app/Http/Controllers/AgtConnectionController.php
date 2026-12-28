@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\SaveAgtConnection;
+use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\Fiscal\Agt\AgtConnectionReadiness;
 use App\Fiscal\Agt\CompanySetupProgress;
@@ -66,8 +67,21 @@ class AgtConnectionController extends Controller
 
         abort_unless($user instanceof User, 401);
         Inertia::encryptHistory();
+        $production = Gate::allows('manageAgtConnection', $legalEntity) && $user->hasEnabledTwoFactorAuthentication()
+            ? $legalEntity->agtConnections()->where('workspace_id', $workspace->id)->where('environment', AgtEnvironment::Production)
+                ->where('status', AgtConnectionStatus::Verified)->whereNotNull('device_signing')->whereNotNull('verified_at')
+                ->first(['id', 'verified_at', 'establishment_number'])
+            : null;
+        $deviceSeries = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
+            ->where('environment', AgtEnvironment::Production)->where('document_type', FiscalDocumentType::Invoice)
+            ->first(['series_code', 'series_year', 'next_number']);
 
         return Inertia::render('Agt/Connection/Show', [
+            'productionSigning' => $production && $deviceSeries ? [
+                'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,
+                'establishment' => $production->establishment_number, 'next' => $deviceSeries->next_number,
+                'verified_at' => $production->verified_at?->toIso8601String(),
+            ] : null,
             'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user),
             'associationAvailable' => Gate::allows('manageAgtConnection', $legalEntity) && $association->available($legalEntity),
             'legalEntity' => [

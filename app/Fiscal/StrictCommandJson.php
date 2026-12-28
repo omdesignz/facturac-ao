@@ -7,10 +7,10 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 final class StrictCommandJson
 {
     /** @return array<string, mixed> */
-    public static function object(#[\SensitiveParameter] string $json): array
+    public static function object(#[\SensitiveParameter] string $json, int $depth = 4): array
     {
         try {
-            $object = json_decode($json, false, 4, JSON_THROW_ON_ERROR);
+            $object = json_decode($json, false, $depth, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw new HttpException(400);
         }
