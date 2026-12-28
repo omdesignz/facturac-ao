@@ -82,6 +82,11 @@ class LegalEntity extends Model
         return ['public_id'];
     }
 
+    public function vatObservationBinding(): string
+    {
+        return hash_hmac('sha256', $this->workspace_id.':'.$this->tax_identification_number, config('app.key'));
+    }
+
     public function getRouteKeyName(): string
     {
         return 'public_id';

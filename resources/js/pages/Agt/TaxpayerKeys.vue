@@ -35,6 +35,7 @@ const props = defineProps<{
     deviceStorage?: StorageSettings | null;
     canCheckAgt: boolean;
     seriesYears: number[];
+    seriesTypes?: { value: string; label: string }[];
 }>();
 
 const manager = ref<InstanceType<typeof DeviceKeyManager> | null>(null);
@@ -54,6 +55,7 @@ const message = ref('');
 const refresh = ref(false);
 const unsupported = ref(false);
 const year = ref(props.seriesYears[0]);
+const documentType = ref('FT');
 const setupKey = shallowRef<CryptoKey | null>(null);
 let timer: number | undefined;
 function forget() {
@@ -379,11 +381,35 @@ async function verify(): Promise<void> {
                                 class="space-y-3 rounded-xl border border-[var(--ui-line)] p-4"
                             >
                                 <h3 class="font-semibold">
-                                    Prepare a primeira série de facturas
+                                    Prepare a primeira série
                                 </h3>
                                 <p class="text-sm/6">
-                                    Escolha o ano em que vai emitir. Cada série
-                                    FT só pode ser usada no respectivo ano.
+                                    Para a primeira factura, escolha FT. Cada
+                                    tipo de documento tem numeração própria e
+                                    cada série só é válida no respectivo ano.
+                                </p>
+                                <label class="block text-sm font-medium"
+                                    >Tipo de documento
+                                    <select
+                                        v-model="documentType"
+                                        class="mt-1 form-input w-full"
+                                    >
+                                        <option
+                                            v-for="item in seriesTypes"
+                                            :key="item.value"
+                                            :value="item.value"
+                                        >
+                                            {{ item.value }} · {{ item.label }}
+                                        </option>
+                                    </select></label
+                                >
+                                <p
+                                    v-if="documentType !== 'FT'"
+                                    class="text-sm/6"
+                                >
+                                    O pedido reserva uma série. Neste momento, a
+                                    emissão com assinatura no dispositivo está
+                                    disponível apenas para FT.
                                 </p>
                                 <label class="block text-sm font-medium"
                                     >Ano da série
@@ -425,10 +451,11 @@ async function verify(): Promise<void> {
                                     >
                                 </div>
                                 <DeviceApproval
-                                    :key="year"
+                                    :key="documentType + year"
                                     purpose="series"
                                     :context="{
                                         company: company.public_id,
+                                        document_type: documentType,
                                         year,
                                     }"
                                     :device-key="setupKey"

@@ -349,6 +349,8 @@ export interface DeviceReview {
     number?: string;
     date?: string;
     year?: number;
+    document_type?: string;
+    document_label?: string;
     office?: string;
     gross?: number;
     tax?: number;
@@ -402,10 +404,13 @@ export function verifySigningInput(review: DeviceReview): void {
         if (
             !review.office ||
             !review.year ||
+            !['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'].includes(
+                review.document_type ?? 'FT',
+            ) ||
             review.signing_input !==
                 header +
                     segment({
-                        documentType: 'FT',
+                        documentType: review.document_type ?? 'FT',
                         establishmentNumber: review.office,
                         seriesContingencyIndicator: 'N',
                         seriesYear: review.year,

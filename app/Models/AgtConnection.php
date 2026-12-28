@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\AgtConnectionStatus;
 use App\AgtEnvironment;
+use App\FiscalDocumentType;
 use Carbon\CarbonImmutable;
 use Database\Factories\AgtConnectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -85,22 +86,25 @@ class AgtConnection extends Model
     }
 
     /** @return array<string,string>|null */
-    public function deviceAuthorization(int $year): ?array
+    public function deviceAuthorization(int $year, FiscalDocumentType $type = FiscalDocumentType::Invoice): ?array
     {
         $binding = $this->device_signing;
         if (! $binding) {
             return null;
         }
-        $extra = $binding['additional'][$year] ?? null;
+        $extra = $binding['additional'][$type->value.':'.$year] ?? null;
+        if ($type === FiscalDocumentType::Invoice) {
+            $extra ??= $binding['additional'][$year] ?? null;
+        }
         unset($binding['additional']);
-        if ($binding['year'] === (string) $year) {
+        if (($binding['type'] ?? 'FT') === $type->value && $binding['year'] === (string) $year) {
             return $binding;
         }
-        if (! is_array($extra) || ($extra['year'] ?? null) !== (string) $year) {
+        if (! is_array($extra) || ($extra['type'] ?? 'FT') !== $type->value || ($extra['year'] ?? null) !== (string) $year) {
             return null;
         }
 
-        return array_replace($binding, array_intersect_key($extra, array_flip(['year', 'series', 'binding', 'request', 'response', 'challenge', 'proof'])));
+        return array_replace($binding, array_intersect_key($extra, array_flip(['type', 'year', 'series', 'binding', 'request', 'response', 'challenge', 'proof'])));
     }
 
     public function hasBasicCredentials(): bool

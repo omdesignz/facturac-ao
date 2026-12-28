@@ -45,6 +45,7 @@ use App\Http\Controllers\Api\Mobile\MobileSubscriptionController;
 use App\Http\Controllers\Api\Mobile\MobileTillController;
 use App\Http\Controllers\Api\Mobile\MobileTodayController;
 use App\Http\Controllers\Api\Mobile\MobileTransportDocumentController;
+use App\Http\Controllers\TaxpayerLookupController;
 use App\Http\Controllers\TransactionReportController;
 use App\Http\Middleware\ConfirmMobileAction;
 use App\Http\Middleware\EnsureMobileCompany;
@@ -117,6 +118,8 @@ Route::name('mobile.v1.')->group(function (): void {
             ->name('passkeys.confirmation');
 
         Route::middleware(['workspace', RequireMobileWorkspace::class])->group(function (): void {
+            Route::post('agt/consultar-nif', TaxpayerLookupController::class)
+                ->middleware(['throttle:10,1,agt-nif-minute', 'throttle:120,1440,agt-nif-day'])->name('agt.nif');
             Route::get('company/settings', [MobileCompanySettingsController::class, 'show'])->name('company.settings');
             Route::middleware(['throttle:8,1,mobile-verify-action', ConfirmMobileAction::class])->group(function (): void {
                 Route::put('company/profile', [MobileCompanySettingsController::class, 'profile'])->name('company.profile');

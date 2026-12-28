@@ -16,6 +16,7 @@ enum NotificationTopic: string
     case DocumentRejected = 'document_rejected';
     case DocumentOpened = 'document_opened';
     case PaymentReceived = 'payment_received';
+    case VatRegimeChanged = 'vat_regime_changed';
     case DailyClose = 'daily_close';
     case InvoiceOverdue = 'invoice_overdue';
     case QuoteAccepted = 'quote_accepted';
@@ -35,6 +36,7 @@ enum NotificationTopic: string
             self::DocumentRejected => 'Documentos recusados pela AGT',
             self::DocumentOpened => 'Documentos abertos pelo cliente',
             self::PaymentReceived => 'Pagamentos recebidos',
+            self::VatRegimeChanged => 'Regime de IVA',
             self::DailyClose => 'Fecho do dia',
             self::InvoiceOverdue => 'Facturas vencidas',
             self::QuoteAccepted => 'Orçamentos aceites',
@@ -56,6 +58,7 @@ enum NotificationTopic: string
             self::DocumentRejected => 'Quando a AGT recusa um documento e é preciso corrigi-lo.',
             self::DocumentOpened => 'Na primeira vez que o cliente abre a ligação do documento que lhe enviou.',
             self::PaymentReceived => 'Quando um colega emite o recibo de um pagamento de cliente.',
+            self::VatRegimeChanged => 'Quando a AGT indicar um regime diferente para a empresa.',
             self::DailyClose => 'Ao fim do dia: o que vendeu, o que recebeu e o que ainda lhe devem. Só para proprietários e administradores.',
             self::InvoiceOverdue => 'No dia seguinte ao vencimento de uma factura por pagar.',
             self::QuoteAccepted => 'Quando um orçamento passa a aceite e pode virar factura.',
@@ -89,7 +92,7 @@ enum NotificationTopic: string
     public function isFor(WorkspaceRole $role): bool
     {
         return match ($this) {
-            self::DailyClose => $role->canManageWorkspace(),
+            self::DailyClose, self::VatRegimeChanged => $role->canManageWorkspace(),
             // Only those who may run an avença can be asked to skip or run one.
             self::RecurringDue => $role !== WorkspaceRole::Viewer,
             default => true,
@@ -127,6 +130,7 @@ enum NotificationTopic: string
                 self::CreditLimitExceeded,
                 self::ImportCompleted,
                 self::BillingActivity,
+                self::VatRegimeChanged,
                 self::SupportAccess => true,
                 default => false,
             },
@@ -138,6 +142,7 @@ enum NotificationTopic: string
                 self::QuoteAccepted,
                 self::RecurringDue,
                 self::CreditLimitExceeded,
+                self::VatRegimeChanged,
                 self::SupportAccess => true,
                 default => false,
             },
@@ -153,7 +158,7 @@ enum NotificationTopic: string
     {
         return match ($this) {
             self::DocumentRejected, self::CreditLimitExceeded => 'critical',
-            self::InvoiceOverdue, self::QuoteExpiring, self::StockLow => 'warning',
+            self::InvoiceOverdue, self::QuoteExpiring, self::StockLow, self::VatRegimeChanged => 'warning',
             self::DocumentAccepted, self::QuoteAccepted, self::PaymentReceived => 'success',
             default => 'neutral',
         };

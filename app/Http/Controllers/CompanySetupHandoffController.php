@@ -22,10 +22,18 @@ class CompanySetupHandoffController extends Controller
         $user = $request->user();
 
         if ($user->current_workspace_id === $workspace->id) {
+            if ($request->query('section') === 'profile') {
+                return redirect()->to(route('onboarding').'#company-profile');
+            }
+            if ($request->query('section') === 'series') {
+                return redirect()->route('agt.connection.show');
+            }
+
             return redirect()->to($progress->destination($progress->forWorkspace($workspace, $user)['next_step']));
         }
 
         return Inertia::render('CompanySetupHandoff', [
+            'section' => in_array($request->query('section'), ['series', 'profile'], true) ? $request->query('section') : null,
             'company' => ['public_id' => $workspace->public_id, 'name' => $workspace->name],
         ]);
     }
@@ -34,6 +42,6 @@ class CompanySetupHandoffController extends Controller
     {
         $switch->execute($request->user(), $workspace);
 
-        return redirect()->route('company-setup.show', $workspace);
+        return redirect()->route('company-setup.show', ['workspace' => $workspace, ...(in_array($request->input('section'), ['series', 'profile'], true) ? ['section' => $request->input('section')] : [])]);
     }
 }

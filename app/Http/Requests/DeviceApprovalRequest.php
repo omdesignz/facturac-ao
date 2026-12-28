@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Fiscal\StrictCommandJson;
+use App\FiscalDocumentType;
 use App\Models\LegalEntity;
 use App\Models\User;
 use App\Models\Workspace;
@@ -60,7 +61,7 @@ class DeviceApprovalRequest extends FormRequest
         $id = ['required', 'string', 'ulid'];
         $rules += match ($purpose) {
             'issue' => ['draft' => $id, 'series' => $id, 'revision' => ['required', 'integer', 'min:1']],
-            'series' => ['year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
+            'series' => ['document_type' => ['sometimes', 'string', Rule::in(array_column(FiscalDocumentType::issuable(), 'value'))], 'year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
             'simulation' => ['series' => $id],
             'status' => ['submission' => $id],
         };

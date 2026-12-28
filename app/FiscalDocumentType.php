@@ -125,6 +125,12 @@ enum FiscalDocumentType: string
         ];
     }
 
+    /** @return list<array{value:string,label:string}> */
+    public static function seriesOptions(): array
+    {
+        return array_map(static fn (self $type): array => ['value' => $type->value, 'label' => $type->label()], self::issuable());
+    }
+
     /**
      * AGT requires the date of the underlying operation on every FG/GF line.
      */

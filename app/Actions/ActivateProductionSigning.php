@@ -30,7 +30,7 @@ final readonly class ActivateProductionSigning
     public function __construct(private ProductionSeriesAuthorization $authorization, private DeviceProducer $producer) {}
 
     /** @return array{LegalEntity,Establishment,?string,?AgtConnection} */
-    public function target(string $workspace, bool $lock = false, ?User $actor = null, ?int $year = null): array
+    public function target(string $workspace, bool $lock = false, ?User $actor = null, ?int $year = null, FiscalDocumentType $type = FiscalDocumentType::Invoice): array
     {
         if (($actor === null ? ! app()->runningInConsole() : ! DeviceProducer::enabled()) || ! app()->environment(['production', 'testing']) || config('app.debug')
             || AgtEnvironment::Production->isEnabled() || config('agt.default_environment') !== 'homologation') {
@@ -54,9 +54,9 @@ final readonly class ActivateProductionSigning
             ->when($lock, fn ($q) => $q->lockForUpdate())->first();
         if ($existing) {
             if (! $actor || ! $year || $office->code !== $existing->establishment_number
-                || $entity->fiscalSeries()->where('environment', AgtEnvironment::Production)->where('document_type', FiscalDocumentType::Invoice)
+                || $entity->fiscalSeries()->where('environment', AgtEnvironment::Production)->where('document_type', $type)
                     ->where('series_year', $year)->exists()
-                || $existing->deviceAuthorization($year) !== null) {
+                || $existing->deviceAuthorization($year, $type) !== null) {
                 throw new DomainException('Já existe uma autorização para esta série.');
             }
             $this->producer->assertBound($existing, $entity);
@@ -100,14 +100,15 @@ final readonly class ActivateProductionSigning
     public function activateRequest(User $actor, LegalEntity $company, string $uuid, #[\SensitiveParameter] array $data, DeviceProducer $producer): FiscalSeries
     {
         $workspace = $company->workspace->public_id;
-        [$entity,$office,$key] = $this->target($workspace, false, $actor, (int) $data['year']);
+        $type = FiscalDocumentType::from($data['document_type'] ?? 'FT');
+        [$entity,$office,$key] = $this->target($workspace, false, $actor, (int) $data['year'], $type);
         $record = DB::table('agt_device_series_requests')->where('workspace_id', $entity->workspace_id)
             ->where('legal_entity_id', $entity->id)->where('submission_uuid', $uuid)->whereNull('activated_at')->whereNotNull('response')->sole();
         $profile = $producer->profile() ?? throw new DomainException;
         $packet = ['request' => Crypt::decryptString($record->request), 'response' => Crypt::decryptString($record->response),
             'taxpayer_public' => $key, 'software_public' => $profile['software_public'],
             'username' => $profile['username'], 'password' => $profile['password'], 'listing_signature' => $data['listing_signature'], 'proof' => $data['proof']];
-        $receipt = $this->authorization->receipt($packet, $entity->tax_identification_number, $office->code);
+        $receipt = $this->authorization->receipt($packet, $entity->tax_identification_number, $office->code, $type);
         if ($receipt['uuid'] !== $uuid || $receipt['year'] !== (int) $data['year'] || $company->agt_taxpayer_public_key !== $entity->agt_taxpayer_public_key
             || $receipt['software'] != $profile['software']) {
             throw new DomainException;
@@ -119,7 +120,7 @@ final readonly class ActivateProductionSigning
     }
 
     /** @param array<string,string> $packet
-     * @param  array{series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}  $receipt
+     * @param  array{type:FiscalDocumentType,series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}  $receipt
      */
     private function persist(LegalEntity $entity, Establishment $office, string $binding, string $challenge, #[\SensitiveParameter] array $packet, array $receipt, ?User $actor): FiscalSeries
     {
@@ -135,7 +136,7 @@ final readonly class ActivateProductionSigning
             'taxpayer_key_fingerprint' => hash('sha256', $packet['taxpayer_public']), 'configured_at' => now(),
         ]);
         $connection->device_signing = [
-            'workspace' => $workspace, 'nif' => $nif, 'year' => (string) $receipt['year'], 'series' => $receipt['series'], 'binding' => $binding,
+            'workspace' => $workspace, 'nif' => $nif, 'type' => $receipt['type']->value, 'year' => (string) $receipt['year'], 'series' => $receipt['series'], 'binding' => $binding,
             'taxpayer_public' => $packet['taxpayer_public'], 'software_public' => $packet['software_public'],
             'request' => $packet['request'], 'response' => $packet['response'], 'challenge' => $challenge, 'proof' => $packet['proof'],
         ];
@@ -143,7 +144,7 @@ final readonly class ActivateProductionSigning
         $confirmation = $this->authorization->confirm($connection, $receipt, $packet['listing_signature']);
 
         return DB::transaction(function () use ($workspace, $entity, $office, $connection, $receipt, $confirmation, $started, $binding, $actor): FiscalSeries {
-            [$current, $headOffice,$verifiedKey,$existing] = $this->target($workspace, true, $actor, $receipt['year']);
+            [$current, $headOffice,$verifiedKey,$existing] = $this->target($workspace, true, $actor, $receipt['year'], $receipt['type']);
             if ($current->agt_taxpayer_public_key !== $entity->agt_taxpayer_public_key || $headOffice->code !== $office->code || ! $current->is($entity) || ! $headOffice->is($office) || $entity->tax_identification_number !== $current->tax_identification_number) {
                 throw new DomainException('A identidade da empresa mudou durante a verificação.');
             }
@@ -154,7 +155,7 @@ final readonly class ActivateProductionSigning
             if ($existing) {
                 $connection = $existing;
                 $records = $connection->device_signing;
-                $records['additional'][$receipt['year']] = array_intersect_key($authorization, array_flip(['year', 'series', 'binding', 'request', 'response', 'challenge', 'proof']));
+                $records['additional'][$receipt['type']->value.':'.$receipt['year']] = array_intersect_key($authorization, array_flip(['type', 'year', 'series', 'binding', 'request', 'response', 'challenge', 'proof']));
                 $connection->device_signing = $records;
             } else {
                 $connection->status = AgtConnectionStatus::Verified;
@@ -170,7 +171,7 @@ final readonly class ActivateProductionSigning
             ]);
             $series = $connection->fiscalSeries()->create([
                 'workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id, 'establishment_id' => $office->id,
-                'series_code' => $receipt['series'], 'series_year' => $receipt['year'], 'document_type' => FiscalDocumentType::Invoice,
+                'series_code' => $receipt['series'], 'series_year' => $receipt['year'], 'document_type' => $receipt['type'],
                 'contingency_indicator' => FiscalSeriesContingency::Normal, 'invoicing_method' => 'FESF', 'status' => FiscalSeriesStatus::Open,
                 'agt_creation_date' => $confirmation['date'], 'agt_first_document_no' => (string) $receipt['first'], 'agt_last_document_no' => (string) $receipt['last'],
                 'first_authorized_number' => $receipt['first'], 'last_authorized_number' => $receipt['last'], 'next_number' => $receipt['first'], 'synchronized_at' => now(),
@@ -179,13 +180,13 @@ final readonly class ActivateProductionSigning
             if ($stored === null || $stored->device_signing !== $connection->device_signing
                 || ! hash_equals($connection->basic_auth_username, (string) $stored->basic_auth_username)
                 || ! hash_equals($connection->basic_auth_password, (string) $stored->basic_auth_password)
-                || (! $existing && $stored->submissions()->exists()) || $stored->deviceAuthorization($receipt['year'])['binding'] !== $binding || $series->fresh()?->next_number !== $receipt['first']) {
+                || (! $existing && $stored->submissions()->exists()) || $stored->deviceAuthorization($receipt['year'], $receipt['type'])['binding'] !== $binding || $series->fresh()?->next_number !== $receipt['first']) {
                 throw new DomainException('Não foi possível verificar os dados gravados.');
             }
             $activity = activity('agt-connection')->performedOn($series)->event('production-device-signing-activated')
                 ->withProperties(['operator' => $actor === null ? 'production-console' : 'company-representative', 'actor_id' => $actor?->id, 'workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id,
                     'environment' => 'production', 'connection_id' => $connection->id, 'series_code' => $series->series_code,
-                    'submission_uuid' => $receipt['uuid'], 'receipt_binding' => $binding, 'issuance_enabled' => $actor !== null && DeviceProducer::enabled(),
+                    'submission_uuid' => $receipt['uuid'], 'receipt_binding' => $binding, 'document_type' => $receipt['type']->value, 'issuance_enabled' => $receipt['type'] === FiscalDocumentType::Invoice && $actor !== null && DeviceProducer::enabled(),
                     'request_sha256' => hash('sha256', $authorization['request']), 'response_sha256' => hash('sha256', $authorization['response'])])
                 ->log('Assinatura no dispositivo activada e série autorizada importada.');
             if ($activity === null) {

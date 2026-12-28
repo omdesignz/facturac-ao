@@ -33,10 +33,12 @@ final class TaxpayerLookupController extends Controller
 
         $result = $lookup->find($data['nif'], $company ? $workspace->id : null);
 
-        return response()->json(['record' => $result === null ? null : [
+        $payload = ['record' => $result === null ? null : [
             'name' => $result['name'],
             'active' => $result['status'] === 'A',
             'regime' => $company ? $result['regime'] : null,
-        ]])->header('Cache-Control', 'private, no-store');
+        ]];
+
+        return response()->json($request->routeIs('mobile.v1.agt.nif') ? ['data' => $payload] : $payload)->header('Cache-Control', 'private, no-store');
     }
 }

@@ -9,6 +9,7 @@ use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Documents\FiscalSeriesRange;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
 use App\Fiscal\StrictCommandJson;
+use App\FiscalDocumentType;
 use App\Models\AgtConnection;
 use DomainException;
 use Illuminate\Support\Facades\Http;
@@ -26,7 +27,7 @@ final readonly class ProductionSeriesAuthorization
     ) {}
 
     /** @param array<string,string> $packet
-     * @return array{series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}
+     * @return array{type:FiscalDocumentType, series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}
      */
     public function validate(#[\SensitiveParameter] array $packet, string $workspace, string $nif, string $binding, string $challenge): array
     {
@@ -50,16 +51,16 @@ final readonly class ProductionSeriesAuthorization
     }
 
     /** @param array<string,string> $packet
-     * @return array{series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}
+     * @return array{type:FiscalDocumentType, series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}
      */
-    public function receipt(#[\SensitiveParameter] array $packet, string $nif, string $office): array
+    public function receipt(#[\SensitiveParameter] array $packet, string $nif, string $office, FiscalDocumentType $type = FiscalDocumentType::Invoice): array
     {
         $request = json_decode($packet['request'], true, 8, JSON_THROW_ON_ERROR);
         $year = $request['seriesYear'] ?? null;
         $detail = $request['softwareInfo']['softwareInfoDetail'] ?? [];
-        $scope = ['documentType' => 'FT', 'establishmentNumber' => $office, 'seriesContingencyIndicator' => 'N',
+        $scope = ['documentType' => $type->value, 'establishmentNumber' => $office, 'seriesContingencyIndicator' => 'N',
             'seriesYear' => $year, 'taxRegistrationNumber' => $nif];
-        if (! is_array($request) || $this->json->encode($request) !== $packet['request']
+        if (! in_array($type, FiscalDocumentType::issuable(), true) || ! is_array($request) || $this->json->encode($request) !== $packet['request']
             || array_keys($request) !== ['documentType', 'establishmentNumber', 'jwsSignature', 'schemaVersion', 'seriesContingencyIndicator', 'seriesYear', 'softwareInfo', 'submissionTimeStamp', 'submissionUUID', 'taxRegistrationNumber']
             || $request['schemaVersion'] !== '2.0' || ! Str::isUuid($request['submissionUUID'])
             || array_intersect_key($request, $scope) !== $scope || ! in_array($year, $this->years->allowedYears(now()), true)
@@ -68,7 +69,7 @@ final readonly class ProductionSeriesAuthorization
             || $detail['productId'] !== 'facturac.ao' || $detail['signatureVersion'] !== 1
             || ! is_string($detail['productVersion']) || blank($detail['productVersion'])
             || ! is_string($detail['softwareValidationNumber']) || blank($detail['softwareValidationNumber'])) {
-            throw new DomainException('O pedido não corresponde à empresa, software ou série FT normal da sede.');
+            throw new DomainException('O pedido não corresponde à empresa, software ou série normal da sede.');
         }
         $this->device->verifyJws($scope, $request['jwsSignature'], $packet['taxpayer_public']);
         $this->device->verifyJws($detail, $request['softwareInfo']['jwsSoftwareSignature'], $packet['software_public']);
@@ -76,24 +77,24 @@ final readonly class ProductionSeriesAuthorization
         $response = $this->response($packet['response']);
         $authorization = $response['seriesFEResult'] ?? null;
         $series = $authorization['seriesCode'] ?? null;
-        if (! is_string($series) || ! preg_match('/\A[A-Z0-9][A-Z0-9._-]{1,31}\z/', $series)) {
+        if (($authorization['documentType'] ?? $type->value) !== $type->value || ! is_string($series) || ! preg_match('/\A[A-Z0-9][A-Z0-9._-]{1,31}\z/', $series)) {
             throw new DomainException('Código de série inválido.');
         }
-        $first = $this->number($authorization['firstDocumentNo'], $series);
-        $last = $this->number($authorization['lastDocumentNo'], $series);
+        $first = $this->number($authorization['firstDocumentNo'], $series, $type);
+        $last = $this->number($authorization['lastDocumentNo'], $series, $type);
         $quantity = $authorization['authorizedQuantity'] ?? null;
         if ($first !== 1 || (! is_string($quantity) && ! is_int($quantity)) || (string) $quantity !== (string) ($last - $first + 1)) {
             throw new DomainException('Intervalo de numeração inválido.');
         }
 
-        return ['series' => $series, 'year' => $year, 'first' => $first, 'last' => $last,
+        return ['type' => $type, 'series' => $series, 'year' => $year, 'first' => $first, 'last' => $last,
             'uuid' => $request['submissionUUID'], 'software' => $request['softwareInfo']];
     }
 
     /**
      * The producer attestation is valid only for the exact certified software fields verified above.
      *
-     * @param  array{series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}  $receipt
+     * @param  array{type:FiscalDocumentType, series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}  $receipt
      * @return array{request:string, response:string, result:string, date:string}
      */
     public function confirm(AgtConnection $connection, array $receipt, string $signature): array
@@ -131,7 +132,7 @@ final readonly class ProductionSeriesAuthorization
         $row = $rows[0];
         $this->checkErrors($row);
         $date = substr((string) ($row['seriesCreationDate'] ?? ''), 0, 10);
-        if (($row['seriesCode'] ?? null) !== $receipt['series'] || ($row['documentType'] ?? null) !== 'FT'
+        if (($row['seriesCode'] ?? null) !== $receipt['series'] || ($row['documentType'] ?? null) !== $receipt['type']->value
             || ! in_array($row['seriesYear'] ?? null, [$receipt['year'], (string) $receipt['year']], true)
             || ($row['seriesStatus'] ?? null) !== 'A' || ! in_array($row['invoicingMethod'] ?? null, ['SOFTWARE', 'FESF'], true)
             || ($row['establishmentNumber'] ?? $connection->establishment_number) !== $connection->establishment_number || ($row['seriesContingencyIndicator'] ?? 'N') !== 'N'
@@ -141,7 +142,7 @@ final readonly class ProductionSeriesAuthorization
             throw new DomainException('A série não está aberta e sem uso na AGT.');
         }
         foreach (['firstDocumentNumber' => 'first', 'firstDocumentApproved' => 'first', 'lastDocumentApproved' => 'last'] as $name => $key) {
-            if (isset($row[$name]) && $this->number($row[$name], $receipt['series']) !== $receipt[$key]) {
+            if (isset($row[$name]) && $this->number($row[$name], $receipt['series'], $receipt['type']) !== $receipt[$key]) {
                 throw new DomainException('A numeração difere da autorização.');
             }
         }
@@ -149,10 +150,10 @@ final readonly class ProductionSeriesAuthorization
         return ['request' => hash('sha256', $body), 'response' => hash('sha256', $http->body()), 'result' => (string) $reply['resultCode'], 'date' => $date];
     }
 
-    private function number(int|string $number, string $series): int
+    private function number(int|string $number, string $series, FiscalDocumentType $type): int
     {
         $sequence = $this->range->sequence((string) $number);
-        if (! in_array((string) $number, [(string) $sequence, 'FT '.$series.'/'.$sequence], true)) {
+        if (! in_array((string) $number, [(string) $sequence, $type->value.' '.$series.'/'.$sequence], true)) {
             throw new DomainException('Número fora da série.');
         }
 

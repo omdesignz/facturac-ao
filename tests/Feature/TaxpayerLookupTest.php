@@ -1,15 +1,23 @@
 <?php
 
+use App\Actions\SignInMobileDevice;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
+use App\Jobs\CheckCompanyVatRegime;
 use App\Models\Customer;
 use App\Models\LegalEntity;
+use App\Models\PushDevice;
 use App\Models\User;
 use App\Models\WorkspaceMembership;
+use App\Notifications\PushChannel;
+use App\Notifications\VatRegimeChanged;
 use App\WorkspaceRole;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Sanctum\Sanctum;
 
 beforeEach(function (): void {
     config(['app.debug' => false, 'agt.nif_lookup_enabled' => true, 'inertia.ssr.enabled' => false]);
@@ -111,4 +119,85 @@ test('disabled production access and excessive lookups send nothing to AGT', fun
     }
     $this->postJson(route('agt.nif'), $this->intent)->assertTooManyRequests();
     Http::assertNothingSent();
+});
+
+test('mobile directory scopes the lookup to the pinned workspace and hides customer VAT details', function (): void {
+    Sanctum::actingAs($this->owner, [SignInMobileDevice::TOKEN_ABILITY]);
+    Http::fake([$this->endpoint.'*' => Http::response(($this->responseFor)($this->record))]);
+    $url = route('mobile.v1.agt.nif');
+    $this->withHeader('X-Company', 'wrong')->postJson($url, $this->intent)->assertConflict();
+    $this->withHeader('X-Company', $this->workspace->public_id)->postJson($url, [...$this->intent, 'workspace' => 'other'])->assertForbidden();
+    Http::assertNothingSent();
+    $this->postJson($url, $this->intent)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertExactJson(['data' => ['record' => ['name' => 'Oficina de teste', 'active' => true, 'regime' => 'simplified']]]);
+    $version = $this->getJson(route('mobile.v1.company.settings'))->json('data.profile_version');
+    $fields = ['password' => 'password', 'expected_version' => $version, 'legal_name' => 'Oficina de teste', 'tax_identification_number' => '5000000001',
+        'tax_regime' => 'general', 'tax_regime_confirmed' => true, 'main_cae_code' => '46900', 'establishment_code' => 'SEDE', 'establishment_name' => 'Sede',
+        'address_line' => 'Rua Rei Katyavala', 'municipality' => 'Luanda', 'province_code' => 'LUA'];
+    $this->putJson(route('mobile.v1.company.profile'), $fields)->assertUnprocessable()->assertJsonValidationErrors('tax_regime');
+    expect(LegalEntity::count())->toBe(0);
+    $this->putJson(route('mobile.v1.company.profile'), [...$fields, 'tax_regime' => 'simplified'])->assertOk();
+    $this->postJson($url, [...$this->intent, 'purpose' => 'customer'])->assertOk()
+        ->assertExactJson(['data' => ['record' => ['name' => 'Oficina de teste', 'active' => true, 'regime' => null]]]);
+    Http::assertSentCount(2);
+});
+
+test('daily VAT check selects only configured companies and honours the lookup switch', function (): void {
+    Queue::fake();
+    $company = LegalEntity::factory()->configured()->create();
+    LegalEntity::factory()->create();
+    LegalEntity::factory()->configured()->create(['status' => 'suspended']);
+    $this->artisan('agt:monitor-vat')->assertSuccessful();
+    Queue::assertPushed(CheckCompanyVatRegime::class, fn ($job) => $job->companyId === $company->id);
+    config(['agt.nif_lookup_enabled' => false]);
+    $this->artisan('agt:monitor-vat')->assertSuccessful();
+    Queue::assertPushed(CheckCompanyVatRegime::class, 1);
+    Http::assertNothingSent();
+});
+
+test('VAT observations alert managers once per change and leave saved settings untouched', function (): void {
+    Notification::fake();
+    config(['services.apns.key_id' => 'KEY1234567', 'services.apns.team_id' => 'TEAM123456',
+        'services.apns.private_key' => 'fake', 'services.apns.bundle_id' => 'ao.facturac.app']);
+    PushDevice::factory()->for($this->owner)->create();
+    $company = LegalEntity::factory()->configured()->create(['workspace_id' => $this->workspace->id, 'tax_identification_number' => $this->intent['nif']]);
+    $add = fn ($role, $active = true) => WorkspaceMembership::factory()->create(['workspace_id' => $company->workspace_id, 'role' => $role, 'is_active' => $active])->user;
+    $admin = $add('administrator');
+    $viewer = $add('viewer');
+    $inactive = $add('owner', false);
+    $data = fn ($regime, $status = 'A') => ($this->responseFor)([...$this->record, 'regimeIva' => $regime, 'estadoContribuinte' => $status]);
+    Http::fake([$this->endpoint.'*' => Http::sequence()->push($data('SIMP'))->push($data('SIMP'))->push($data('EXCL', 'G'))->push($data('OLD'))->push($data('GNAD'))]);
+    $check = fn () => app()->call([new CheckCompanyVatRegime($company->id), 'handle']);
+    $check();
+    $check();
+    Http::assertSentCount(1);
+    Notification::assertSentTo($this->owner, VatRegimeChanged::class, function ($notice, $channels) {
+        expect($channels)->toContain('mail', PushChannel::class, 'database')
+            ->and($notice->afterCommit)->toBeTrue()
+            ->and($notice->url())->toBe(route('company-setup.show', ['workspace' => $this->workspace, 'section' => 'profile']))
+            ->and($notice->shouldSend($this->owner, 'mail'))->toBeTrue()
+            ->and($notice->toMail($this->owner)->render()->toHtml())->toContain('Regime simplificado', 'Regime geral')
+            ->and(json_encode($notice->toPush($this->owner)))->not->toContain('5000000001', 'simplificado');
+        $this->owner->notification_preferences = ['vat_regime_changed' => ['mail' => false]];
+        expect($notice->shouldSend($this->owner, 'mail'))->toBeFalse();
+
+        return true;
+    });
+    Notification::assertSentTo($admin, VatRegimeChanged::class);
+    Notification::assertNotSentTo([$viewer, $inactive], VatRegimeChanged::class);
+    $this->workspace->memberships()->where('user_id', $admin->id)->update(['is_active' => false]);
+    expect(Notification::sent($admin, VatRegimeChanged::class)->first()->shouldSend($admin, 'mail'))->toBeFalse();
+    for ($i = 0; $i < 3; $i++) {
+        $this->travel(1)->days();
+        $check();
+    }
+    Notification::assertSentToTimes($this->owner, VatRegimeChanged::class, 1);
+    $this->travel(1)->days();
+    $check();
+    Notification::assertSentToTimes($this->owner, VatRegimeChanged::class, 2);
+    Notification::assertSentToTimes($admin, VatRegimeChanged::class, 1);
+    expect($company->refresh()->tax_regime->value)->toBe('general');
+    Http::assertSentCount(5);
+    $company->update(['tax_identification_number' => '5000000002']);
+    expect(Notification::sent($this->owner, VatRegimeChanged::class)->first()->shouldSend($this->owner, 'database'))->toBeFalse();
 });

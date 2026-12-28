@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { ShieldCheck } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
@@ -11,7 +12,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import type { VerifiedStorage } from '@/lib/device-key-store';
 import type { KeyState } from '@/lib/taxpayer-key';
 
-defineProps<{
+const props = defineProps<{
     deviceStorage?: VerifiedStorage | null;
     deviceApproval: {
         company: string;
@@ -19,9 +20,11 @@ defineProps<{
         live: boolean;
         currentYear: number;
         years: number[];
-        otherSeries: { code: string; year: number }[];
+        choices?: { value: string; label: string; years: number[] }[];
+        otherSeries: { type?: string; code: string; year: number }[];
     } | null;
     productionSigning: {
+        type?: string;
         series: string;
         year: number;
         establishment: string;
@@ -32,6 +35,20 @@ defineProps<{
     setupProgress: SetupProgress;
     companyName: string;
 }>();
+
+const choices = computed(() => props.deviceApproval?.choices ?? []);
+const selected = ref('');
+const choice = computed(
+    () =>
+        choices.value.find((item) => item.value === selected.value) ??
+        choices.value[0],
+);
+const selectedYear = ref<number>();
+const year = computed(
+    () =>
+        choice.value?.years.find((y) => y === selectedYear.value) ??
+        choice.value?.years[0],
+);
 
 function formatDate(value: string | null): string {
     if (value === null) {
@@ -99,7 +116,8 @@ function formatDate(value: string | null): string {
                     >
                         <div>
                             <dt class="text-zinc-500 dark:text-zinc-400">
-                                Série FT · {{ productionSigning.year }}
+                                Série {{ productionSigning.type ?? 'FT' }} ·
+                                {{ productionSigning.year }}
                             </dt>
                             <dd class="mt-1 font-semibold break-all">
                                 {{ productionSigning.series }}
@@ -138,50 +156,118 @@ function formatDate(value: string | null): string {
                             "
                             class="mt-3 text-sm"
                         >
-                            Emissão a partir de 1 de Janeiro de
+                            Série válida a partir de 1 de Janeiro de
                             {{ productionSigning.year }} (hora de Luanda).
+                        </p>
+                        <p
+                            v-else-if="
+                                productionSigning.year <
+                                deviceApproval.currentYear
+                            "
+                            class="mt-3 text-sm"
+                        >
+                            Ano encerrado para emissão.
                         </p>
                         <p
                             v-for="item in deviceApproval.otherSeries"
                             :key="item.code"
-                            class="mt-3 text-sm"
+                            class="mt-3 text-sm break-words"
                         >
-                            <strong>{{ item.year }} · {{ item.code }}</strong>
-                            {{
-                                item.year > deviceApproval.currentYear
-                                    ? ' · Emissão a partir de 1 de Janeiro de ' +
-                                      item.year +
-                                      ' (hora de Luanda)'
-                                    : ' · Ano encerrado para emissão'
-                            }}
+                            <strong
+                                >{{ item.type ?? 'FT' }} · {{ item.year }} ·
+                                {{ item.code }}</strong
+                            >
+                            <span v-if="item.year > deviceApproval.currentYear">
+                                · Válida a partir de 1 de Janeiro de
+                                {{ item.year }} (hora de Luanda)</span
+                            >
+                            <span
+                                v-else-if="
+                                    item.year < deviceApproval.currentYear
+                                "
+                            >
+                                · Ano encerrado para emissão</span
+                            >
+                            <span v-else> · Ano actual</span>
+                        </p>
+                        <p class="mt-3 text-sm/6 text-[var(--ui-ink-2)]">
+                            Cada tipo de documento tem numeração própria. A
+                            emissão com assinatura no dispositivo está
+                            disponível apenas para FT.
                         </p>
                         <div
-                            v-for="year in deviceApproval.years"
-                            :key="year"
-                            class="mt-4 rounded-xl border border-[var(--ui-line)] p-4"
+                            v-if="choice && year"
+                            class="mt-5 space-y-4 rounded-xl border border-[var(--ui-line)] p-4"
                         >
-                            <h3 class="font-semibold">
-                                Pedir série FT para {{ year }}
-                            </h3>
-                            <p class="my-2 text-sm/6">
+                            <h3 class="font-semibold">Pedir outra série</h3>
+                            <div class="grid gap-3 sm:grid-cols-3">
+                                <label
+                                    class="block text-sm font-medium sm:col-span-2"
+                                    >Tipo de documento
+                                    <select
+                                        class="mt-1 form-input w-full"
+                                        :value="choice.value"
+                                        @change="
+                                            selected = (
+                                                $event.target as HTMLSelectElement
+                                            ).value;
+                                            selectedYear = undefined;
+                                        "
+                                    >
+                                        <option
+                                            v-for="option in choices"
+                                            :key="option.value"
+                                            :value="option.value"
+                                        >
+                                            {{ option.value }} ·
+                                            {{ option.label }}
+                                        </option>
+                                    </select></label
+                                >
+                                <label class="block text-sm font-medium"
+                                    >Ano da série
+                                    <select
+                                        class="mt-1 form-input w-full"
+                                        :value="year"
+                                        @change="
+                                            selectedYear = Number(
+                                                (
+                                                    $event.target as HTMLSelectElement
+                                                ).value,
+                                            )
+                                        "
+                                    >
+                                        <option
+                                            v-for="y in choice.years"
+                                            :key="y"
+                                            :value="y"
+                                        >
+                                            {{ y }}
+                                        </option>
+                                    </select></label
+                                >
+                            </div>
+                            <p class="text-sm/6">
                                 {{
                                     year === deviceApproval.currentYear
-                                        ? 'Ano actual. Pode emitir até 31 de Dezembro de ' +
+                                        ? 'Série válida até 31 de Dezembro de ' +
                                           year +
                                           '.'
-                                        : 'Pode preparar agora e emitir a partir de 1 de Janeiro de ' +
+                                        : 'Série válida a partir de 1 de Janeiro de ' +
                                           year +
-                                          '.'
+                                          ' (hora de Luanda).'
                                 }}
-                                A aprovação do representante é obrigatória. O
-                                pedido não emite facturas.
+                                O pedido exige aprovação do representante e não
+                                emite documentos.
                             </p>
                             <DeviceApproval
+                                :key="choice.value + year"
                                 purpose="series"
                                 :allow-saved-series="!!deviceStorage"
                                 :context="{
                                     company: deviceApproval.company,
                                     year,
+                                    document_type: choice.value,
                                 }"
                             />
                         </div>
@@ -195,7 +281,10 @@ function formatDate(value: string | null): string {
                         :fingerprint="deviceStorage.fingerprint"
                     />
                     <div
-                        v-if="deviceApproval"
+                        v-if="
+                            deviceApproval &&
+                            (productionSigning.type ?? 'FT') === 'FT'
+                        "
                         class="mt-5 flex flex-wrap items-center gap-3"
                     >
                         <DeviceApproval

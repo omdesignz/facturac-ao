@@ -7,6 +7,7 @@ use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Agt\TaxpayerSeriesProbe;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
+use App\FiscalDocumentType;
 use App\Http\Requests\VerifyTaxpayerKeyRequest;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,7 @@ class TaxpayerKeyController extends Controller
             ],
             'registration' => TaxpayerKeyVerification::status($company),
             'deviceStorage' => $probe->available() ? DevicePasskey::settings($request->user(), $company) : null,
+            'seriesTypes' => FiscalDocumentType::seriesOptions(),
             'seriesYears' => DeviceProducer::enabled() ? app(FiscalSeriesYearWindow::class)->allowedYears(now()) : [],
             'canCheckAgt' => $probe->available(),
         ]);

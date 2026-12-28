@@ -858,6 +858,14 @@ test('the production connection stays free of internal checks even with multiple
                 currentYear: 2026,
                 live: true,
                 years: [],
+                choices: [
+                    {
+                        value: 'FR',
+                        label: 'Factura/Recibo',
+                        years: [2026, 2027],
+                    },
+                    { value: 'NC', label: 'Nota de crédito', years: [2027] },
+                ],
                 otherSeries: [{ year: 2027, code: 'FT27NEXT' }],
             },
             taxpayerKeyState: 'connected',
@@ -876,6 +884,9 @@ test('the production connection stays free of internal checks even with multiple
     assert.match(html, /Preparar factura/);
     assert.match(html, /FT26LIVE/);
     assert.match(html, /FT27NEXT/);
+    assert.match(html, /Rever pedido de série FR · 2026/);
+    assert.match(html, /NC · Nota de crédito/);
+    assert.doesNotMatch(html, /Rever pedido de série FT/);
     assert.match(html, /1 de Janeiro de 2027/);
     assert.match(html, /Simular assinatura/);
     assert.doesNotMatch(

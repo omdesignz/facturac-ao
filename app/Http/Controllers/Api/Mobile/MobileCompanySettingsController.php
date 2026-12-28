@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Mobile;
 
 use App\Actions\MobileCompanySettings;
 use App\Actions\SaveCompanyProfile;
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\Http\Requests\UpdateMobileCompanyBankRequest;
 use App\Http\Requests\UpdateMobileCompanyProfileRequest;
 use App\Models\User;
@@ -31,8 +32,11 @@ final readonly class MobileCompanySettingsController
         )]);
     }
 
-    public function profile(UpdateMobileCompanyProfileRequest $request, SaveCompanyProfile $save): JsonResponse
+    public function profile(UpdateMobileCompanyProfileRequest $request, SaveCompanyProfile $save, TaxpayerLookup $lookup): JsonResponse
     {
+        $profile = $request->companyProfile();
+        $lookup->checkIssuer($request->attributes->get('currentWorkspace')->id, $profile['tax_identification_number'], $profile['tax_regime']);
+
         return DB::transaction(function () use ($request, $save): JsonResponse {
             /** @var Workspace $current */
             $current = $request->attributes->get('currentWorkspace');

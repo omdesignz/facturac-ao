@@ -143,7 +143,7 @@ test('one approved production activation binds an unused series, protects secret
     Queue::assertNothingPushed();
     $this->actingAs($this->manager)->get(route('agt.connection.show'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('productionSigning.series', 'FT27TEST')->where('productionSigning.next', 1)
-            ->has('productionSigning', 5)->missing('guardrails')->where('deviceApproval.live', false));
+            ->has('productionSigning', 6)->where('productionSigning.type', 'FT')->missing('guardrails')->where('deviceApproval.live', false));
     $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
     config(['agt.environments.production.enabled' => true]);
     expect(app(PosSeriesResolver::class)->exists($this->company, $this->office, FiscalDocumentType::Invoice))->toBeFalse();
@@ -331,8 +331,9 @@ test('the FT workflow rehearses safely before January then issues, submits and c
     expect(AgtSubmission::count())->toBe(1);
 })->with(['first submission' => false, 'existing request' => true]);
 
-test('another company proves its own key and explicitly obtains exactly one FT series without a staff console', function (string $outcome): void {
+test('another company proves its own key and explicitly obtains exactly one chosen series without a staff console', function (string $outcome): void {
     Queue::fake();
+    $type = $outcome === 'nonFT' ? 'FR' : 'FT';
     $taxpayer = $outcome === 'entrepreneur' ? '000000001LA123' : '5000000019';
     $sequence = Http::sequence()->push($this->listing)->push(['resultCode' => '1', 'seriesResultCount' => 0, 'errorList' => ['']])
         ->push(['resultCode' => 1, 'seriesResultCount' => '0']);
@@ -340,8 +341,8 @@ test('another company proves its own key and explicitly obtains exactly one FT s
         $sequence->pushStatus(503);
     }
     $sequence->push(['resultCode' => '1', 'seriesResultCount' => 1,
-        'seriesInfo' => [[...$this->row, 'seriesCode' => 'FT27NEW', 'taxRegistrationNumber' => $taxpayer]]]);
-    Http::fake([$this->endpoint => $sequence, '*/solicitarSerie' => $outcome === 'uncertain' ? Http::response(null, 503) : Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => 'FT27NEW',
+        'seriesInfo' => [[...$this->row, 'documentType' => $type, 'seriesCode' => $type.'27NEW', 'taxRegistrationNumber' => $taxpayer]]]);
+    Http::fake([$this->endpoint => $sequence, '*/solicitarSerie' => $outcome === 'uncertain' ? Http::response(null, 503) : Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => $type.'27NEW',
         'authorizedQuantity' => 500, 'firstDocumentNo' => '1', 'lastDocumentNo' => '500']])]);
     $original = enableTestFt();
     $manager = User::factory()->withWorkspace('Segunda empresa')->create([
@@ -362,7 +363,7 @@ test('another company proves its own key and explicitly obtains exactly one FT s
         'proof' => deviceTestSign('facturac.ao/agt/taxpayer-key/v1:'.$company->public_id.':'.$taxpayer.':'.$begin['nonce'], 'second'),
         'agt_signature' => deviceTestSign($begin['signing_input'], 'second')])->assertOk();
     expect($company->fresh()->agt_taxpayer_public_key)->toBe($pem)->and($company->fresh()->agt_key_confirmed_at)->not->toBeNull();
-    $scope = ['company' => $company->public_id, 'year' => 2027];
+    $scope = ['company' => $company->public_id, 'year' => 2027, 'document_type' => $type];
     $this->postJson(route('agt.device.challenge', 'simulation'), ['company' => $company->public_id, 'series' => $original->public_id])->assertNotFound();
     if ($outcome === 'success') {
         [$credential] = invoicePasskey($manager);
@@ -371,7 +372,7 @@ test('another company proves its own key and explicitly obtains exactly one FT s
     }
     $intent = deviceIntent('series', $scope, 'second');
     Http::assertSentCount(2);
-    if (! in_array($outcome, ['success', 'entrepreneur'], true)) {
+    if (! in_array($outcome, ['success', 'entrepreneur', 'nonFT'], true)) {
         $this->postJson(route('agt.device.approve', 'series'), $intent)->assertUnprocessable();
         expect($company->fiscalSeries()->count())->toBe(0);
         if ($outcome === 'uncertain') {
@@ -382,7 +383,11 @@ test('another company proves its own key and explicitly obtains exactly one FT s
         }
         $intent = deviceIntent('series', $scope, 'second');
     }
-    $this->postJson(route('agt.device.approve', 'series'), $intent)->assertOk()->assertJson(['series' => 'FT27NEW', 'next' => 1]);
+    $this->postJson(route('agt.device.approve', 'series'), $intent)->assertOk()->assertJson(['series' => $type.'27NEW', 'next' => 1]);
+    if ($type === 'FR') {
+        expect($company->agtConnections()->sole()->deviceAuthorization(2027))->toBeNull();
+        $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('productionSigning.type', 'FR')->where('deviceApproval.choices.0.years', [2026, 2027]));
+    }
     expect($company->fiscalSeries()->sole()->next_number)->toBe(1)
         ->and($company->agtConnections()->sole()->taxpayer_key_fingerprint)->toBe(hash('sha256', $pem))
         ->and($company->agtConnections()->sole()->getRawOriginal('basic_auth_password'))->not->toContain('sample-password')
@@ -391,9 +396,9 @@ test('another company proves its own key and explicitly obtains exactly one FT s
     Http::assertSentCount($outcome === 'recheck' ? 6 : 5);
     expect(Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/solicitarSerie'))->count())->toBe(1);
     Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/solicitarSerie') && $r['taxRegistrationNumber'] === $taxpayer
-        && $r['seriesYear'] === 2027 && $r['documentType'] === 'FT' && ! isset($r['documents']));
+        && $r['seriesYear'] === 2027 && $r['documentType'] === $type && ! isset($r['documents']));
     Queue::assertNothingPushed();
-})->with(['success', 'recheck', 'uncertain', 'entrepreneur']);
+})->with(['success', 'recheck', 'uncertain', 'entrepreneur', 'nonFT']);
 
 test('a stale, altered, expired or unapproved production intent cannot allocate or enqueue', function (string $change): void {
     Queue::fake();
@@ -692,3 +697,62 @@ test('AGT issuer status and regime conflicts stop device approval before a numbe
     Http::assertSentCount(2);
     Queue::assertNothingPushed();
 })->with([['G', 'GNAD'], ['F', 'GNAD'], ['A', 'SIMP']]);
+
+test('all seven series can coexist for the same year without issuing or replacing historic FT evidence', function (): void {
+    Queue::fake();
+    $types = ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'];
+    expect(array_column(FiscalDocumentType::issuable(), 'value'))->toBe($types);
+    $sequence = Http::sequence()->push($this->listing);
+    $rows = [$this->row];
+    foreach (array_slice($types, 1) as $code) {
+        $sequence->push(['resultCode' => '1', 'seriesResultCount' => count($rows), 'seriesInfo' => $rows]);
+        $rows[] = [...$this->row, 'documentType' => $code, 'seriesCode' => $code.'27NEW'];
+        $sequence->push(['resultCode' => '1', 'seriesResultCount' => count($rows), 'seriesInfo' => $rows]);
+    }
+    Http::fake([$this->endpoint => $sequence, '*/solicitarSerie' => function (Request $request) {
+        $code = $request['documentType'];
+
+        return Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => $code.'27NEW', 'firstDocumentNo' => $code.' '.$code.'27NEW/1', 'lastDocumentNo' => '100', 'authorizedQuantity' => 100]]);
+    }]);
+    $future = enableTestFt();
+    $connection = $future->agtConnection;
+    $legacy = $connection->device_signing;
+    unset($legacy['type']);
+    $connection->forceFill(['device_signing' => $legacy])->save();
+    $context = ['company' => $this->company->public_id, 'year' => 2027];
+    $begin = route('agt.device.challenge', 'series');
+    $end = route('agt.device.approve', 'series');
+    $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->has('deviceApproval.choices', 7)->where('deviceApproval.choices.0.years', [2026]));
+    $this->postJson($begin, [...$context, 'document_type' => 'FA'])->assertUnprocessable();
+    $tampered = deviceIntent('series', [...$context, 'document_type' => 'FR']);
+    $this->postJson($end, [...$tampered, 'document_type' => 'NC'])->assertUnprocessable();
+    Http::assertSentCount(1);
+    foreach (array_slice($types, 1) as $code) {
+        $scope = [...$context, 'document_type' => $code];
+        $this->postJson($end, deviceIntent('series', $scope))->assertOk()->assertJson(['document_type' => $code, 'series' => $code.'27NEW', 'live' => false, 'next' => 1]);
+        $this->postJson($begin, $scope)->assertUnprocessable();
+        $connection->refresh();
+        expect($connection->deviceAuthorization(2027, FiscalDocumentType::from($code))['series'])->toBe($code.'27NEW')
+            ->and($connection->deviceAuthorization(2027))->toBe($legacy);
+    }
+    $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->has('deviceApproval.otherSeries', 6)->where('productionSigning.type', 'FT')
+        ->where('deviceApproval.choices.1.years', [2026])->where('setupProgress.production_ready', false));
+    expect(FiscalSeries::count())->toBe(7)->and(FiscalSeries::where('next_number', 1)->count())->toBe(7)
+        ->and(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
+    Http::assertSentCount(19);
+    Queue::assertNothingPushed();
+});
+
+test('wrong type returned by the directory never authorizes or reorders a series', function (): void {
+    $sequence = Http::sequence()->push($this->listing)->push($this->listing);
+    $wrong = [...$this->listing, 'seriesInfo' => [[...$this->row, 'seriesCode' => 'NC27NEW', 'documentType' => 'ND']]];
+    $sequence->push($wrong)->push($wrong);
+    Http::fake([$this->endpoint => $sequence, '*/solicitarSerie' => Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => 'NC27NEW', 'firstDocumentNo' => 1, 'lastDocumentNo' => 50, 'authorizedQuantity' => 50]])]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'year' => 2027, 'document_type' => 'NC'];
+    foreach ([1, 2] as $attempt) {
+        $this->postJson(route('agt.device.approve', 'series'), deviceIntent('series', $context))->assertUnprocessable();
+    }
+    Http::assertSentCount(5);
+    expect(FiscalSeries::count())->toBe(1)->and(FiscalDocument::count())->toBe(0);
+});

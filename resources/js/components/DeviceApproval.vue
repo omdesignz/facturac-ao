@@ -61,7 +61,7 @@ const title = computed(
     () =>
         ({
             simulation: 'Simular assinatura',
-            series: 'Pedir série FT',
+            series: 'Pedir série ' + (context.value.document_type ?? 'FT'),
             issue: 'Aprovar factura',
             status: 'Consultar estado na AGT',
         })[props.purpose],
@@ -235,6 +235,8 @@ async function start() {
                     data.revision !== reviewContext.revision)) ||
             (data.purpose === 'series' &&
                 (data.year !== reviewContext.year ||
+                    (data.document_type ?? 'FT') !==
+                        (reviewContext.document_type ?? 'FT') ||
                     Boolean(data.migration) !==
                         Boolean(reviewContext.migration)))
         ) {
@@ -398,9 +400,9 @@ defineExpose({ start });
     <div>
         <div v-if="seriesBlocked" role="status" class="space-y-3 text-sm/6">
             <p>
-                Para pedir a série FT de {{ context.year }}, active um plano com
-                facturação. Pode usar um código de dias grátis em «Plano e
-                cobrança».
+                Para pedir a série {{ context.document_type ?? 'FT' }} de
+                {{ context.year }}, active um plano com facturação. Pode usar um
+                código de dias grátis em «Plano e cobrança».
             </p>
             <AppButton variant="ink" :href="billing.url()"
                 >Ver planos e códigos</AppButton
@@ -416,9 +418,9 @@ defineExpose({ start });
                 class="mt-1 size-4 rounded focus-ring"
                 :disabled="visible"
             />
-            Já emiti facturas nesse ano noutro programa e quero uma série nova
-            na Facturac. A série anterior e as suas facturas ficam no programa
-            de origem.
+            Já emiti documentos {{ context.document_type ?? 'FT' }} nesse ano
+            noutro programa e quero uma série nova no Facturac. Os documentos
+            anteriores ficam no programa de origem.
         </label>
         <AppButton
             v-if="!embedded && !seriesBlocked"
@@ -426,7 +428,10 @@ defineExpose({ start });
             @click="start"
             ><Fingerprint class="size-4" aria-hidden="true" />{{
                 purpose === 'series'
-                    ? 'Rever pedido de série FT · ' + context.year
+                    ? 'Rever pedido de série ' +
+                      (context.document_type ?? 'FT') +
+                      ' · ' +
+                      context.year
                     : title
             }}</AppButton
         >
@@ -481,19 +486,21 @@ defineExpose({ start });
                         <p>NIF {{ review.nif }}</p>
                         <template v-if="purpose === 'series'">
                             <p class="mt-3 font-semibold">
-                                Factura · FT · {{ review.year }} ·
+                                {{ review.document_label ?? 'Factura' }} ·
+                                {{ review.document_type ?? 'FT' }} ·
+                                {{ review.year }} ·
                                 {{ review.office }}
                             </p>
                             <p v-if="review.migration" class="mt-2 font-medium">
                                 Mudança de programa. A nova série terá numeração
-                                própria. As facturas anteriores não serão
-                                importadas.
+                                própria. Os documentos anteriores ficam no
+                                programa de origem.
                             </p>
                             <p>
                                 {{
                                     review.resume
                                         ? 'A AGT já recebeu este pedido. Vamos confirmar o resultado sem pedir outra série.'
-                                        : 'Vai consultar as séries, pedir uma série normal à AGT e confirmar a autorização. Nenhuma factura será emitida.'
+                                        : 'Vai consultar as séries, pedir uma série normal à AGT e confirmar a autorização. O pedido não emite documentos.'
                                 }}
                             </p>
                         </template>

@@ -45,21 +45,32 @@ class AgtConnectionController extends Controller
             ? $connection : null;
         $currentYear = now('Africa/Luanda')->year;
         $authorizations = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
-            ->where('environment', AgtEnvironment::Production)->where('document_type', FiscalDocumentType::Invoice)
-            ->orderByDesc('series_year')->get(['public_id', 'series_code', 'series_year', 'next_number', 'status', 'last_authorized_number']) ?? collect();
-        $deviceSeries = $authorizations->firstWhere('series_year', $currentYear) ?? $authorizations->first();
+            ->where('environment', AgtEnvironment::Production)->whereIn('document_type', FiscalDocumentType::issuable())
+            ->orderByDesc('series_year')->get(['public_id', 'document_type', 'series_code', 'series_year', 'next_number', 'status', 'last_authorized_number']) ?? collect();
+        $invoices = $authorizations->where('document_type', FiscalDocumentType::Invoice);
+        $deviceSeries = $invoices->firstWhere('series_year', $currentYear) ?? $invoices->first() ?? $authorizations->first();
         $enabled = $production && $deviceSeries && in_array($setup['next_step'], ['series', 'draft'], true) && DeviceProducer::enabled();
-        $eligibleYears = $enabled ? array_values(array_diff($seriesYearWindow->allowedYears(now()), $authorizations->pluck('series_year')->all())) : [];
+        $eligibleYears = $enabled ? array_values(array_diff($seriesYearWindow->allowedYears(now()), $invoices->pluck('series_year')->all())) : [];
+        $choices = [];
+        if ($enabled) {
+            foreach (FiscalDocumentType::seriesOptions() as $option) {
+                $taken = $authorizations->where('document_type', FiscalDocumentType::from($option['value']))->pluck('series_year')->all();
+                $years = array_values(array_diff($seriesYearWindow->allowedYears(now()), $taken));
+                if ($years !== []) {
+                    $choices[] = [...$option, 'years' => $years];
+                }
+            }
+        }
 
         return Inertia::render('Agt/Connection/Show', [
             'deviceStorage' => $production && $deviceSeries && ($settings = DevicePasskey::settings($user, $legalEntity))
                 ? [...$settings, 'fingerprint' => $production->taxpayer_key_fingerprint, 'nif' => $legalEntity->tax_identification_number] : null,
             'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id,
-                'currentYear' => $currentYear, 'years' => $eligibleYears,
-                'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'year' => $item->series_year])->values(),
+                'currentYear' => $currentYear, 'years' => $eligibleYears, 'choices' => $choices,
+                'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'type' => $item->document_type->value, 'year' => $item->series_year])->values(),
                 'live' => $setup['production_ready']] : null,
             'productionSigning' => $production && $deviceSeries ? [
-                'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,
+                'type' => $deviceSeries->document_type->value, 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,
                 'establishment' => $production->establishment_number, 'next' => $deviceSeries->next_number,
                 'verified_at' => $production->verified_at?->toIso8601String(),
             ] : null,

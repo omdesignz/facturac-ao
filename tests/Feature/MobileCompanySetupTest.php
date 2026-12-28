@@ -110,3 +110,14 @@ test('a token without mobile ability cannot read setup', function () {
     $token = $user->createToken('Other integration', ['unrelated'])->plainTextToken;
     $this->withToken($token)->getJson(route('mobile.v1.company.setup'))->assertForbidden();
 });
+
+test('mobile series link keeps the selected workspace and requires an explicit switch', function (): void {
+    $user = User::factory()->withWorkspace()->create();
+    $other = User::factory()->withWorkspace()->create()->currentWorkspace;
+    WorkspaceMembership::factory()->create(['workspace_id' => $other->id, 'user_id' => $user->id, 'role' => WorkspaceRole::Owner]);
+    $url = route('company-setup.show', ['workspace' => $other, 'section' => 'series']);
+    $this->actingAs($user)->get($url)->assertInertia(fn (Assert $p) => $p->where('section', 'series'));
+    expect($user->fresh()->current_workspace_id)->not->toBe($other->id);
+    $this->put(route('company-setup.update', $other), ['section' => 'series'])->assertRedirect($url);
+    $this->get($url)->assertRedirect(route('agt.connection.show'));
+});

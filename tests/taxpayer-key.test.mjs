@@ -645,4 +645,27 @@ test('an additional FT review unlocks the saved key only after device approval a
     }
 
     await assert.rejects(signDeviceApproval({ ...review, year: 2027 }, signer));
+    for (const code of ['FR', 'TV', 'GF', 'RG', 'NC', 'ND', 'FA']) {
+        const updated = { ...review, document_type: code };
+        await assert.rejects(signDeviceApproval(updated, signer));
+        updated.signing_input =
+            input.split('.')[0] +
+            '.' +
+            Buffer.from(
+                JSON.stringify({ ...fields, documentType: code }),
+            ).toString('base64url');
+        if (code === 'FA') {
+            await assert.rejects(signDeviceApproval(updated, signer));
+        } else {
+            const signedType = await signDeviceApproval(updated, signer);
+            assert.ok(
+                verify(
+                    'sha256',
+                    Buffer.from(updated.signing_input),
+                    publicText,
+                    Buffer.from(signedType.signature, 'base64'),
+                ),
+            );
+        }
+    }
 });

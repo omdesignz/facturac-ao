@@ -50,6 +50,12 @@ Schedule::command('notifications:daily-close')
     ->hourlyAt(0)
     ->withoutOverlapping();
 
+Schedule::command('agt:monitor-vat')
+    ->dailyAt('07:15')
+    ->timezone('Africa/Luanda')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('reports:prune-exports')->hourly()->withoutOverlapping();
 
 Schedule::command('sanctum:prune-expired --hours=24')
