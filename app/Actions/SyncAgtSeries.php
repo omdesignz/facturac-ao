@@ -134,7 +134,9 @@ final readonly class SyncAgtSeries
                     return [
                         'successful' => true,
                         'synchronized' => $synchronized,
-                        'message' => "{$synchronized} série(s) fiscal(is) sincronizada(s) com a AGT.",
+                        'message' => $synchronized === 1
+                            ? '1 série fiscal sincronizada com a AGT.'
+                            : "{$synchronized} séries fiscais sincronizadas com a AGT.",
                     ];
                 }, 3);
             });
@@ -212,6 +214,13 @@ final readonly class SyncAgtSeries
     /** @return array{int, int, int|null} */
     private function validateRemoteSeries(AgtSeriesData $remote): array
     {
+        if ($remote->firstDocumentApproved === null
+            || $remote->lastDocumentApproved === null
+            || $remote->contingency === null
+            || $remote->invoicingMethod === 'SOFTWARE') {
+            throw new UnexpectedValueException('A AGT devolveu a série, mas faltam os limites autorizados ou o regime de emissão necessários para a importar.');
+        }
+
         $first = $this->seriesRange->sequence($remote->firstDocumentApproved);
         $last = $this->seriesRange->sequence($remote->lastDocumentApproved);
         $lastCreated = $this->seriesRange->optionalSequence($remote->lastDocumentCreated);

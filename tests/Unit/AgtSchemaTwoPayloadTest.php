@@ -123,6 +123,30 @@ test('schema 2 foreign totals remain in document currency with the converted kwa
     ]);
 });
 
+test('schema 2 non-subject tax uses the NS code without a percentage', function () {
+    $document = schemaTwoPayloadDocument();
+    $document->fill(['tax_payable_minor' => 0, 'gross_total_minor' => 9_000]);
+    $document->lines->first()->setRelation('taxes', collect([new FiscalDocumentLineTax([
+        'tax_type' => 'NS',
+        'tax_country_region' => 'AO',
+        'tax_code' => null,
+        'tax_rate_basis_points' => 0,
+        'tax_contribution_minor' => 0,
+        'tax_exemption_code' => 'M02',
+    ])]));
+
+    $payload = app(FiscalDocumentPayloadBuilder::class)->document($document);
+    $json = json_decode(app(CanonicalJson::class)->encode($payload), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($json['lines'][0]['taxes'])->toBe([[
+        'taxCode' => 'NS',
+        'taxContribution' => 0,
+        'taxCountryRegion' => 'AO',
+        'taxExemptionCode' => 'M02',
+        'taxType' => 'NS',
+    ]]);
+});
+
 test('schema 2 truncates credits and rounds debits upwards without losing intermediate precision', function (FiscalDocumentType $type, int $netMinor) {
     $calculation = (new FiscalCalculator)->calculate([[
         'operation_type' => 'TB', 'product_code' => 'P', 'product_description' => 'Produto',

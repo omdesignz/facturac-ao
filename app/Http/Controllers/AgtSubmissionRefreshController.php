@@ -25,6 +25,7 @@ class AgtSubmissionRefreshController extends Controller
         $submissionIds = AgtSubmission::query()
             ->where('workspace_id', $legalEntity->workspace_id)
             ->where('legal_entity_id', $legalEntity->id)
+            ->whereHas('agtConnection', fn ($q) => $q->whereNull('device_signing'))
             ->whereIn('status', [
                 AgtSubmissionStatus::Received,
                 AgtSubmissionStatus::Processing,

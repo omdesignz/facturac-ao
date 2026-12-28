@@ -3,6 +3,7 @@
 namespace App\Fiscal\Agt\V2_0;
 
 use App\Fiscal\Agt\Contracts\JwsSigner;
+use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
 use App\Fiscal\Agt\Exceptions\UnsupportedAgtSchema;
 use App\Fiscal\Documents\V2_0\FiscalDocumentPayloadBuilder;
@@ -55,7 +56,7 @@ final readonly class AgtRequestPayloadBuilder
         LegalEntity $legalEntity,
         string $requestId,
         string $submissionUuid,
-        CarbonInterface $submittedAt,
+        CarbonInterface $submittedAt, ?string $approvedStatus = null,
     ): array {
         UnsupportedAgtSchema::assertSupported($connection->schema_version);
 
@@ -71,7 +72,7 @@ final readonly class AgtRequestPayloadBuilder
             'submissionTimeStamp' => $submittedAt->clone()->utc()->format('Y-m-d\TH:i:s\Z'),
             'softwareInfo' => $this->softwareInfo($connection),
             'requestID' => $requestId,
-            'jwsSignature' => $this->jwsSigner->sign(
+            'jwsSignature' => $approvedStatus ?? $this->jwsSigner->sign(
                 $signaturePayload,
                 $this->taxpayerKeyReference($connection),
             ),
@@ -83,6 +84,7 @@ final readonly class AgtRequestPayloadBuilder
         AgtConnection $connection,
         LegalEntity $legalEntity,
         CarbonInterface $submittedAt,
+        ?string $deviceSignature = null,
     ): array {
         UnsupportedAgtSchema::assertSupported($connection->schema_version);
 
@@ -96,7 +98,7 @@ final readonly class AgtRequestPayloadBuilder
             'submissionTimeStamp' => $submittedAt->clone()->utc()->format('Y-m-d\TH:i:s\Z'),
             'seriesYear' => (int) $submittedAt->clone()->timezone('Africa/Luanda')->format('Y'),
             'establishmentNumber' => (string) $connection->establishment_number,
-            'jwsSignature' => $this->jwsSigner->sign(
+            'jwsSignature' => $deviceSignature ?? $this->jwsSigner->sign(
                 $signaturePayload,
                 $this->taxpayerKeyReference($connection),
             ),
@@ -144,6 +146,9 @@ final readonly class AgtRequestPayloadBuilder
     /** @return array<string, mixed> */
     private function softwareInfo(AgtConnection $connection): array
     {
+        if ($connection->device_signing !== null) {
+            return app(DeviceProducer::class)->software($connection);
+        }
         $signatureVersion = config('agt.software.signature_version');
 
         if (! is_int($signatureVersion) || $signatureVersion < 1) {

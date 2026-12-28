@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\IssueFiscalDocument;
+use App\Actions\RequestDeviceSeries;
+use App\Exceptions\FiscalFinalizationBlocked;
+use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
+use App\Fiscal\Agt\RestAgtGateway;
+use App\Fiscal\Agt\Signing\DeviceChallenge;
+use App\Fiscal\Agt\Signing\DeviceSignature;
+use App\Fiscal\Agt\Signing\InvoiceRehearsal;
+use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
+use App\Fiscal\Documents\AgtSubmissionExecution;
+use App\Http\Requests\DeviceApprovalRequest;
+use App\Jobs\PollAgtSubmissionStatus;
+use App\Models\AgtSubmission;
+use App\Models\User;
+use DomainException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class DeviceApprovalController extends Controller
+{
+    public function __invoke(DeviceApprovalRequest $request, string $purpose, IssueFiscalDocument $issue,
+        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $company = $request->company();
+        DeviceChallenge::authorize($actor, $company);
+        $data = $request->safe()->except('password');
+        $approved = $request->routeIs('agt.device.approve');
+        $result = null;
+        try {
+            if ($purpose === 'issue') {
+                $document = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();
+                abort_unless($actor->can('issue', $document), 403);
+                if ($approved) {
+                    $issue->execute($document, $actor, $data['series'], (int) $data['revision'], $data);
+                    $result = ['issued' => true, 'redirect' => route('documents.index', ['documento' => $document->public_id])];
+                } else {
+                    $review = $issue->review($document, $actor, $data['series'], (int) $data['revision']);
+                }
+            } elseif ($purpose === 'series') {
+                if ($approved) {
+                    $series = $activation->execute($company, $actor, (int) $data['year'], $data);
+                    $result = ['series' => $series->series_code, 'year' => $series->series_year, 'next' => $series->next_number];
+                } else {
+                    $review = $activation->review($company, $actor, (int) $data['year']);
+                }
+            } elseif ($purpose === 'simulation') {
+                $series = $company->fiscalSeries()->where('workspace_id', $company->workspace_id)->where('environment', 'production')->where('public_id', $data['series'])->firstOrFail();
+                $review = $rehearsal->review($series);
+                if ($approved) {
+                    $challenge->consume($review, $company, $actor, $series->agtConnection->device_signing['taxpayer_public'], $data);
+                    $result = ['simulation' => true, 'issued' => false, 'next' => $series->fresh()->next_number];
+                }
+            } else {
+                $submission = AgtSubmission::where('workspace_id', $company->workspace_id)->where('legal_entity_id', $company->id)
+                    ->where('public_id', $data['submission'])->where('environment', 'production')->firstOrFail();
+                abort_unless($submission->status->canPoll() && filled($submission->request_id), 409);
+                $connection = $submission->agtConnection;
+                $producer->assertBound($connection, $company);
+                $scope = ['taxRegistrationNumber' => $company->tax_identification_number, 'requestID' => $submission->request_id];
+                $review = ['purpose' => 'status', 'nif' => $company->tax_identification_number, 'company' => $company->legal_name,
+                    'submission' => $submission->public_id, 'request' => $submission->request_id, 'number' => $submission->fiscalDocument->document_no,
+                    'signing_input' => app(OpenSslJwsSigner::class)->signingInput($scope)];
+                if ($approved) {
+                    $key = $connection->device_signing['taxpayer_public'];
+                    $challenge->consume($review, $company, $actor, $key, $data);
+                    app(DeviceSignature::class)->complete($scope, $key, $data['signature']);
+                    DB::transaction(function () use ($submission): void {
+                        $locked = AgtSubmissionExecution::locked($submission->id);
+                        abort_unless($locked && $locked->status->canPoll() && $locked->request_id === $submission->request_id
+                            && ! $locked->operation_lease_expires_at?->gt(AgtSubmissionExecution::databaseNow()), 409);
+                        $locked->update(['next_attempt_at' => null]);
+                    });
+                    (new PollAgtSubmissionStatus($submission->id))->approved(app(RestAgtGateway::class), $data['signature']);
+                    $result = ['status' => $submission->fresh()->status->value];
+                }
+            }
+            if (! $approved) {
+                $result = $challenge->start($review, $company, $actor);
+            }
+
+            return response()->json($result)->header('Cache-Control', 'private, no-store');
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (FiscalFinalizationBlocked $e) {
+            throw ValidationException::withMessages(['approval' => $e->getMessage()]);
+        } catch (SigningKeyUnavailable) {
+            throw ValidationException::withMessages(['approval' => 'A assinatura não corresponde à empresa ou ao pedido. Confira a chave.']);
+        } catch (DomainException|ConnectionException|\Illuminate\Database\RecordsNotFoundException|\Illuminate\Database\MultipleRecordsFoundException|\JsonException $e) {
+            throw ValidationException::withMessages(['approval' => $purpose === 'series' ? 'Não foi possível confirmar a série. Consulte o estado antes de repetir ou contacte o apoio.' : 'Não foi possível confirmar os dados. Actualize a página.']);
+        }
+    }
+}

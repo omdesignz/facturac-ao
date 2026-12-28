@@ -6,6 +6,7 @@ use App\AgtSubmissionAttemptOperation;
 use App\AgtSubmissionStatus;
 use App\Fiscal\Agt\Contracts\AgtGateway;
 use App\Fiscal\Agt\Data\AgtInvoiceStatusResult;
+use App\Fiscal\Agt\RestAgtGateway;
 use App\Fiscal\Documents\AgtSubmissionExecution;
 use App\Fiscal\Documents\DocumentLiveActivities;
 use App\FiscalDocumentEventType;
@@ -67,17 +68,32 @@ class PollAgtSubmissionStatus implements ShouldBeUniqueUntilProcessing, ShouldQu
 
     public function handle(AgtGateway $gateway): void
     {
+        if (AgtSubmission::whereKey($this->submissionId)->whereHas('agtConnection', fn ($q) => $q->whereNotNull('device_signing'))->exists()) {
+            return;
+        }
+        $this->poll($gateway, null);
+    }
+
+    public function approved(RestAgtGateway $gateway, #[\SensitiveParameter] string $signature): void
+    {
+        $this->poll($gateway, $signature);
+    }
+
+    private function poll(AgtGateway $gateway, #[\SensitiveParameter] ?string $signature): void
+    {
         $claim = $this->claim();
 
         if ($claim === null || $claim->request_id === null) {
             return;
         }
 
-        $result = $gateway->queryInvoiceStatus(
-            $claim->agtConnection,
-            $claim->legalEntity,
-            $claim->request_id,
-        );
+        $result = $signature !== null && $gateway instanceof RestAgtGateway
+            ? $gateway->queryInvoiceStatus($claim->agtConnection, $claim->legalEntity, $claim->request_id, $signature)
+            : $gateway->queryInvoiceStatus(
+                $claim->agtConnection,
+                $claim->legalEntity,
+                $claim->request_id,
+            );
         $scheduleNextPoll = AgtSubmissionExecution::complete($claim, $result, function (AgtSubmission $submission, array $outcome) use ($result): bool {
             if ($outcome['reason'] === 'unknown_response' || $outcome['classification'] === 'conflicting') {
                 $this->markFailed($submission, $result, [], 'O resultado requer revisão da evidência.');
@@ -165,7 +181,7 @@ class PollAgtSubmissionStatus implements ShouldBeUniqueUntilProcessing, ShouldQu
             return false;
         });
 
-        if ($scheduleNextPoll) {
+        if ($scheduleNextPoll && $signature === null) {
             static::dispatch($claim->id)
                 ->delay(now()->addSeconds($this->pollInterval()))
                 ->afterCommit();

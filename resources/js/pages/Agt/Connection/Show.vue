@@ -27,6 +27,7 @@ import AppButton from '@/components/AppButton.vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
 import DataTable from '@/components/DataTable.vue';
+import DeviceApproval from '@/components/DeviceApproval.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -35,6 +36,7 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { connectionRecovery } from '@/lib/connection-recovery';
+import type { KeyState } from '@/lib/taxpayer-key';
 import { update, associate, show } from '@/routes/agt/connection';
 import { store as runConnectionCheck } from '@/routes/agt/connection-checks';
 import {
@@ -42,6 +44,7 @@ import {
     sync as syncSeries,
 } from '@/routes/agt/series';
 import { index as helpIndex } from '@/routes/help';
+import { create as createInvoice } from '@/routes/invoices';
 import { security } from '@/routes/settings';
 
 interface LegalEntity {
@@ -117,6 +120,7 @@ interface SeriesRequestOptions {
 }
 
 const props = defineProps<{
+    deviceApproval: { company: string; series: string; live: boolean } | null;
     productionSigning: {
         series: string;
         year: number;
@@ -124,6 +128,7 @@ const props = defineProps<{
         next: number;
         verified_at: string;
     } | null;
+    taxpayerKeyState: KeyState | null;
     setupProgress: SetupProgress;
     associationAvailable: boolean;
     legalEntity: LegalEntity;
@@ -265,7 +270,14 @@ function formatDate(value: string | null): string {
                             />
                             Assinatura em produção activa
                         </h2>
-                        <StatusBadge label="Emissão bloqueada" tone="neutral" />
+                        <StatusBadge
+                            :label="
+                                deviceApproval?.live
+                                    ? 'Emissão com aprovação'
+                                    : 'Emissão indisponível'
+                            "
+                            :tone="deviceApproval?.live ? 'success' : 'neutral'"
+                        />
                     </div>
                     <p class="mt-2 text-sm/6 text-zinc-600 dark:text-zinc-400">
                         Cada assinatura requer aprovação do representante no
@@ -307,6 +319,31 @@ function formatDate(value: string | null): string {
                             </dd>
                         </div>
                     </dl>
+                    <div
+                        v-if="deviceApproval"
+                        class="mt-5 flex flex-wrap items-center gap-3"
+                    >
+                        <DeviceApproval
+                            purpose="simulation"
+                            :context="{
+                                company: deviceApproval.company,
+                                series: deviceApproval.series,
+                            }"
+                        />
+                        <AppButton
+                            v-if="deviceApproval.live"
+                            variant="ink"
+                            :href="createInvoice.url()"
+                            >Preparar factura</AppButton
+                        >
+                        <p
+                            v-else
+                            class="text-sm text-zinc-600 dark:text-zinc-400"
+                        >
+                            Só pode emitir no ano autorizado, com a produção
+                            activa.
+                        </p>
+                    </div>
                 </section>
                 <h2 v-if="productionSigning" class="text-lg font-semibold">
                     Ambiente de testes
@@ -314,6 +351,7 @@ function formatDate(value: string | null): string {
 
                 <CompanySetupProgress
                     :progress="setupProgress"
+                    :taxpayer-key-state="taxpayerKeyState"
                     on-connection-page
                 />
                 <section
@@ -507,8 +545,8 @@ function formatDate(value: string | null): string {
                                 <p
                                     class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
                                 >
-                                    Produção bloqueada até certificação e
-                                    autorização explícita.
+                                    As operações de teste não emitem facturas de
+                                    produção.
                                 </p>
                             </article>
                             <article class="rounded-2xl surface p-5">

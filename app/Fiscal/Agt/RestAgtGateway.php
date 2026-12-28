@@ -13,6 +13,7 @@ use App\Fiscal\Agt\Data\AgtSeriesListResult;
 use App\Fiscal\Agt\Data\AgtSeriesRequestResult;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
 use App\Fiscal\Agt\Exceptions\UnsupportedAgtSchema;
+use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Agt\V2_0\AgtRequestPayloadBuilder;
 use App\FiscalDocumentType;
@@ -53,19 +54,19 @@ final readonly class RestAgtGateway implements AgtGateway
         );
     }
 
-    public function listSeries(AgtConnection $connection, LegalEntity $legalEntity): AgtSeriesListResult
+    public function listSeries(AgtConnection $connection, LegalEntity $legalEntity, ?string $deviceSignature = null): AgtSeriesListResult
     {
         $endpointPath = AgtOperation::ListSeriesProbe->endpointPath();
         $startedAt = hrtime(true);
         $requestHash = null;
 
         try {
-            $requestBody = $this->payloadBuilder->listSeries($connection, $legalEntity, now('UTC'));
+            $requestBody = $this->payloadBuilder->listSeries($connection, $legalEntity, now('UTC'), $deviceSignature);
             $encodedBody = $this->canonicalJson->encode($requestBody);
             $requestHash = hash('sha256', $encodedBody);
             $response = $this->post($connection, $endpointPath, $encodedBody);
 
-            return $this->seriesResult($response, $endpointPath, $requestHash, $startedAt);
+            return $this->seriesResult($response, $endpointPath, $requestHash, $startedAt, $deviceSignature !== null);
         } catch (UnsupportedAgtSchema $exception) {
             return $this->failedSeriesResult($endpointPath, $requestHash, $startedAt, $exception->getMessage(), 'AGT_SCHEMA_UNSUPPORTED', 0);
         } catch (SigningKeyUnavailable $exception) {
@@ -210,19 +211,25 @@ final readonly class RestAgtGateway implements AgtGateway
     public function queryInvoiceStatus(
         AgtConnection $connection,
         LegalEntity $legalEntity,
-        string $requestId,
+        string $requestId, ?string $deviceSignature = null,
     ): AgtInvoiceStatusResult {
         $endpointPath = (string) config('agt.operations.invoice_status.path', '/obterEstado');
         $startedAt = hrtime(true);
         $encodedBody = '';
 
         try {
+            $approvedStatus = null;
+            if ($connection->device_signing !== null) {
+                app(DeviceProducer::class)->assertBound($connection, $legalEntity);
+                $approvedStatus = app(DeviceSignature::class)->complete(['taxRegistrationNumber' => $legalEntity->tax_identification_number, 'requestID' => $requestId],
+                    $connection->device_signing['taxpayer_public'], $deviceSignature ?? '');
+            }
             $requestBody = $this->payloadBuilder->invoiceStatus(
                 $connection,
                 $legalEntity,
                 $requestId,
                 (string) Str::uuid(),
-                now('UTC'),
+                now('UTC'), $approvedStatus,
             );
             $encodedBody = $this->canonicalJson->encode($requestBody);
             $response = $this->post($connection, $endpointPath, $encodedBody);
@@ -293,11 +300,17 @@ final readonly class RestAgtGateway implements AgtGateway
         $schemaVersion = is_array($payload) ? ($payload['schemaVersion'] ?? null) : null;
         UnsupportedAgtSchema::assertSupported(is_string($schemaVersion) ? $schemaVersion : '');
 
+        if ($connection->device_signing !== null && ($connection->environment->baseUrl() !== DeviceProducer::BASE
+            || ! in_array($endpointPath, ['/obterEstado', '/registarFactura'], true))) {
+            throw new SigningKeyUnavailable('Destino AGT inválido.');
+        }
+
         return Http::withBasicAuth(
             (string) $connection->basic_auth_username,
             (string) $connection->basic_auth_password,
         )
             ->acceptJson()
+            ->withoutRedirecting()
             ->connectTimeout((int) config('agt.transport.connect_timeout_seconds', 3))
             ->timeout((int) config('agt.transport.timeout_seconds', 10))
             ->withBody($body, 'application/json')
@@ -309,24 +322,43 @@ final readonly class RestAgtGateway implements AgtGateway
         string $endpointPath,
         string $requestHash,
         int $startedAt,
+        bool $confirmingKey,
     ): AgtSeriesListResult {
         $responseBody = $response->body();
         $payload = $this->payload($response);
         $resultCode = $this->normalizedCode($payload['resultCode'] ?? null);
         $errorCodes = $this->responseErrors($payload, 'errorList');
-        $rawSeries = data_get($payload, 'seriesInfo')
-            ?? data_get($payload, 'seriresInfo')
-            ?? data_get($payload, 'seriesListResult.seriesInfo');
-        $rawSeries = is_array($rawSeries) && array_is_list($rawSeries) ? $rawSeries : null;
-        $series = $rawSeries === null ? [] : $this->series($rawSeries);
         $declaredCount = $this->positiveOrZeroInteger(
             data_get($payload, 'seriesResultCount')
                 ?? data_get($payload, 'seriesListResult.seriesResultCount'),
         );
+        $seriesPayload = $payload['seriesListResult'] ?? $payload;
+        $countProvided = array_key_exists('seriesResultCount', $payload)
+            || (is_array($seriesPayload) && array_key_exists('seriesResultCount', $seriesPayload));
+        $rawSeries = null;
+
+        if (is_array($seriesPayload)) {
+            if (array_key_exists('seriesInfo', $seriesPayload)) {
+                $rawSeries = $seriesPayload['seriesInfo'];
+            } elseif (array_key_exists('seriresInfo', $seriesPayload)) {
+                $rawSeries = $seriesPayload['seriresInfo'];
+            } elseif ($declaredCount === 0 && in_array($resultCode, ['0', '1'], true)) {
+                $rawSeries = [];
+            }
+        }
+
+        $rawSeries = is_array($rawSeries) && array_is_list($rawSeries) ? $rawSeries : null;
+        $series = $rawSeries === null ? [] : $this->series($rawSeries);
         $contractValid = $rawSeries !== null
             && count($series) === count($rawSeries)
-            && ($declaredCount === null || $declaredCount === count($rawSeries));
+            && (! $countProvided || $declaredCount !== null)
+            && ($declaredCount === null || $declaredCount === count($rawSeries))
+            && ($resultCode === null || in_array($resultCode, ['0', '1'], true));
         $successful = $response->successful() && $errorCodes === [] && $contractValid;
+        if ($confirmingKey) {
+            $successful = $successful && $response->ok() && $resultCode !== null && $declaredCount !== null
+                && ($payload['errorList'] ?? []) === [] && ($payload['errorEntry'] ?? []) === [];
+        }
 
         return new AgtSeriesListResult(
             successful: $successful,
@@ -338,7 +370,7 @@ final readonly class RestAgtGateway implements AgtGateway
             errorCodes: $successful ? [] : ($errorCodes !== [] ? $errorCodes : ['AGT_SERIES_CONTRACT_INVALID']),
             series: $successful ? $series : [],
             safeMessage: $successful
-                ? count($series).' série(s) fiscal(is) recebida(s) da AGT.'
+                ? (count($series) === 1 ? '1 série fiscal recebida da AGT.' : count($series).' séries fiscais recebidas da AGT.')
                 : $this->safeResponseMessage($response, $errorCodes, 'consulta de séries'),
             durationMs: $this->durationMs($startedAt),
         );
@@ -385,7 +417,7 @@ final readonly class RestAgtGateway implements AgtGateway
             firstDocumentNumber: $successful ? $firstDocumentNumber : null,
             lastDocumentNumber: $successful ? $lastDocumentNumber : null,
             safeMessage: $successful
-                ? "Série {$seriesCode} autorizada pela AGT com {$authorizedQuantity} número(s)."
+                ? "Série {$seriesCode} autorizada pela AGT com {$authorizedQuantity} ".($authorizedQuantity === 1 ? 'número' : 'números').'.'
                 : $this->safeResponseMessage($response, $errorCodes, 'solicitação de série'),
             durationMs: $this->durationMs($startedAt),
         );
@@ -423,9 +455,9 @@ final readonly class RestAgtGateway implements AgtGateway
                 || $seriesYear === null
                 || $documentType === null
                 || $status === null
-                || $contingency === null
-                || $firstApproved === null
-                || $lastApproved === null
+                || (isset($item['seriesContingencyIndicator']) && $contingency === null)
+                || (filled($item['firstDocumentApproved'] ?? null) && $firstApproved === null)
+                || (filled($item['lastDocumentApproved'] ?? null) && $lastApproved === null)
                 || $invoicingMethod === null) {
                 continue;
             }
@@ -595,14 +627,17 @@ final readonly class RestAgtGateway implements AgtGateway
 
         $value = Str::upper(trim($value));
 
-        return in_array($value, ['FEPC', 'FESF', 'SF'], true) ? $value : null;
+        return in_array($value, ['FEPC', 'FESF', 'SF', 'SOFTWARE'], true) ? $value : null;
     }
 
     private function date(mixed $value): ?string
     {
-        return is_string($value) && preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value) === 1
-            ? $value
-            : null;
+        if (! is_string($value)
+            || preg_match('/\A(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?\z/', $value, $matches) !== 1) {
+            return null;
+        }
+
+        return $matches[1];
     }
 
     private function positiveInteger(mixed $value): ?int

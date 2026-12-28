@@ -14,6 +14,7 @@ import {
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
+import DeviceApproval from '@/components/DeviceApproval.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import PageStat from '@/components/PageStat.vue';
 import SelectInput from '@/components/SelectInput.vue';
@@ -94,6 +95,7 @@ interface SelectedSubmission extends Submission {
 }
 
 const props = defineProps<{
+    deviceStatus: { company: string; submission: string } | null;
     summary: Record<SubmissionStatus, number>;
     submissions: Submission[];
     selected: SelectedSubmission | null;
@@ -491,6 +493,13 @@ function abbreviate(value: string | null): string {
                                 </span>
                             </p>
                         </div>
+                        <DeviceApproval
+                            v-if="deviceStatus"
+                            class="px-4 pb-4"
+                            :key="deviceStatus.submission"
+                            purpose="status"
+                            :context="deviceStatus"
+                        />
                         <dl
                             class="grid grid-cols-2 gap-px bg-[var(--ui-line)] text-sm"
                         >

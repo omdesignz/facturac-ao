@@ -32,6 +32,7 @@ import {
 } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import DeviceApproval from '@/components/DeviceApproval.vue';
 import DraftRecoveryNotice from '@/components/DraftRecoveryNotice.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
@@ -233,6 +234,8 @@ interface CreditGuide {
 }
 
 interface FiscalSeries {
+    environment: string;
+    device: boolean;
     public_id: string;
     series_code: string;
     series_year: number;
@@ -629,6 +632,7 @@ const recovery = useDraftRecovery({
 });
 
 const issueDialogOpen = ref(false);
+const approvalDialog = ref<InstanceType<typeof DeviceApproval> | null>(null);
 
 /* ------------------------------------------------- guided credit note */
 
@@ -953,7 +957,9 @@ watch(
 const seriesOptions = computed<ListboxOption[]>(() =>
     compatibleSeries.value.map((series) => ({
         value: series.public_id,
-        label: series.series_code,
+        label:
+            (series.environment === 'production' ? 'Produção · ' : 'Teste · ') +
+            series.series_code,
         hint: `Próximo ${series.next_number} · ${series.remaining_numbers} disponíveis`,
     })),
 );
@@ -1199,7 +1205,11 @@ function calculateLine(line: EditableLine): LineCalculation {
         form.document_type,
     );
     const settlement = base - net;
-    const tax = roundUp(net * taxRate, 10_000n);
+    const unitPriceMicros = unitPrice * (10_000n - boundedDiscount);
+    const tax = roundUp(
+        unitPriceMicros * quantity * taxRate,
+        1_000_000_000_000n,
+    );
 
     return {
         base,
@@ -1803,6 +1813,12 @@ function openIssueDialog(): void {
         return;
     }
 
+    if (selectedFiscalSeries.value?.device) {
+        void approvalDialog.value?.start();
+
+        return;
+    }
+
     issueForm.clearErrors();
     issueForm.password = '';
     issueDialogOpen.value = true;
@@ -1831,7 +1847,10 @@ function closeIssueDialog(): void {
 }
 
 function confirmIssue(): void {
-    if (props.document.public_id === null) {
+    if (
+        props.document.public_id === null ||
+        selectedFiscalSeries.value?.device
+    ) {
         return;
     }
 
@@ -4607,7 +4626,11 @@ function confirmIssue(): void {
                                 @click="startIssue"
                             >
                                 <Send class="size-4" aria-hidden="true" />
-                                Emitir e enviar à AGT
+                                {{
+                                    selectedFiscalSeries?.device
+                                        ? 'Rever e aprovar no dispositivo'
+                                        : 'Emitir e enviar à AGT'
+                                }}
                             </AppButton>
                             <AppButton
                                 variant="quiet"
@@ -4647,6 +4670,18 @@ function confirmIssue(): void {
             </div>
         </form>
 
+        <DeviceApproval
+            ref="approvalDialog"
+            purpose="issue"
+            embedded
+            :context="{
+                company: recoveryScope,
+                draft: document.public_id ?? '',
+                revision: document.revision,
+                series: issueForm.series_public_id,
+            }"
+            @complete="recovery.discard()"
+        />
         <Teleport to="body">
             <TransitionRoot as="template" :show="issueDialogOpen">
                 <Dialog class="relative z-50" @close="closeIssueDialog">

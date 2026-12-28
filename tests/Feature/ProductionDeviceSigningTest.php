@@ -3,7 +3,9 @@
 use App\Actions\IssueFiscalDocument;
 use App\Actions\SaveFiscalDocumentDraft;
 use App\AgtEnvironment;
+use App\AgtSubmissionStatus;
 use App\Exceptions\FiscalFinalizationBlocked;
+use App\Fiscal\Agt\Contracts\AgtGateway;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
 use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
@@ -11,6 +13,9 @@ use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Documents\V2_0\FiscalDocumentPayloadBuilder;
 use App\Fiscal\Pos\PosSeriesResolver;
 use App\FiscalDocumentType;
+use App\FiscalSeriesStatus;
+use App\Jobs\PollAgtSubmissionStatus;
+use App\Jobs\SubmitAgtDocument;
 use App\Models\AgtConnection;
 use App\Models\AgtSubmission;
 use App\Models\Establishment;
@@ -21,6 +26,7 @@ use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -200,3 +206,212 @@ test('an ambiguous or used live listing never activates the connection and consu
         ->and(AgtConnection::count())->toBe(0)->and(FiscalSeries::count())->toBe(0);
     Http::assertSentCount(1);
 })->with(['year', 'code', 'used', 'closed', 'quantity', 'error', 'type', 'range', 'regime', 'redirect']);
+
+test('the production rehearsal builds an in-memory FT and verifies only a simulation proof without writes', function (): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    $args = ($this->prepare)();
+    expect(Artisan::call('agt:device-signing', $args))->toBe(0);
+    $options = ['workspace' => $this->tenant->public_id, 'series' => 'FT27TEST'];
+    $writes = [];
+    DB::listen(function ($event) use (&$writes): void {
+        if (preg_match('/^\s*(insert|delete|update|replace|alter)\b/i', $event->sql)) {
+            $writes[] = $event->sql;
+        }
+    });
+    expect(Artisan::call('agt:rehearse-ft', $options))->toBe(0);
+    $out = Artisan::output();
+    preg_match('/input=(facturac\.ao\/agt\/simulation\/v1:([a-f0-9]{64}):[a-f0-9]{64})/', $out, $matches);
+    expect($out)->toContain('"gross_minor":11400')->not->toContain('jwsDocumentSignature');
+    expect(Artisan::call('agt:rehearse-ft', [...$options, '--nonce' => $matches[2], '--proof' => deviceTestSign($matches[1])]))->toBe(0);
+    expect(json_decode(trim(Artisan::output()), true, flags: JSON_THROW_ON_ERROR))->toMatchArray(['simulation' => 'verified', 'next' => 1, 'issued' => null, 'documents' => 0, 'submissions' => 0, 'invoice_signed' => false]);
+    expect($writes)->toBe([]);
+    Http::assertSentCount(1);
+    Queue::assertNothingPushed();
+});
+
+function enableTestFt(): FiscalSeries
+{
+    $t = test();
+    $args = ($t->prepare)();
+    expect(Artisan::call('agt:device-signing', $args))->toBe(0);
+    unset($args['--accept']);
+    expect(Artisan::call('agt:device-rollout', [...$args, '--enable' => true]))->toBe(0);
+    expect(json_decode(trim(Artisan::output()), true))->toMatchArray(['device_ft' => true, 'producer_ready' => true, 'general_issuance' => false]);
+    $t->actingAs($t->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $t->withCredentials()->withCookie(config('session.cookie'), session()->getId());
+
+    return FiscalSeries::sole();
+}
+
+/** @param array<string,mixed> $context
+ * @return array<string,mixed>
+ */
+function deviceIntent(string $purpose, array $context, string $key = 'company'): array
+{
+    $review = test()->postJson(route('agt.device.challenge', $purpose), $context)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json();
+    expect($review['purpose'])->toBe($purpose);
+    $approval = [...$context, 'nonce' => $review['nonce'], 'confirmed' => true, 'proof' => deviceTestSign($review['proof_input'], $key)];
+    if ($purpose !== 'simulation') {
+        $approval['signature'] = deviceTestSign($review['signing_input'], $key);
+    } else {
+        expect($review['signing_input'])->toBeNull();
+    }
+    if ($purpose === 'series') {
+        $approval['listing_signature'] = deviceTestSign($review['listing_input'], $key);
+    }
+
+    return $approval;
+}
+
+function deviceDraft(): FiscalDocument
+{
+    $t = test();
+
+    return app(SaveFiscalDocumentDraft::class)->execute($t->company, $t->manager, [
+        'document_type' => 'FT', 'document_date' => '2027-01-01', 'due_date' => '2027-01-03', 'currency_code' => 'AOA',
+        'establishment_public_id' => $t->office->public_id, 'customer_public_id' => null,
+        'customer' => ['name' => 'Cliente', 'tax_identification_number' => '5411111111', 'country_code' => 'AO', 'address_line' => 'Luanda'],
+        'notes' => 'Teste', 'lines' => [['operation_type' => 'TB', 'product_code' => 'SRV', 'product_description' => 'Serviço', 'quantity' => '1',
+            'unit_of_measure' => 'un', 'unit_price' => '100.00', 'discount_percentage' => '0', 'tax_type' => 'IVA', 'tax_code' => 'NOR', 'tax_percentage' => '14', 'tax_exemption_code' => null]],
+    ]);
+}
+
+test('the FT workflow rehearses safely before January then issues, submits and checks status with scoped device approvals against a fake AGT', function (bool $reconciliation): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing),
+        '*/registarFactura' => Http::response(['requestID' => '123456789012345', 'errorList' => $reconciliation ? [['errorCode' => 'E99', 'errorDescription' => 'Pedido anterior']] : []]),
+        '*/obterEstado' => Http::response(['resultCode' => '0', 'requestErrorList' => [], 'documentStatusList' => [[
+            'documentNo' => 'FT FT27TEST/1', 'documentStatus' => 'V', 'errorList' => [''],
+        ]]])]);
+    $series = enableTestFt();
+    $context = ['company' => $this->company->public_id, 'series' => $series->public_id];
+    $this->get(route('onboarding'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('taxpayerKeyState', 'connected'));
+    $this->get(route('agt.taxpayer-keys.show'))->assertForbidden();
+    $sample = deviceIntent('simulation', $context);
+    $this->postJson(route('agt.device.approve', 'simulation'), $sample)->assertOk()->assertJson(['simulation' => true, 'issued' => false, 'next' => 1]);
+    expect(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
+    $draft = deviceDraft();
+    $context += ['draft' => $draft->public_id, 'revision' => $draft->revision];
+    $this->postJson(route('agt.device.challenge', 'issue'), $context)->assertUnprocessable();
+    $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $this->get(route('invoices.edit', $draft))->assertOk()->assertInertia(fn (Assert $page) => $page->where('eligibleSeries.0.device', true));
+    $approval = deviceIntent('issue', $context);
+    $approve = route('agt.device.approve', 'issue');
+    $this->postJson($approve, [...$approval, 'proof' => $sample['proof'], 'nonce' => $sample['nonce']])->assertUnprocessable();
+    $this->postJson($approve, [...$approval, 'private_key' => 'never-echo'])->assertUnprocessable()->assertDontSee('never-echo');
+    expect($draft->fresh()->document_no)->toBeNull()->and($series->fresh()->next_number)->toBe(1);
+    $this->postJson($approve, $approval)->assertOk()->assertJson(['issued' => true]);
+    $submission = AgtSubmission::sole();
+    expect($series->fresh()->next_number)->toBe(2)->and($draft->fresh()->document_no)->toBe('FT FT27TEST/1');
+    $this->postJson($approve, $approval)->assertForbidden();
+    // SQLite's wall clock is independent of the simulated January date.
+    $submission->update(['next_attempt_at' => null]);
+    $gateway = app(AgtGateway::class);
+    (new SubmitAgtDocument($submission->id))->handle($gateway);
+    expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Received)
+        ->and($submission->fresh()->last_error_codes)->toBe($reconciliation ? ['E99'] : [])
+        ->and($submission->fresh()->next_attempt_at)->toBeNull();
+    (new PollAgtSubmissionStatus($submission->id))->handle($gateway);
+    Http::assertSentCount(2);
+    $status = deviceIntent('status', ['company' => $this->company->public_id, 'submission' => $submission->public_id]);
+    $this->postJson(route('agt.device.approve', 'status'), $status)->assertOk()->assertJson(['status' => 'valid']);
+    Http::assertSentCount(3);
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/registarFactura') && $r->body() === $submission->request_body
+        && $r['documents'][0]['documentNo'] === 'FT FT27TEST/1'
+        && str_ends_with($r['documents'][0]['jwsDocumentSignature'], rtrim(strtr($approval['signature'], '+/', '-_'), '=')));
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/obterEstado') && $r['requestID'] === '123456789012345'
+        && str_ends_with($r['jwsSignature'], rtrim(strtr($status['signature'], '+/', '-_'), '=')));
+    expect(AgtSubmission::count())->toBe(1);
+})->with(['first submission' => false, 'existing request' => true]);
+
+test('another company proves its own key and explicitly obtains exactly one FT series without a staff console', function (string $outcome): void {
+    Queue::fake();
+    $sequence = Http::sequence()->push($this->listing)->push(['resultCode' => '1', 'seriesResultCount' => 0, 'errorList' => ['']])
+        ->push(['resultCode' => 1, 'seriesResultCount' => '0']);
+    if ($outcome === 'recheck') {
+        $sequence->pushStatus(503);
+    }
+    $sequence->push(['resultCode' => '1', 'seriesResultCount' => 1,
+        'seriesInfo' => [[...$this->row, 'seriesCode' => 'FT27NEW', 'taxRegistrationNumber' => '5000000019']]]);
+    Http::fake([$this->endpoint => $sequence, '*/solicitarSerie' => $outcome === 'uncertain' ? Http::response(null, 503) : Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => 'FT27NEW',
+        'authorizedQuantity' => 500, 'firstDocumentNo' => '1', 'lastDocumentNo' => '500']])]);
+    $original = enableTestFt();
+    $manager = User::factory()->withWorkspace('Segunda empresa')->create([
+        'two_factor_secret' => Fortify::currentEncrypter()->encrypt('second-2fa'), 'two_factor_confirmed_at' => now(),
+    ]);
+    $company = LegalEntity::factory()->configured()->create(['workspace_id' => $manager->current_workspace_id, 'tax_identification_number' => '5000000019']);
+    Establishment::factory()->headOffice()->create(['legal_entity_id' => $company->id, 'workspace_id' => $manager->current_workspace_id]);
+    $this->actingAs($manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $this->get(route('agt.taxpayer-keys.show'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('canCheckAgt', true)->where('seriesYears', [2026, 2027]));
+    $context = ['company' => $company->public_id, 'nif' => '5000000019', 'previous' => null, 'check_agt' => true, 'confirmed' => true];
+    $begin = $this->postJson(route('agt.taxpayer-keys.challenge'), $context)->assertOk()->json();
+    $pem = openssl_pkey_get_details(deviceTestKey('second'))['key'];
+    $pub = preg_replace('/-----[^\n]+-----|\s/', '', $pem);
+    $this->postJson(route('agt.taxpayer-keys.store'), [...$context, 'nonce' => $begin['nonce'], 'public_key' => $pub,
+        'proof' => deviceTestSign('facturac.ao/agt/taxpayer-key/v1:'.$company->public_id.':5000000019:'.$begin['nonce'], 'second'),
+        'agt_signature' => deviceTestSign($begin['signing_input'], 'second')])->assertOk();
+    expect($company->fresh()->agt_taxpayer_public_key)->toBe($pem)->and($company->fresh()->agt_key_confirmed_at)->not->toBeNull();
+    $scope = ['company' => $company->public_id, 'year' => 2027];
+    $this->postJson(route('agt.device.challenge', 'simulation'), ['company' => $company->public_id, 'series' => $original->public_id])->assertNotFound();
+    $intent = deviceIntent('series', $scope, 'second');
+    Http::assertSentCount(2);
+    if ($outcome !== 'success') {
+        $this->postJson(route('agt.device.approve', 'series'), $intent)->assertUnprocessable();
+        expect($company->fiscalSeries()->count())->toBe(0);
+        if ($outcome === 'uncertain') {
+            $this->postJson(route('agt.device.challenge', 'series'), $scope)->assertUnprocessable()->assertJsonValidationErrors('approval');
+            Http::assertSentCount(4);
+
+            return;
+        }
+        $intent = deviceIntent('series', $scope, 'second');
+    }
+    $this->postJson(route('agt.device.approve', 'series'), $intent)->assertOk()->assertJson(['series' => 'FT27NEW', 'next' => 1]);
+    expect($company->fiscalSeries()->sole()->next_number)->toBe(1)
+        ->and($company->agtConnections()->sole()->taxpayer_key_fingerprint)->toBe(hash('sha256', $pem))
+        ->and($company->agtConnections()->sole()->getRawOriginal('basic_auth_password'))->not->toContain('sample-password')
+        ->and($original->fresh()->next_number)->toBe(1)->and(FiscalDocument::count())->toBe(0);
+    $this->postJson(route('agt.device.approve', 'series'), $intent)->assertUnprocessable();
+    Http::assertSentCount($outcome === 'recheck' ? 6 : 5);
+    expect(Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/solicitarSerie'))->count())->toBe(1);
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/solicitarSerie') && $r['taxRegistrationNumber'] === '5000000019'
+        && $r['seriesYear'] === 2027 && $r['documentType'] === 'FT' && ! isset($r['documents']));
+    Queue::assertNothingPushed();
+})->with(['success', 'recheck', 'uncertain']);
+
+test('a stale, altered, expired or unapproved production intent cannot allocate or enqueue', function (string $change): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    $series = enableTestFt();
+    $this->travelTo(Carbon::parse('2027-01-02 01:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $draft = deviceDraft();
+    $context = ['company' => $this->company->public_id, 'series' => $series->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision];
+    $approval = deviceIntent('issue', $context);
+    match ($change) {
+        'different company key' => $approval['signature'] = deviceTestSign('wrong', 'other'),
+        'wrong proof' => $approval['proof'] = $approval['signature'],
+        'edited' => $draft->update(['notes' => 'edição']),
+        'changed line' => DB::table('fiscal_document_lines')->where('fiscal_document_id', $draft->id)->update(['product_description' => 'Outro']),
+        'expired' => $this->travel(181)->seconds(),
+        'paused' => config(['agt.pause_device_issuance' => true]),
+        'broad production' => config(['agt.environments.production.enabled' => true]),
+        'race' => $series->forceFill(['next_number' => 2, 'last_issued_number' => 1])->save(),
+        'revision' => $draft->update(['revision' => 2]),
+        'not confirmed' => $approval['confirmed'] = false,
+        'closed' => $series->update(['status' => FiscalSeriesStatus::Closed]),
+        'other session' => $this->withCookie(config('session.cookie'), str()->random(40)),
+    };
+    $this->postJson(route('agt.device.approve', 'issue'), $approval)->assertUnprocessable();
+    expect(AgtSubmission::count())->toBe(0)->and($draft->fresh()->isMutable())->toBeTrue()
+        ->and($series->fresh()->next_number)->toBe($change === 'race' ? 2 : 1);
+    Queue::assertNothingPushed();
+    Http::assertSentCount(1);
+})->with(['different company key', 'wrong proof', 'edited', 'changed line', 'expired', 'paused', 'broad production', 'race', 'revision', 'not confirmed', 'closed', 'other session']);

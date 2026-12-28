@@ -1,0 +1,445 @@
+<script setup lang="ts">
+import { router, useHttp } from '@inertiajs/vue3';
+import { CheckCircle2, Fingerprint, LoaderCircle } from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import AppButton from '@/components/AppButton.vue';
+import RecordDialog from '@/components/RecordDialog.vue';
+import { signDeviceApproval, KeyInputError } from '@/lib/taxpayer-key';
+import type { DevicePurpose, DeviceReview } from '@/lib/taxpayer-key';
+import { show as connection } from '@/routes/agt/connection';
+import { challenge, approve } from '@/routes/agt/device';
+import { create as createInvoice } from '@/routes/invoices';
+
+interface Result {
+    issued?: boolean;
+    redirect?: string;
+    simulation?: boolean;
+    series?: string;
+    year?: number;
+    status?: string;
+    next?: number;
+}
+const props = defineProps<{
+    purpose: DevicePurpose;
+    context: Record<string, string | number>;
+    deviceKey?: CryptoKey | null;
+    embedded?: boolean;
+}>();
+const emit = defineEmits<{ complete: []; forget: [] }>();
+const title = computed(
+    () =>
+        ({
+            simulation: 'Simular assinatura',
+            series: 'Pedir série FT',
+            issue: 'Aprovar factura',
+            status: 'Consultar estado na AGT',
+        })[props.purpose],
+);
+const action = computed(
+    () =>
+        ({
+            simulation: 'Aprovar simulação',
+            series: review.value?.resume
+                ? 'Confirmar série existente'
+                : 'Aprovar e pedir série',
+            issue: 'Aprovar e emitir factura',
+            status: 'Aprovar consulta',
+        })[props.purpose],
+);
+const visible = ref(false),
+    busy = ref(false),
+    passwordNeeded = ref(false),
+    error = ref('');
+const keyField = ref<HTMLInputElement | null>(null),
+    password = ref<HTMLInputElement | null>(null);
+const review = ref<DeviceReview | null>(null),
+    result = ref<Result | null>(null);
+const begin = useHttp<Record<string, never>, DeviceReview>({});
+const finish = useHttp<Record<string, never>, Result>({});
+let attempt = 0;
+let expiry: number | undefined;
+let reviewContext: Record<string, string | number> = {};
+const amount = (minor: number) =>
+    new Intl.NumberFormat('pt-AO', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(minor / 100) + ' Kz';
+function clearFields() {
+    if (keyField.value) {
+        keyField.value.value = '';
+    }
+
+    if (password.value) {
+        password.value.value = '';
+    }
+}
+function reset() {
+    attempt++;
+    window.clearTimeout(expiry);
+    clearFields();
+    visible.value = false;
+    begin.cancel();
+    finish.cancel();
+    busy.value = false;
+    review.value = null;
+    result.value = null;
+    error.value = '';
+    passwordNeeded.value = false;
+}
+function close() {
+    if (busy.value) {
+        return;
+    }
+
+    const complete = result.value;
+    reset();
+
+    if (complete?.series) {
+        router.visit(connection.url());
+    }
+
+    if (complete?.status) {
+        router.reload();
+    }
+}
+function onError(errors: Record<string, unknown>) {
+    passwordNeeded.value = 'password' in errors;
+    error.value = passwordNeeded.value
+        ? 'Confirme a sua palavra-passe da Facturac.'
+        : String(errors.approval ?? 'Actualize os dados e volte a tentar.');
+}
+function onHttpException({ status }: { status: number }) {
+    error.value =
+        status === 429
+            ? 'Aguarde um minuto antes de voltar a tentar.'
+            : status === 403
+              ? 'Confirme o acesso à empresa e a autenticação de dois factores.'
+              : 'Consulte o estado da operação antes de repetir.';
+
+    return false;
+}
+async function start() {
+    if (busy.value) {
+        return;
+    }
+
+    const current = ++attempt;
+    visible.value = true;
+    busy.value = true;
+    error.value = '';
+    review.value = null;
+    reviewContext = { ...props.context };
+    const pw = password.value?.value;
+    clearFields();
+
+    try {
+        const data = await begin
+            .transform(() => ({
+                ...reviewContext,
+                ...(pw ? { password: pw } : {}),
+            }))
+            .submit(challenge(props.purpose), { onError, onHttpException });
+
+        if (current !== attempt) {
+            return;
+        }
+
+        if (
+            !data ||
+            data.purpose !== props.purpose ||
+            (data.purpose === 'issue' &&
+                (data.draft !== reviewContext.draft ||
+                    data.revision !== reviewContext.revision)) ||
+            (data.purpose === 'series' && data.year !== reviewContext.year)
+        ) {
+            throw new Error();
+        }
+
+        review.value = data;
+        passwordNeeded.value = false;
+        expiry = window.setTimeout(() => {
+            if (!busy.value) {
+                clearFields();
+                review.value = null;
+                error.value = 'A aprovação expirou. Volte a rever os dados.';
+            }
+        }, 180000);
+    } catch {
+        if (current === attempt && !error.value) {
+            error.value =
+                'Não foi possível preparar a aprovação. Confirme a ligação.';
+        }
+    } finally {
+        begin.response = null;
+        begin.transform(() => ({}));
+
+        if (current === attempt) {
+            busy.value = false;
+        }
+    }
+}
+async function confirm() {
+    const snapshot = review.value;
+
+    if (!snapshot || busy.value) {
+        return;
+    }
+
+    const source = props.deviceKey ?? keyField.value?.value.trim();
+    clearFields();
+
+    if (!source) {
+        error.value = 'Cole a chave privada da empresa para aprovar.';
+
+        return;
+    }
+
+    const current = attempt;
+    busy.value = true;
+    error.value = '';
+    let submitted = false;
+
+    try {
+        const signed = await signDeviceApproval(snapshot, source);
+
+        if (
+            current !== attempt ||
+            JSON.stringify(reviewContext) !== JSON.stringify(props.context)
+        ) {
+            throw new Error();
+        }
+
+        submitted = true;
+        const data = await finish
+            .transform(() => ({ ...reviewContext, ...signed, confirmed: true }))
+            .submit(approve(props.purpose), { onError, onHttpException });
+
+        if (current !== attempt) {
+            return;
+        }
+
+        if (
+            !data ||
+            !(data.simulation || data.issued || data.series || data.status)
+        ) {
+            throw new Error();
+        }
+
+        window.clearTimeout(expiry);
+        result.value = data;
+        review.value = null;
+        emit('complete');
+
+        if (data.issued && data.redirect) {
+            router.visit(data.redirect);
+        }
+    } catch (e) {
+        if (current !== attempt) {
+            return;
+        }
+
+        if (submitted) {
+            review.value = null;
+        }
+
+        if (!error.value) {
+            error.value =
+                e instanceof KeyInputError
+                    ? e.message
+                    : 'Confirme o estado da operação antes de repetir.';
+        }
+    } finally {
+        finish.response = null;
+        finish.transform(() => ({}));
+
+        if (current === attempt) {
+            busy.value = false;
+        }
+    }
+}
+onMounted(() => window.addEventListener('pagehide', reset));
+onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', reset);
+    reset();
+});
+defineExpose({ start });
+</script>
+
+<template>
+    <div>
+        <AppButton
+            v-if="!embedded"
+            :variant="purpose === 'series' ? 'ink' : 'outline'"
+            @click="start"
+            ><Fingerprint class="size-4" aria-hidden="true" />{{
+                title
+            }}</AppButton
+        >
+        <RecordDialog
+            :open="visible"
+            :title="result ? 'Resultado da aprovação' : title"
+            :eyebrow="
+                purpose === 'simulation'
+                    ? 'Simulação · Sem valor fiscal'
+                    : 'AGT · Produção'
+            "
+            @close="close"
+        >
+            <div class="mt-4 space-y-4 text-sm/6" :aria-busy="busy">
+                <div v-if="result" role="status" class="space-y-4">
+                    <CheckCircle2
+                        class="size-7 text-emerald-600"
+                        aria-hidden="true"
+                    />
+                    <p v-if="result.simulation">
+                        Assinatura verificada. Nenhuma factura foi emitida ou
+                        enviada à AGT. O próximo número continua a ser
+                        {{ result.next }}.
+                    </p>
+                    <p v-else-if="result.series">
+                        A série <strong>{{ result.series }}</strong> foi
+                        confirmada pela AGT para {{ result.year }}. A numeração
+                        começa em {{ result.next }}.
+                    </p>
+                    <p v-else-if="result.issued">
+                        Factura emitida. A entrega à AGT prossegue em segundo
+                        plano.
+                    </p>
+                    <p v-else>
+                        Consulta concluída. Consulte o resultado actualizado na
+                        lista de pedidos.
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <AppButton
+                            v-if="result.series"
+                            variant="ink"
+                            :href="createInvoice.url()"
+                            >Preparar factura</AppButton
+                        ><AppButton @click="close">Concluir</AppButton>
+                    </div>
+                </div>
+                <template v-else-if="review">
+                    <div class="rounded-xl bg-[var(--ui-well)] p-4">
+                        <p class="font-semibold break-words">
+                            {{ review.company }}
+                        </p>
+                        <p>NIF {{ review.nif }}</p>
+                        <template v-if="purpose === 'series'">
+                            <p class="mt-3 font-semibold">
+                                Factura · FT · {{ review.year }} ·
+                                {{ review.office }}
+                            </p>
+                            <p>
+                                {{
+                                    review.resume
+                                        ? 'A AGT já recebeu este pedido. Vamos confirmar o resultado sem pedir outra série.'
+                                        : 'Vai consultar as séries, pedir uma série normal à AGT e confirmar a autorização. Nenhuma factura será emitida.'
+                                }}
+                            </p>
+                        </template>
+                        <template v-else-if="purpose === 'status'"
+                            ><p class="mt-3 font-semibold">
+                                {{ review.number }}
+                            </p>
+                            <p>
+                                Apenas consulta do pedido {{ review.request }}.
+                            </p></template
+                        >
+                        <template v-else>
+                            <p class="mt-3 font-semibold">
+                                {{ review.number }} · {{ review.date }}
+                            </p>
+                            <p>
+                                {{ review.customer }} ·
+                                {{ review.customer_nif }}
+                            </p>
+                            <div
+                                class="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--ui-line)] pt-3 tabular-nums"
+                            >
+                                <span>IVA {{ amount(review.tax ?? 0) }}</span
+                                ><strong
+                                    >Total
+                                    {{ amount(review.gross ?? 0) }}</strong
+                                >
+                            </div>
+                        </template>
+                    </div>
+                    <p v-if="purpose === 'issue'" class="font-medium">
+                        Ao aprovar, emite uma factura real e autoriza o envio à
+                        AGT. Esta acção é definitiva.
+                    </p>
+                    <p v-if="purpose === 'simulation'">
+                        Apenas uma prova de assinatura. Não emite factura, não
+                        reserva número e não contacta a AGT.
+                    </p>
+                    <div
+                        v-if="deviceKey"
+                        class="flex flex-wrap items-center justify-between gap-2"
+                    >
+                        <span>Chave verificada neste dispositivo.</span
+                        ><AppButton size="sm" @click="emit('forget')"
+                            >Remover chave</AppButton
+                        >
+                    </div>
+                    <label v-else class="block font-medium"
+                        >Chave privada do representante
+                        <input
+                            ref="keyField"
+                            type="password"
+                            class="mt-2 form-input w-full"
+                            autocomplete="off"
+                            :spellcheck="false"
+                            autocapitalize="off"
+                            data-1p-ignore
+                            data-lpignore="true"
+                            maxlength="10000"
+                            :disabled="busy"
+                            placeholder="Cole a chave do Portal do Contribuinte"
+                    /></label>
+                    <p class="text-xs text-zinc-600 dark:text-zinc-400">
+                        A chave fica neste dispositivo. Só as assinaturas são
+                        enviadas. A aprovação expira em 3 minutos.
+                    </p>
+                </template>
+                <label v-else-if="passwordNeeded" class="block font-medium"
+                    >Palavra-passe da Facturac
+                    <input
+                        ref="password"
+                        class="mt-2 form-input w-full"
+                        type="password"
+                        autocomplete="current-password"
+                        @keydown.enter.prevent="start"
+                    />
+                </label>
+                <p
+                    v-if="error"
+                    role="alert"
+                    class="text-red-700 dark:text-red-300"
+                >
+                    {{ error }}
+                </p>
+                <div v-if="!result" class="flex flex-wrap justify-end gap-2">
+                    <AppButton :disabled="busy" @click="close"
+                        >Cancelar</AppButton
+                    >
+                    <AppButton
+                        variant="ink"
+                        :disabled="busy"
+                        @click="review ? confirm() : start()"
+                        ><LoaderCircle
+                            v-if="busy"
+                            class="size-4 animate-spin"
+                            aria-hidden="true"
+                        />{{
+                            busy
+                                ? 'A verificar…'
+                                : review
+                                  ? action
+                                  : 'Continuar'
+                        }}</AppButton
+                    >
+                </div>
+            </div>
+        </RecordDialog>
+    </div>
+</template>

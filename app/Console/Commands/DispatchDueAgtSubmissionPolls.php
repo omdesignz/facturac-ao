@@ -47,6 +47,7 @@ class DispatchDueAgtSubmissionPolls extends Command
 
         if ($remaining > 0) {
             AgtSubmission::query()
+                ->whereHas('agtConnection', fn ($q) => $q->whereNull('device_signing'))
                 ->whereIn('status', [
                     AgtSubmissionStatus::Received,
                     AgtSubmissionStatus::Processing,

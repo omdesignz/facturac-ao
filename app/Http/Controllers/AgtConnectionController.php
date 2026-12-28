@@ -7,7 +7,9 @@ use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\Fiscal\Agt\AgtConnectionReadiness;
 use App\Fiscal\Agt\CompanySetupProgress;
+use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\PreparedTaxpayerAssociation;
+use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
 use App\FiscalDocumentType;
 use App\Http\Requests\UpdateAgtConnectionRequest;
@@ -74,14 +76,16 @@ class AgtConnectionController extends Controller
             : null;
         $deviceSeries = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
             ->where('environment', AgtEnvironment::Production)->where('document_type', FiscalDocumentType::Invoice)
-            ->first(['series_code', 'series_year', 'next_number']);
+            ->first(['public_id', 'series_code', 'series_year', 'next_number']);
 
         return Inertia::render('Agt/Connection/Show', [
+            'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id, 'live' => DeviceProducer::enabled() && $deviceSeries->series_year === now('Africa/Luanda')->year] : null,
             'productionSigning' => $production && $deviceSeries ? [
                 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,
                 'establishment' => $production->establishment_number, 'next' => $deviceSeries->next_number,
                 'verified_at' => $production->verified_at?->toIso8601String(),
             ] : null,
+            'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),
             'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user),
             'associationAvailable' => Gate::allows('manageAgtConnection', $legalEntity) && $association->available($legalEntity),
             'legalEntity' => [

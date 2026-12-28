@@ -32,6 +32,7 @@ use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DataImportMappingController;
 use App\Http\Controllers\DataImportTemplateController;
 use App\Http\Controllers\DebtController;
+use App\Http\Controllers\DeviceApprovalController;
 use App\Http\Controllers\EstablishmentController;
 use App\Http\Controllers\FiscalDocumentBulkDownloadController;
 use App\Http\Controllers\FiscalDocumentController;
@@ -75,6 +76,7 @@ use App\Http\Controllers\SubscriptionPackageController;
 use App\Http\Controllers\SupportComplaintController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TaxpayerAssociationController;
+use App\Http\Controllers\TaxpayerKeyController;
 use App\Http\Controllers\TermsAcceptanceController;
 use App\Http\Controllers\TransactionReportController;
 use App\Http\Controllers\TransportDocumentCancellationController;
@@ -486,6 +488,16 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->name('pos.registers.update');
         Route::delete('/ponto-de-venda/caixas/{posRegister}', [PosRegisterController::class, 'destroy'])
             ->name('pos.registers.destroy');
+        Route::middleware(['cache.headers:private;no_store', 'mfa', 'password.confirm:password.confirm,600'])
+            ->prefix('agt/taxpayer-keys')->name('agt.taxpayer-keys.')->group(function (): void {
+                Route::get('/', [TaxpayerKeyController::class, 'show'])->name('show');
+                Route::post('/challenge', [TaxpayerKeyController::class, 'challenge'])->middleware('throttle:10,1,agt-key-challenge')->name('challenge');
+                Route::post('/', [TaxpayerKeyController::class, 'store'])->middleware('throttle:5,1,agt-key-proof')->name('store');
+            });
+        Route::middleware(['mfa', 'cache.headers:private;no_store'])->prefix('agt/device')->name('agt.device.')->group(function (): void {
+            Route::post('/{purpose}/challenge', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status'])->middleware('throttle:15,1,device-challenge')->name('challenge');
+            Route::post('/{purpose}/approve', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status'])->middleware('throttle:10,1,device-approval')->name('approve');
+        });
         Route::get('/agt/connection', [AgtConnectionController::class, 'show'])
             ->middleware('cache.headers:private;no_store')
             ->name('agt.connection.show');

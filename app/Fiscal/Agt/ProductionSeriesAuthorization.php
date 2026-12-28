@@ -46,10 +46,18 @@ final readonly class ProductionSeriesAuthorization
         $this->device->verify('facturac.ao/agt/activate/v1:'.$workspace.':'.$nif.':'.$binding.':'.$challenge,
             base64_decode($packet['proof'], true) ?: '', $packet['taxpayer_public']);
 
+        return $this->receipt($packet, $nif, 'SEDE');
+    }
+
+    /** @param array<string,string> $packet
+     * @return array{series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}
+     */
+    public function receipt(#[\SensitiveParameter] array $packet, string $nif, string $office): array
+    {
         $request = json_decode($packet['request'], true, 8, JSON_THROW_ON_ERROR);
         $year = $request['seriesYear'] ?? null;
         $detail = $request['softwareInfo']['softwareInfoDetail'] ?? [];
-        $scope = ['documentType' => 'FT', 'establishmentNumber' => 'SEDE', 'seriesContingencyIndicator' => 'N',
+        $scope = ['documentType' => 'FT', 'establishmentNumber' => $office, 'seriesContingencyIndicator' => 'N',
             'seriesYear' => $year, 'taxRegistrationNumber' => $nif];
         if (! is_array($request) || $this->json->encode($request) !== $packet['request']
             || array_keys($request) !== ['documentType', 'establishmentNumber', 'jwsSignature', 'schemaVersion', 'seriesContingencyIndicator', 'seriesYear', 'softwareInfo', 'submissionTimeStamp', 'submissionUUID', 'taxRegistrationNumber']
@@ -98,7 +106,7 @@ final readonly class ProductionSeriesAuthorization
         $scope = ['taxRegistrationNumber' => $binding['nif']];
         $body = $this->json->encode([
             ...$scope, 'schemaVersion' => '2.0', 'submissionTimeStamp' => now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'establishmentNumber' => 'SEDE', 'seriesYear' => $receipt['year'], 'softwareInfo' => $receipt['software'],
+            'establishmentNumber' => $connection->establishment_number, 'seriesYear' => $receipt['year'], 'softwareInfo' => $receipt['software'],
             'jwsSignature' => $this->device->complete($scope, $binding['taxpayer_public'], $signature),
         ]);
         $http = Http::withBasicAuth($connection->basic_auth_username, $connection->basic_auth_password)
@@ -111,9 +119,13 @@ final readonly class ProductionSeriesAuthorization
         $list = $reply['seriesListResult'] ?? $reply;
         $rows = $list['seriesInfo'] ?? $list['seriresInfo'] ?? null;
         $count = $reply['seriesResultCount'] ?? $list['seriesResultCount'] ?? null;
-        if (! is_array($rows) || ! array_is_list($rows) || count($rows) !== 1 || ! in_array($count, [1, '1'], true)
-            || isset($list['seriesInfo'], $list['seriresInfo']) || ! in_array($list['seriesResultCount'] ?? $count, [1, '1'], true)
-            || ! is_array($rows[0])) {
+        if (! is_array($rows) || ! array_is_list($rows) || ! in_array($count, [count($rows), (string) count($rows)], true)
+            || isset($list['seriesInfo'], $list['seriresInfo']) || ! in_array($list['seriesResultCount'] ?? $count, [count($rows), (string) count($rows)], true)
+            || ! array_all($rows, static fn (mixed $row): bool => is_array($row))) {
+            throw new DomainException('Lista inválida.');
+        }
+        $rows = array_values(array_filter($rows, static fn (array $item): bool => ($item['seriesCode'] ?? null) === $receipt['series']));
+        if (count($rows) !== 1) {
             throw new DomainException('A lista de séries não é inequívoca.');
         }
         $row = $rows[0];
@@ -122,7 +134,7 @@ final readonly class ProductionSeriesAuthorization
         if (($row['seriesCode'] ?? null) !== $receipt['series'] || ($row['documentType'] ?? null) !== 'FT'
             || ! in_array($row['seriesYear'] ?? null, [$receipt['year'], (string) $receipt['year']], true)
             || ($row['seriesStatus'] ?? null) !== 'A' || ! in_array($row['invoicingMethod'] ?? null, ['SOFTWARE', 'FESF'], true)
-            || ($row['establishmentNumber'] ?? 'SEDE') !== 'SEDE' || ($row['seriesContingencyIndicator'] ?? 'N') !== 'N'
+            || ($row['establishmentNumber'] ?? $connection->establishment_number) !== $connection->establishment_number || ($row['seriesContingencyIndicator'] ?? 'N') !== 'N'
             || ($row['taxRegistrationNumber'] ?? $binding['nif']) !== $binding['nif']
             || ($row['firstDocumentCreated'] ?? '') !== '' || ($row['lastDocumentCreated'] ?? '') !== ''
             || ! preg_match('/\A\d{4}-\d\d-\d\d\z/', $date) || date('Y-m-d', strtotime($date) ?: 0) !== $date) {

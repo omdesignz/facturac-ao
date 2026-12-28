@@ -57,6 +57,9 @@ class AgtSubmissionController extends Controller
         }
 
         return Inertia::render('Agt/Submissions/Index', [
+            'deviceStatus' => $selected && $selected->status->canPoll() && filled($selected->request_id) && $selected->agtConnection->device_signing !== null
+                && Gate::allows('manageAgtConnection', $legalEntity) && $request->user()->hasEnabledTwoFactorAuthentication() ?
+                ['company' => $legalEntity->public_id, 'submission' => $selected->public_id] : null,
             'summary' => $summary,
             'submissions' => $submissions
                 ->map(fn (AgtSubmission $submission): array => $this->submissionProps($submission))

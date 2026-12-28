@@ -6,6 +6,7 @@ use App\Actions\PrepareCreditNoteCorrection;
 use App\Actions\PrepareRepeatInvoice;
 use App\Actions\ResolveCustomerPrices;
 use App\Actions\SaveFiscalDocumentDraft;
+use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\Fiscal\IssuingVerification;
@@ -264,13 +265,25 @@ class FiscalDocumentController extends Controller
             ->latest('document_date')
             ->limit(200)
             ->get();
+        $deviceReady = Gate::allows('manageAgtConnection', $legalEntity) && request()->user()?->hasEnabledTwoFactorAuthentication()
+            && ! session()->has((string) config('impersonation.session.impersonator')) && DeviceProducer::enabled();
         $series = $legalEntity->fiscalSeries()
-            ->with('establishment')
+            ->where('workspace_id', $legalEntity->workspace_id)
+            ->with(['establishment', 'agtConnection:id,device_signing'])
             ->whereIn('status', [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse])
             ->where('contingency_indicator', FiscalSeriesContingency::Normal)
             ->where('invoicing_method', 'FESF')
             ->whereColumn('next_number', '<=', 'last_authorized_number')
-            ->whereHas('agtConnection', fn ($query) => $query->whereNull('device_signing')->where('status', 'verified')->where('schema_version', '2.0'))
+            ->whereHas('agtConnection', fn ($query) => $query->where('status', 'verified')->where('schema_version', '2.0'))
+            ->where(function ($query) use ($deviceReady): void {
+                $query->whereHas('agtConnection', fn ($connection) => $connection->whereNull('device_signing'));
+                if ($deviceReady) {
+                    $query->orWhere(fn ($q) => $q->where('environment', 'production')->where('document_type', 'FT')
+                        ->where('series_year', now('Africa/Luanda')->year)
+                        ->whereHas('agtConnection', fn ($connection) => $connection->whereNotNull('device_signing')));
+                }
+            })
+            ->orderBy('environment')
             ->orderByDesc('series_year')
             ->orderBy('series_code')
             ->get();
@@ -353,6 +366,8 @@ class FiscalDocumentController extends Controller
             'eligibleSeries' => $series
                 ->map(fn (FiscalSeries $fiscalSeries): array => [
                     'public_id' => $fiscalSeries->public_id,
+                    'environment' => $fiscalSeries->environment,
+                    'device' => $fiscalSeries->agtConnection->device_signing !== null,
                     'series_code' => $fiscalSeries->series_code,
                     'series_year' => $fiscalSeries->series_year,
                     'document_type' => $fiscalSeries->document_type->value,

@@ -7,6 +7,7 @@ use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\Documents\AdjustmentLineReference;
 use App\FiscalDocumentType;
+use App\FiscalTaxType;
 use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentLine;
 use App\Models\FiscalDocumentLineTax;
@@ -158,8 +159,10 @@ final class FiscalDocumentPayloadBuilder
         return array_filter([
             'taxType' => $tax->tax_type->value,
             'taxCountryRegion' => $tax->tax_country_region,
-            'taxCode' => $tax->tax_code,
-            'taxPercentage' => CanonicalNumber::fromBasisPoints($tax->tax_rate_basis_points),
+            'taxCode' => $tax->tax_type === FiscalTaxType::NotSubject ? 'NS' : $tax->tax_code,
+            'taxPercentage' => $tax->tax_type === FiscalTaxType::NotSubject
+                ? null
+                : CanonicalNumber::fromBasisPoints($tax->tax_rate_basis_points),
             'taxContribution' => CanonicalNumber::fromMinorUnits($tax->tax_contribution_minor),
             'taxExemptionCode' => $tax->tax_exemption_code,
         ], fn (mixed $value): bool => $value !== null);

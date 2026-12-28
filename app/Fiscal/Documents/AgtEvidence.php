@@ -91,7 +91,7 @@ final class AgtEvidence
         }
         $code = $response['resultCode'] ?? null;
         if ((! is_int($code) && ! is_string($code)) || ! $result->successful || $result->requestErrorCodes !== []
-            || ! empty($response['requestErrorList']) || ! empty($response['errorEntry'])) {
+            || self::hasReportedErrors($response['requestErrorList'] ?? []) || self::hasReportedErrors($response['errorEntry'] ?? [])) {
             return $state;
         }
         $code = (string) $code;
@@ -127,11 +127,23 @@ final class AgtEvidence
         if (! in_array($status, ['V', 'I'], true)) {
             return $state;
         }
-        if (($status === 'V' && (! empty($matches[0]['errorList']) || $code === '2')) || ($status === 'I' && $code === '0')) {
+        if (($status === 'V' && (self::hasReportedErrors($matches[0]['errorList'] ?? []) || $code === '2')) || ($status === 'I' && $code === '0')) {
             return [...$state, 'classification' => 'conflicting', 'knowledge' => 'conflicting_evidence', 'reason' => 'evidence_conflict'];
         }
 
         return [...$state, 'classification' => 'authoritative', 'knowledge' => 'known', 'reported_state' => $status === 'V' ? 'valid' : 'invalid', 'sync' => 'idle', 'delivery_state' => 'acknowledged', 'reason' => $status === 'V' ? 'validation_reported' : 'invalidity_reported', 'successful_sync' => true];
+    }
+
+    /** @param list<mixed> $errors */
+    private static function hasReportedErrors(array $errors): bool
+    {
+        foreach ($errors as $error) {
+            if ($error !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Detect ambiguous object members before PHP's last-member-wins interpretation can grant authority. */

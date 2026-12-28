@@ -33,6 +33,8 @@ return [
      */
     'blocked_routes' => [
         // Irreversible: filed with the AGT the moment it succeeds.
+        'agt.device.approve',
+        'agt.device.challenge',
         'invoices.issue',
         'invoices.send',
         'recurring.store',
@@ -53,6 +55,9 @@ return [
 
         // The customer's credentials for filing with the tax authority.
         'agt.connection.update',
+        'agt.taxpayer-keys.show',
+        'agt.taxpayer-keys.challenge',
+        'agt.taxpayer-keys.store',
         'agt.connection-checks.store',
         'agt.series.sync',
 

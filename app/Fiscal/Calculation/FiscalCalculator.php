@@ -6,6 +6,9 @@ use App\FiscalDocumentType;
 use InvalidArgumentException;
 
 /**
+ * Tax uses the ten-decimal product of the six-decimal discounted unit price
+ * and four-decimal quantity, before the net line is reduced to cents.
+ *
  * @phpstan-type FiscalLineProfile array{
  *     operation_type: string,
  *     product_code: string,
@@ -73,8 +76,8 @@ final class FiscalCalculator
             );
             $settlementAmountMinor = $baseAmountMinor - $netAmountMinor;
             $taxAmountMinor = $this->ceilProduct(
-                [$netAmountMinor, $taxRateBasisPoints],
-                10_000,
+                [$unitPriceMicros, $quantityUnits, $taxRateBasisPoints],
+                1_000_000_000_000,
             );
             $grossAmountMinor = $this->checkedAdd($netAmountMinor, $taxAmountMinor);
             $tax = [

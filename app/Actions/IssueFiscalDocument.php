@@ -9,6 +9,7 @@ use App\Billing\SubscriptionAccess;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Exceptions\ReceiptEvidenceUnavailable;
 use App\Fiscal\Agt\Contracts\JwsSigner;
+use App\Fiscal\Agt\Signing\InvoiceApproval;
 use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Agt\V2_0\AgtRequestPayloadBuilder;
@@ -49,6 +50,7 @@ use Throwable;
 final readonly class IssueFiscalDocument
 {
     public function __construct(
+        private InvoiceApproval $approval,
         private FiscalCalculator $calculator,
         private FiscalDocumentNumber $documentNumber,
         private ApplyFiscalDocumentStockMovements $applyStockMovements,
@@ -69,6 +71,7 @@ final readonly class IssueFiscalDocument
         User $issuer,
         string $seriesPublicId,
         int $expectedRevision,
+        #[\SensitiveParameter] ?array $deviceApproval = null,
     ): AgtSubmission {
         app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Invoicing);
         if ($draft->document_type === FiscalDocumentType::SalesTicket) {
@@ -76,7 +79,7 @@ final readonly class IssueFiscalDocument
         }
 
         try {
-            return $this->issue($draft, $issuer, $seriesPublicId, $expectedRevision);
+            return $this->issue($draft, $issuer, $seriesPublicId, $expectedRevision, $deviceApproval);
         } catch (ReceiptEvidenceUnavailable $exception) {
             RequiredAudit::record(fn () => activity('fiscal-document')->causedBy($issuer)->performedOn($draft)
                 ->event('receipt-evidence-denied')->withProperties([
@@ -91,95 +94,135 @@ final readonly class IssueFiscalDocument
         }
     }
 
-    private function issue(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $expectedRevision): AgtSubmission
+    /** @return array<string,mixed> */
+    public function review(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $revision): array
+    {
+        app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Invoicing);
+
+        return DB::transaction(function () use ($draft, $issuer, $seriesPublicId, $revision): array {
+            $document = $this->lockedDraft($draft);
+            $series = $this->prepare($document, $issuer, $seriesPublicId, $revision, true);
+
+            return $this->approval->review($document, $series, false);
+        });
+    }
+
+    /** @return array<string,mixed> */
+    public function rehearse(FiscalDocument $fixture, FiscalSeries $series): array
+    {
+        if ($fixture->exists || $fixture->getKey() !== null) {
+            throw new \LogicException('A simulação exige um exemplo sem registo.');
+        }
+        $this->prepare($fixture, null, $series->public_id, 1, true, $series);
+
+        return $this->approval->review($fixture, $series, true);
+    }
+
+    private function prepare(FiscalDocument $document, ?User $issuer, string $seriesPublicId, int $expectedRevision, bool $device, ?FiscalSeries $sample = null): FiscalSeries
+    {
+
+        if ($document->revision !== $expectedRevision) {
+            throw FiscalFinalizationBlocked::because(
+                'O rascunho foi alterado noutra sessão. Recarregue a página antes de emitir.',
+            );
+        }
+
+        $this->transportOrigins->assertIssuable($document);
+
+        // Before the series, so every path takes the original first and two
+        // notes against it wait for each other instead of deadlocking.
+        $this->creditNoteAllowance->lockSource($document);
+
+        $series = $sample ?? $this->lockedSeries($document, $seriesPublicId);
+        if ($sample === null && $series->agtConnection->device_signing !== null) {
+            $series->setRelation('agtConnection', $series->agtConnection()->lockForUpdate()->firstOrFail());
+        }
+        $connection = $series->agtConnection;
+        if ($series->environment !== $connection->environment->value
+            || ($document->environment !== 'unresolved' && $document->environment !== $series->environment)) {
+            throw FiscalFinalizationBlocked::because('O ambiente fiscal não corresponde à série seleccionada.');
+        }
+        $document->environment = $series->environment;
+        if ($document->references_document_id !== null && ! FiscalDocument::query()
+            ->whereKey($document->references_document_id)->where('workspace_id', $document->workspace_id)
+            ->where('legal_entity_id', $document->legal_entity_id)->where('environment', $document->environment)->exists()) {
+            throw FiscalFinalizationBlocked::because('O documento de origem pertence a outro contexto fiscal.');
+        }
+
+        if (($connection->device_signing !== null) !== $device) {
+            throw FiscalFinalizationBlocked::because('A ligação está reservada à assinatura no dispositivo. Reveja a série e aprove a factura.');
+        }
+        $this->assertDocumentCanBeIssued($document, $series, $connection, $sample !== null);
+        $this->assertCalculationIntegrity($document);
+
+        $issuedAt = now('Africa/Luanda');
+        $sequence = $series->next_number;
+        $documentNo = $this->documentNumber->compose(
+            $document->document_type,
+            $series->series_code,
+            $sequence,
+        );
+        $softwareKeyFingerprint = $device ? $connection->software_key_fingerprint : $this->fingerprint(
+            (string) $connection->software_key_reference,
+            'software',
+        );
+        $taxpayerKeyFingerprint = $device ? $connection->taxpayer_key_fingerprint : $this->fingerprint(
+            (string) $connection->taxpayer_key_reference,
+            'contribuinte',
+        );
+
+        if (! hash_equals((string) $connection->software_key_fingerprint, $softwareKeyFingerprint)
+            || ! hash_equals((string) $connection->taxpayer_key_fingerprint, $taxpayerKeyFingerprint)) {
+            throw FiscalFinalizationBlocked::because(
+                'Uma chave fiscal mudou desde a última verificação. Teste novamente a ligação à AGT.',
+            );
+        }
+
+        $document->fill([
+            'fiscal_series_id' => $series->id,
+            'agt_connection_id' => $connection->id,
+            'issued_by_user_id' => $issuer?->id,
+            'updated_by_user_id' => $issuer?->id,
+            'status' => FiscalDocumentStatus::Issued,
+            'agt_document_status' => 'N',
+            'document_no' => $documentNo,
+            'issue_sequence' => $sequence,
+            'software_product_id' => $connection->product_id,
+            'software_product_version' => $connection->product_version,
+            'software_validation_number' => $connection->software_validation_number,
+            'software_key_fingerprint' => $softwareKeyFingerprint,
+            'taxpayer_key_fingerprint' => $taxpayerKeyFingerprint,
+            'system_entry_at' => $issuedAt,
+            'frozen_at' => $issuedAt,
+            'issued_at' => $issuedAt,
+        ]);
+
+        $signableObject = $this->documentPayloadBuilder->signableObject($document);
+        $document->signable_payload_sha256 = hash(
+            'sha256',
+            $this->canonicalJson->encode($signableObject),
+        );
+
+        return $series;
+    }
+
+    private function issue(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $expectedRevision, #[\SensitiveParameter] ?array $deviceApproval): AgtSubmission
     {
         $submission = DB::transaction(function () use (
             $draft,
             $issuer,
             $seriesPublicId,
-            $expectedRevision,
+            $expectedRevision, $deviceApproval,
         ): AgtSubmission {
             $document = $this->lockedDraft($draft);
-
-            if ($document->revision !== $expectedRevision) {
-                throw FiscalFinalizationBlocked::because(
-                    'O rascunho foi alterado noutra sessão. Recarregue a página antes de emitir.',
-                );
-            }
-
-            $this->transportOrigins->assertIssuable($document);
-
-            // Before the series, so every path takes the original first and two
-            // notes against it wait for each other instead of deadlocking.
-            $this->creditNoteAllowance->lockSource($document);
-
-            $series = $this->lockedSeries($document, $seriesPublicId);
+            $series = $this->prepare($document, $issuer, $seriesPublicId, $expectedRevision, $deviceApproval !== null);
             $connection = $series->agtConnection;
-            if ($series->environment !== $connection->environment->value
-                || ($document->environment !== 'unresolved' && $document->environment !== $series->environment)) {
-                throw FiscalFinalizationBlocked::because('O ambiente fiscal não corresponde à série seleccionada.');
-            }
-            $document->environment = $series->environment;
-            if ($document->references_document_id !== null && ! FiscalDocument::query()
-                ->whereKey($document->references_document_id)->where('workspace_id', $document->workspace_id)
-                ->where('legal_entity_id', $document->legal_entity_id)->where('environment', $document->environment)->exists()) {
-                throw FiscalFinalizationBlocked::because('O documento de origem pertence a outro contexto fiscal.');
-            }
-
-            $this->assertDocumentCanBeIssued($document, $series, $connection);
-            $this->assertCalculationIntegrity($document);
-
-            $issuedAt = now('Africa/Luanda');
-            $sequence = $series->next_number;
-            $documentNo = $this->documentNumber->compose(
-                $document->document_type,
-                $series->series_code,
-                $sequence,
-            );
-            $softwareKeyFingerprint = $this->fingerprint(
-                (string) $connection->software_key_reference,
-                'software',
-            );
-            $taxpayerKeyFingerprint = $this->fingerprint(
-                (string) $connection->taxpayer_key_reference,
-                'contribuinte',
-            );
-
-            if (! hash_equals((string) $connection->software_key_fingerprint, $softwareKeyFingerprint)
-                || ! hash_equals((string) $connection->taxpayer_key_fingerprint, $taxpayerKeyFingerprint)) {
-                throw FiscalFinalizationBlocked::because(
-                    'Uma chave fiscal mudou desde a última verificação. Teste novamente a ligação à AGT.',
-                );
-            }
-
-            $document->fill([
-                'fiscal_series_id' => $series->id,
-                'agt_connection_id' => $connection->id,
-                'issued_by_user_id' => $issuer->id,
-                'updated_by_user_id' => $issuer->id,
-                'status' => FiscalDocumentStatus::Issued,
-                'agt_document_status' => 'N',
-                'document_no' => $documentNo,
-                'issue_sequence' => $sequence,
-                'software_product_id' => $connection->product_id,
-                'software_product_version' => $connection->product_version,
-                'software_validation_number' => $connection->software_validation_number,
-                'software_key_fingerprint' => $softwareKeyFingerprint,
-                'taxpayer_key_fingerprint' => $taxpayerKeyFingerprint,
-                'system_entry_at' => $issuedAt,
-                'frozen_at' => $issuedAt,
-                'issued_at' => $issuedAt,
-            ]);
-
-            $signableObject = $this->documentPayloadBuilder->signableObject($document);
-            $document->signable_payload_sha256 = hash(
-                'sha256',
-                $this->canonicalJson->encode($signableObject),
-            );
-            $document->document_jws = $this->jwsSigner->sign(
-                $signableObject,
-                (string) $connection->taxpayer_key_reference,
-            );
+            $issuedAt = $document->issued_at;
+            $sequence = $document->issue_sequence;
+            $documentNo = $document->document_no;
+            $document->document_jws = $deviceApproval !== null
+                ? $this->approval->approve($document, $series, $issuer, $deviceApproval)
+                : $this->jwsSigner->sign($this->documentPayloadBuilder->signableObject($document), (string) $connection->taxpayer_key_reference);
             $document->document_payload_sha256 = hash(
                 'sha256',
                 $this->canonicalJson->encode($this->documentPayloadBuilder->document($document)),
@@ -377,6 +420,7 @@ final readonly class IssueFiscalDocument
         FiscalDocument $document,
         FiscalSeries $series,
         AgtConnection $connection,
+        bool $simulation,
     ): void {
         if ($document->document_type->isAdjustment()) {
             try {
@@ -411,6 +455,9 @@ final readonly class IssueFiscalDocument
             throw FiscalFinalizationBlocked::because('A factura deve ter pelo menos uma linha e total positivo.');
         }
 
+        if ($document->lines->contains(fn (FiscalDocumentLine $line): bool => $line->net_amount_minor <= 0)) {
+            throw FiscalFinalizationBlocked::because('O valor líquido de cada linha deve ser positivo.');
+        }
         if (mb_strlen($document->customer_name) > 200
             || ($document->adjustment_reason !== null && mb_strlen($document->adjustment_reason) > 60)
             || $document->lines->contains(fn (FiscalDocumentLine $line): bool => mb_strlen($line->product_description) > 200 || mb_strlen($line->unit_of_measure) > 20
@@ -446,7 +493,9 @@ final readonly class IssueFiscalDocument
         }
 
         if ($connection->device_signing !== null) {
-            throw FiscalFinalizationBlocked::because('A ligação está reservada à assinatura no dispositivo. A emissão continua bloqueada.');
+            $this->approval->assertEligible($document, $series, $connection, $simulation);
+
+            return;
         }
 
         if ($connection->status !== AgtConnectionStatus::Verified

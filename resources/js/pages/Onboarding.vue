@@ -24,6 +24,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { localIsoDate, startOfYearIsoDate } from '@/lib/dates';
+import type { KeyState } from '@/lib/taxpayer-key';
 import { dashboard } from '@/routes';
 import { update as updateBankDetails } from '@/routes/company/bank-details';
 import {
@@ -65,6 +66,7 @@ interface AgtConnectionSummary {
 }
 
 const props = defineProps<{
+    taxpayerKeyState: KeyState | null;
     setupProgress: SetupProgress;
     company: CompanyProfile;
     taxRegimes: TaxRegimeOption[];
@@ -221,6 +223,7 @@ const taxRegimeOptions = computed(() =>
 
                 <CompanySetupProgress
                     :progress="setupProgress"
+                    :taxpayer-key-state="taxpayerKeyState"
                     on-company-page
                 />
 

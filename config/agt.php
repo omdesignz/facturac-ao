@@ -5,8 +5,21 @@ return [
     'schema_version' => env('AGT_SCHEMA_VERSION', '2.0'),
 
     // Inject only through the deployment secret store; never commit real entries.
+    'pause_device_issuance' => (bool) env('AGT_PAUSE_DEVICE_ISSUANCE', false),
     'manual_setup_enabled' => (bool) env('AGT_MANUAL_SETUP_ENABLED', false),
     'prepared_associations' => json_decode((string) env('AGT_PREPARED_ASSOCIATIONS', '[]'), true),
+
+    // A read-only production check. This does not enable issuance or import any series.
+    'taxpayer_verification' => [
+        'enabled' => (bool) env('AGT_TAXPAYER_VERIFICATION_ENABLED', false),
+        'basic_auth_username' => env('AGT_PRODUCTION_PRODUCER_USERNAME'),
+        'basic_auth_password' => env('AGT_PRODUCTION_PRODUCER_PASSWORD'),
+        'product_id' => env('AGT_PRODUCTION_PRODUCT_ID'),
+        'product_version' => env('AGT_PRODUCTION_PRODUCT_VERSION'),
+        'software_validation_number' => env('AGT_PRODUCTION_SOFTWARE_VALIDATION_NUMBER'),
+        'software_key_reference' => env('AGT_PRODUCTION_SOFTWARE_KEY_REFERENCE'),
+        'software_key_fingerprint' => env('AGT_PRODUCTION_SOFTWARE_KEY_FINGERPRINT'),
+    ],
 
     'software' => [
         'product_name' => env('AGT_SOFTWARE_PRODUCT_NAME', 'facturac.ao'),

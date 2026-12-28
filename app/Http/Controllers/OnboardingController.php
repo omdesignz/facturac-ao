@@ -6,6 +6,7 @@ use App\Actions\SaveCompanyProfile;
 use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\Fiscal\Agt\CompanySetupProgress;
+use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Http\Requests\UpdateOnboardingRequest;
 use App\Models\User;
 use App\Models\Workspace;
@@ -87,6 +88,7 @@ class OnboardingController extends Controller
         abort_unless($user instanceof User, 401);
 
         return Inertia::render('Onboarding', [
+            'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),
             'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user),
             'company' => $company,
             'bankDetails' => [

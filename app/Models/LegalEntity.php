@@ -7,6 +7,7 @@ use App\TaxRegime;
 use Carbon\CarbonImmutable;
 use Database\Factories\LegalEntityFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +35,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $bank_iban
  * @property string $timezone
  * @property CarbonImmutable|null $onboarding_completed_at
+ * @property string|null $agt_taxpayer_public_key
+ * @property CarbonImmutable|null $agt_key_proved_at
+ * @property CarbonImmutable|null $agt_key_confirmed_at
  */
 #[Fillable([
     'workspace_id',
@@ -53,10 +57,22 @@ use Spatie\Activitylog\Support\LogOptions;
     'timezone',
     'onboarding_completed_at',
 ])]
+#[Hidden(['agt_taxpayer_public_key', 'agt_key_proved_at', 'agt_key_confirmed_at'])]
 class LegalEntity extends Model
 {
     /** @use HasFactory<LegalEntityFactory> */
     use HasFactory, HasUlids, LogsActivity;
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $entity): void {
+            if ($entity->isDirty(['tax_identification_number', 'workspace_id'])) {
+                $entity->agt_taxpayer_public_key = null;
+                $entity->agt_key_proved_at = null;
+                $entity->agt_key_confirmed_at = null;
+            }
+        });
+    }
 
     /**
      * @return array<int, string>
@@ -167,6 +183,9 @@ class LegalEntity extends Model
             'tax_regime' => TaxRegime::class,
             'status' => LegalEntityStatus::class,
             'onboarding_completed_at' => 'immutable_datetime',
+            'agt_taxpayer_public_key' => 'encrypted',
+            'agt_key_proved_at' => 'immutable_datetime',
+            'agt_key_confirmed_at' => 'immutable_datetime',
         ];
     }
 }
