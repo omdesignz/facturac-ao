@@ -800,3 +800,47 @@ test('expired invoicing access explains the block before opening any series chal
     assert.match(html, /href="\/settings\/billing"/);
     assert.doesNotMatch(html, /Rever pedido|Já emiti facturas/);
 });
+
+test('the production connection stays free of internal checks even with multiple years', async () => {
+    const html = await render(
+        'pages/Agt/Connection/Show',
+        {
+            companyName: 'Empresa Exemplo',
+            productionSigning: {
+                year: 2026,
+                series: 'FT26LIVE',
+                next: 1,
+                establishment: 'SEDE',
+                verified_at: '2026-12-28T12:00:00Z',
+            },
+            deviceApproval: {
+                company: 'example',
+                series: 'current',
+                currentYear: 2026,
+                live: true,
+                years: [],
+                otherSeries: [{ year: 2027, code: 'FT27NEXT' }],
+            },
+            taxpayerKeyState: 'connected',
+            setupProgress: {
+                production_ready: true,
+                next_step: 'draft',
+                items: ['company', 'office', 'security', 'key', 'series'].map(
+                    (key) => ({ key, label: key, done: true }),
+                ),
+            },
+        },
+        '/agt/connection',
+        375,
+    );
+    assert.match(html, /5 de 5 etapas concluídas/);
+    assert.match(html, /Preparar factura/);
+    assert.match(html, /FT26LIVE/);
+    assert.match(html, /FT27NEXT/);
+    assert.match(html, /1 de Janeiro de 2027/);
+    assert.match(html, /Simular assinatura/);
+    assert.doesNotMatch(
+        html,
+        /Verificação local|Ambiente de testes|Homologação|API do produtor|support\/agt|taxpayer-association/,
+    );
+});

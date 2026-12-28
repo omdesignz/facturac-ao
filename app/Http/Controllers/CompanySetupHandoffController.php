@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\SwitchCurrentWorkspace;
-use App\Fiscal\Agt\CompanySetupProgress;
+use App\Fiscal\Agt\ProductionSetup;
 use App\Http\Requests\SwitchWorkspaceRequest;
 use App\Models\User;
 use App\Models\Workspace;
@@ -15,7 +15,7 @@ use Inertia\Response;
 
 class CompanySetupHandoffController extends Controller
 {
-    public function show(Request $request, Workspace $workspace, CompanySetupProgress $progress): Response|RedirectResponse
+    public function show(Request $request, Workspace $workspace, ProductionSetup $progress): Response|RedirectResponse
     {
         Gate::authorize('view', $workspace);
         /** @var User $user */

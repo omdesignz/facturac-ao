@@ -2,9 +2,8 @@
 
 namespace App\Http\Middleware;
 
-use App\AgtConnectionStatus;
-use App\AgtEnvironment;
 use App\Billing\SubscriptionAccess;
+use App\Fiscal\Agt\ProductionSetup;
 use App\LegalDocumentType;
 use App\Models\ImpersonationSession;
 use App\Models\LegalAcceptance;
@@ -426,19 +425,17 @@ class HandleInertiaRequests extends Middleware
 
     /**
      * Whether the AGT link is verified, for the chip in the top bar. It reads
-     * the same homologation connection the dashboard does, so the two agree.
+     * the same production connection the dashboard does, so the two agree.
      *
      * @return array{configured: bool, verified: bool}
      */
     private function agtStateProps(LegalEntity $legalEntity): array
     {
-        $connection = $legalEntity->agtConnections()
-            ->where('environment', AgtEnvironment::Homologation)
-            ->first();
+        $connection = ProductionSetup::connection($legalEntity);
 
         return [
             'configured' => $connection !== null,
-            'verified' => $connection?->status === AgtConnectionStatus::Verified,
+            'verified' => ProductionSetup::verified($connection),
         ];
     }
 

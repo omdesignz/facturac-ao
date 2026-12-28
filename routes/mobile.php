@@ -124,7 +124,7 @@ Route::name('mobile.v1.')->group(function (): void {
             });
         });
 
-        Route::middleware(['workspace', RequireMobileWorkspace::class, EnsureMobileCompany::class])
+        Route::middleware(['workspace', RequireMobileWorkspace::class, EnsureMobileCompany::class, 'support'])
             ->prefix('company/agt')->name('company.agt.')->group(function (): void {
                 Route::get('/', [MobileAgtController::class, 'show'])->name('show');
                 Route::get('series', [MobileAgtController::class, 'series'])->name('series');

@@ -472,6 +472,7 @@ test('a new invoice can be issued from the composer before it is saved', functio
 
 test('when the owner waives two-step verification for issuing, issuing needs only the password', function () {
     $company = phaseFourState();
+    $company['user']->forceFill(['is_support_staff' => true])->save();
     Queue::fake();
     $company['user']->forceFill([
         'two_factor_secret' => null,
@@ -503,6 +504,7 @@ test('when the owner waives two-step verification for issuing, issuing needs onl
 
 test('series synchronization applies the AGT contract without ever rewinding the local cursor', function () {
     $company = phaseFourState();
+    $company['user']->forceFill(['is_support_staff' => true])->save();
     Http::preventStrayRequests();
     Http::fake([
         'https://sifphml.minfin.gov.ao/sigt/fe/v1/listarSeries' => Http::response([
@@ -527,9 +529,9 @@ test('series synchronization applies the AGT contract without ever rewinding the
 
     $this->actingAs($company['user'])
         ->withSession(phaseFourPasswordSession())
-        ->from(route('agt.connection.show'))
+        ->from(route('support.agt.show'))
         ->post(route('agt.series.sync'))
-        ->assertRedirect(route('agt.connection.show'))
+        ->assertRedirect(route('support.agt.show'))
         ->assertSessionHas('success');
 
     $series = $company['series']->fresh();
@@ -556,6 +558,7 @@ test('series synchronization applies the AGT contract without ever rewinding the
 
 test('a protected series request uses the AGT contract and imports the authorization', function () {
     $company = phaseFourState();
+    $company['user']->forceFill(['is_support_staff' => true])->save();
     $year = (int) now('Africa/Luanda')->format('Y');
     Http::preventStrayRequests();
     Http::fake([
@@ -591,12 +594,12 @@ test('a protected series request uses the AGT contract and imports the authoriza
 
     $this->actingAs($company['user'])
         ->withSession(phaseFourPasswordSession())
-        ->from(route('agt.connection.show'))
+        ->from(route('support.agt.show'))
         ->post(route('agt.series.store'), [
             'document_type' => FiscalDocumentType::InvoiceReceipt->value,
             'series_year' => $year,
         ])
-        ->assertRedirect(route('agt.connection.show'))
+        ->assertRedirect(route('support.agt.show'))
         ->assertSessionHasNoErrors()
         ->assertSessionHas('success');
 
@@ -645,6 +648,7 @@ test('a protected series request uses the AGT contract and imports the authoriza
 
 test('a series cannot be requested outside the current AGT year window', function () {
     $company = phaseFourState();
+    $company['user']->forceFill(['is_support_staff' => true])->save();
     Http::preventStrayRequests();
 
     $this->actingAs($company['user'])

@@ -100,7 +100,7 @@ test('the setup step records only encrypted public material after a one-time pro
         ->and(AgtConnection::count())->toBe(0);
     $this->postJson($this->page, $payload)->assertUnprocessable();
     $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $page) => $page->where('taxpayerKeyState', 'proved')
-        ->where('setupProgress.production_ready', false)->where('connection.public_id', null));
+        ->where('setupProgress.production_ready', false)->missing('connection'));
     $this->intent['previous'] = hash('sha256', $public);
     $again = [...taxpayerKeySubmission($this->intent, $key), 'public_key' => null];
     $this->postJson($this->page, $again)->assertOk()->assertHeader('Cache-Control', 'no-store, private')

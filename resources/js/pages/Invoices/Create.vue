@@ -4615,7 +4615,7 @@ function confirmIssue(): void {
                                     class="size-3.5"
                                     aria-hidden="true"
                                 />
-                                Sincronizar séries AGT
+                                Ver ligação e séries da AGT
                             </Link>
 
                             <AppButton

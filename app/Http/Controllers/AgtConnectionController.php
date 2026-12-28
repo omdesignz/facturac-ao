@@ -3,17 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Actions\SaveAgtConnection;
-use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\Fiscal\Agt\AgtConnectionReadiness;
 use App\Fiscal\Agt\CompanySetupProgress;
 use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\PreparedTaxpayerAssociation;
+use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
 use App\FiscalDocumentType;
-use App\FiscalSeriesStatus;
 use App\Http\Requests\UpdateAgtConnectionRequest;
 use App\Models\AgtConnection;
 use App\Models\AgtConnectionCheck;
@@ -31,57 +30,25 @@ use Inertia\Response;
 
 class AgtConnectionController extends Controller
 {
-    public function show(
-        Request $request,
-        AgtConnectionReadiness $readiness,
-        FiscalSeriesYearWindow $seriesYearWindow,
-        CompanySetupProgress $progress,
-        PreparedTaxpayerAssociation $association,
-    ): Response|RedirectResponse {
-        /** @var Workspace $workspace */
-        $workspace = $request->attributes->get('currentWorkspace');
-        $legalEntity = $workspace->legalEntities()
-            ->with(['establishments' => fn ($query) => $query->orderByDesc('is_head_office')->oldest('id')])
-            ->oldest('id')
-            ->first();
-
-        if (! $legalEntity instanceof LegalEntity) {
-            return redirect()
-                ->route('onboarding')
-                ->with('error', 'Conclua primeiro a identidade fiscal da empresa.');
+    public function show(Request $request, ProductionSetup $progress, FiscalSeriesYearWindow $seriesYearWindow): Response|RedirectResponse
+    {
+        $context = $this->context($request);
+        if ($context instanceof RedirectResponse) {
+            return $context;
         }
 
-        Gate::authorize('view', $legalEntity);
-
-        $establishment = $legalEntity->establishments->firstWhere('is_head_office', true)
-            ?? $legalEntity->establishments->first();
-        $connection = $legalEntity->agtConnections()
-            ->where('environment', AgtEnvironment::Homologation)
-            ->first();
-        $checks = $connection?->checks()
-            ->latest('started_at')
-            ->limit(20)
-            ->get() ?? collect();
-        $series = $connection?->fiscalSeries()
-            ->orderByDesc('series_year')
-            ->orderBy('document_type')
-            ->orderBy('series_code')
-            ->get() ?? collect();
-        $user = $request->user();
-
-        abort_unless($user instanceof User, 401);
-        Inertia::encryptHistory();
-        $production = Gate::allows('manageAgtConnection', $legalEntity) && $user->hasEnabledTwoFactorAuthentication()
-            ? $legalEntity->agtConnections()->where('workspace_id', $workspace->id)->where('environment', AgtEnvironment::Production)
-                ->where('status', AgtConnectionStatus::Verified)->whereNotNull('device_signing')->whereNotNull('verified_at')
-                ->first(['id', 'verified_at', 'establishment_number', 'taxpayer_key_fingerprint'])
-            : null;
+        [$workspace, $legalEntity, $user] = $context;
+        $connection = ProductionSetup::connection($legalEntity);
+        $setup = $progress->evaluate($legalEntity, $legalEntity->establishments->firstWhere('is_head_office', true), $user, $connection);
+        $production = ProductionSetup::verified($connection) && Gate::allows('manageAgtConnection', $legalEntity)
+            && $user->hasEnabledTwoFactorAuthentication() && ! $request->session()->has((string) config('impersonation.session.impersonator'))
+            ? $connection : null;
         $currentYear = now('Africa/Luanda')->year;
         $authorizations = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
             ->where('environment', AgtEnvironment::Production)->where('document_type', FiscalDocumentType::Invoice)
             ->orderByDesc('series_year')->get(['public_id', 'series_code', 'series_year', 'next_number', 'status', 'last_authorized_number']) ?? collect();
         $deviceSeries = $authorizations->firstWhere('series_year', $currentYear) ?? $authorizations->first();
-        $enabled = $production && $deviceSeries && DeviceProducer::enabled();
+        $enabled = $production && $deviceSeries && in_array($setup['next_step'], ['series', 'draft'], true) && DeviceProducer::enabled();
         $eligibleYears = $enabled ? array_values(array_diff($seriesYearWindow->allowedYears(now()), $authorizations->pluck('series_year')->all())) : [];
 
         return Inertia::render('Agt/Connection/Show', [
@@ -90,14 +57,50 @@ class AgtConnectionController extends Controller
             'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id,
                 'currentYear' => $currentYear, 'years' => $eligibleYears,
                 'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'year' => $item->series_year])->values(),
-                'live' => $enabled && $deviceSeries->series_year === $currentYear && in_array($deviceSeries->status, [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse], true)
-                    && $deviceSeries->next_number <= $deviceSeries->last_authorized_number] : null,
+                'live' => $setup['production_ready']] : null,
             'productionSigning' => $production && $deviceSeries ? [
                 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,
                 'establishment' => $production->establishment_number, 'next' => $deviceSeries->next_number,
                 'verified_at' => $production->verified_at?->toIso8601String(),
             ] : null,
             'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),
+            'setupProgress' => $setup,
+            'companyName' => $legalEntity->legal_name,
+        ]);
+    }
+
+    public function homologation(
+        Request $request,
+        AgtConnectionReadiness $readiness,
+        FiscalSeriesYearWindow $seriesYearWindow,
+        CompanySetupProgress $progress,
+        PreparedTaxpayerAssociation $association,
+    ): Response|RedirectResponse {
+        $context = $this->context($request);
+        if ($context instanceof RedirectResponse) {
+            return $context;
+        }
+
+        [$workspace, $legalEntity, $user] = $context;
+        $establishment = $legalEntity->establishments->firstWhere('is_head_office', true)
+            ?? $legalEntity->establishments->first();
+        $connection = $legalEntity->agtConnections()
+            ->where('workspace_id', $workspace->id)
+            ->where('environment', AgtEnvironment::Homologation)
+            ->first();
+        $checks = $connection?->checks()
+            ->latest('started_at')
+            ->limit(20)
+            ->get() ?? collect();
+        $series = $connection?->fiscalSeries()
+            ->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
+            ->where('environment', AgtEnvironment::Homologation)
+            ->orderByDesc('series_year')
+            ->orderBy('document_type')
+            ->orderBy('series_code')
+            ->get() ?? collect();
+
+        return Inertia::render('Support/Agt', [
             'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user),
             'associationAvailable' => Gate::allows('manageAgtConnection', $legalEntity) && $association->available($legalEntity),
             'legalEntity' => [
@@ -163,6 +166,32 @@ class AgtConnectionController extends Controller
         ]);
     }
 
+    /** @return array{Workspace, LegalEntity, User}|RedirectResponse */
+    private function context(Request $request): array|RedirectResponse
+    {
+        /** @var Workspace $workspace */
+        $workspace = $request->attributes->get('currentWorkspace');
+        $legalEntity = $workspace->legalEntities()
+            ->with(['establishments' => fn ($query) => $query->orderByDesc('is_head_office')->oldest('id')])
+            ->oldest('id')
+            ->first();
+
+        if (! $legalEntity instanceof LegalEntity) {
+            return redirect()
+                ->route('onboarding')
+                ->with('error', 'Conclua primeiro a identidade fiscal da empresa.');
+        }
+
+        Gate::authorize('view', $legalEntity);
+
+        $user = $request->user();
+
+        abort_unless($user instanceof User, 401);
+        Inertia::encryptHistory();
+
+        return [$workspace, $legalEntity, $user];
+    }
+
     public function update(
         UpdateAgtConnectionRequest $request,
         SaveAgtConnection $saveAgtConnection,
@@ -174,7 +203,7 @@ class AgtConnectionController extends Controller
         $saveAgtConnection->execute($legalEntity, $user, $request->connectionProfile());
 
         return redirect()
-            ->route('agt.connection.show')
+            ->route('support.agt.show')
             ->with('success', 'Configuração de homologação guardada. Os segredos não serão novamente apresentados.');
     }
 

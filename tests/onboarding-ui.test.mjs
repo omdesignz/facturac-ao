@@ -9,14 +9,14 @@ import { connectionRecovery } from '../resources/js/lib/connection-recovery.ts';
 
 const server = await createServer({ configFile: false, plugins: [vue()], resolve: { alias: { '@': resolve('resources/js') } }, server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom' });
 after(() => server.close());
-const { default: Progress } = await server.ssrLoadModule('/resources/js/components/CompanySetupProgress.vue');
+const { default: Progress } = await server.ssrLoadModule('/resources/js/components/HomologationProgress.vue');
 const progress = { ready_for_draft: false, production_ready: false, environment: 'homologation', next_step: 'company', items: [{ key: 'company', label: 'Dados da empresa', detail: 'Confirme o cadastro.', done: false }] };
 
 test('setup provides the actual next action and never labels testing as production ready', async () => {
     const html = await renderToString(createSSRApp(Progress, { progress, onCompanyPage: true }));
     assert.match(html, /href="#company-profile"/);
     assert.match(html, /aria-current="step"/);
-    assert.match(html, /Produção por autorizar/);
+    assert.match(html, /Homologação/);
     assert.match(html, /Ambiente de testes/);
     assert.match(html, /não activam a emissão em produção/);
 });

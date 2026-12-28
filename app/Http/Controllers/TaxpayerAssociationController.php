@@ -17,6 +17,6 @@ class TaxpayerAssociationController extends Controller
         abort_unless($entity instanceof LegalEntity && $user instanceof User, 404);
         $association->associate($entity, $user);
 
-        return to_route('agt.connection.show')->with('success', 'Acesso associado à empresa em ambiente de testes. Verifique agora a ligação; ainda não foi emitida qualquer factura.');
+        return to_route('support.agt.show')->with('success', 'Acesso associado à empresa em ambiente de testes. Verifique agora a ligação; ainda não foi emitida qualquer factura.');
     }
 }

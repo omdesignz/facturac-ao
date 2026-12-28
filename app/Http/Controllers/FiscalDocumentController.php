@@ -267,7 +267,10 @@ class FiscalDocumentController extends Controller
             ->get();
         $deviceReady = Gate::allows('manageAgtConnection', $legalEntity) && request()->user()?->hasEnabledTwoFactorAuthentication()
             && ! session()->has((string) config('impersonation.session.impersonator')) && DeviceProducer::enabled();
+        $staff = request()->user()?->isSupportStaff() && config('impersonation.enabled')
+            && ! session()->has((string) config('impersonation.session.impersonator'));
         $series = $legalEntity->fiscalSeries()
+            ->unless($staff, fn ($query) => $query->where('environment', 'production'))
             ->where('workspace_id', $legalEntity->workspace_id)
             ->with(['establishment', 'agtConnection:id,device_signing'])
             ->whereIn('status', [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse])

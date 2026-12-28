@@ -31,7 +31,7 @@ beforeEach(function () {
  */
 function phaseTwoCompany(bool $withMfa = false): array
 {
-    $user = User::factory()->withWorkspace('VAP Testes')->create();
+    $user = User::factory()->supportStaff()->withWorkspace('VAP Testes')->create();
     $workspace = $user->currentWorkspace()->firstOrFail();
     $legalEntity = LegalEntity::factory()->configured()->create([
         'workspace_id' => $workspace->id,
@@ -110,7 +110,7 @@ function phaseTwoPasswordSession(): array
     return ['auth.password_confirmed_at' => time()];
 }
 
-test('a workspace member can inspect the connection without receiving secrets', function () {
+test('a staff member can inspect the connection without receiving secrets', function () {
     $company = phaseTwoCompany();
     AgtConnection::factory()->create([
         'workspace_id' => $company['workspace']->id,
@@ -120,10 +120,10 @@ test('a workspace member can inspect the connection without receiving secrets', 
     ]);
 
     $this->actingAs($company['user'])
-        ->get(route('agt.connection.show'))
+        ->get(route('support.agt.show'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Agt/Connection/Show')
+            ->component('Support/Agt')
             ->where('connection.has_basic_credentials', true)
             ->where('connection.credential_identity', 'pr••••••••••••er')
             ->missing('connection.basic_auth_username')
@@ -159,7 +159,7 @@ test('MFA and recent password confirmation protect every connection mutation', f
 
 test('a viewer can inspect but cannot configure or test the AGT connection', function () {
     $company = phaseTwoCompany();
-    $viewer = User::factory()->create([
+    $viewer = User::factory()->supportStaff()->create([
         'current_workspace_id' => $company['workspace']->id,
         'two_factor_secret' => Fortify::currentEncrypter()->encrypt('viewer-secret'),
         'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode(['viewer-recovery'])),
@@ -172,7 +172,7 @@ test('a viewer can inspect but cannot configure or test the AGT connection', fun
     ]);
 
     $this->actingAs($viewer)
-        ->get(route('agt.connection.show'))
+        ->get(route('support.agt.show'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('permissions.manage', false)
@@ -198,7 +198,7 @@ test('credentials are encrypted at rest and never flashed after validation error
     $this->actingAs($company['user'])
         ->withSession(phaseTwoPasswordSession())
         ->put(route('agt.connection.update'), validAgtConnectionProfile())
-        ->assertRedirect(route('agt.connection.show'))
+        ->assertRedirect(route('support.agt.show'))
         ->assertSessionHas('success');
 
     $connection = AgtConnection::query()->firstOrFail();
@@ -231,7 +231,7 @@ test('a successful list-series probe records evidence and advances the company t
         $this->actingAs($company['user'])
             ->withSession(phaseTwoPasswordSession())
             ->put(route('agt.connection.update'), $keys['profile'])
-            ->assertRedirect(route('agt.connection.show'));
+            ->assertRedirect(route('support.agt.show'));
 
         $connection = AgtConnection::query()->firstOrFail();
 
@@ -242,7 +242,7 @@ test('a successful list-series probe records evidence and advances the company t
         $this->actingAs($company['user'])
             ->withSession(phaseTwoPasswordSession())
             ->post(route('agt.connection-checks.store'))
-            ->assertRedirect(route('agt.connection.show'))
+            ->assertRedirect(route('support.agt.show'))
             ->assertSessionHas('success');
 
         Http::assertSent(function (Request $request): bool {
@@ -290,7 +290,7 @@ test('an AGT authentication failure is recorded without leaking the response or 
         $this->actingAs($company['user'])
             ->withSession(phaseTwoPasswordSession())
             ->post(route('agt.connection-checks.store'))
-            ->assertRedirect(route('agt.connection.show'))
+            ->assertRedirect(route('support.agt.show'))
             ->assertSessionHas('error', 'A AGT recusou as credenciais de acesso.');
 
         $check = AgtConnectionCheck::query()->firstOrFail();

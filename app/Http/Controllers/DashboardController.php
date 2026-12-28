@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\AgtConnectionStatus;
-use App\AgtEnvironment;
 use App\Analytics\DashboardQuery;
+use App\Fiscal\Agt\ProductionSetup;
 use App\Models\CatalogueItem;
 use App\Models\Customer;
 use App\Models\LegalEntity;
@@ -38,9 +37,7 @@ class DashboardController extends Controller
                 'status' => $legalEntity->status->value,
                 'status_label' => $legalEntity->status->label(),
             ];
-        $agtConnection = $legalEntity?->agtConnections()
-            ->where('environment', AgtEnvironment::Homologation)
-            ->first();
+        $agtConnection = ProductionSetup::connection($legalEntity);
 
         $now = CarbonImmutable::now();
         $kpis = $legalEntity instanceof LegalEntity
@@ -51,7 +48,7 @@ class DashboardController extends Controller
             'companyReadiness' => $companyReadiness,
             'agtReadiness' => [
                 'configured' => $agtConnection !== null,
-                'verified' => $agtConnection?->status === AgtConnectionStatus::Verified,
+                'verified' => ProductionSetup::verified($agtConnection),
                 'status' => $agtConnection?->status->value ?? 'draft',
                 'status_label' => $agtConnection?->status->label() ?? 'Por configurar',
             ],

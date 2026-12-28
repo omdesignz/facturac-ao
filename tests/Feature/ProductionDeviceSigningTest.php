@@ -143,7 +143,7 @@ test('one approved production activation binds an unused series, protects secret
     Queue::assertNothingPushed();
     $this->actingAs($this->manager)->get(route('agt.connection.show'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('productionSigning.series', 'FT27TEST')->where('productionSigning.next', 1)
-            ->has('productionSigning', 5)->where('guardrails.production_enabled', false));
+            ->has('productionSigning', 5)->missing('guardrails')->where('deviceApproval.live', false));
     $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
     config(['agt.environments.production.enabled' => true]);
     expect(app(PosSeriesResolver::class)->exists($this->company, $this->office, FiscalDocumentType::Invoice))->toBeFalse();
@@ -534,7 +534,7 @@ test('a verified connection can add a current FT while preserving the original f
     Http::fake([$this->endpoint => $sequence, '*/solicitarSerie' => Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => 'FT26NEW', 'firstDocumentNo' => '1', 'lastDocumentNo' => '100', 'authorizedQuantity' => 100]])]);
     $future = enableTestFt();
     $original = $future->agtConnection->device_signing;
-    $this->get(route('agt.connection.show'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('deviceApproval.years', [2026])->where('deviceApproval.live', false));
+    $this->get(route('agt.connection.show'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('deviceApproval.years', [2026])->where('deviceApproval.live', false)->where('setupProgress.next_step', 'series')->where('setupProgress.production_ready', false));
     $scope = ['company' => $this->company->public_id, 'year' => 2026];
     $begin = route('agt.device.challenge', 'series');
     $end = route('agt.device.approve', 'series');
@@ -565,7 +565,7 @@ test('a verified connection can add a current FT while preserving the original f
         ->and(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
     $this->postJson($begin, $scope)->assertUnprocessable();
     $this->get(route('agt.connection.show'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('deviceApproval.years', [])->where('deviceApproval.live', true)
-        ->where('productionSigning.series', 'FT26NEW')->where('deviceApproval.otherSeries.0.code', 'FT27TEST'));
+        ->where('productionSigning.series', 'FT26NEW')->where('deviceApproval.otherSeries.0.code', 'FT27TEST')->where('setupProgress.production_ready', true)->where('setupProgress.next_step', 'draft')->missing('readiness')->missing('connection'));
     $draft = deviceDraft('2026-12-28');
     $issue = ['company' => $this->company->public_id, 'series' => $current->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision];
     $this->postJson(route('agt.device.approve', 'issue'), deviceIntent('issue', $issue))->assertOk();
@@ -636,3 +636,19 @@ test('additional FT series require a fresh passkey bound to the exact approved r
     }
     expect($future->fresh()->next_number)->toBe(1)->and(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
 })->with(['valid', 'presence only', 'unrelated', 'migration', 'revoked', 'expired', 'missing']);
+
+test('production readiness follows the usable current series and billing without changing the connection badge', function (): void {
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    $series = enableTestFt();
+    $this->travelTo(Carbon::parse('2027-01-03 10:00:00', 'Africa/Luanda'));
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('agtReadiness.verified', true)->where('currentWorkspace.legal_entity.agt.verified', true));
+    $this->get(route('onboarding'))->assertInertia(fn (Assert $p) => $p->where('setupProgress.production_ready', true)->where('setupProgress.next_step', 'draft'));
+    $this->get(route('company-setup.show', $this->tenant))->assertRedirect(route('invoices.create'));
+    $series->forceFill(['status' => FiscalSeriesStatus::Closed])->save();
+    $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('deviceApproval.live', false)->where('setupProgress.next_step', 'series'));
+    $series->forceFill(['status' => FiscalSeriesStatus::Open])->save();
+    $this->tenant->forceFill(['created_at' => now()->subDays(30)])->save();
+    $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('deviceApproval.live', false)
+        ->where('setupProgress.next_step', 'billing')->where('currentWorkspace.legal_entity.agt.verified', true));
+    Http::assertSentCount(1);
+});

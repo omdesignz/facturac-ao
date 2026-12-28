@@ -180,9 +180,10 @@ const readiness = computed(() => [
         href: security.url(),
     },
     {
-        label: 'Credenciais da AGT',
-        description: 'As chaves que assinam e entregam as suas facturas.',
-        done: props.agtReadiness.configured,
+        label: 'Ligação à AGT',
+        description:
+            'Verifique a chave do representante e peça uma série de facturas.',
+        done: props.agtReadiness.verified,
         href: agtConnection.url(),
     },
 ]);

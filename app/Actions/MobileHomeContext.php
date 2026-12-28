@@ -3,7 +3,7 @@
 namespace App\Actions;
 
 use App\Billing\SubscriptionAccess;
-use App\Fiscal\Agt\CompanySetupProgress;
+use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Documents\FiscalDocumentRegister;
 use App\Fiscal\IssuingVerification;
 use App\Models\FiscalDocument;
@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
 final readonly class MobileHomeContext
 {
     public function __construct(
-        private CompanySetupProgress $progress,
+        private ProductionSetup $progress,
         private SubscriptionAccess $subscription,
         private CreateMobileInvoice $invoices,
         private NotificationFeed $feed,

@@ -25,7 +25,7 @@ function soloSetupFixture(): array
 {
     Http::preventStrayRequests();
     Http::fake();
-    $user = User::factory()->withWorkspace()->create([
+    $user = User::factory()->supportStaff()->withWorkspace()->create([
         'two_factor_secret' => Fortify::currentEncrypter()->encrypt('synthetic-only'),
         'two_factor_confirmed_at' => now(),
     ]);
@@ -83,7 +83,7 @@ test('the server rejects an unconfirmed regime without creating a business', fun
 
 test('prepared access is scoped encrypted and repeatable without losing verification', function () {
     $fixture = soloSetupFixture();
-    associateSoloFixture($fixture)->assertSessionHasNoErrors()->assertRedirect(route('agt.connection.show'));
+    associateSoloFixture($fixture)->assertSessionHasNoErrors()->assertRedirect(route('support.agt.show'));
     $connection = $fixture['entity']->agtConnections()->firstOrFail();
     expect($connection->getRawOriginal('basic_auth_password'))->not->toContain($fixture['profile']['basic_auth_password']);
     $connection->update(['status' => AgtConnectionStatus::Verified, 'verified_at' => now()]);
@@ -94,7 +94,7 @@ test('prepared access is scoped encrypted and repeatable without losing verifica
         ->and($fixture['entity']->agtConnections()->count())->toBe(1)
         ->and(Activity::where('event', 'taxpayer-access-associated')->count())->toBe(1);
     Http::assertNothingSent();
-    $response = $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $page) => $page
+    $response = $this->get(route('support.agt.show'))->assertInertia(fn (Assert $page) => $page
         ->where('associationAvailable', true)->missing('connection.basic_auth_password')
         ->where('setupProgress.next_step', 'series')->where('setupProgress.production_ready', false));
     expect($response->getContent())->not->toContain('synthetic-producer-password')->not->toContain('synthetic-producer-user');
@@ -182,10 +182,10 @@ test('first invoice readiness requires a usable FT series in the same test conne
 test('a production connection or a failed verification cannot make tests ready', function () {
     $fixture = soloSetupFixture();
     AgtConnection::factory()->create(['workspace_id' => $fixture['entity']->workspace_id, 'legal_entity_id' => $fixture['entity']->id, 'environment' => 'production', 'status' => AgtConnectionStatus::Verified, 'verified_at' => now()]);
-    $this->actingAs($fixture['user'])->get(route('onboarding'))->assertInertia(fn (Assert $page) => $page->where('setupProgress.next_step', 'association')->where('setupProgress.ready_for_draft', false));
+    $this->actingAs($fixture['user'])->get(route('support.agt.show'))->assertInertia(fn (Assert $page) => $page->where('setupProgress.next_step', 'association')->where('setupProgress.ready_for_draft', false));
     associateSoloFixture($fixture)->assertSessionHasNoErrors();
     $fixture['entity']->agtConnections()->where('environment', 'homologation')->update(['status' => AgtConnectionStatus::Failed, 'verified_at' => null]);
-    $this->get(route('onboarding'))->assertInertia(fn (Assert $page) => $page->where('setupProgress.next_step', 'verification')->where('setupProgress.ready_for_draft', false));
+    $this->get(route('support.agt.show'))->assertInertia(fn (Assert $page) => $page->where('setupProgress.next_step', 'verification')->where('setupProgress.ready_for_draft', false));
 });
 
 test('guided pages expose the next step for each synthetic setup state', function () {
@@ -197,26 +197,26 @@ test('guided pages expose the next step for each synthetic setup state', functio
         }
     };
     $capture('company', $this->actingAs($fixture['user'])->get(route('onboarding')));
-    $capture('prepared', $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $page) => $page->where('associationAvailable', true)->where('setupProgress.next_step', 'association')));
+    $capture('prepared', $this->get(route('support.agt.show'))->assertInertia(fn (Assert $page) => $page->where('associationAvailable', true)->where('setupProgress.next_step', 'association')));
     config()->set('agt.prepared_associations', []);
-    $capture('blocked', $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $page) => $page->where('associationAvailable', false)));
+    $capture('blocked', $this->get(route('support.agt.show'))->assertInertia(fn (Assert $page) => $page->where('associationAvailable', false)));
     config()->set('agt.prepared_associations', [$fixture['profile']]);
     associateSoloFixture($fixture)->assertSessionHasNoErrors();
     $connection = $fixture['entity']->agtConnections()->firstOrFail();
     $connection->update(['status' => AgtConnectionStatus::Verified, 'verified_at' => now()]);
     FiscalSeries::factory()->create(['workspace_id' => $fixture['entity']->workspace_id, 'legal_entity_id' => $fixture['entity']->id, 'establishment_id' => $fixture['establishment']->id, 'agt_connection_id' => $connection->id]);
-    $capture('ready', $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $page) => $page->where('setupProgress.ready_for_draft', true)));
+    $capture('ready', $this->get(route('support.agt.show'))->assertInertia(fn (Assert $page) => $page->where('setupProgress.ready_for_draft', true)));
     $fixture['establishment']->update(['is_active' => false]);
     expect(app(CompanySetupProgress::class)->evaluate($fixture['entity'], $fixture['establishment']->fresh(), $fixture['user'])['ready_for_draft'])->toBeFalse();
     Http::assertNothingSent();
 });
 
-test('the customer cannot bypass guided association through the legacy technical form', function () {
+test('staff cannot bypass guided association through the legacy technical form', function () {
     $fixture = soloSetupFixture();
     $this->actingAs($fixture['user'])->withSession(['auth.password_confirmed_at' => time()])
         ->put(route('agt.connection.update'), $fixture['profile'])->assertForbidden();
     expect(AgtConnection::count())->toBe(0);
-    $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $page) => $page->where('permissions.manual_setup', false));
+    $this->get(route('support.agt.show'))->assertInertia(fn (Assert $page) => $page->where('permissions.manual_setup', false));
 });
 
 test('associated taxpayer identity cannot drift before verification while bank details remain editable', function () {

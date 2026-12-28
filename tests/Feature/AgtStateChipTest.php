@@ -32,7 +32,9 @@ test('every page tells the top bar whether the AGT link is verified', function (
 
     AgtConnection::factory()->create([
         'legal_entity_id' => $fixture['legalEntity']->id,
-        'status' => AgtConnectionStatus::Verified,
+        'workspace_id' => $fixture['legalEntity']->workspace_id,
+        'environment' => 'production', 'device_signing' => ['test' => true],
+        'status' => AgtConnectionStatus::Verified, 'verified_at' => now(),
     ]);
 
     $this->actingAs($fixture['owner'])
@@ -48,6 +50,8 @@ test('a connection that is saved but not verified shows as configured, not verif
 
     AgtConnection::factory()->create([
         'legal_entity_id' => $fixture['legalEntity']->id,
+        'workspace_id' => $fixture['legalEntity']->workspace_id,
+        'environment' => 'production', 'device_signing' => ['test' => true],
         'status' => AgtConnectionStatus::Ready,
     ]);
 

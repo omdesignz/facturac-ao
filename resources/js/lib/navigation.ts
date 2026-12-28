@@ -54,6 +54,7 @@ import { index as saftIndex } from '@/routes/saft';
 import { account as accountSettings, security } from '@/routes/settings';
 import { index as stockIndex } from '@/routes/stock';
 import { index as supportIndex } from '@/routes/support';
+import { show as supportAgt } from '@/routes/support/agt';
 import { index as supportComplaints } from '@/routes/support/complaints';
 import { index as supportCoupons } from '@/routes/support/coupons';
 import { index as supportPackages } from '@/routes/support/packages';
@@ -318,6 +319,12 @@ const internalGroup: NavigationGroup = {
             href: supportPackages.url(),
             match: '/support/pacotes',
             icon: Layers,
+        },
+        {
+            name: 'Homologação AGT',
+            href: supportAgt.url(),
+            match: '/support/agt',
+            icon: Settings2,
         },
         {
             name: 'Códigos de desconto',

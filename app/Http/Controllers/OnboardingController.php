@@ -3,9 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\SaveCompanyProfile;
-use App\AgtConnectionStatus;
-use App\AgtEnvironment;
-use App\Fiscal\Agt\CompanySetupProgress;
+use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Http\Requests\UpdateOnboardingRequest;
 use App\Models\User;
@@ -20,7 +18,7 @@ use Inertia\Response;
 
 class OnboardingController extends Controller
 {
-    public function show(Request $request, CompanySetupProgress $progress): Response
+    public function show(Request $request, ProductionSetup $progress): Response
     {
         /** @var Workspace $workspace */
         $workspace = $request->attributes->get('currentWorkspace');
@@ -80,16 +78,14 @@ class OnboardingController extends Controller
                 'logo_updated_at' => $legalEntity->updated_at?->timestamp,
             ];
         }
-        $agtConnection = $legalEntity?->agtConnections()
-            ->where('environment', AgtEnvironment::Homologation)
-            ->first();
+        $agtConnection = ProductionSetup::connection($legalEntity);
 
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
         return Inertia::render('Onboarding', [
             'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),
-            'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user),
+            'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user, $agtConnection),
             'company' => $company,
             'bankDetails' => [
                 'bank_name' => $legalEntity->bank_name ?? '',
@@ -111,7 +107,7 @@ class OnboardingController extends Controller
                 : Gate::allows('update', $legalEntity),
             'agtConnection' => [
                 'configured' => $agtConnection !== null,
-                'verified' => $agtConnection?->status === AgtConnectionStatus::Verified,
+                'verified' => ProductionSetup::verified($agtConnection),
                 'status_label' => $agtConnection?->status->label() ?? 'Não configurada',
             ],
         ]);

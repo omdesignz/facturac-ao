@@ -1,12 +1,7 @@
 <?php
 
 use App\Actions\SignInMobileDevice;
-use App\AgtConnectionStatus;
-use App\Fiscal\Agt\Contracts\SigningKeyResolver;
-use App\Fiscal\Agt\Data\ResolvedSigningKey;
-use App\Models\AgtConnection;
 use App\Models\Establishment;
-use App\Models\FiscalSeries;
 use App\Models\LegalEntity;
 use App\Models\User;
 use App\Models\WorkspaceMembership;
@@ -27,7 +22,7 @@ test('a phone can see the company step before a fiscal profile exists', function
         ->assertJsonPath('data.next_step', 'company')
         ->assertJsonPath('data.workspace_public_id', $user->currentWorkspace->public_id)
         ->assertJsonPath('data.continue_url', route('company-setup.show', $user->currentWorkspace))
-        ->assertJsonPath('data.environment', 'homologation')
+        ->assertJsonPath('data.environment', 'production')
         ->assertJsonPath('data.production_ready', false)
         ->assertHeader('Cache-Control', 'no-store, private');
     expect($user->currentWorkspace->legalEntities()->count())->toBe(0);
@@ -49,36 +44,23 @@ test('mobile and web share each setup step and the handoff resolves its current 
     ]);
     $entity = LegalEntity::factory()->configured()->create(['workspace_id' => $user->current_workspace_id]);
     $establishment = Establishment::factory()->headOffice()->create(['workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id]);
-    $this->mock(SigningKeyResolver::class)->shouldReceive('resolve')->andReturn(new ResolvedSigningKey('synthetic', 'synthetic', 2048));
-    if (in_array($step, ['verification', 'series', 'draft'])) {
-        $connection = AgtConnection::factory()->create([
-            'workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id,
-            'status' => $step === 'verification' ? AgtConnectionStatus::Ready : AgtConnectionStatus::Verified,
-            'verified_at' => $step === 'verification' ? null : now(),
-        ]);
-        if ($step === 'draft') {
-            FiscalSeries::factory()->create([
-                'workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id,
-                'establishment_id' => $establishment->id, 'agt_connection_id' => $connection->id,
-            ]);
-        }
+    if ($step === 'series') {
+        $entity->forceFill(['agt_key_confirmed_at' => now()])->save();
     }
     $web = $this->actingAs($user)->get(route('onboarding'))->assertOk()->viewData('page')['props']['setupProgress'];
     Sanctum::actingAs($user, [SignInMobileDevice::TOKEN_ABILITY]);
     $this->getJson(route('mobile.v1.company.setup'))->assertOk()
         ->assertJsonPath('data.next_step', $step)
         ->assertJsonPath('data.items', $web['items'])
-        ->assertJsonPath('data.ready_for_draft', $step === 'draft')
+        ->assertJsonPath('data.ready_for_draft', false)
         ->assertJsonPath('data.production_ready', false);
     $target = match ($step) {
         'security' => route('settings.security'),
-        'association' => route('agt.connection.show').'#taxpayer-association',
-        'verification' => route('agt.connection.show').'#connection-check',
-        'series' => route('agt.connection.show').'#authorized-series',
-        'draft' => route('invoices.create'),
+        'key' => route('agt.taxpayer-keys.show'),
+        'series' => route('agt.connection.show'),
     };
     $this->get(route('company-setup.show', $user->currentWorkspace))->assertRedirect($target);
-})->with(['security', 'association', 'verification', 'series', 'draft']);
+})->with(['security', 'key', 'series']);
 
 test('setup explains when an administrator must continue', function () {
     $user = User::factory()->withWorkspace()->create();

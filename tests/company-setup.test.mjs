@@ -18,6 +18,10 @@ const server = await createServer({
     appType: 'custom',
 });
 after(() => server.close());
+const { default: StaffProgress } = await server.ssrLoadModule(
+    '/resources/js/components/HomologationProgress.vue',
+);
+
 const { default: Progress } = await server.ssrLoadModule(
     '/resources/js/components/CompanySetupProgress.vue',
 );
@@ -31,7 +35,7 @@ for (const [step, anchor] of [
         const html = await renderToString(
             createSSRApp({
                 render: () =>
-                    h(Progress, {
+                    h(StaffProgress, {
                         progress: {
                             ready_for_draft: false,
                             environment: 'homologation',
@@ -42,44 +46,69 @@ for (const [step, anchor] of [
                     }),
             }),
         );
-        assert.ok(html.includes(`href="/agt/connection#${anchor}"`));
-        assert.ok(html.includes('Produção por autorizar'));
+        assert.ok(html.includes(`href="/support/agt#${anchor}"`));
+        assert.ok(html.includes('Homologação'));
     });
 }
 
-for (const [taxpayerKeyState, mfa, label] of [
-    ['new', false, 'Activar dois factores'],
-    ['new', true, 'Obter e verificar chave'],
-    ['confirmed', true, 'Escolher ano da série'],
-    ['connected', true, 'Ver série e simular'],
+for (const [next, state, label, href] of [
+    ['company', null, 'Completar dados da empresa', '#company-profile'],
+    ['office', null, 'Completar dados da empresa', '#company-profile'],
+    ['security', 'new', 'Activar dois factores', '/settings/security'],
+    ['key', 'new', 'Obter e verificar chave', '/agt/taxpayer-keys'],
+    ['key', 'proved', 'Verificar com a AGT', '/agt/taxpayer-keys'],
+    ['series', 'confirmed', 'Escolher ano da série', '/agt/taxpayer-keys'],
+    ['series', 'connected', 'Ver séries e assinatura', '/agt/connection'],
+    ['billing', 'connected', 'Ver planos e códigos', '/settings/billing'],
+    ['draft', 'connected', 'Preparar factura', '/documents/invoices/create'],
+    ['permission', null, 'Aprovação do representante', null],
+    ['unavailable', 'connected', 'Emissão temporariamente indisponível', null],
 ]) {
     test(
-        'production setup shows the next safe action first - ' + label,
+        'customer setup shows only the safe next production action for ' +
+            next +
+            ' ' +
+            state,
         async () => {
+            const ready = next === 'draft';
+            const items = [
+                'company',
+                'office',
+                'security',
+                'key',
+                'series',
+            ].map((key) => ({ key, label: key, done: ready }));
             const html = await renderToString(
-                createSSRApp({
-                    render: () =>
-                        h(Progress, {
-                            taxpayerKeyState,
-                            progress: {
-                                ready_for_draft: false,
-                                environment: 'homologation',
-                                production_ready: false,
-                                next_step: 'association',
-                                items: [{ key: 'security', done: mfa }],
-                            },
-                        }),
+                createSSRApp(Progress, {
+                    onCompanyPage: true,
+                    progress: {
+                        next_step: next,
+                        production_ready: ready,
+                        items,
+                    },
+                    taxpayerKeyState: state,
                 }),
             );
-            assert.ok(
-                html.includes(label) &&
-                    html.indexOf(label) < html.indexOf('<details'),
+            assert.ok(html.includes(label));
+            assert.doesNotMatch(
+                html,
+                /homologa|ambiente de testes|apoio Facturac|API do produtor|support\/agt|method="post"/i,
             );
-            assert.ok(!html.includes('Produção por autorizar'));
-            assert.equal(
-                html.includes('/agt/taxpayer-keys'),
-                mfa && taxpayerKeyState !== 'connected',
-            );
+
+            if (href) {
+                assert.ok(html.includes('href="' + href + '"'));
+            } else {
+                assert.doesNotMatch(html, /href=/);
+            }
+
+            if (ready) {
+                assert.match(html, /5 de 5 etapas concluídas/);
+            } else {
+                assert.doesNotMatch(
+                    html,
+                    /pronta para facturar|Preparar factura/,
+                );
+            }
         },
     );
 }

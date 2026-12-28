@@ -196,11 +196,15 @@ const taxRegimeOptions = computed(() =>
                 <PageHeader
                     eyebrow="Configuração · Preparar empresa"
                     title="Fale-nos da sua empresa"
-                    description="É este NIF e esta morada que vão sair impressos em cada factura. Depois de confirmar, ligamos a sua conta à AGT."
+                    description="É este NIF e esta morada que vão sair impressos em cada factura. Depois de guardar, confirme a chave do representante."
                 >
                     <template #meta>
                         <StatusBadge
-                            :label="company.status_label"
+                            :label="
+                                company.status === 'homologation'
+                                    ? 'Perfil configurado'
+                                    : company.status_label
+                            "
                             :tone="profileIsConfigured ? 'success' : 'warning'"
                         />
                     </template>
@@ -269,8 +273,7 @@ const taxRegimeOptions = computed(() =>
                                         class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
                                     >
                                         Guardamos o NIF como texto para
-                                        preservar zeros iniciais e
-                                        identificadores de teste.
+                                        preservar zeros iniciais e letras.
                                     </p>
                                 </div>
                             </div>

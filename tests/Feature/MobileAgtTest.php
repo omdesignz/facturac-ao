@@ -24,7 +24,7 @@ use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
     Http::preventStrayRequests();
-    $this->user = User::factory()->withWorkspace()->create([
+    $this->user = User::factory()->supportStaff()->withWorkspace()->create([
         'two_factor_secret' => Fortify::currentEncrypter()->encrypt('synthetic'),
         'two_factor_confirmed_at' => now(),
     ]);

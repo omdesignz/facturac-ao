@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\SyncAgtSeries;
 use App\AgtConnectionStatus;
+use App\AgtEnvironment;
 use App\Http\Requests\SyncAgtSeriesRequest;
 use App\Models\AgtConnection;
 use App\Models\Establishment;
@@ -24,6 +25,8 @@ class AgtSeriesSyncController extends Controller
 
         abort_unless($legalEntity instanceof LegalEntity && $user instanceof User, 404);
         $connection = $legalEntity->agtConnections()
+            ->where('workspace_id', $legalEntity->workspace_id)
+            ->where('environment', AgtEnvironment::Homologation)
             ->where('status', AgtConnectionStatus::Verified)
             ->latest('verified_at')
             ->first();

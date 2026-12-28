@@ -28,7 +28,7 @@ class AgtConnectionCheckController extends Controller
 
         if (! $connection instanceof AgtConnection) {
             return redirect()
-                ->route('agt.connection.show')
+                ->route('support.agt.show')
                 ->with('error', 'Guarde primeiro a configuração de homologação.');
         }
 
@@ -36,12 +36,12 @@ class AgtConnectionCheckController extends Controller
             $check = $runAgtConnectionCheck->execute($connection, $legalEntity, $user);
         } catch (LockTimeoutException) {
             return redirect()
-                ->route('agt.connection.show')
+                ->route('support.agt.show')
                 ->with('error', 'Já existe uma verificação em curso. Aguarde alguns segundos.');
         }
 
         return redirect()
-            ->route('agt.connection.show')
+            ->route('support.agt.show')
             ->with(
                 $check->status->value === 'passed' ? 'success' : 'error',
                 $check->safe_message,

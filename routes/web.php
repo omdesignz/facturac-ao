@@ -504,21 +504,24 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/agt/connection', [AgtConnectionController::class, 'show'])
             ->middleware('cache.headers:private;no_store')
             ->name('agt.connection.show');
-        Route::put('/agt/connection', [AgtConnectionController::class, 'update'])
-            ->middleware(['mfa', 'password.confirm', 'throttle:10,1'])
-            ->name('agt.connection.update');
-        Route::post('/agt/connection/associate', TaxpayerAssociationController::class)
-            ->middleware(['mfa', 'password.confirm', 'throttle:3,1'])
-            ->name('agt.connection.associate');
-        Route::post('/agt/connection/checks', [AgtConnectionCheckController::class, 'store'])
-            ->middleware(['mfa', 'password.confirm', 'throttle:3,1'])
-            ->name('agt.connection-checks.store');
-        Route::post('/agt/series/sync', AgtSeriesSyncController::class)
-            ->middleware(['mfa', 'password.confirm', 'throttle:3,1'])
-            ->name('agt.series.sync');
-        Route::post('/agt/series', AgtSeriesRequestController::class)
-            ->middleware(['mfa', 'password.confirm', 'throttle:1,1'])
-            ->name('agt.series.store');
+        Route::middleware(['support', 'cache.headers:private;no_store'])->prefix('support')->group(function (): void {
+            Route::get('/agt', [AgtConnectionController::class, 'homologation'])->name('support.agt.show');
+            Route::put('/agt/connection', [AgtConnectionController::class, 'update'])
+                ->middleware(['mfa', 'password.confirm', 'throttle:10,1'])
+                ->name('agt.connection.update');
+            Route::post('/agt/connection/associate', TaxpayerAssociationController::class)
+                ->middleware(['mfa', 'password.confirm', 'throttle:3,1'])
+                ->name('agt.connection.associate');
+            Route::post('/agt/connection/checks', [AgtConnectionCheckController::class, 'store'])
+                ->middleware(['mfa', 'password.confirm', 'throttle:3,1'])
+                ->name('agt.connection-checks.store');
+            Route::post('/agt/series/sync', AgtSeriesSyncController::class)
+                ->middleware(['mfa', 'password.confirm', 'throttle:3,1'])
+                ->name('agt.series.sync');
+            Route::post('/agt/series', AgtSeriesRequestController::class)
+                ->middleware(['mfa', 'password.confirm', 'throttle:1,1'])
+                ->name('agt.series.store');
+        });
         Route::get('/agt/submissions', [AgtSubmissionController::class, 'index'])
             ->middleware('cache.headers:private;no_store')
             ->name('agt.submissions.index');
