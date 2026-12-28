@@ -92,7 +92,7 @@ class ProvisionDeviceSigning extends Command
         $company = Workspace::query()->where('public_id', $workspace)->sole()->legalEntities()->sole();
         $connection = $company->agtConnections()->where('environment', AgtEnvironment::Production)->sole();
         $signed = $connection->device_signing;
-        $series = $connection->fiscalSeries()->sole();
+        $series = $connection->fiscalSeries()->where('series_code', $signed['series'])->sole();
         if ($connection->status !== AgtConnectionStatus::Verified || ! $connection->hasBasicCredentials()
             || ! hash_equals($binding, $signed['binding'] ?? '') || $signed['workspace'] !== $workspace
             || $signed['nif'] !== $company->tax_identification_number || $signed['series'] !== $series->series_code

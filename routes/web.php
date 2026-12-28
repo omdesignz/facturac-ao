@@ -194,6 +194,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/cupoes', [SubscriptionCouponController::class, 'store'])
             ->middleware('password.confirm')
             ->name('support.coupons.store');
+        Route::post('/cupoes/{coupon}/empresas', [SubscriptionCouponController::class, 'assignment'])
+            ->middleware(['password.confirm', 'throttle:30,1'])
+            ->name('support.coupons.assignment');
         Route::put('/cupoes/{coupon}', [SubscriptionCouponController::class, 'update'])
             ->middleware('password.confirm')
             ->name('support.coupons.update');

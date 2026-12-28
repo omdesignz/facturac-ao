@@ -60,7 +60,7 @@ class DeviceApprovalRequest extends FormRequest
         $id = ['required', 'string', 'ulid'];
         $rules += match ($purpose) {
             'issue' => ['draft' => $id, 'series' => $id, 'revision' => ['required', 'integer', 'min:1']],
-            'series' => ['year' => ['required', 'integer', 'between:2000,2100']],
+            'series' => ['year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
             'simulation' => ['series' => $id],
             'status' => ['submission' => $id],
         };

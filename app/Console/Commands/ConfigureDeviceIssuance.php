@@ -54,7 +54,7 @@ class ConfigureDeviceIssuance extends Command
                 });
             }
             $this->line(json_encode(['device_ft' => DeviceProducer::enabled(), 'producer_ready' => $producer->profile() !== null, 'general_issuance' => AgtEnvironment::Production->isEnabled(),
-                'next' => $connection->fiscalSeries()->sole()->next_number, 'documents' => $company->fiscalDocuments()->where('environment', 'production')->count(), 'submissions' => $connection->submissions()->count()], JSON_THROW_ON_ERROR));
+                'next' => $connection->fiscalSeries()->where('series_code', $signed['series'])->sole()->next_number, 'documents' => $company->fiscalDocuments()->where('environment', 'production')->count(), 'submissions' => $connection->submissions()->count()], JSON_THROW_ON_ERROR));
 
             return self::SUCCESS;
         } catch (Throwable) {

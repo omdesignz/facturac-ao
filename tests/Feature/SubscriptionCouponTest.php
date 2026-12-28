@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\FulfillHostedPayment;
+use App\Models\LegalEntity;
 use App\Models\Payment;
 use App\Models\SubscriptionCharge;
 use App\Models\SubscriptionCoupon;
@@ -351,7 +352,7 @@ test('staff create a percentage code, stored upper-case with its validity at the
         ->assertSessionHasNoErrors()
         ->assertSessionHas('success', 'Código de desconto criado.');
 
-    $coupon = SubscriptionCoupon::query()->sole();
+    $coupon = SubscriptionCoupon::query()->where('code', '<>', 'FREE-PASS')->sole();
 
     expect($coupon->code)->toBe('CAMPANHA-DEZ')
         ->and($coupon->discount_type)->toBe(SubscriptionCouponDiscountType::Percentage)
@@ -376,7 +377,7 @@ test('staff create a fixed code in minor units', function () {
         ])
         ->assertSessionHasNoErrors();
 
-    expect(SubscriptionCoupon::query()->sole()->amount_off_minor)->toBe(5_000_50);
+    expect(SubscriptionCoupon::query()->where('code', '<>', 'FREE-PASS')->sole()->amount_off_minor)->toBe(5_000_50);
 });
 
 test('staff cannot create an invalid code', function (array $payload, string $field) {
@@ -395,7 +396,7 @@ test('staff cannot create an invalid code', function (array $payload, string $fi
         ])
         ->assertSessionHasErrors($field);
 
-    expect(SubscriptionCoupon::query()->count())->toBe(1);
+    expect(SubscriptionCoupon::query()->count())->toBe(2);
 })->with([
     'duplicate in another case' => [['code' => 'repetido'], 'code'],
     'too short' => [['code' => 'AB'], 'code'],
@@ -466,7 +467,7 @@ test('staff see each code with its uses; customers cannot reach the page', funct
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Support/Coupons')
-            ->has('coupons', 1)
+            ->has('coupons', 2)
             ->where('coupons.0.code', 'VISTO')
             ->where('coupons.0.used_count', 1)
             ->where('coupons.0.max_redemptions', 10)
@@ -480,7 +481,7 @@ test('staff see each code with its uses; customers cannot reach the page', funct
         ->post(route('support.coupons.store'), ['code' => 'INTRUSO'])
         ->assertNotFound();
 
-    expect(SubscriptionCoupon::query()->count())->toBe(1);
+    expect(SubscriptionCoupon::query()->count())->toBe(2);
 });
 
 /* ------------------------------------------------------------- free time */
@@ -606,7 +607,7 @@ test('a free-time code is used once per company, expires and runs out like any c
     redeemFreeCoupon($second, 'SEMANA')->assertSessionHasNoErrors();
     redeemFreeCoupon($third, 'SEMANA')->assertSessionHasErrors(['coupon_code' => 'Este código já atingiu o limite de utilizações.']);
 
-    SubscriptionCoupon::query()->sole()->update(['max_redemptions' => null]);
+    SubscriptionCoupon::query()->where('code', '<>', 'FREE-PASS')->sole()->update(['max_redemptions' => null]);
     $this->travel(2)->minutes();
     redeemFreeCoupon($third, 'SEMANA')->assertSessionHasErrors(['coupon_code' => 'Este código já expirou.']);
 
@@ -647,7 +648,7 @@ test('the free-days ceiling is configurable and holds codes made before it chang
         ->post(route('support.coupons.store'), [...$payload, 'free_days' => 30])
         ->assertSessionHasNoErrors();
 
-    $coupon = SubscriptionCoupon::query()->sole();
+    $coupon = SubscriptionCoupon::query()->where('code', '<>', 'FREE-PASS')->sole();
     expect($coupon->discount_type)->toBe(SubscriptionCouponDiscountType::FreeDays)
         ->and($coupon->free_days)->toBe(30)
         ->and($coupon->percent_off)->toBeNull();
@@ -658,4 +659,37 @@ test('the free-days ceiling is configurable and holds codes made before it chang
 
     config()->set('billing.coupons.max_free_days', 14);
     previewCoupon(couponCompany(), 'LONGO')->assertOk()->assertJsonPath('free_days', 14);
+});
+
+test('only assigned companies can redeem FREE-PASS once for ninety days without WiPay', function (): void {
+    $this->freezeSecond();
+    $staff = User::factory()->supportStaff()->withWorkspace()->create();
+    $customer = couponCompany();
+    $other = couponCompany();
+    $company = LegalEntity::factory()->configured()->create(['workspace_id' => $customer['workspace']->id, 'tax_identification_number' => '5000000021']);
+    $coupon = SubscriptionCoupon::where('code', 'FREE-PASS')->sole();
+    $route = route('support.coupons.assignment', $coupon);
+    $this->actingAs($staff)->withSession(couponStaffSession())->postJson($route, ['action' => 'lookup', 'nif' => '5000000021'])->assertOk()->assertJsonPath('id', $company->public_id);
+    $grant = ['company' => $company->public_id, 'nif' => '5000000021', 'action' => 'assign'];
+    $this->actingAs($customer['user'])->withSession(couponStaffSession())->post($route, $grant)->assertNotFound();
+    previewCoupon($customer, 'FREE-PASS')->assertUnprocessable();
+    $this->actingAs($staff)->withSession(couponStaffSession())->post($route, [...$grant, 'nif' => '5000000022'])->assertSessionHasErrors('company');
+    $this->actingAs($staff)->withSession(couponStaffSession())->post($route, $grant)->assertSessionHasNoErrors();
+    $this->actingAs($customer['user'])->get(route('billing.show'))->assertInertia(fn (Assert $p) => $p->where('assignedCoupons.0.code', 'FREE-PASS')->where('assignedCoupons.0.days', 90));
+    $this->actingAs($other['user'])->get(route('billing.show'))->assertInertia(fn (Assert $p) => $p->where('assignedCoupons', []));
+    previewCoupon($customer, 'free-pass')->assertOk()->assertJsonPath('free_days', 90)->assertJsonPath('amount_minor', 0);
+    $this->actingAs($staff)->withSession(couponStaffSession())->post($route, [...$grant, 'action' => 'revoke'])->assertSessionHasNoErrors();
+    redeemFreeCoupon($customer, 'FREE-PASS')->assertSessionHasErrors('coupon_code');
+    $this->actingAs($staff)->withSession(couponStaffSession())->post($route, $grant)->assertSessionHasNoErrors();
+    redeemFreeCoupon($other, 'FREE-PASS')->assertSessionHasErrors('coupon_code');
+    $customer['plan'] = SubscriptionPlan::factory()->create(['interval' => SubscriptionInterval::Annual, 'is_active' => true]);
+    redeemFreeCoupon($customer, 'FREE-PASS')->assertRedirect(route('billing.show'))->assertSessionHasNoErrors();
+    $this->actingAs($customer['user'])->get(route('billing.show'))->assertInertia(fn (Assert $p) => $p->where('assignedCoupons', []));
+    $subscription = WorkspaceSubscription::sole();
+    expect($subscription->current_period_ends_at->equalTo(now()->addDays(90)))->toBeTrue()
+        ->and(SubscriptionCharge::sole()->amount_minor)->toBe(0)->and(Payment::count())->toBe(0);
+    redeemFreeCoupon($customer, 'FREE-PASS')->assertSessionHasErrors('coupon_code');
+    $this->actingAs($staff)->withSession(couponStaffSession())->post($route, [...$grant, 'action' => 'revoke'])->assertSessionHasErrors('company');
+    $this->actingAs($staff)->withSession(couponStaffSession())->get(route('support.coupons.index'))->assertInertia(fn (Assert $p) => $p->where('coupons.0.companies.0.used', true));
+    Http::assertNothingSent();
 });

@@ -31,7 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $software_key_fingerprint
  * @property string|null $taxpayer_key_reference
  * @property string|null $taxpayer_key_fingerprint
- * @property array<string, string>|null $device_signing
+ * @property array<string, mixed>|null $device_signing
  * @property AgtConnectionStatus $status
  * @property CarbonImmutable|null $configured_at
  * @property CarbonImmutable|null $verified_at
@@ -82,6 +82,25 @@ class AgtConnection extends Model
     public function getRouteKeyName(): string
     {
         return 'public_id';
+    }
+
+    /** @return array<string,string>|null */
+    public function deviceAuthorization(int $year): ?array
+    {
+        $binding = $this->device_signing;
+        if (! $binding) {
+            return null;
+        }
+        $extra = $binding['additional'][$year] ?? null;
+        unset($binding['additional']);
+        if ($binding['year'] === (string) $year) {
+            return $binding;
+        }
+        if (! is_array($extra) || ($extra['year'] ?? null) !== (string) $year) {
+            return null;
+        }
+
+        return array_replace($binding, array_intersect_key($extra, array_flip(['year', 'series', 'binding', 'request', 'response', 'challenge', 'proof'])));
     }
 
     public function hasBasicCredentials(): bool

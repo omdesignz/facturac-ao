@@ -357,6 +357,7 @@ export interface DeviceReview {
     request?: string;
     listing_input?: string;
     resume?: string | null;
+    migration?: boolean;
     series?: string;
     revision?: number;
     draft?: string;

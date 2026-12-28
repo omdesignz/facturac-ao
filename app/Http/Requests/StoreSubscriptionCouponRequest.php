@@ -19,6 +19,12 @@ class StoreSubscriptionCouponRequest extends FormRequest
     /** The most uses a single code may allow. */
     public const MAXIMUM_REDEMPTIONS = 100_000;
 
+    private function dayLimit(): int
+    {
+        return $this->input('discount_type') === SubscriptionCouponDiscountType::AssignedDays->value
+            ? SubscriptionCoupon::MAX_ASSIGNED_DAYS : SubscriptionCoupon::maximumFreeDays();
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->isSupportStaff() === true;
@@ -91,11 +97,11 @@ class StoreSubscriptionCouponRequest extends FormRequest
                 },
             ],
             'free_days' => [
-                'exclude_unless:discount_type,'.SubscriptionCouponDiscountType::FreeDays->value,
+                'exclude_unless:discount_type,free_days,assigned_days',
                 'required',
                 'integer',
                 'min:1',
-                'max:'.SubscriptionCoupon::maximumFreeDays(),
+                'max:'.$this->dayLimit(),
             ],
             'currency_code' => ['required', 'string', Rule::in((array) config('fiscal.currencies', ['AOA']))],
         ];
@@ -115,7 +121,7 @@ class StoreSubscriptionCouponRequest extends FormRequest
             'amount_off.regex' => 'Escreva o valor com até duas casas decimais.',
             'free_days.required' => 'Indique quantos dias grátis o código dá.',
             'free_days.min' => 'O código tem de dar pelo menos 1 dia grátis.',
-            'free_days.max' => 'O código pode dar até '.SubscriptionCoupon::maximumFreeDays().' dias grátis.',
+            'free_days.max' => 'O código pode dar até '.$this->dayLimit().' dias grátis.',
             'max_redemptions.min' => 'O limite tem de ser pelo menos 1.',
             'expires_on.after_or_equal' => 'A validade não pode terminar antes de hoje.',
         ];
@@ -155,7 +161,7 @@ class StoreSubscriptionCouponRequest extends FormRequest
             'amount_off_minor' => $type === SubscriptionCouponDiscountType::Fixed
                 ? StoreSubscriptionPackageRequest::minorUnits((string) $validated['amount_off'])
                 : null,
-            'free_days' => $type === SubscriptionCouponDiscountType::FreeDays ? (int) $validated['free_days'] : null,
+            'free_days' => in_array($type, [SubscriptionCouponDiscountType::FreeDays, SubscriptionCouponDiscountType::AssignedDays], true) ? (int) $validated['free_days'] : null,
             'currency_code' => (string) $validated['currency_code'],
         ];
     }

@@ -20,7 +20,7 @@ final readonly class InvoiceApproval
 
     public function assertEligible(FiscalDocument $document, FiscalSeries $series, AgtConnection $connection, bool $simulation): void
     {
-        $binding = $connection->device_signing;
+        $binding = $connection->deviceAuthorization($series->series_year);
         $today = now('Africa/Luanda');
         if (! $binding || $series->environment !== AgtEnvironment::Production->value || $document->document_type !== FiscalDocumentType::Invoice
             || $document->workspace_id !== $series->workspace_id || $document->legal_entity_id !== $series->legal_entity_id
@@ -54,7 +54,7 @@ final readonly class InvoiceApproval
             'customer' => $document->customer_name, 'customer_nif' => $document->customer_tax_identification_number,
             'gross' => $document->gross_total_minor, 'tax' => $document->tax_payable_minor, 'draft' => $document->public_id, 'revision' => $document->revision,
             'digest' => hash('sha256', $this->json->encode([$payload, $document->due_date?->toDateString(), $document->notes,
-                $series->public_id, $series->agtConnection->device_signing['binding'], $company->workspace->public_id,
+                $series->public_id, $series->agtConnection->deviceAuthorization($series->series_year)['binding'], $company->workspace->public_id,
                 $document->software_key_fingerprint, $document->taxpayer_key_fingerprint])),
             'signing_input' => $simulation ? null : $this->signer->signingInput($this->documents->signableObject($document)),
         ];
@@ -67,6 +67,6 @@ final readonly class InvoiceApproval
         $this->challenge->consume($this->review($document, $series, false), $document->legalEntity, $actor,
             $connection->device_signing['taxpayer_public'], $data);
 
-        return $this->device->document($connection,$document,$data['signature']);
+        return $this->device->document($connection, $document, $data['signature']);
     }
 }

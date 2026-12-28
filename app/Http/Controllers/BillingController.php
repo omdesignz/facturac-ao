@@ -6,12 +6,14 @@ use App\Billing\WiPay\WiPayConfiguration;
 use App\Models\EmisPaymentReference;
 use App\Models\Payment;
 use App\Models\SubscriptionCharge;
+use App\Models\SubscriptionCoupon;
 use App\Models\SubscriptionPackage;
 use App\Models\SubscriptionPlan;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\PaymentEnvironment;
 use App\PaymentStatus;
+use App\SubscriptionCouponDiscountType;
 use App\WorkspaceSubscriptionStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -20,6 +22,23 @@ use Inertia\Response;
 
 class BillingController extends Controller
 {
+    /** @return list<array{code:string,days:int}> */
+    private function assignedCoupons(Workspace $workspace): array
+    {
+        return SubscriptionCoupon::query()
+            ->join('subscription_coupon_assignments as a', 'a.subscription_coupon_id', '=', 'subscription_coupons.id')
+            ->join('legal_entities as e', 'e.id', '=', 'a.legal_entity_id')
+            ->where('a.workspace_id', $workspace->id)->whereColumn('e.workspace_id', 'a.workspace_id')
+            ->where('subscription_coupons.is_active', true)->where('discount_type', SubscriptionCouponDiscountType::AssignedDays)
+            ->whereDoesntHave('redemptions', fn ($query) => $query->where('workspace_id', $workspace->id))
+            ->select(['subscription_coupons.*', 'a.identity_hash', 'e.tax_identification_number'])
+            ->withCount('heldRedemptions')->get()
+            ->filter(fn (SubscriptionCoupon $coupon): bool => ! $coupon->hasExpired()
+                && ($coupon->max_redemptions === null || $coupon->held_redemptions_count < $coupon->max_redemptions)
+                && hash_equals($coupon->identity_hash, hash('sha256', (string) $coupon->tax_identification_number)))
+            ->map(fn (SubscriptionCoupon $coupon): array => ['code' => $coupon->code, 'days' => $coupon->grantedFreeDays()])->values()->all();
+    }
+
     public function __invoke(Request $request, WiPayConfiguration $configuration): Response
     {
         $workspace = $request->attributes->get('currentWorkspace');
@@ -49,7 +68,10 @@ class BillingController extends Controller
         $periodExpired = $subscription?->status === WorkspaceSubscriptionStatus::Active
             && ($subscription->current_period_ends_at === null || ! $subscription->current_period_ends_at->isFuture());
 
+        $canManage = $request->user()?->can('update', $workspace) === true;
+
         return Inertia::render('Billing/Show', [
+            'assignedCoupons' => $canManage ? $this->assignedCoupons($workspace) : [],
             'plans' => SubscriptionPlan::query()
                 ->where('is_active', true)
                 ->orderBy('sort_order')
@@ -97,7 +119,7 @@ class BillingController extends Controller
                 'production_enabled' => (bool) config('billing.wipay.production_enabled'),
                 'maximum_amount_minor' => (int) config('billing.wipay.maximum_amount_minor'),
             ],
-            'canManage' => $request->user()?->can('update', $workspace) === true,
+            'canManage' => $canManage,
         ]);
     }
 

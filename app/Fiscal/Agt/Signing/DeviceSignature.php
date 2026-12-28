@@ -21,7 +21,7 @@ final readonly class DeviceSignature
      */
     public function document(AgtConnection $connection, FiscalDocument $document, string $signature): string
     {
-        $binding = $connection->device_signing;
+        $binding = $connection->deviceAuthorization((int) $document->document_date->format('Y'));
         if ($connection->environment !== AgtEnvironment::Production || $connection->status !== AgtConnectionStatus::Verified
             || $connection->verified_at === null || $binding === null
             || $connection->workspace_id !== $document->workspace_id || $connection->legal_entity_id !== $document->legal_entity_id

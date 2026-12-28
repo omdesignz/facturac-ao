@@ -164,6 +164,7 @@ const props = defineProps<{
     charges: SubscriptionCharge[];
     gateway: Gateway;
     canManage: boolean;
+    assignedCoupons?: { code: string; days: number }[];
 }>();
 
 const page = usePage();
@@ -223,6 +224,12 @@ function resetCoupon(): void {
     checkoutForm.clearErrors('coupon_code');
 }
 
+function useAssignedCoupon(code: string) {
+    couponOpen.value = true;
+    couponText.value = code;
+    void applyCoupon();
+}
+
 async function applyCoupon(): Promise<void> {
     if (selectedPlan.value === null || couponRequest.processing) {
         return;
@@ -278,11 +285,7 @@ const mfaEnabled = computed(
     () => page.props.auth.user?.two_factor_enabled === true,
 );
 const canStartCheckout = computed(
-    () =>
-        props.canManage &&
-        mfaEnabled.value &&
-        props.gateway.available &&
-        props.activePayment === null,
+    () => props.canManage && mfaEnabled.value && props.activePayment === null,
 );
 
 /**
@@ -482,6 +485,7 @@ function openCheckout(plan: SubscriptionPlan): void {
     checkoutForm.plan_public_id = plan.public_id;
     resetCoupon();
     selectedPlan.value = plan;
+    couponOpen.value = !props.gateway.available;
 }
 
 function closeCheckout(): void {
@@ -491,7 +495,12 @@ function closeCheckout(): void {
 }
 
 function submitCheckout(): void {
-    if (selectedPlan.value === null) {
+    if (
+        selectedPlan.value === null ||
+        !canStartCheckout.value ||
+        couponRequest.processing ||
+        (!props.gateway.available && freeDays.value <= 0)
+    ) {
         return;
     }
 
@@ -526,19 +535,30 @@ function submitCheckout(): void {
                 <PageHeader
                     eyebrow="Configuração"
                     title="Plano e cobrança"
-                    description="Escolha o plano e pague na página segura da WiPay. O plano fica activo quando o pagamento é confirmado."
+                    :description="
+                        gateway.available
+                            ? 'Escolha o plano e pague na página segura da WiPay. O plano fica activo quando o pagamento é confirmado.'
+                            : 'Escolha o plano e aplique o seu código de dias grátis para activar a assinatura sem pagamento.'
+                    "
                 >
                     <template #meta>
                         <StatusBadge
+                            v-if="gateway.available"
                             label="Pagamento seguro com WiPay"
                             tone="info"
                         />
-                        <StatusBadge :label="gateway.method" tone="neutral" />
+                        <StatusBadge
+                            v-if="gateway.available"
+                            :label="gateway.method"
+                            tone="neutral"
+                        />
                     </template>
                 </PageHeader>
 
                 <section
-                    v-if="gateway.environment === 'sandbox'"
+                    v-if="
+                        gateway.available && gateway.environment === 'sandbox'
+                    "
                     class="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-600/15 dark:bg-amber-400/10 dark:ring-amber-400/20"
                     aria-labelledby="simulation-heading"
                 >
@@ -577,9 +597,8 @@ function submitCheckout(): void {
                         Pagamentos temporariamente indisponíveis
                     </h2>
                     <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                        A ligação com o operador ainda não está pronta. Pode
-                        consultar o plano e o histórico; não efectue
-                        transferências manuais.
+                        Para activar um plano com dias grátis, escolha o plano e
+                        aplique o código de desconto. Não é necessário pagar.
                     </p>
                 </section>
 
@@ -1579,7 +1598,9 @@ function submitCheckout(): void {
                                     {{
                                         freeDays > 0
                                             ? 'Activar tempo grátis'
-                                            : 'Continuar para a WiPay'
+                                            : gateway.available
+                                              ? 'Continuar para a WiPay'
+                                              : 'Activar com código de desconto'
                                     }}
                                 </DialogTitle>
                                 <p
@@ -1588,6 +1609,9 @@ function submitCheckout(): void {
                                     <template v-if="freeDays > 0"
                                         >Confirme antes de activar sem pagamento
                                         o plano</template
+                                    ><template v-else-if="!gateway.available"
+                                        >Aplique um código de dias grátis para o
+                                        plano </template
                                     ><template v-else
                                         >Confirme os dados antes de criar uma
                                         instrução de pagamento para o
@@ -1707,6 +1731,30 @@ function submitCheckout(): void {
                                     </div>
                                 </dl>
 
+                                <div
+                                    v-if="
+                                        assignedCoupons?.length &&
+                                        !appliedCoupon
+                                    "
+                                    class="mt-4 space-y-2"
+                                >
+                                    <p class="text-sm font-semibold">
+                                        Disponível para a sua empresa
+                                    </p>
+                                    <AppButton
+                                        v-for="coupon in assignedCoupons"
+                                        :key="coupon.code"
+                                        class="w-full"
+                                        :disabled="
+                                            couponRequest.processing ||
+                                            checkoutForm.processing
+                                        "
+                                        @click="useAssignedCoupon(coupon.code)"
+                                        >Aplicar {{ coupon.code }} ·
+                                        {{ daysLabel(coupon.days) }}
+                                        grátis</AppButton
+                                    >
+                                </div>
                                 <div class="mt-4">
                                     <button
                                         v-if="!couponOpen && !appliedCoupon"
@@ -1821,7 +1869,7 @@ function submitCheckout(): void {
                                 </div>
 
                                 <FormField
-                                    v-if="freeDays === 0"
+                                    v-if="gateway.available && freeDays === 0"
                                     class="mt-5"
                                     for="payment-customer-phone"
                                     label="Telemóvel do pagador"
@@ -1885,11 +1933,10 @@ function submitCheckout(): void {
                                     O plano fica activo já, sem pagamento,
                                     durante {{ daysLabel(freeDays) }}. Se já tem
                                     este plano activo, os dias somam-se ao
-                                    período actual. Para continuar depois,
-                                    renove aqui com a WiPay.
+                                    período actual.
                                 </div>
                                 <div
-                                    v-else
+                                    v-else-if="gateway.available"
                                     class="mt-5 flex gap-3 rounded-xl bg-amber-50 p-3 text-xs/5 text-amber-800 ring-1 ring-amber-600/15 dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-400/20"
                                 >
                                     <CircleAlert
@@ -1925,7 +1972,11 @@ function submitCheckout(): void {
                                     </AppButton>
                                     <AppButton
                                         variant="gold"
-                                        :disabled="checkoutForm.processing"
+                                        :disabled="
+                                            checkoutForm.processing ||
+                                            (!gateway.available &&
+                                                freeDays <= 0)
+                                        "
                                         @click="submitCheckout"
                                         class="w-full"
                                     >
@@ -1947,7 +1998,9 @@ function submitCheckout(): void {
                                         {{
                                             freeDays > 0
                                                 ? `Activar ${daysLabel(freeDays)} grátis`
-                                                : 'Continuar para a WiPay'
+                                                : gateway.available
+                                                  ? 'Continuar para a WiPay'
+                                                  : 'Aplique um código de dias grátis'
                                         }}
                                     </AppButton>
                                 </div>

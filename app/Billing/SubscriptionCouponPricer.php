@@ -7,6 +7,7 @@ use App\Exceptions\BillingActionRefused;
 use App\Models\SubscriptionCoupon;
 use App\Models\SubscriptionPlan;
 use App\Models\Workspace;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Decides whether a discount code applies to a plan for a workspace, and what
@@ -28,6 +29,18 @@ final class SubscriptionCouponPricer
 
         if ($coupon === null || ! $coupon->is_active) {
             throw BillingActionRefused::because('Este código não existe ou já não está disponível.');
+        }
+
+        if ($coupon->requiresAssignment()) {
+            $assignment = DB::table('subscription_coupon_assignments as a')
+                ->join('legal_entities as e', 'e.id', '=', 'a.legal_entity_id')
+                ->whereColumn('e.workspace_id', 'a.workspace_id')
+                ->where('a.subscription_coupon_id', $coupon->id)->where('a.workspace_id', $workspace->id)
+                ->when($lockForUpdate, fn ($query) => $query->lockForUpdate())
+                ->first(['e.tax_identification_number', 'a.identity_hash']);
+            if (! $assignment || ! hash_equals($assignment->identity_hash, hash('sha256', (string) $assignment->tax_identification_number))) {
+                throw BillingActionRefused::because('Este código não está atribuído à sua empresa.');
+            }
         }
 
         if ($coupon->hasExpired()) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, useHttp } from '@inertiajs/vue3';
 import { LoaderCircle, Pencil, Plus, TicketPercent, Trash2 } from '@lucide/vue';
 import { computed, nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
@@ -18,6 +18,7 @@ import { confirmAction } from '@/lib/confirm';
 import { formatMinor, minorToInputText, parseAmount } from '@/lib/packages';
 import { buttonGold, currencyLabel, wellSection } from '@/lib/pos-ui';
 import {
+    assignment,
     destroy as destroyCoupon,
     store as storeCoupon,
     update as updateCoupon,
@@ -28,7 +29,8 @@ interface CouponRow {
     public_id: string;
     code: string;
     description: string | null;
-    discount_type: 'percentage' | 'fixed' | 'free_days';
+    discount_type: 'percentage' | 'fixed' | 'free_days' | 'assigned_days';
+    companies: { id: string; name: string; suffix: string; used: boolean }[];
     percent_off: number | null;
     amount_off_minor: number | null;
     free_days: number | null;
@@ -48,7 +50,84 @@ const props = defineProps<{
     currencies: string[];
     /** The most free days one code may give, set in the billing config. */
     maxFreeDays: number;
+    maxAssignedDays: number;
 }>();
+
+const managing = ref('');
+const selected = computed(() =>
+    props.coupons.find((row) => row.public_id === managing.value),
+);
+const lookup = useHttp<
+    { action: string; nif: string },
+    { id: string; name: string }
+>({ action: 'lookup', nif: '' });
+const change = useForm({ action: '', company: '', nif: '' });
+const match = ref<{ id: string; name: string; nif: string } | null>(null);
+const assignmentError = ref('');
+function manage(id: string) {
+    lookup.cancel();
+    lookup.clearErrors();
+    lookup.nif = '';
+    change.clearErrors();
+    match.value = null;
+    assignmentError.value = '';
+    managing.value = id;
+}
+async function findCompany() {
+    const id = managing.value;
+    const nif = lookup.nif.trim().toUpperCase();
+    match.value = null;
+    assignmentError.value = '';
+    change.clearErrors();
+    lookup.nif = nif;
+
+    try {
+        const result = await lookup.submit(assignment(id));
+
+        if (id === managing.value && result?.id && nif === lookup.nif) {
+            match.value = { ...result, nif };
+        }
+    } catch {
+        if (id === managing.value && !lookup.errors.nif) {
+            assignmentError.value =
+                'Não foi possível consultar a empresa. Verifique a sua sessão.';
+        }
+    }
+}
+async function setCompany(
+    action: 'assign' | 'revoke',
+    company: { id: string; name: string },
+) {
+    const coupon = selected.value;
+
+    if (!coupon || change.processing) {
+        return;
+    }
+
+    if (
+        action === 'revoke' &&
+        !(await confirmAction({
+            title: 'Retirar o cupão?',
+            message:
+                company.name + ' deixará de poder usar ' + coupon.code + '.',
+            confirmLabel: 'Retirar cupão',
+        }))
+    ) {
+        return;
+    }
+
+    if (coupon !== selected.value) {
+        return;
+    }
+
+    change.company = company.id;
+    change.action = action;
+    change.nif = match.value?.nif ?? '';
+    change.post(assignment.url(coupon.public_id), {
+        preserveScroll: true,
+        onSuccess: () => manage(coupon.public_id),
+    });
+}
 
 const dialogOpen = ref(false);
 const editing = ref<CouponRow | null>(null);
@@ -84,7 +163,10 @@ function discountLabel(row: CouponRow): string {
         return `${row.percent_off ?? 0}%`;
     }
 
-    if (row.discount_type === 'free_days') {
+    if (
+        row.discount_type === 'free_days' ||
+        row.discount_type === 'assigned_days'
+    ) {
         return daysLabel(row.free_days ?? 0);
     }
 
@@ -320,6 +402,15 @@ async function remove(row: CouponRow): Promise<void> {
                         <td class="text-right whitespace-nowrap">
                             <div class="inline-flex items-center gap-1">
                                 <AppButton
+                                    v-if="row.discount_type === 'assigned_days'"
+                                    size="sm"
+                                    variant="ink"
+                                    @click="manage(row.public_id)"
+                                    >Empresas ({{
+                                        row.companies.length
+                                    }})</AppButton
+                                >
+                                <AppButton
                                     variant="outline"
                                     size="sm"
                                     @click="openEdit(row)"
@@ -350,6 +441,109 @@ async function remove(row: CouponRow): Promise<void> {
             </div>
         </div>
 
+        <RecordDialog
+            :open="!!selected"
+            :title="selected?.code ?? 'Empresas'"
+            eyebrow="Empresas autorizadas"
+            @close="manage('')"
+        >
+            <section v-if="selected" class="mt-4 space-y-4 text-sm">
+                <p>
+                    {{ daysLabel(selected.free_days ?? 0) }} em qualquer plano.
+                    Cada empresa pode usar o código uma vez em Assinatura. A
+                    atribuição não activa o plano nem envia mensagens.
+                </p>
+                <form
+                    v-if="selected.is_active && !selected.is_expired"
+                    class="space-y-2"
+                    @submit.prevent="findCompany"
+                >
+                    <label class="block font-medium" for="client-nif"
+                        >NIF da empresa</label
+                    >
+                    <div class="flex gap-2">
+                        <input
+                            id="client-nif"
+                            v-model="lookup.nif"
+                            class="form-input min-w-0 flex-1"
+                            autocomplete="off"
+                            maxlength="32"
+                            required
+                            :disabled="lookup.processing || change.processing"
+                            @input="match = null"
+                        />
+                        <AppButton
+                            type="submit"
+                            :disabled="lookup.processing || change.processing"
+                            >{{
+                                lookup.processing ? 'A procurar…' : 'Procurar'
+                            }}</AppButton
+                        >
+                    </div>
+                </form>
+                <p v-else>
+                    Active o código e confirme a validade para atribuir a outras
+                    empresas.
+                </p>
+                <div
+                    v-if="match"
+                    class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
+                >
+                    <strong>{{ match.name }}</strong>
+                    <AppButton
+                        variant="ink"
+                        :disabled="change.processing"
+                        @click="setCompany('assign', match)"
+                        >Atribuir cupão</AppButton
+                    >
+                </div>
+                <p
+                    v-if="
+                        lookup.errors.nif || assignmentError || change.hasErrors
+                    "
+                    role="alert"
+                    class="text-red-700 dark:text-red-300"
+                >
+                    {{
+                        lookup.errors.nif ||
+                        assignmentError ||
+                        Object.values(change.errors)[0]
+                    }}
+                </p>
+                <p
+                    v-if="!selected.companies.length"
+                    class="text-[var(--ui-ink-2)]"
+                >
+                    Ainda não há empresas autorizadas. O código por si só não dá
+                    acesso.
+                </p>
+                <ul v-else class="divide-y divide-[var(--ui-line)]">
+                    <li
+                        v-for="company in selected.companies"
+                        :key="company.id"
+                        class="flex flex-wrap items-center justify-between gap-2 py-3"
+                    >
+                        <span
+                            >{{ company.name }} · NIF …{{
+                                company.suffix
+                            }}</span
+                        >
+                        <StatusBadge
+                            v-if="company.used"
+                            label="Utilizado"
+                            tone="success"
+                        />
+                        <AppButton
+                            v-else
+                            size="sm"
+                            :disabled="change.processing"
+                            @click="setCompany('revoke', company)"
+                            >Retirar cupão</AppButton
+                        >
+                    </li>
+                </ul>
+            </section>
+        </RecordDialog>
         <RecordDialog
             eyebrow="Códigos de desconto"
             :open="dialogOpen"
@@ -452,7 +646,10 @@ async function remove(row: CouponRow): Promise<void> {
                     </FormField>
 
                     <FormField
-                        v-else-if="form.discount_type === 'free_days'"
+                        v-else-if="
+                            form.discount_type === 'free_days' ||
+                            form.discount_type === 'assigned_days'
+                        "
                         for="coupon-free-days"
                         label="Dias grátis"
                         :error="form.errors.free_days"
@@ -480,8 +677,17 @@ async function remove(row: CouponRow): Promise<void> {
                             <span class="field-adornment-end">dias</span>
                         </div>
                         <p id="coupon-free-days-hint" class="field-hint">
-                            Até {{ maxFreeDays }} dias. O plano escolhido fica
-                            activo sem pagamento.
+                            <span v-if="form.discount_type === 'assigned_days'"
+                                >Só as empresas que adicionar após criar o
+                                código poderão utilizá-lo.</span
+                            >
+                            Até
+                            {{
+                                form.discount_type === 'assigned_days'
+                                    ? maxAssignedDays
+                                    : maxFreeDays
+                            }}
+                            dias. O plano escolhido fica activo sem pagamento.
                         </p>
                     </FormField>
 

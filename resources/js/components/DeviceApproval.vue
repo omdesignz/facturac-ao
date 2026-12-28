@@ -19,6 +19,7 @@ import { create as createInvoice } from '@/routes/invoices';
 
 interface Result {
     issued?: boolean;
+    live?: boolean;
     redirect?: string;
     simulation?: boolean;
     series?: string;
@@ -38,6 +39,12 @@ const account = computed(() => ({
     company: String(props.context.company),
 }));
 const stored = shallowRef<SavedKey>();
+const migrating = ref(false);
+const context = computed(() =>
+    props.purpose === 'series' && migrating.value
+        ? { ...props.context, migration: 1 }
+        : props.context,
+);
 let manual = false;
 let operation: AbortController | undefined;
 const emit = defineEmits<{ complete: []; forget: [] }>();
@@ -160,7 +167,7 @@ async function start() {
     busy.value = true;
     error.value = '';
     review.value = null;
-    reviewContext = { ...props.context };
+    reviewContext = { ...context.value };
     const pw = password.value?.value;
     clearFields();
 
@@ -199,7 +206,10 @@ async function start() {
             (data.purpose === 'issue' &&
                 (data.draft !== reviewContext.draft ||
                     data.revision !== reviewContext.revision)) ||
-            (data.purpose === 'series' && data.year !== reviewContext.year)
+            (data.purpose === 'series' &&
+                (data.year !== reviewContext.year ||
+                    Boolean(data.migration) !==
+                        Boolean(reviewContext.migration)))
         ) {
             throw new Error();
         }
@@ -265,7 +275,7 @@ async function confirm() {
         if (
             current !== attempt ||
             operation.signal.aborted ||
-            JSON.stringify(reviewContext) !== JSON.stringify(props.context)
+            JSON.stringify(reviewContext) !== JSON.stringify(context.value)
         ) {
             throw new Error();
         }
@@ -284,7 +294,7 @@ async function confirm() {
         if (
             current !== attempt ||
             operation.signal.aborted ||
-            JSON.stringify(reviewContext) !== JSON.stringify(props.context)
+            JSON.stringify(reviewContext) !== JSON.stringify(context.value)
         ) {
             throw new Error();
         }
@@ -354,6 +364,20 @@ defineExpose({ start });
 
 <template>
     <div>
+        <label
+            v-if="purpose === 'series'"
+            class="mb-3 flex items-start gap-2 text-sm/6"
+        >
+            <input
+                v-model="migrating"
+                type="checkbox"
+                class="mt-1 size-4 rounded focus-ring"
+                :disabled="visible"
+            />
+            Já emiti facturas nesse ano noutro programa e quero uma série nova
+            na Facturac. A série anterior e as suas facturas ficam no programa
+            de origem.
+        </label>
         <AppButton
             v-if="!embedded"
             :variant="purpose === 'series' ? 'ink' : 'outline'"
@@ -398,7 +422,7 @@ defineExpose({ start });
                     </p>
                     <div class="flex flex-wrap gap-2">
                         <AppButton
-                            v-if="result.series"
+                            v-if="result.series && result.live"
                             variant="ink"
                             :href="createInvoice.url()"
                             >Preparar factura</AppButton
@@ -415,6 +439,11 @@ defineExpose({ start });
                             <p class="mt-3 font-semibold">
                                 Factura · FT · {{ review.year }} ·
                                 {{ review.office }}
+                            </p>
+                            <p v-if="review.migration" class="mt-2 font-medium">
+                                Mudança de programa. A nova série terá numeração
+                                própria. As facturas anteriores não serão
+                                importadas.
                             </p>
                             <p>
                                 {{

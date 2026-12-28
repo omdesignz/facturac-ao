@@ -123,7 +123,14 @@ interface SeriesRequestOptions {
 
 const props = defineProps<{
     deviceStorage?: VerifiedStorage | null;
-    deviceApproval: { company: string; series: string; live: boolean } | null;
+    deviceApproval: {
+        company: string;
+        series: string;
+        live: boolean;
+        currentYear: number;
+        years: number[];
+        otherSeries: { code: string; year: number }[];
+    } | null;
     productionSigning: {
         series: string;
         year: number;
@@ -322,6 +329,61 @@ function formatDate(value: string | null): string {
                             </dd>
                         </div>
                     </dl>
+                    <template v-if="deviceApproval">
+                        <p
+                            v-if="
+                                productionSigning.year >
+                                deviceApproval.currentYear
+                            "
+                            class="mt-3 text-sm"
+                        >
+                            Emissão a partir de 1 de Janeiro de
+                            {{ productionSigning.year }} (hora de Luanda).
+                        </p>
+                        <p
+                            v-for="item in deviceApproval.otherSeries"
+                            :key="item.code"
+                            class="mt-3 text-sm"
+                        >
+                            <strong>{{ item.year }} · {{ item.code }}</strong>
+                            {{
+                                item.year > deviceApproval.currentYear
+                                    ? ' · Emissão a partir de 1 de Janeiro de ' +
+                                      item.year +
+                                      ' (hora de Luanda)'
+                                    : ' · Ano encerrado para emissão'
+                            }}
+                        </p>
+                        <div
+                            v-for="year in deviceApproval.years"
+                            :key="year"
+                            class="mt-4 rounded-xl border border-[var(--ui-line)] p-4"
+                        >
+                            <h3 class="font-semibold">
+                                Pedir série FT para {{ year }}
+                            </h3>
+                            <p class="my-2 text-sm/6">
+                                {{
+                                    year === deviceApproval.currentYear
+                                        ? 'Ano actual. Pode emitir até 31 de Dezembro de ' +
+                                          year +
+                                          '.'
+                                        : 'Pode preparar agora e emitir a partir de 1 de Janeiro de ' +
+                                          year +
+                                          '.'
+                                }}
+                                A aprovação do representante é obrigatória. O
+                                pedido não emite facturas.
+                            </p>
+                            <DeviceApproval
+                                purpose="series"
+                                :context="{
+                                    company: deviceApproval.company,
+                                    year,
+                                }"
+                            />
+                        </div>
+                    </template>
                     <DeviceKeyManager
                         v-if="deviceStorage"
                         :key="deviceStorage.company + deviceStorage.account"

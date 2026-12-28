@@ -19,6 +19,7 @@ use App\Models\AgtSubmission;
 use App\Models\User;
 use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\MultipleRecordsFoundException;
 use Illuminate\Database\RecordsNotFoundException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -53,9 +54,9 @@ class DeviceApprovalController extends Controller
             } elseif ($purpose === 'series') {
                 if ($approved) {
                     $series = $activation->execute($company, $actor, (int) $data['year'], $data);
-                    $result = ['series' => $series->series_code, 'year' => $series->series_year, 'next' => $series->next_number];
+                    $result = ['series' => $series->series_code, 'year' => $series->series_year, 'live' => $series->series_year === now('Africa/Luanda')->year, 'next' => $series->next_number];
                 } else {
-                    $review = $activation->review($company, $actor, (int) $data['year']);
+                    $review = $activation->review($company, $actor, (int) $data['year'], isset($data['migration']));
                 }
             } elseif ($purpose === 'simulation') {
                 $series = $company->fiscalSeries()->where('workspace_id', $company->workspace_id)->where('environment', 'production')->where('public_id', $data['series'])->firstOrFail();
@@ -99,7 +100,7 @@ class DeviceApprovalController extends Controller
             throw ValidationException::withMessages(['approval' => $e->getMessage()]);
         } catch (SigningKeyUnavailable) {
             throw ValidationException::withMessages(['approval' => 'A assinatura não corresponde à empresa ou ao pedido. Confira a chave.']);
-        } catch (DomainException|ConnectionException|RecordsNotFoundException|\Illuminate\Database\MultipleRecordsFoundException|\JsonException $e) {
+        } catch (DomainException|ConnectionException|RecordsNotFoundException|MultipleRecordsFoundException|\JsonException $e) {
             throw ValidationException::withMessages(['approval' => $purpose === 'series' ? 'Não foi possível confirmar a série. Consulte o estado antes de repetir ou contacte o apoio.' : 'Não foi possível confirmar os dados. Actualize a página.']);
         }
     }

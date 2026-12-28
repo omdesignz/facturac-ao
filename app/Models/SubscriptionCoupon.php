@@ -119,9 +119,16 @@ class SubscriptionCoupon extends Model
         return max(1, (int) config('billing.coupons.max_free_days', 30));
     }
 
+    public const int MAX_ASSIGNED_DAYS = 90;
+
+    public function requiresAssignment(): bool
+    {
+        return $this->discount_type === SubscriptionCouponDiscountType::AssignedDays;
+    }
+
     public function givesFreeDays(): bool
     {
-        return $this->discount_type === SubscriptionCouponDiscountType::FreeDays;
+        return $this->requiresAssignment() || $this->discount_type === SubscriptionCouponDiscountType::FreeDays;
     }
 
     /**
@@ -130,7 +137,7 @@ class SubscriptionCoupon extends Model
      */
     public function grantedFreeDays(): int
     {
-        return $this->givesFreeDays() ? max(0, min((int) $this->free_days, self::maximumFreeDays())) : 0;
+        return $this->givesFreeDays() ? max(0, min((int) $this->free_days, $this->requiresAssignment() ? self::MAX_ASSIGNED_DAYS : self::maximumFreeDays())) : 0;
     }
 
     /**
@@ -143,7 +150,7 @@ class SubscriptionCoupon extends Model
         $discount = match ($this->discount_type) {
             SubscriptionCouponDiscountType::Percentage => intdiv($amountMinor * (int) $this->percent_off, 100),
             SubscriptionCouponDiscountType::Fixed => (int) $this->amount_off_minor,
-            SubscriptionCouponDiscountType::FreeDays => $amountMinor,
+            SubscriptionCouponDiscountType::FreeDays, SubscriptionCouponDiscountType::AssignedDays => $amountMinor,
         };
 
         return max(0, min($discount, $amountMinor));

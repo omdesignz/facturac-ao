@@ -13,6 +13,7 @@ use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
 use App\FiscalDocumentType;
+use App\FiscalSeriesStatus;
 use App\Http\Requests\UpdateAgtConnectionRequest;
 use App\Models\AgtConnection;
 use App\Models\AgtConnectionCheck;
@@ -75,14 +76,22 @@ class AgtConnectionController extends Controller
                 ->where('status', AgtConnectionStatus::Verified)->whereNotNull('device_signing')->whereNotNull('verified_at')
                 ->first(['id', 'verified_at', 'establishment_number', 'taxpayer_key_fingerprint'])
             : null;
-        $deviceSeries = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
+        $currentYear = now('Africa/Luanda')->year;
+        $authorizations = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
             ->where('environment', AgtEnvironment::Production)->where('document_type', FiscalDocumentType::Invoice)
-            ->first(['public_id', 'series_code', 'series_year', 'next_number']);
+            ->orderByDesc('series_year')->get(['public_id', 'series_code', 'series_year', 'next_number', 'status', 'last_authorized_number']) ?? collect();
+        $deviceSeries = $authorizations->firstWhere('series_year', $currentYear) ?? $authorizations->first();
+        $enabled = $production && $deviceSeries && DeviceProducer::enabled();
+        $eligibleYears = $enabled ? array_values(array_diff($seriesYearWindow->allowedYears(now()), $authorizations->pluck('series_year')->all())) : [];
 
         return Inertia::render('Agt/Connection/Show', [
             'deviceStorage' => $production && $deviceSeries && ($settings = DevicePasskey::settings($user, $legalEntity))
                 ? [...$settings, 'fingerprint' => $production->taxpayer_key_fingerprint, 'nif' => $legalEntity->tax_identification_number] : null,
-            'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id, 'live' => DeviceProducer::enabled() && $deviceSeries->series_year === now('Africa/Luanda')->year] : null,
+            'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id,
+                'currentYear' => $currentYear, 'years' => $eligibleYears,
+                'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'year' => $item->series_year])->values(),
+                'live' => $enabled && $deviceSeries->series_year === $currentYear && in_array($deviceSeries->status, [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse], true)
+                    && $deviceSeries->next_number <= $deviceSeries->last_authorized_number] : null,
             'productionSigning' => $production && $deviceSeries ? [
                 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,
                 'establishment' => $production->establishment_number, 'next' => $deviceSeries->next_number,
