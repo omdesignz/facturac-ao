@@ -138,7 +138,7 @@ final readonly class DocumentIssueInput implements \JsonSerializable
             }
             $treatment = is_string($line['tax_treatment'] ?? null) ? SupportedTaxTreatment::tryFrom($line['tax_treatment']) : null;
             if ($treatment === null) {
-                $errors["$at.tax_treatment"] = 'Indique IVA_NOR_14, IVA_ISE_M00, NS_M02 ou IVA_ISE_M04.';
+                $errors["$at.tax_treatment"] = 'Indique um tratamento fiscal válido para a operação.';
             }
             if (array_key_exists('service', $line) && ! is_bool($line['service'])) {
                 $errors["$at.service"] = 'Indique true ou false.';

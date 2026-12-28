@@ -142,7 +142,7 @@ test('the composer receives real scoped company data and explicit draft guardrai
             ->where('guardrails.number_assigned', false)
             ->where('document.public_id', null)
             ->has('operationTypes', 12)
-            ->has('taxTreatments', 4));
+            ->where('taxTreatments.0.value', 'IVA_NOR_14')->where('taxTreatments.1.value', 'IVA_INT_7'));
 });
 
 test('a billing member can save a draft with server calculated totals and a trusted customer snapshot', function () {

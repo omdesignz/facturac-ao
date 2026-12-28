@@ -9,6 +9,7 @@ use App\Models\LegalEntity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -37,6 +38,9 @@ class MobileItemDetailController
             ]], Response::HTTP_FORBIDDEN);
         }
 
+        if (! SupportedTaxTreatment::from($request->validated('tax_treatment'))->matchesKind($item->type->value)) {
+            throw ValidationException::withMessages(['tax_treatment' => 'O IVA não corresponde ao tipo de artigo.']);
+        }
         $item->update($request->itemAttributes());
 
         return response()->json(['data' => $this->details($item->refresh())]);

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Analytics\DashboardQuery;
+use App\Analytics\SimplifiedVatReport;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Models\CatalogueItem;
 use App\Models\Customer;
+use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
 use App\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -21,7 +23,7 @@ class DashboardController extends Controller
     /**
      * Handle the incoming request.
      */
-    public function __invoke(Request $request, ProductionSetup $setup): Response
+    public function __invoke(Request $request, ProductionSetup $setup, SimplifiedVatReport $vat): Response
     {
         /** @var Workspace $workspace */
         $workspace = $request->attributes->get('currentWorkspace');
@@ -48,6 +50,8 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'companyReadiness' => $companyReadiness,
+            'simplifiedVat' => fn () => $legalEntity && Gate::allows('viewAny', FiscalDocument::class) ?
+                $vat->forMonth($legalEntity, $request->validate(['vat_month' => ['nullable', 'date_format:Y-m', 'after_or_equal:2000-01']])['vat_month'] ?? null) : null,
             'setupGuideUrl' => collect($progress['items'])->contains('done', false) ? config('user-guide.quick_start') : null,
             'agtReadiness' => [
                 'configured' => $agtConnection !== null,

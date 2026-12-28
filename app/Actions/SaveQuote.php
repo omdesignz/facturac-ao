@@ -6,6 +6,7 @@ use App\Billing\SubscriptionAccess;
 use App\Exceptions\BillingActionRefused;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Calculation\FiscalCalculator;
+use App\Fiscal\SupportedTaxTreatment;
 use App\Models\Customer;
 use App\Models\Establishment;
 use App\Models\LegalEntity;
@@ -62,6 +63,8 @@ class SaveQuote
                 'Este orçamento já foi enviado e não pode ser alterado.',
             );
         }
+
+        SupportedTaxTreatment::assertLines($legalEntity, $profile['lines'], 'tax_percentage');
 
         return DB::transaction(function () use ($legalEntity, $user, $profile, $quote): Quote {
             $establishment = Establishment::query()

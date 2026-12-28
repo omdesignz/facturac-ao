@@ -42,6 +42,7 @@ test('web prepares a fresh invoice with current customer prices and taxes withou
         'workspace_id' => $this->entity->workspace_id, 'legal_entity_id' => $this->entity->id,
         'customer_id' => $this->customer->id, 'catalogue_item_id' => $this->item->id, 'unit_price_minor' => 7500,
     ]);
+    $this->entity->update(['tax_regime' => 'exclusion']);
     $this->item->update(['tax_type' => 'IVA', 'tax_code' => 'ISE', 'tax_percentage' => '0', 'tax_exemption_code' => 'M04']);
     $before = $this->source->fresh()->getAttributes();
     $number = $this->company['series']->next_number;

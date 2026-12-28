@@ -195,6 +195,9 @@ it('refuses a code the person typed when it is already taken', function (): void
 
 it('creates a service through the service command with its tax treatment', function (string $treatment, string $type, ?string $code, ?string $exemption): void {
     $company = creationCompany();
+    if ($exemption === 'M04') {
+        $company['legalEntity']->update(['tax_regime' => 'exclusion']);
+    }
 
     $this->withToken($company['token'])->postJson(route('mobile.v1.items.store'), newItem([
         'name' => 'Mão de obra',

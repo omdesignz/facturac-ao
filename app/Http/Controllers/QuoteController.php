@@ -259,7 +259,7 @@ class QuoteController extends Controller
                     'tax_percentage' => $item->tax_percentage,
                     'tax_exemption_code' => $item->tax_exemption_code,
                 ])->all()),
-            'taxTreatments' => SupportedTaxTreatment::options(),
+            'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'currencyCode' => $legalEntity->currency_code,
         ]);
     }

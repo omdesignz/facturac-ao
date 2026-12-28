@@ -92,3 +92,12 @@ test('unavailable customers and readers cannot save a schedule', function () {
     $this->postJson($this->createUrl, $this->newProfile)->assertForbidden();
     $this->assertDatabaseCount('recurring_invoices', 0);
 });
+
+test('mobile recurring schedules reject VAT from another regime before saving', function (): void {
+    $this->company['legalEntity']->update(['tax_regime' => 'simplified']);
+    $this->postJson($this->createUrl, $this->newProfile)->assertUnprocessable()->assertJsonValidationErrors('lines.0.tax_percentage');
+    $profile = $this->newProfile;
+    $profile['client_key'] = (string) Str::uuid();
+    $profile['lines'][0] = [...$profile['lines'][0], 'tax_code' => 'ISE', 'tax_percentage' => '0', 'tax_exemption_code' => 'M00'];
+    $this->postJson($this->createUrl, $profile)->assertOk()->assertJsonPath('data.estimated_total_minor', 15000);
+});

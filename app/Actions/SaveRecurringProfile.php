@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\AgtEnvironment;
+use App\Fiscal\SupportedTaxTreatment;
 use App\Http\Requests\StoreRecurringInvoiceRequest;
 use App\Models\Customer;
 use App\Models\Establishment;
@@ -47,6 +48,7 @@ final class SaveRecurringProfile
 
         $startsOn = CarbonImmutable::parse((string) $request->validated('starts_on'));
 
+        SupportedTaxTreatment::assertLines($legalEntity, $request->lines(), 'tax_percentage');
         $profile->fill([
             'workspace_id' => $legalEntity->workspace_id,
             'legal_entity_id' => $legalEntity->id,

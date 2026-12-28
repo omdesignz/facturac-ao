@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\DataImportRowStatus;
 use App\DataImportStatus;
 use App\DataImportType;
+use App\Fiscal\SupportedTaxTreatment;
 use App\Imports\ImportValueNormalizer;
 use App\Models\CatalogueItem;
 use App\Models\Customer;
@@ -15,6 +16,7 @@ use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class CommitDataImport
 {
@@ -152,6 +154,11 @@ class CommitDataImport
     /** @param array<string, mixed> $payload */
     private function commitCatalogueItem(DataImport $dataImport, array $payload): CatalogueItem
     {
+        $tax = SupportedTaxTreatment::fromLine($payload);
+        if (! $tax?->allowed($dataImport->legalEntity) || ! $tax->matchesKind($payload['type'])) {
+            throw ValidationException::withMessages(['tax_percentage' => 'O regime ou o artigo mudou. Valide de novo o IVA antes de importar.']);
+        }
+
         return CatalogueItem::query()->updateOrCreate(
             [
                 'legal_entity_id' => $dataImport->legal_entity_id,

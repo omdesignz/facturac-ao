@@ -46,7 +46,7 @@ final readonly class MobileRecurringEditor
             'customer_search' => count($candidates) > 25,
             'frequencies' => RecurrenceFrequency::options(),
             'document_types' => array_map(fn (FiscalDocumentType $type): array => ['value' => $type->value, 'label' => $type->label()], [FiscalDocumentType::Invoice, FiscalDocumentType::InvoiceReceipt]),
-            'tax_treatments' => SupportedTaxTreatment::options(),
+            'tax_treatments' => SupportedTaxTreatment::options($entity),
             'configuration' => $available && $profile !== null ? $this->configuration($profile) : null,
         ];
     }
@@ -54,7 +54,7 @@ final readonly class MobileRecurringEditor
     public function supported(RecurringInvoice $profile): bool
     {
         foreach ($profile->lines as $line) {
-            if (($line['discount_rate_basis_points'] ?? 0) !== 0 || ($line['operation_type'] ?? 'SG') !== 'SG') {
+            if (($line['discount_rate_basis_points'] ?? 0) !== 0 || ! in_array($line['operation_type'] ?? 'SG', ['SG', SupportedTaxTreatment::fromLine($line)?->operation()], true)) {
                 return false;
             }
         }

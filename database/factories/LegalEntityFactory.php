@@ -27,7 +27,7 @@ class LegalEntityFactory extends Factory
             'legal_name' => $legalName,
             'trade_name' => fake()->boolean(70) ? $legalName : null,
             'tax_identification_number' => fake()->unique()->numerify('5#########'),
-            'tax_regime' => fake()->randomElement(TaxRegime::cases()),
+            'tax_regime' => TaxRegime::General,
             'main_cae_code' => fake()->numerify('#####'),
             'status' => LegalEntityStatus::Draft,
             'country_code' => 'AO',

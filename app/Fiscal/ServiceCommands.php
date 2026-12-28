@@ -39,6 +39,8 @@ final class ServiceCommands
         if ($input->isExternal) {
             abort_unless($entity->currency_code === 'AOA' && in_array('AOA', config('fiscal.currencies', []), true), 503);
         }
+        $tax = SupportedTaxTreatment::from($input->attributes['tax_treatment']);
+        abort_unless($tax->allowed($entity) && $tax->matchesKind('service'), 422);
         $profile = $this->tax->verified($input->attributes['tax_treatment'], $input->isExternal);
         $attributes = array_intersect_key($input->attributes, array_flip(['code', 'name', 'description', 'unit_of_measure']));
         $expected = [...$attributes, 'workspace_id' => $context->workspaceId, 'legal_entity_id' => $context->entityId,
@@ -56,7 +58,7 @@ final class ServiceCommands
         foreach ($expected as $field => $value) {
             $actual = in_array($field, ['is_active', 'tracks_stock', 'stock_scale', 'unit_price_minor'], true) ? $persisted->getAttribute($field) : $persisted->getRawOriginal($field);
             abort_unless($value === null ? $actual === null : (is_bool($value) ? $actual === $value : (string) $actual === (string) $value)
-                || ($field === 'tax_percentage' && $persisted->tax_percentage === ($value === '14' ? '14.00' : '0.00')), 503);
+                || ($field === 'tax_percentage' && $persisted->tax_percentage === ($value.'.00')), 503);
         }
         CommandAudit::record($context, 'catalogue.service.created', 'succeeded', $operationId, $item, CommandCapability::ServiceCreate);
         $item->enableLogging();

@@ -439,7 +439,7 @@ test('a credit note credits a line in the unit and at the price, discount and ta
     'another unit' => ['unit_of_measure', ['unit_of_measure' => 'kg'], 'A unidade tem de ser a do documento original: un.'],
     'another price' => ['unit_price', ['unit_price' => '900.00'], 'O preço unitário tem de ser o do documento original: 1000.'],
     'a discount' => ['discount_percentage', ['discount_percentage' => '5'], 'O desconto tem de ser o do documento original: 0%.'],
-    'an exemption' => ['tax', ['tax' => ['code' => 'ISE', 'percentage' => '0', 'exemption_code' => 'M02']], 'O imposto tem de ser o do documento original: IVA 14%.'],
+    'an exemption' => ['tax', ['tax' => ['code' => 'ISE', 'percentage' => '0', 'exemption_code' => 'M13']], 'O imposto tem de ser o do documento original: IVA 14%.'],
 ]);
 
 test('a credit note keeps the currency of the document it corrects', function () {

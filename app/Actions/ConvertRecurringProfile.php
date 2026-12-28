@@ -79,7 +79,9 @@ class ConvertRecurringProfile
     private function convert(RecurringInvoice $profile, CarbonImmutable $runOn): FiscalDocument
     {
         $customer = $profile->customer;
-        $calculation = $this->calculator->calculate($this->lineProfiles($profile), $profile->document_type);
+        $lines = $this->lineProfiles($profile);
+        SupportedTaxTreatment::assertLines($profile->legalEntity, $lines);
+        $calculation = $this->calculator->calculate($lines, $profile->document_type);
 
         $document = FiscalDocument::query()->create([
             'workspace_id' => $profile->workspace_id,

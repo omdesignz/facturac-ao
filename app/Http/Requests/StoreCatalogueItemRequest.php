@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\CatalogueItemType;
 use App\Fiscal\SupportedTaxTreatment;
 use App\Models\CatalogueItem;
+use App\Models\LegalEntity;
 use App\Models\Workspace;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -51,9 +52,9 @@ class StoreCatalogueItemRequest extends FormRequest
             // ceiling as a spreadsheet import, keep the result inside an integer.
             'unit_price' => ['required', 'string', 'regex:/\A(?:0|[1-9]\d{0,12})(?:\.\d{1,2})?\z/'],
             'tax_type' => ['required', Rule::in(['IVA', 'NS'])],
-            'tax_code' => ['nullable', Rule::in(['NOR', 'ISE'])],
+            'tax_code' => ['nullable', Rule::in(['NOR', 'ISE', 'INT', 'RED'])],
             'tax_percentage' => ['required', 'string', 'max:5', 'regex:/\A(?:0|[1-9]\d?)(?:\.\d{1,2})?\z/'],
-            'tax_exemption_code' => ['nullable', Rule::in(['M00', 'M02', 'M04'])],
+            'tax_exemption_code' => ['nullable', Rule::in(SupportedTaxTreatment::reasons())],
             'is_active' => ['required', 'boolean'],
             'tracks_stock' => ['required', 'boolean'],
             'reorder_level' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
@@ -99,15 +100,20 @@ class StoreCatalogueItemRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if (SupportedTaxTreatment::fromComponents(
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+                $entity = $this->vatCompany();
+                $tax = SupportedTaxTreatment::fromComponents(
                     $this->input('tax_type'),
                     $this->input('tax_code'),
                     $this->input('tax_percentage'),
                     $this->input('tax_exemption_code'),
-                ) === null) {
+                );
+                if (! $entity || ! $tax?->allowed($entity) || ! $tax->matchesKind($this->validatedKind())) {
                     $validator->errors()->add(
                         'tax_percentage',
-                        'Seleccione um tratamento fiscal suportado.',
+                        'Seleccione um tratamento de IVA compatível com o regime da empresa e o tipo de artigo.',
                     );
                 }
             },
@@ -116,9 +122,13 @@ class StoreCatalogueItemRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if (! $this->hasAny(['tax_percentage', 'tax_exemption_code', 'tax_code', 'tax_type']) && ($entity = $this->vatCompany())) {
+            $default = SupportedTaxTreatment::forCompany($entity);
+            $this->merge(['tax_type' => $default->taxType()->value, 'tax_code' => $default->taxCode(), 'tax_percentage' => $default->percentage(), 'tax_exemption_code' => $default->exemptionCode()]);
+        }
         $taxType = $this->normaliseCode($this->input('tax_type', 'IVA')) ?? 'IVA';
         $taxCode = $this->normaliseCode($this->input('tax_code'));
-        $taxPercentage = $this->normaliseDecimal($this->input('tax_percentage', '14'));
+        $taxPercentage = $this->normaliseDecimal($this->input('tax_percentage', ''));
         $taxExemptionCode = $this->normaliseCode($this->input('tax_exemption_code'));
         $taxTreatment = SupportedTaxTreatment::fromLegacyComponents(
             $taxType,
@@ -171,6 +181,16 @@ class StoreCatalogueItemRequest extends FormRequest
         return is_string($value)
             ? str_replace(',', '.', trim($value))
             : (string) $value;
+    }
+
+    protected function validatedKind(): ?string
+    {
+        return $this->input('type');
+    }
+
+    private function vatCompany(): ?LegalEntity
+    {
+        return $this->attributes->get('currentLegalEntity') ?? $this->attributes->get('currentWorkspace')?->legalEntities()->oldest('id')->first();
     }
 
     private function legalEntityId(): ?int

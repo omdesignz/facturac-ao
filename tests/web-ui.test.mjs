@@ -204,6 +204,8 @@ async function invoiceEditor(overrides = {}) {
                 {
                     value: 'IVA_NOR_14',
                     label: 'IVA 14%',
+                    operation: null,
+                    operations: ['TB', 'SG'],
                     type: 'IVA',
                     code: 'NOR',
                     percentage: '14',
@@ -514,6 +516,7 @@ test('appearance choices and account navigation expose named keyboard controls',
 });
 
 const dashboard = {
+    simplifiedVat: null,
     setupGuideUrl: null,
     companyReadiness: {
         configured: true,
@@ -954,4 +957,49 @@ test('finishing a successful series request always loads fresh production status
         '/agt/connection',
         { fresh: true },
     ]);
+});
+
+test('only simplified businesses see the monthly VAT estimate separately from the invoice total', async () => {
+    const report = {
+        month: '2026-11',
+        previous: '2026-10',
+        next: '2026-12',
+        count: 3,
+        received: 10000,
+        review: 0,
+        estimate: 700,
+    };
+    const html = await render(
+        'pages/Dashboard',
+        { ...dashboard, simplifiedVat: report },
+        '/dashboard',
+        375,
+    );
+    assert.match(html, /IVA · Regime Simplificado/);
+    assert.match(html, /vat_month=2026-10/);
+    assert.match(html, /7,00 Kz/);
+    assert.doesNotMatch(
+        await render('pages/Dashboard', dashboard),
+        /IVA · Regime Simplificado/,
+    );
+});
+
+test('tax selection matches the exact exemption and product type even for identical percentages', async () => {
+    const { selectedVat, vatFields, vatForKind } = await server.ssrLoadModule(
+        '/resources/js/lib/vat.ts',
+    );
+    const base = { type: 'IVA', code: 'ISE', percentage: '0' };
+    const book = { ...base, exemption_code: 'M13', operation: 'TB' };
+    const school = { ...base, exemption_code: 'M21', operation: 'SE' };
+    const taxes = [book, school];
+    assert.equal(
+        selectedVat(taxes, { ...vatFields(school), tax_percentage: '0.00' }),
+        school,
+    );
+    assert.equal(
+        selectedVat(taxes, { ...vatFields(school), tax_exemption_code: 'M00' }),
+        undefined,
+    );
+    assert.deepEqual(vatForKind(taxes, 'product'), [book]);
+    assert.deepEqual(vatForKind(taxes, 'service'), [school]);
 });

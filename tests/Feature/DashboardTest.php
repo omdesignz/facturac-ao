@@ -392,3 +392,25 @@ test('reminders are offered only to those who may prepare them', function () {
     $this->get(route('dashboard'))
         ->assertInertia(fn (Assert $page) => $page->where('canRemindCustomers', false));
 });
+
+test('simplified VAT follows production cash receipts by payment month and isolates tenants', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-28 21:15', 'Africa/Luanda'));
+    $fixture = dashboardFixture();
+    $this->actingAs($fixture['owner'])->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('simplifiedVat', null));
+    $fixture['legalEntity']->update(['tax_regime' => 'simplified']);
+    $payment = ['environment' => 'production', 'document_type' => FiscalDocumentType::InvoiceReceipt,
+        'payment_date' => '2026-11-30', 'payment_amount_minor' => 10001, 'tax_payable_minor' => 0, 'currency_code' => 'AOA'];
+    dashboardDocument($fixture, $payment);
+    dashboardDocument($fixture, [...$payment, 'document_type' => FiscalDocumentType::Receipt, 'payment_amount_minor' => 2500]);
+    dashboardDocument($fixture, [...$payment, 'payment_date' => '2026-12-01']);
+    dashboardDocument($fixture, [...$payment, 'document_type' => FiscalDocumentType::SalesTicket, 'payment_amount_minor' => null, 'gross_total_minor' => 20000]);
+    dashboardDocument($fixture, [...$payment, 'document_type' => FiscalDocumentType::Invoice]);
+    dashboardDocument($fixture, [...$payment, 'environment' => 'homologation']);
+    dashboardDocument($fixture, [...$payment, 'agt_document_status' => 'A']);
+    dashboardDocument($fixture, [...$payment, 'tax_payable_minor' => 200]);
+    dashboardDocument(dashboardFixture(), $payment);
+    $this->get(route('dashboard', ['vat_month' => '2026-11']))->assertInertia(fn (Assert $page) => $page
+        ->where('simplifiedVat.month', '2026-11')->where('simplifiedVat.count', 4)
+        ->where('simplifiedVat.received', 42502)->where('simplifiedVat.review', 10001)->where('simplifiedVat.estimate', 2275));
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('simplifiedVat.received', 10001)->where('simplifiedVat.next',null));
+});

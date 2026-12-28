@@ -26,6 +26,8 @@ import { confirmAction } from '@/lib/confirm';
 import { localIsoDate } from '@/lib/dates';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
+import { selectedVat, vatFields } from '@/lib/vat';
+import type { VatTreatment } from '@/lib/vat';
 import {
     destroy as destroyProfile,
     run as runProfiles,
@@ -69,6 +71,7 @@ interface Profile {
 }
 
 const props = defineProps<{
+    taxTreatments: VatTreatment[];
     profiles: Profile[];
     customers: SelectOption[];
     establishments: SelectOption[];
@@ -92,6 +95,14 @@ const props = defineProps<{
 const dialogOpen = ref(false);
 const editing = ref<Profile | null>(null);
 
+function setLineVat(line: ProfileLine, value: string) {
+    const tax = props.taxTreatments.find((option) => option.value === value);
+
+    if (tax) {
+        Object.assign(line, vatFields(tax));
+    }
+}
+
 function emptyLine(): ProfileLine {
     return {
         product_code: null,
@@ -99,10 +110,7 @@ function emptyLine(): ProfileLine {
         unit_of_measure: 'UN',
         quantity: '1',
         unit_price: '0.00',
-        tax_type: 'IVA',
-        tax_code: 'NOR',
-        tax_percentage: '14.00',
-        tax_exemption_code: null,
+        ...vatFields(props.taxTreatments[0]),
     };
 }
 
@@ -518,6 +526,23 @@ const dueCount = computed(
                                 @update:model-value="
                                     (value) =>
                                         applyCatalogueItem(line, String(value))
+                                "
+                            />
+                            <SelectInput
+                                class="mt-2"
+                                :aria-label="'IVA da linha ' + (index + 1)"
+                                :model-value="
+                                    selectedVat(taxTreatments, line)?.value ??
+                                    ''
+                                "
+                                :options="taxTreatments"
+                                @update:model-value="
+                                    (value) => setLineVat(line, String(value))
+                                "
+                            />
+                            <FormError
+                                :message="
+                                    form.errors[`lines.${index}.tax_percentage`]
                                 "
                             />
                             <input

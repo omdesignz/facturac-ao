@@ -4,6 +4,7 @@ namespace App\Fiscal\Documents;
 
 use App\Actions\ResolveCustomerPrices;
 use App\CatalogueItemType;
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalOperationType;
 use App\Models\CatalogueItem;
 use App\Models\Customer;
@@ -62,10 +63,14 @@ final readonly class CatalogueDocumentLines
                 ]);
             }
 
+            $tax = SupportedTaxTreatment::fromComponents($item->tax_type, $item->tax_code, $item->tax_percentage, $item->tax_exemption_code);
+            if (! $tax?->allowed($legalEntity) || ! $tax->matchesKind($item->type->value)) {
+                throw ValidationException::withMessages(["lines.{$index}.catalogue_item_public_id" => 'Reveja o IVA de '.$item->name.' no catálogo.']);
+            }
             $lines[] = [
-                'operation_type' => $item->type === CatalogueItemType::Service
+                'operation_type' => $tax->operation() ?? ($item->type === CatalogueItemType::Service
                     ? FiscalOperationType::GeneralService->value
-                    : FiscalOperationType::GoodsTransfer->value,
+                    : FiscalOperationType::GoodsTransfer->value),
                 'operation_date' => null,
                 'product_code' => $item->code,
                 'product_description' => mb_substr($item->name, 0, 200),

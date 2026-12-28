@@ -56,7 +56,7 @@ class MobileInvoiceController
             'can_create_items' => Gate::allows('create', CatalogueItem::class),
             'tax_treatments' => array_map(
                 fn (array $option): array => ['value' => $option['value'], 'label' => $option['label']],
-                SupportedTaxTreatment::options(),
+                SupportedTaxTreatment::options($legalEntity),
             ),
         ]]);
     }

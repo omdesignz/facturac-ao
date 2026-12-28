@@ -39,6 +39,11 @@ use Illuminate\Validation\ValidationException;
 
 test('service command commits complete profile and frozen replay without current defaults', function (string $token, string $price) {
     $f = serviceFixture();
+    $f['entity']->update(['tax_regime' => match ($token) {
+        'IVA_ISE_M00' => 'simplified',
+        'IVA_ISE_M04' => 'exclusion',
+        default => 'general'
+    }]);
     $input = serviceInput(['tax_treatment' => $token, 'unit_price_minor' => $price]);
     $first = app(ExternalServiceCommand::class)->execute($f['context'], $input, 'one');
     $item = CatalogueItem::firstOrFail();

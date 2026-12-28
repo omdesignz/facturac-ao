@@ -50,6 +50,11 @@ class UpdateMobileCatalogueItemRequest extends StoreCatalogueItemRequest
         ];
     }
 
+    protected function validatedKind(): ?string
+    {
+        return null;
+    }
+
     protected function prepareForValidation(): void
     {
         $profile = SupportedTaxTreatment::tryFrom((string) $this->input('tax_treatment'))?->profile();

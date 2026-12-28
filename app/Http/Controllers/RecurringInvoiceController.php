@@ -50,6 +50,7 @@ class RecurringInvoiceController extends Controller
             ->get();
 
         return Inertia::render('Recurring/Index', [
+            'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'profiles' => array_values($profiles
                 ->map(fn (RecurringInvoice $profile): array => $this->present($profile))
                 ->all()),

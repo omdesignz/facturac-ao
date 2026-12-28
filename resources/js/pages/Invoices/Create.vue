@@ -46,6 +46,8 @@ import { roundFiscalLineAmount } from '@/lib/fiscal-rounding';
 
 import { parseTypedLines } from '@/lib/typed-lines';
 import { useDraftRecovery } from '@/lib/use-draft-recovery';
+import { selectedVat } from '@/lib/vat';
+import type { VatTreatment } from '@/lib/vat';
 import { show as agtConnection } from '@/routes/agt/connection';
 import { issue, store, update } from '@/routes/invoices';
 import { security } from '@/routes/settings';
@@ -97,6 +99,7 @@ interface AdjustableDocument {
 }
 
 interface CatalogueItem {
+    type: string;
     public_id: string;
     code: string;
     name: string;
@@ -135,13 +138,6 @@ interface WithholdingTypeOption {
 interface SelectOption {
     value: string;
     label: string;
-}
-
-interface TaxTreatment extends SelectOption {
-    type: string;
-    code: string | null;
-    percentage: string;
-    exemption_code: string | null;
 }
 
 interface DocumentLine {
@@ -261,7 +257,7 @@ const props = defineProps<{
     currencies: string[];
     withholdingTypes: WithholdingTypeOption[];
     operationTypes: SelectOption[];
-    taxTreatments: TaxTreatment[];
+    taxTreatments: VatTreatment[];
     eligibleSeries: FiscalSeries[];
     document: DraftDocument;
     permissions: { issue: boolean };
@@ -508,12 +504,10 @@ function applyCatalogueItem(line: EditableLine, publicId: string): void {
     line.unit_price =
         selectedCustomer.value?.agreed_prices[item.public_id] ??
         item.unit_price;
-    line.tax_treatment =
-        props.taxTreatments.find(
-            (treatment) =>
-                treatment.percentage === item.tax_percentage &&
-                treatment.type === item.tax_type,
-        )?.value ?? line.tax_treatment;
+    const tax = selectedVat(props.taxTreatments, item);
+    line.operation_type =
+        tax?.operation ?? (item.type === 'service' ? 'SG' : 'TB');
+    line.tax_treatment = tax?.value ?? '';
 
     const index = form.lines.indexOf(line);
 
@@ -534,12 +528,23 @@ const operationTypeOptions = computed<ListboxOption[]>(() =>
     })),
 );
 
-const taxTreatmentOptions = computed<ListboxOption[]>(() =>
-    props.taxTreatments.map((treatment) => ({
-        value: treatment.value,
-        label: treatment.label,
-    })),
-);
+function taxTreatmentOptions(line: EditableLine): ListboxOption[] {
+    return props.taxTreatments.filter((tax) =>
+        tax.operations.includes(line.operation_type),
+    );
+}
+
+function changeOperation(line: EditableLine, value: string) {
+    line.operation_type = value;
+
+    if (
+        !taxTreatmentOptions(line).some(
+            (tax) => tax.value === line.tax_treatment,
+        )
+    ) {
+        line.tax_treatment = props.taxTreatments[0].value;
+    }
+}
 
 const page = usePage();
 const nextLineKey = ref(0);
@@ -569,7 +574,7 @@ function editableLine(
         unit_of_measure: line?.unit_of_measure ?? 'un',
         unit_price: line?.unit_price ?? '0',
         discount_percentage: line?.discount_percentage ?? '0',
-        tax_treatment: line?.tax_treatment ?? 'IVA_NOR_14',
+        tax_treatment: line?.tax_treatment ?? props.taxTreatments[0].value,
     };
 }
 
@@ -1738,10 +1743,9 @@ function submit(): void {
         withholdings: requiresLines.value ? data.withholdings : [],
         lines: requiresLines.value
             ? data.lines.map((line) => {
-                  const treatment =
-                      props.taxTreatments.find(
-                          (option) => option.value === line.tax_treatment,
-                      ) ?? props.taxTreatments[0];
+                  const treatment = props.taxTreatments.find(
+                      (option) => option.value === line.tax_treatment,
+                  );
 
                   return {
                       reference_line_number: isAdjustment.value
@@ -1762,9 +1766,9 @@ function submit(): void {
                           line.discount_percentage,
                       ),
                       tax: {
-                          type: treatment?.type ?? 'IVA',
-                          code: treatment?.code ?? 'NOR',
-                          percentage: treatment?.percentage ?? '14',
+                          type: treatment?.type ?? '',
+                          code: treatment?.code ?? null,
+                          percentage: treatment?.percentage ?? '',
                           exemption_code: treatment?.exemption_code ?? null,
                       },
                   };
@@ -3148,8 +3152,30 @@ function confirmIssue(): void {
                                     <p
                                         class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
                                     >
-                                        Quantidades, descontos e impostos são
-                                        calculados por linha.
+                                        <template
+                                            v-if="
+                                                taxTreatments[0]?.value ===
+                                                'IVA_ISE_M00'
+                                            "
+                                            >IVA - Regime Simplificado. Os 7%
+                                            estimados em Hoje não acrescem ao
+                                            preço.</template
+                                        >
+                                        <template
+                                            v-else-if="
+                                                taxTreatments[0]?.value ===
+                                                'IVA_ISE_M04'
+                                            "
+                                            >IVA - Regime de Exclusão. Não se
+                                            soma IVA ao preço.</template
+                                        >
+                                        <template v-else
+                                            >Regime Geral. Escolha o tipo de
+                                            operação e confira o IVA de cada
+                                            linha. Use taxas reduzidas e
+                                            isenções apenas quando cumprir os
+                                            requisitos legais.</template
+                                        >
                                     </p>
                                     <p
                                         v-if="requiresLineOperationDate"
@@ -3409,7 +3435,16 @@ function confirmIssue(): void {
                                                         `lines.${index}.operation_type`,
                                                     )
                                                 "
-                                                v-model="line.operation_type"
+                                                :model-value="
+                                                    line.operation_type
+                                                "
+                                                @update:model-value="
+                                                    (value) =>
+                                                        changeOperation(
+                                                            line,
+                                                            String(value),
+                                                        )
+                                                "
                                                 :options="operationTypeOptions"
                                         /></FormField>
 
@@ -3633,7 +3668,7 @@ function confirmIssue(): void {
                                             "
                                             v-model="line.tax_treatment"
                                             class="mt-2"
-                                            :options="taxTreatmentOptions"
+                                            :options="taxTreatmentOptions(line)"
                                         />
                                         <FormError
                                             :id="
@@ -3963,7 +3998,14 @@ function confirmIssue(): void {
                                             class="block form-input form-input-sm text-xs"
                                         />
                                         <SelectInput
-                                            v-model="line.operation_type"
+                                            :model-value="line.operation_type"
+                                            @update:model-value="
+                                                (value) =>
+                                                    changeOperation(
+                                                        line,
+                                                        String(value),
+                                                    )
+                                            "
                                             class="min-w-0"
                                             size="sm"
                                             :aria-label="`Tipo de operação da linha ${index + 1}`"
@@ -4000,7 +4042,7 @@ function confirmIssue(): void {
                                                     `lines.${index}.tax.exemption_code`,
                                                 )
                                             "
-                                            :options="taxTreatmentOptions"
+                                            :options="taxTreatmentOptions(line)"
                                         />
                                         <DateInput
                                             v-if="requiresLineOperationDate"

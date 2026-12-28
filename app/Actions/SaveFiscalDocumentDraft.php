@@ -10,6 +10,7 @@ use App\Fiscal\Calculation\FiscalReceiptCalculator;
 use App\Fiscal\Documents\AdjustmentLineReference;
 use App\Fiscal\Documents\CreditNoteAllowance;
 use App\Fiscal\Documents\TransportDocumentOrigins;
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
 use App\Models\Customer;
@@ -118,6 +119,7 @@ final readonly class SaveFiscalDocumentDraft
 
             // A standalone receipt carries no goods of its own: its totals are
             // whatever it pays off, so the line calculator does not apply.
+            SupportedTaxTreatment::assertLines($legalEntity, $profile['lines'] ?? []);
             $calculation = $type->requiresLines()
                 ? $this->calculator->calculate($profile['lines'], $type)
                 : null;

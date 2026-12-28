@@ -58,6 +58,7 @@ final readonly class CreateMobileInvoice
     {
         $customer = $this->customer($legalEntity, $customerPublicId);
         $requested = $this->lines($legalEntity, $customer, $lines);
+        SupportedTaxTreatment::assertLines($legalEntity, $requested);
         $calculation = $this->calculator->calculate($requested, FiscalDocumentType::Invoice);
 
         $site = $this->establishment($legalEntity);
@@ -278,12 +279,15 @@ final readonly class CreateMobileInvoice
     {
         $description = mb_substr(trim((string) ($line['description'] ?? '')), 0, 200);
         $treatment = SupportedTaxTreatment::from((string) ($line['tax_treatment'] ?? ''));
+        if (! $treatment->matchesKind(($line['service'] ?? false) ? 'service' : 'product')) {
+            throw ValidationException::withMessages(['lines' => 'O IVA não corresponde ao tipo de artigo.']);
+        }
         $minor = (int) ($line['unit_price_minor'] ?? 0);
 
         return [
-            'operation_type' => ($line['service'] ?? false)
+            'operation_type' => $treatment->operation() ?? (($line['service'] ?? false)
                 ? FiscalOperationType::GeneralService->value
-                : FiscalOperationType::GoodsTransfer->value,
+                : FiscalOperationType::GoodsTransfer->value),
             'operation_date' => null,
             'product_code' => self::oneOffCode($description),
             'product_description' => $description,

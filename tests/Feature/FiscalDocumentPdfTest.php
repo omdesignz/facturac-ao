@@ -32,6 +32,7 @@ const FROZEN_LAYOUTS = [
     'v4' => '622d00fb0592d8d0c1f7e19b79b343640676f4e2cab4d6dca3b9344a78c0a264',
     'v5' => 'f1937f06e32a89fb5ba929d2ec462a5349b9b031024c6d7c267b4f85fe5c9107',
     'v6' => 'a6b45c4d519dba9d41d4fb0e372de0638d8d98b61623b7806988a6c66392f85f',
+    'v7' => 'ee4f98f3c4e754a3fbd614f6135c5aa9e7b563c35349c09d60172872a65505f0',
     'v3' => '9bbc27d2710db39bf2fce4bff2f0ea6ebfadcbbdba4e37bcd3d311ca36f014f4',
 ];
 
@@ -759,8 +760,8 @@ test('payment instructions only accompany unpaid invoices and debit notes', func
 ]);
 
 test('new fiscal PDFs retain the verification QR without an explanatory caption', function () {
-    expect(config('fiscal.print.layout'))->toBe('v6');
-    $html = view('documents.pdf.v6._authenticity', [
+    expect(config('fiscal.print.layout'))->toBe('v7');
+    $html = view('documents.pdf.v7._authenticity', [
         'document' => ['support_email' => 'apoio@example.test'],
         'qrImage' => 'data:image/png;base64,example',
     ])->render();

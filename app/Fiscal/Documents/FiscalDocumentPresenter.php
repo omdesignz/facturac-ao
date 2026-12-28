@@ -3,6 +3,7 @@
 namespace App\Fiscal\Documents;
 
 use App\Fiscal\Calculation\FiscalCalculator;
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalTaxType;
 use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentLine;
@@ -123,6 +124,7 @@ class FiscalDocumentPresenter
                         2,
                     ),
                     'tax_exemption_code' => $line->taxes->first()->tax_exemption_code ?? null,
+                    'tax_reason' => SupportedTaxTreatment::fromExemption($line->taxes->first()?->tax_exemption_code ?? '')?->reason(),
                     /*
                      * The AGT sheet gives excise, VAT and stamp duty a column
                      * each rather than one "tax" figure, because a line can

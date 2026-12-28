@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateCatalogueItem;
 use App\CatalogueItemType;
+use App\Fiscal\SupportedTaxTreatment;
 use App\Http\Requests\StoreCatalogueItemRequest;
 use App\Models\CatalogueItem;
 use App\Models\LegalEntity;
@@ -52,6 +53,7 @@ class CatalogueItemController extends Controller
             ->withQueryString();
 
         return Inertia::render('Catalogue/Index', [
+            'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'items' => Inertia::scroll([
                 'data' => $items->getCollection()
                     ->map(fn (CatalogueItem $item): array => $this->present($item))

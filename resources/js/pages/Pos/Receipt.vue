@@ -30,6 +30,7 @@ interface ReceiptLine {
     gross_amount_minor: number;
     tax_rate: string;
     tax_exemption_code: string | null;
+    tax_reason: string | null;
 }
 
 const props = defineProps<{
@@ -48,6 +49,7 @@ const props = defineProps<{
         footer_text: string;
         payment_method_label: string | null;
         company: {
+            vat_notice?: string | null;
             legal_name: string;
             trade_name: string | null;
             tax_identification_number: string;
@@ -197,7 +199,14 @@ function close(): void {
                 <p v-if="document.company.trade_name" class="break-words">
                     {{ document.company.legal_name }}
                 </p>
-                <p>NIF {{ document.company.tax_identification_number }}</p>
+                <p>
+                    NIF {{ document.company.tax_identification_number
+                    }}<span
+                        v-if="document.company.vat_notice"
+                        class="block font-semibold"
+                        >{{ document.company.vat_notice }}</span
+                    >
+                </p>
                 <p class="break-words">
                     {{ document.company.establishment }} ·
                     {{ document.company.address_line }}
@@ -279,7 +288,8 @@ function close(): void {
                         Operação · {{ formatDay(line.operation_date) }}
                     </p>
                     <p v-if="line.tax_exemption_code" class="text-black">
-                        Isento · {{ line.tax_exemption_code }}
+                        {{ line.tax_exemption_code }} ·
+                        {{ line.tax_reason ?? 'Isento' }}
                     </p>
                     <div class="rc-row">
                         <span class="min-w-0"

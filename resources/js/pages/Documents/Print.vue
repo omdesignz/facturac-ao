@@ -21,6 +21,7 @@ interface PrintLine {
     gross_amount_minor: number;
     tax_rate: string;
     tax_exemption_code: string | null;
+    tax_reason: string | null;
 }
 
 const props = defineProps<{
@@ -38,6 +39,7 @@ const props = defineProps<{
         notes: string | null;
         payment_method_label: string | null;
         company: {
+            vat_notice?: string | null;
             legal_name: string;
             trade_name: string | null;
             tax_identification_number: string;
@@ -171,7 +173,12 @@ async function copyShareLink(): Promise<void> {
                         {{ document.company.legal_name }}
                     </p>
                     <p class="mt-2 numeric text-xs/5 text-zinc-600">
-                        NIF {{ document.company.tax_identification_number }}
+                        NIF {{ document.company.tax_identification_number
+                        }}<span
+                            v-if="document.company.vat_notice"
+                            class="block font-semibold"
+                            >{{ document.company.vat_notice }}</span
+                        >
                     </p>
                     <p class="mt-2 text-xs/5 text-zinc-600">
                         {{ document.company.establishment }} ·
@@ -307,7 +314,8 @@ async function copyShareLink(): Promise<void> {
                                     v-if="line.tax_exemption_code"
                                     class="text-zinc-500"
                                 >
-                                    Isento · {{ line.tax_exemption_code }}
+                                    {{ line.tax_exemption_code }} ·
+                                    {{ line.tax_reason ?? 'Isento' }}
                                 </p>
                             </td>
                             <td

@@ -60,8 +60,8 @@ class StoreRecurringInvoiceRequest extends FormRequest
                 'regex:/\A(?:0|[1-9]\d*)(?:\.\d{1,2})?\z/',
             ],
             'lines.*.tax_type' => ['required', Rule::in(['IVA', 'NS'])],
-            'lines.*.tax_code' => ['nullable', Rule::in(['NOR', 'ISE'])],
-            'lines.*.tax_exemption_code' => ['nullable', Rule::in(['M00', 'M02', 'M04'])],
+            'lines.*.tax_code' => ['nullable', Rule::in(['NOR', 'ISE', 'INT', 'RED'])],
+            'lines.*.tax_exemption_code' => ['nullable', Rule::in(SupportedTaxTreatment::reasons())],
         ];
     }
 
@@ -164,7 +164,7 @@ class StoreRecurringInvoiceRequest extends FormRequest
         return array_map(
             fn (array $line): array => [
                 'product_code' => $line['product_code'] ?? null,
-                'operation_type' => 'SG',
+                'operation_type' => SupportedTaxTreatment::fromLine($line)?->operation() ?? 'SG',
                 'product_description' => (string) $line['product_description'],
                 'unit_of_measure' => (string) $line['unit_of_measure'],
                 'quantity_units' => $this->scaled((string) $line['quantity'], 4),

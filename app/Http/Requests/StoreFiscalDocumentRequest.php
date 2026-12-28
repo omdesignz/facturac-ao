@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
 use App\FiscalOperationType;
@@ -194,9 +195,9 @@ class StoreFiscalDocumentRequest extends FormRequest
             'lines.*.discount_percentage' => ['required', 'string', 'max:6', 'regex:/\A(?:100(?:\.0{1,2})?|(?:0|[1-9]\d?)(?:\.\d{1,2})?)\z/'],
             'lines.*.tax' => ['required', 'array:type,code,percentage,exemption_code'],
             'lines.*.tax.type' => ['required', Rule::in(['IVA', 'NS'])],
-            'lines.*.tax.code' => ['nullable', Rule::in(['NOR', 'ISE'])],
+            'lines.*.tax.code' => ['nullable', Rule::in(['NOR', 'ISE', 'INT', 'RED'])],
             'lines.*.tax.percentage' => ['required', 'string', 'max:5', 'regex:/\A(?:0|[1-9]\d?)(?:\.\d{1,2})?\z/'],
-            'lines.*.tax.exemption_code' => ['nullable', Rule::in(['M00', 'M02', 'M04'])],
+            'lines.*.tax.exemption_code' => ['nullable', Rule::in(SupportedTaxTreatment::reasons())],
         ];
     }
 
@@ -572,6 +573,11 @@ class StoreFiscalDocumentRequest extends FormRequest
         $exemptionCode = $tax['exemption_code'] ?? null;
         $key = "lines.{$index}.tax";
 
+        if (is_string($type) && (is_string($code) || $code === null) && (is_string($exemptionCode) || $exemptionCode === null)
+            && SupportedTaxTreatment::fromComponents($type, $code, $percentage, $exemptionCode)) {
+            return;
+        }
+        $validator->errors()->add("{$key}.percentage", 'Seleccione uma taxa e um motivo de IVA compatíveis.');
         if ($type === 'IVA' && $code === 'NOR') {
             if (! in_array($percentage, ['14', '14.0', '14.00'], true)) {
                 $validator->errors()->add("{$key}.percentage", 'A taxa normal de IVA deve ser 14%.');

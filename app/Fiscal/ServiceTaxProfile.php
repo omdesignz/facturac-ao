@@ -21,6 +21,10 @@ class ServiceTaxProfile
         abort_unless($treatment !== null && $treatment->value === $token, 503);
         if ($external) {
             $expected = match ($token) {
+                'IVA_INT_7' => ['IVA', 'INT', '7', null],
+                'IVA_RED_5' => ['IVA', 'RED', '5', null],
+                'IVA_RED_1' => ['IVA', 'RED', '1', null],
+                default => ['IVA', 'ISE', '0', substr($token, -3)],
                 'IVA_NOR_14' => ['IVA', 'NOR', '14', null],
                 'IVA_ISE_M00' => ['IVA', 'ISE', '0', 'M00'],
                 'NS_M02' => ['NS', null, '0', 'M02'],

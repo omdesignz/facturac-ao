@@ -46,7 +46,9 @@ class ConvertQuoteToInvoice
 
             $customer = $quote->customer;
             $issuedOn = now('Africa/Luanda')->startOfDay();
-            $calculation = $this->calculator->calculate($this->lineProfiles($quote), FiscalDocumentType::Invoice);
+            $lines = $this->lineProfiles($quote);
+            SupportedTaxTreatment::assertLines($quote->legalEntity, $lines);
+            $calculation = $this->calculator->calculate($lines, FiscalDocumentType::Invoice);
 
             $document = FiscalDocument::query()->create([
                 'workspace_id' => $quote->workspace_id,

@@ -25,6 +25,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { withRecordInactive } from '@/lib/optimistic';
 import { currencyLabel } from '@/lib/pos-ui';
+import { selectedVat, vatFields, vatForKind } from '@/lib/vat';
+import type { VatTreatment } from '@/lib/vat';
 import { destroy, store, update } from '@/routes/catalogue';
 import type { SelectOption } from '@/types/select';
 
@@ -50,6 +52,7 @@ interface CatalogueItem {
 }
 
 const props = defineProps<{
+    taxTreatments: VatTreatment[];
     items: {
         data: CatalogueItem[];
         total: number;
@@ -99,6 +102,14 @@ watch(search, () => {
 
 watch(typeFilter, reload);
 
+function applyVat(value: string) {
+    const tax = props.taxTreatments.find((option) => option.value === value);
+
+    if (tax) {
+        Object.assign(form, vatFields(tax));
+    }
+}
+
 const form = useForm({
     code: '',
     barcode: '',
@@ -107,10 +118,7 @@ const form = useForm({
     description: '',
     unit_of_measure: 'UN',
     unit_price: '0.00',
-    tax_type: 'IVA',
-    tax_code: '',
-    tax_percentage: '14.00',
-    tax_exemption_code: '',
+    ...vatFields(props.taxTreatments[0]),
     is_active: true,
     tracks_stock: false,
     reorder_level: '',
@@ -439,7 +447,22 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                         :error="form.errors.type"
                         ><SelectInput
                             id="item-type"
-                            v-model="form.type"
+                            :model-value="form.type"
+                            @update:model-value="
+                                (value) => {
+                                    form.type = String(value);
+                                    if (
+                                        !selectedVat(
+                                            vatForKind(
+                                                taxTreatments,
+                                                form.type,
+                                            ),
+                                            form,
+                                        )
+                                    )
+                                        applyVat(taxTreatments[0].value);
+                                }
+                            "
                             :options="typeOptions"
                     /></FormField>
 
@@ -490,16 +513,26 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                     <FormField
                         class="sm:col-span-3"
                         for="item-tax"
-                        label="IVA (%)"
-                        :error="form.errors.tax_percentage"
-                        ><input
+                        label="Tratamento de IVA"
+                        :error="
+                            form.errors.tax_percentage ||
+                            form.errors.tax_exemption_code
+                        "
+                    >
+                        <SelectInput
                             id="item-tax"
-                            v-model="form.tax_percentage"
-                            type="text"
-                            inputmode="decimal"
-                            required
-                            class="block form-input text-right numeric"
-                    /></FormField>
+                            :model-value="
+                                selectedVat(
+                                    vatForKind(taxTreatments, form.type),
+                                    form,
+                                )?.value ?? ''
+                            "
+                            :options="vatForKind(taxTreatments, form.type)"
+                            @update:model-value="
+                                (value) => applyVat(String(value))
+                            "
+                        />
+                    </FormField>
 
                     <FormField
                         class="sm:col-span-6"
@@ -515,22 +548,6 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             class="block form-input [--form-rows:2]"
                         />
                     </FormField>
-
-                    <div class="sm:col-span-3">
-                        <label for="item-exemption" class="field-label"
-                            >Código de isenção
-                            <span class="text-zinc-400"
-                                >(se aplicável)</span
-                            ></label
-                        >
-                        <input
-                            id="item-exemption"
-                            v-model="form.tax_exemption_code"
-                            type="text"
-                            class="mt-2 block form-input font-mono uppercase"
-                        />
-                        <FormError :message="form.errors.tax_exemption_code" />
-                    </div>
 
                     <FormField
                         class="sm:col-span-3"

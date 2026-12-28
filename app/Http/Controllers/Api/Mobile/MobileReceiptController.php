@@ -65,7 +65,7 @@ class MobileReceiptController
                 'lines' => array_map(fn (array $line): array => array_intersect_key($line, array_flip([
                     'line_number', 'operation_date', 'product_code', 'product_description', 'unit_of_measure',
                     'quantity', 'unit_price_minor', 'discount_rate', 'net_amount_minor', 'tax_amount_minor',
-                    'gross_amount_minor', 'tax_rate', 'tax_exemption_code',
+                    'gross_amount_minor', 'tax_rate', 'tax_exemption_code', 'tax_reason',
                 ])), $print['lines']),
                 'totals' => array_intersect_key($print['totals'], array_flip([
                     'net_minor', 'tax_minor', 'gross_minor', 'settled_minor',

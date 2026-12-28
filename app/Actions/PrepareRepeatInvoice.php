@@ -67,6 +67,10 @@ final readonly class PrepareRepeatInvoice
             if ($wholeQuantities && str_contains($quantity, '.')) {
                 $this->refuse('Este documento tem quantidades fraccionadas. Use a versão web para o reutilizar.');
             }
+            $tax = SupportedTaxTreatment::fromComponents($item->tax_type, $item->tax_code, $item->tax_percentage, $item->tax_exemption_code);
+            if (! $tax?->allowed($entity) || ! $tax->matchesKind($item->type->value)) {
+                $this->refuse('Reveja o tratamento fiscal dos artigos no catálogo antes de os reutilizar.');
+            }
             $requested[] = ['catalogue_item_public_id' => $item->public_id, 'quantity' => $quantity];
         }
         if ($wholeQuantities) {

@@ -6,6 +6,7 @@ use App\Actions\IssueFiscalDocument;
 use App\AgtEnvironment;
 use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Calculation\FiscalCalculator;
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
 use App\Models\FiscalDocument;
@@ -21,10 +22,11 @@ final readonly class InvoiceRehearsal
     /** @return array<string,mixed> */
     public function review(FiscalSeries $series): array
     {
+        $treatment = SupportedTaxTreatment::forCompany($series->legalEntity);
         $calculated = $this->calculator->calculate([[
             'operation_type' => 'TB', 'product_code' => 'SIMULACAO', 'product_description' => 'Serviço de demonstração sem valor fiscal',
             'quantity' => '1', 'unit_of_measure' => 'un', 'unit_price' => '100.00', 'discount_percentage' => '0',
-            'tax_type' => 'IVA', 'tax_code' => 'NOR', 'tax_percentage' => '14', 'tax_exemption_code' => null,
+            'tax_type' => $treatment->taxType()->value, 'tax_code' => $treatment->taxCode(), 'tax_percentage' => $treatment->percentage(), 'tax_exemption_code' => $treatment->exemptionCode(),
         ]], FiscalDocumentType::Invoice);
         $values = $calculated->fingerprintData();
         $line = $values['lines'][0];
@@ -42,6 +44,6 @@ final readonly class InvoiceRehearsal
         $fixture->setRelation('legalEntity', $series->legalEntity)->setRelation('establishment', $series->establishment)
             ->setRelation('lines', new Collection([$item]))->setRelation('settlements', new Collection)->setRelation('withholdings', new Collection);
 
-        return $this->issue->rehearse($fixture,$series);
+        return $this->issue->rehearse($fixture, $series);
     }
 }

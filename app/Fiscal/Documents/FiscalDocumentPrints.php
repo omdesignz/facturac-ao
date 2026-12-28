@@ -2,6 +2,7 @@
 
 namespace App\Fiscal\Documents;
 
+use App\Fiscal\SupportedTaxTreatment;
 use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentPrint;
 use App\Models\LegalEntity;
@@ -49,6 +50,9 @@ class FiscalDocumentPrints
         $document->loadMissing(['legalEntity', 'establishment']);
         $layout = (string) config('fiscal.print.layout');
         $issuer = $this->issuer($document);
+        if ($layout === 'v7' && $document->legalEntity->tax_regime !== null) {
+            $issuer['vat_notice'] = SupportedTaxTreatment::forCompany($document->legalEntity)->reason();
+        }
         [$logoPath, $logoSha256] = $this->logo($document->legalEntity);
 
         try {

@@ -348,10 +348,37 @@ const taxRegimeOptions = computed(() =>
                                         class="mt-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
                                     >
                                         Consulte o seu cadastro no Portal do
-                                        Contribuinte. Não escolha pelo valor de
-                                        IVA que pretende cobrar; em caso de
-                                        dúvida, confirme com a AGT ou com o
+                                        Contribuinte. Em caso de dúvida,
+                                        confirme com a AGT ou com o
                                         contabilista.
+                                    </p>
+                                    <p
+                                        v-if="profile.tax_regime"
+                                        class="mt-2 text-sm leading-5"
+                                        aria-live="polite"
+                                    >
+                                        <template
+                                            v-if="
+                                                profile.tax_regime === 'general'
+                                            "
+                                            >A taxa normal é 14%. Reveja as
+                                            taxas reduzidas e isenções
+                                            aplicáveis a cada venda.</template
+                                        >
+                                        <template
+                                            v-else-if="
+                                                profile.tax_regime ===
+                                                'simplified'
+                                            "
+                                            >O cliente não paga IVA em separado.
+                                            Em Hoje, consulte a estimativa de 7%
+                                            sobre os recebimentos.</template
+                                        >
+                                        <template v-else
+                                            >A factura indica IVA - Regime de
+                                            Exclusão e não soma IVA ao
+                                            preço.</template
+                                        >
                                     </p>
                                     <label
                                         class="mt-3 flex items-start gap-3 text-sm/6"

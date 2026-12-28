@@ -23,6 +23,8 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { currencyLabel } from '@/lib/pos-ui';
 import { useDraftRecovery } from '@/lib/use-draft-recovery';
+import { selectedVat, vatFields } from '@/lib/vat';
+import type { VatTreatment } from '@/lib/vat';
 import { index as quotesIndex } from '@/routes/quotes';
 import {
     convert as convertQuote,
@@ -67,15 +69,6 @@ interface CatalogueOption {
     tax_exemption_code: string | null;
 }
 
-interface TaxTreatment {
-    value: string;
-    label: string;
-    type: string;
-    code: string | null;
-    percentage: string;
-    exemption_code: string | null;
-}
-
 const props = defineProps<{
     recoveryScope: string;
     recoveryVersion: string;
@@ -109,7 +102,7 @@ const props = defineProps<{
     establishments: SelectOption[];
     customers: CustomerOption[];
     catalogueItems: CatalogueOption[];
-    taxTreatments: TaxTreatment[];
+    taxTreatments: VatTreatment[];
     currencyCode: string;
 }>();
 
@@ -121,10 +114,7 @@ function emptyLine(): QuoteLineInput {
         quantity: '1',
         unit_price: '0.00',
         discount_rate: '0',
-        tax_type: 'IVA',
-        tax_code: 'NOR',
-        tax_percentage: '14.00',
-        tax_exemption_code: null,
+        ...vatFields(props.taxTreatments[0]),
     };
 }
 
@@ -253,25 +243,7 @@ function catalogueItemValue(line: QuoteLineInput): string {
 }
 
 function taxTreatmentValue(line: QuoteLineInput): string {
-    const percentage = parseScaled(line.tax_percentage || '0', 2);
-
-    return (
-        props.taxTreatments.find(
-            (treatment) =>
-                treatment.type === line.tax_type &&
-                treatment.code === line.tax_code &&
-                treatment.exemption_code === line.tax_exemption_code &&
-                parseScaled(treatment.percentage, 2) === percentage,
-        )?.value ??
-        props.taxTreatments.find(
-            (treatment) =>
-                line.tax_code === null &&
-                treatment.exemption_code === line.tax_exemption_code &&
-                parseScaled(treatment.percentage, 2) === percentage,
-        )?.value ??
-        props.taxTreatments[0]?.value ??
-        ''
-    );
+    return selectedVat(props.taxTreatments, line)?.value ?? '';
 }
 
 function applyTaxTreatment(line: QuoteLineInput, value: string): void {

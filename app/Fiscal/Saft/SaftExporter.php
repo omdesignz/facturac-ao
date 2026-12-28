@@ -3,6 +3,7 @@
 namespace App\Fiscal\Saft;
 
 use App\Fiscal\Calculation\FiscalCalculator;
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
 use App\Models\AgtConnection;
@@ -425,7 +426,7 @@ final class SaftExporter
         foreach ($entries as $entry) {
             $this->writer->startElement('TaxTableEntry');
             $this->write('TaxType', $entry['type']);
-            $this->write('TaxCountryRegion', (string) config('fiscal.saft.tax_country_region'));
+            $this->write('TaxCountryRegion', SupportedTaxTreatment::region($entry['code'], $entry['rate']));
             $this->write('TaxCode', $entry['code']);
             $this->write('Description', "{$entry['type']} {$entry['code']}");
             $this->write('TaxPercentage', $this->decimal($entry['rate'], 2));
@@ -562,7 +563,7 @@ final class SaftExporter
         $taxRate = $tax->tax_rate_basis_points ?? 0;
         $this->writer->startElement('Tax');
         $this->write('TaxType', $taxType);
-        $this->write('TaxCountryRegion', (string) config('fiscal.saft.tax_country_region'));
+        $this->write('TaxCountryRegion', SupportedTaxTreatment::region($taxCode, $taxRate));
         $this->write('TaxCode', $taxCode);
         $this->write('TaxPercentage', $this->decimal($taxRate, 2));
         $this->writer->endElement();
@@ -667,7 +668,7 @@ final class SaftExporter
         $taxRate = $this->decimalToScaled((string) $line->tax_percentage, 2);
         $this->writer->startElement('Tax');
         $this->write('TaxType', $taxType);
-        $this->write('TaxCountryRegion', (string) config('fiscal.saft.tax_country_region'));
+        $this->write('TaxCountryRegion', SupportedTaxTreatment::region($taxCode, $taxRate));
         $this->write('TaxCode', $taxCode);
         $this->write('TaxPercentage', $this->decimal($taxRate, 2));
         $this->writer->endElement();
@@ -920,12 +921,7 @@ final class SaftExporter
 
     private function exemptionReason(string $code): string
     {
-        return match ($code) {
-            'M00' => 'Regime simplificado de tributação',
-            'M02' => 'Transmissão de bens ou serviço não sujeita',
-            'M04' => 'Isento nos termos do Código do IVA',
-            default => 'Isenção nos termos legais aplicáveis',
-        };
+        return SupportedTaxTreatment::fromExemption($code)?->reason() ?? 'Isenção nos termos legais aplicáveis';
     }
 
     private function taxId(?string $taxId): string

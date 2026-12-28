@@ -6,6 +6,7 @@ use App\Fiscal\Agt\Exceptions\UnsupportedAgtSchema;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\Documents\AdjustmentLineReference;
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentType;
 use App\FiscalTaxType;
 use App\Models\FiscalDocument;
@@ -158,9 +159,9 @@ final class FiscalDocumentPayloadBuilder
     {
         return array_filter([
             'taxType' => $tax->tax_type->value,
-            'taxCountryRegion' => $tax->tax_country_region,
+            'taxCountryRegion' => SupportedTaxTreatment::region($tax->tax_code, $tax->tax_rate_basis_points),
             'taxCode' => $tax->tax_type === FiscalTaxType::NotSubject ? 'NS' : $tax->tax_code,
-            'taxPercentage' => $tax->tax_type === FiscalTaxType::NotSubject
+            'taxPercentage' => $tax->tax_type === FiscalTaxType::NotSubject || $tax->tax_code === 'ISE'
                 ? null
                 : CanonicalNumber::fromBasisPoints($tax->tax_rate_basis_points),
             'taxContribution' => CanonicalNumber::fromMinorUnits($tax->tax_contribution_minor),

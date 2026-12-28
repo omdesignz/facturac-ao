@@ -88,7 +88,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Confirme a identidade',
-                    'body' => 'Em Preparar empresa, preencha a denominação social, o NIF tal como consta do cadastro, incluindo letras e zeros iniciais, e o CAE principal. Escolha o regime de IVA e assinale a confirmação. O nome comercial é opcional.',
+                    'body' => 'Em Preparar empresa, preencha a denominação social, o NIF tal como consta do cadastro, incluindo letras e zeros iniciais, e o CAE principal. Confirme o regime de IVA no cadastro da AGT e assinale a confirmação. Este dado determina o IVA sugerido. Se houver divergência, peça apoio antes de ligar a empresa. O nome comercial é opcional.',
                 ],
                 [
                     'title' => 'Identifique o estabelecimento',
@@ -209,7 +209,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Cadastre o que vende',
-                    'body' => 'Em Artigos e serviços, defina código, descrição, unidade e preço. Distinga bens de serviços e reveja o tratamento fiscal. Não escolha uma isenção apenas para reduzir o total.',
+                    'body' => 'Em Artigos e serviços, defina código, descrição, unidade e preço. Distinga bens de serviços e escolha o Tratamento de IVA adequado. Consulte o capítulo IVA e recebimentos. Não escolha uma isenção apenas para reduzir o total.',
                 ],
                 [
                     'title' => 'Organize os preços',
@@ -229,6 +229,7 @@ return [
             'question' => 'O preço da venda difere da ficha.',
             'answer' => 'Confira a tabela de preços, o cliente seleccionado e os descontos da linha. Reveja o valor aplicado antes de emitir.',
             'related' => [
+                'iva',
                 'importar',
                 'pos',
                 'documentos',
@@ -755,6 +756,37 @@ return [
                 'comecar',
                 'agt',
             ],
+        ],
+        [
+            'id' => 'iva',
+            'category' => 'Primeiros passos',
+            'title' => 'IVA e recebimentos',
+            'summary' => 'Confira o regime da empresa, os impostos de cada linha e o valor que o cliente paga.',
+            'route' => 'dashboard',
+            'minutes' => 4,
+            'steps' => [
+                [
+                    'title' => 'Confirme o regime no cadastro',
+                    'body' => 'Em Preparar empresa, indique o regime do cadastro AGT. Se a ficha estiver bloqueada e o regime tiver mudado, peça apoio antes de emitir.',
+                ],
+                [
+                    'title' => 'Escolha o tratamento por operação',
+                    'body' => 'No Geral, a taxa normal é 14%. Confirme a elegibilidade antes de escolher 5% para bens listados, 7% para hotelaria e restauração ou 1% para bens do regime especial de Cabinda. Use M02 só para operações não sujeitas.',
+                ],
+                [
+                    'title' => 'Separe o IVA do valor a cobrar',
+                    'body' => 'No Simplificado (M00) e na Exclusão (M04), a factura indica o regime sem somar IVA. No Simplificado, escolha o mês em Hoje. A estimativa de 7% usa pagamentos em Kz de FR, TV e RG. Reveja rendas e documentos mistos.',
+                ],
+            ],
+            'checklist' => [
+                'Conferi o regime com o cadastro da AGT.',
+                'Revi artigos, rascunhos, orçamentos e recorrências antigos.',
+                'Confirmei o total e o fundamento da taxa ou isenção.',
+            ],
+            'tip' => 'A estimativa é anterior às deduções. Reconcilie adiantamentos, operações fora da aplicação, estornos, retenções e serviços de não residentes com o contabilista. Consulte o Código do IVA, artigos 12.º, 19.º, 64.º e 69.º-B e C.',
+            'question' => 'Uma venda de 100 000 Kz fica sempre em 114 000 Kz?',
+            'answer' => 'Não. No Simplificado e na Exclusão, o cliente paga 100 000 Kz numa venda comum. No Simplificado, ao receber tudo, a estimativa inicial é 7 000 Kz.',
+            'related' => ['empresa', 'artigos', 'documentos'],
         ],
     ],
 ];

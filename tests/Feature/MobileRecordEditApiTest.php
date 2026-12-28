@@ -156,6 +156,7 @@ test('an article opens with its tax and barcode, and changes from the phone', fu
         ->assertJsonPath('data.barcode', null)
         ->assertJsonPath('data.can_edit', true);
 
+    $company['item']->legalEntity->update(['tax_regime' => 'simplified']);
     $this->withToken($company['token'])->patchJson(route('mobile.v1.items.update', $id), editedItem(['tax_treatment' => 'IVA_ISE_M00']))
         ->assertOk()
         ->assertJsonPath('data.name', 'Óleo de soja 5 L')

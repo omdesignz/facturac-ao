@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\DataImportRowStatus;
 use App\DataImportStatus;
 use App\DataImportType;
+use App\Fiscal\SupportedTaxTreatment;
 use App\Imports\ImportSchema;
 use App\Imports\ImportValueNormalizer;
 use App\Models\DataImport;
@@ -65,7 +66,10 @@ class ValidateDataImport
                         }
 
                         if ($dataImport->type === DataImportType::CatalogueItems) {
-                            $this->validateTaxTreatment($validator, $normalized);
+                            $tax = SupportedTaxTreatment::fromLine($normalized);
+                            if (! $tax?->allowed($dataImport->legalEntity) || ! $tax->matchesKind($normalized['type'])) {
+                                $validator->errors()->add('tax_percentage', 'O IVA não corresponde ao regime da empresa ou ao artigo.');
+                            }
                         }
 
                         if ($validator->errors()->isNotEmpty()) {
@@ -157,7 +161,7 @@ class ValidateDataImport
 
         return match ($dataImport->type) {
             DataImportType::Customers => $this->normalizeCustomerRow($value),
-            DataImportType::CatalogueItems => $this->normalizeCatalogueRow($value),
+            DataImportType::CatalogueItems => $this->normalizeCatalogueRow($value, SupportedTaxTreatment::forCompany($dataImport->legalEntity)),
         };
     }
 
@@ -184,7 +188,7 @@ class ValidateDataImport
      * @param  Closure(string): mixed  $value
      * @return array<string, mixed>
      */
-    private function normalizeCatalogueRow(Closure $value): array
+    private function normalizeCatalogueRow(Closure $value, SupportedTaxTreatment $default): array
     {
         $unitOfMeasure = $this->normalizer->code($value('unit_of_measure'));
         $currencyCode = $this->normalizer->code($value('currency_code'));
@@ -192,8 +196,9 @@ class ValidateDataImport
         $taxType = $taxType === '' ? 'IVA' : $taxType;
         $taxCode = $this->normalizer->nullableCode($value('tax_code'));
 
+        $exemptionCode = $this->normalizer->nullableCode($value('tax_exemption_code'));
         if ($taxCode === null && $taxType === 'IVA') {
-            $taxCode = 'NOR';
+            $taxCode = $exemptionCode !== null ? 'ISE' : $default->taxCode();
         }
 
         $taxPercentage = $this->normalizer->decimal($value('tax_percentage'));
@@ -202,7 +207,9 @@ class ValidateDataImport
             $taxPercentage = $taxType === 'IVA' && $taxCode === 'NOR' ? '14' : '0';
         }
 
-        $exemptionCode = $this->normalizer->nullableCode($value('tax_exemption_code'));
+        if ($taxCode === 'ISE' && $exemptionCode === null) {
+            $exemptionCode = $default->exemptionCode();
+        }
 
         if ($exemptionCode === null && $taxType === 'NS') {
             $exemptionCode = 'M02';
@@ -246,9 +253,9 @@ class ValidateDataImport
                 'unit_price' => ['required', 'string', 'regex:/\A(?:0|[1-9]\d{0,12})(?:\.\d{1,2})?\z/'],
                 'currency_code' => ['required', Rule::in(['AOA'])],
                 'tax_type' => ['required', Rule::in(['IVA', 'NS'])],
-                'tax_code' => ['nullable', Rule::in(['NOR', 'ISE'])],
+                'tax_code' => ['nullable', Rule::in(['NOR', 'ISE', 'INT', 'RED'])],
                 'tax_percentage' => ['required', 'string', 'regex:/\A(?:0|[1-9]\d?|100)(?:\.\d{1,2})?\z/'],
-                'tax_exemption_code' => ['nullable', Rule::in(['M00', 'M02', 'M04'])],
+                'tax_exemption_code' => ['nullable', Rule::in(SupportedTaxTreatment::reasons())],
                 'is_active' => ['required', 'boolean'],
             ],
         };
@@ -270,56 +277,5 @@ class ValidateDataImport
         return (string) ($type === DataImportType::Customers
             ? ($normalized['tax_identification_number'] ?? '')
             : ($normalized['code'] ?? ''));
-    }
-
-    /** @param array<string, mixed> $normalized */
-    private function validateTaxTreatment(LaravelValidator $validator, array $normalized): void
-    {
-        $type = $normalized['tax_type'] ?? null;
-        $code = $normalized['tax_code'] ?? null;
-        $percentage = $normalized['tax_percentage'] ?? null;
-        $exemptionCode = $normalized['tax_exemption_code'] ?? null;
-
-        if ($type === 'IVA' && $code === 'NOR') {
-            if (! in_array($percentage, ['14', '14.0', '14.00'], true)) {
-                $validator->errors()->add('tax_percentage', 'A taxa normal de IVA deve ser 14%.');
-            }
-
-            if ($exemptionCode !== null) {
-                $validator->errors()->add('tax_exemption_code', 'A taxa normal não aceita motivo de isenção.');
-            }
-
-            return;
-        }
-
-        if ($type === 'IVA' && $code === 'ISE') {
-            if (! in_array($percentage, ['0', '0.0', '0.00'], true)) {
-                $validator->errors()->add('tax_percentage', 'Um item isento deve ter taxa 0%.');
-            }
-
-            if (! in_array($exemptionCode, ['M00', 'M04'], true)) {
-                $validator->errors()->add('tax_exemption_code', 'Indique M00 ou M04 para a isenção.');
-            }
-
-            return;
-        }
-
-        if ($type === 'NS') {
-            if ($code !== null) {
-                $validator->errors()->add('tax_code', 'Um item não sujeito não aceita código de taxa.');
-            }
-
-            if (! in_array($percentage, ['0', '0.0', '0.00'], true)) {
-                $validator->errors()->add('tax_percentage', 'Um item não sujeito deve ter taxa 0%.');
-            }
-
-            if ($exemptionCode !== 'M02') {
-                $validator->errors()->add('tax_exemption_code', 'Use M02 para operações não sujeitas.');
-            }
-
-            return;
-        }
-
-        $validator->errors()->add('tax_code', 'A combinação de imposto não é válida.');
     }
 }

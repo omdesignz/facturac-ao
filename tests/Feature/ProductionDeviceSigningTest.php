@@ -209,7 +209,8 @@ test('an ambiguous or used live listing never activates the connection and consu
     Http::assertSentCount(1);
 })->with(['year', 'code', 'used', 'closed', 'quantity', 'error', 'type', 'range', 'regime', 'redirect']);
 
-test('the production rehearsal builds an in-memory FT and verifies only a simulation proof without writes', function (): void {
+test('the production rehearsal builds an in-memory FT and verifies only a simulation proof without writes', function (string $regime, int $gross): void {
+    $this->company->update(['tax_regime' => $regime]);
     Queue::fake();
     Http::fake([$this->endpoint => Http::response($this->listing)]);
     $args = ($this->prepare)();
@@ -224,13 +225,13 @@ test('the production rehearsal builds an in-memory FT and verifies only a simula
     expect(Artisan::call('agt:rehearse-ft', $options))->toBe(0);
     $out = Artisan::output();
     preg_match('/input=(facturac\.ao\/agt\/simulation\/v1:([a-f0-9]{64}):[a-f0-9]{64})/', $out, $matches);
-    expect($out)->toContain('"gross_minor":11400')->not->toContain('jwsDocumentSignature');
+    expect($out)->toContain('"gross_minor":'.$gross)->not->toContain('jwsDocumentSignature');
     expect(Artisan::call('agt:rehearse-ft', [...$options, '--nonce' => $matches[2], '--proof' => deviceTestSign($matches[1])]))->toBe(0);
     expect(json_decode(trim(Artisan::output()), true, flags: JSON_THROW_ON_ERROR))->toMatchArray(['simulation' => 'verified', 'next' => 1, 'issued' => null, 'documents' => 0, 'submissions' => 0, 'invoice_signed' => false]);
     expect($writes)->toBe([]);
     Http::assertSentCount(1);
     Queue::assertNothingPushed();
-});
+})->with([['general', 11400], ['simplified', 10000], ['exclusion', 10000]]);
 
 function enableTestFt(): FiscalSeries
 {
@@ -653,4 +654,21 @@ test('production readiness follows the usable current series and billing without
     $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('deviceApproval.live', false)
         ->where('setupProgress.next_step', 'billing')->where('currentWorkspace.legal_entity.agt.verified', true));
     Http::assertSentCount(1);
+});
+
+test('a saved draft with incompatible VAT cannot reach device signing or advance the series', function (): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    $series = enableTestFt();
+    $draft = deviceDraft();
+    $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
+    $this->company->update(['tax_regime' => 'simplified']);
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $this->postJson(route('agt.device.challenge', 'issue'), ['company' => $this->company->public_id, 'series' => $series->public_id,
+        'draft' => $draft->public_id, 'revision' => $draft->revision])->assertUnprocessable()->assertDontSee('signing_input');
+    expect($draft->fresh()->document_no)->toBeNull()->and($series->fresh()->next_number)->toBe(1)->and(AgtSubmission::count())->toBe(0);
+    Http::assertSentCount(1);
+    Queue::assertNothingPushed();
 });

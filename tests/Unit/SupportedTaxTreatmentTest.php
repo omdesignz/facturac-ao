@@ -3,7 +3,8 @@
 use App\Fiscal\SupportedTaxTreatment;
 
 test('the supported treatments expose the exact AGT components', function () {
-    expect(SupportedTaxTreatment::options())->toBe([
+    $profiles = array_map(fn (SupportedTaxTreatment $tax): array => ['value' => $tax->value, 'label' => $tax->label(), ...$tax->profile()], [SupportedTaxTreatment::VatNormal14, SupportedTaxTreatment::VatExemptSimplified, SupportedTaxTreatment::NotSubject, SupportedTaxTreatment::VatExemptExclusion]);
+    expect($profiles)->toBe([
         [
             'value' => 'IVA_NOR_14',
             'label' => 'IVA · taxa normal (14%)',

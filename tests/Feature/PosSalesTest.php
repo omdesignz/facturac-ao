@@ -173,6 +173,7 @@ test('services are sold as general services and products as goods', function () 
 test('a sale at an exempt rate with a fractional quantity and a discount is calculated by the server', function () {
     $company = posCompany();
     $session = posOpenSession($company);
+    $company['legalEntity']->update(['tax_regime' => 'simplified']);
     $item = posItem($company, [
         'unit_price_minor' => 12_345,
         'tax_type' => 'IVA',

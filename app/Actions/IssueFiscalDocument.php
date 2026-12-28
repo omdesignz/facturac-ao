@@ -26,6 +26,7 @@ use App\Fiscal\Documents\FiscalDocumentPrints;
 use App\Fiscal\Documents\TransportDocumentOrigins;
 use App\Fiscal\Documents\V2_0\FiscalDocumentPayloadBuilder;
 use App\Fiscal\RequiredAudit;
+use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentEventType;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
@@ -45,6 +46,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 final readonly class IssueFiscalDocument
@@ -535,6 +537,12 @@ final readonly class IssueFiscalDocument
             throw FiscalFinalizationBlocked::because(
                 'Os valores do rascunho não puderam ser novamente validados.',
             );
+        }
+
+        try {
+            SupportedTaxTreatment::assertLines($document->legalEntity, $calculationProfiles);
+        } catch (ValidationException $exception) {
+            throw FiscalFinalizationBlocked::because($exception->getMessage());
         }
 
         if (! hash_equals($document->calculation_sha256, $fingerprint)

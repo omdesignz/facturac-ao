@@ -19,7 +19,8 @@ test('the guide is available before workspace setup and contains complete linked
             ->component('Help/Guide')
             ->where('selectedChapter', null)
             ->where('progressKey', 'facturac.guide.2026.12.'.$user->id)
-            ->has('guide.chapters', 16)
+            ->has('guide.chapters', 17)
+            ->where('guide.chapters.16.id', 'iva')
             ->where('guide.chapters.0.url', route('onboarding'))
         );
 

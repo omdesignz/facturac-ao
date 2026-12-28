@@ -92,8 +92,8 @@ class FiscalDocumentController extends Controller
             $props['document']['due_date'] = $customer->payment_terms_days > 0
                 ? now('Africa/Luanda')->addDays($customer->payment_terms_days)->toDateString() : null;
             $props['document']['lines'] = array_map(fn (array $line): array => [
-                ...$this->emptyLine(),
-                ...array_intersect_key($line, $this->emptyLine()),
+                ...$this->emptyLine(SupportedTaxTreatment::forCompany($legalEntity)),
+                ...array_intersect_key($line, $this->emptyLine(SupportedTaxTreatment::forCompany($legalEntity))),
                 'operation_date' => now('Africa/Luanda')->toDateString(),
             ], $seed['lines']);
 
@@ -324,6 +324,7 @@ class FiscalDocumentController extends Controller
                 'description' => $item->description,
                 'unit_of_measure' => $item->unit_of_measure,
                 'unit_price' => number_format($item->unit_price_minor / 100, 2, '.', ''),
+                'type' => $item->type->value,
                 'tax_type' => $item->tax_type,
                 'tax_code' => $item->tax_code,
                 'tax_percentage' => $item->tax_percentage,
@@ -365,7 +366,7 @@ class FiscalDocumentController extends Controller
                     'value' => $type->value,
                     'label' => $type->label(),
                 ])->all(),
-            'taxTreatments' => SupportedTaxTreatment::options(),
+            'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'eligibleSeries' => $series
                 ->map(fn (FiscalSeries $fiscalSeries): array => [
                     'public_id' => $fiscalSeries->public_id,
@@ -385,6 +386,7 @@ class FiscalDocumentController extends Controller
                 $document,
                 $establishments->first()?->public_id,
                 $requestedType,
+                SupportedTaxTreatment::forCompany($legalEntity),
             ),
             'documentTypes' => array_map(
                 fn (FiscalDocumentType $type): array => [
@@ -448,7 +450,7 @@ class FiscalDocumentController extends Controller
     private function documentProps(
         ?FiscalDocument $document,
         ?string $defaultEstablishmentPublicId,
-        FiscalDocumentType $requestedType = FiscalDocumentType::Invoice,
+        FiscalDocumentType $requestedType, SupportedTaxTreatment $defaultTax,
     ): array {
         if (! $document instanceof FiscalDocument) {
             return [
@@ -480,7 +482,7 @@ class FiscalDocumentController extends Controller
                 'payment_method' => PaymentMethod::Cash->value,
                 'payment_date' => now('Africa/Luanda')->toDateString(),
                 'settlements' => [],
-                'lines' => $requestedType->requiresLines() ? [$this->emptyLine()] : [],
+                'lines' => $requestedType->requiresLines() ? [$this->emptyLine($defaultTax)] : [],
                 'totals' => $this->totalsProps(0, 0, 0, 0),
             ];
         }
@@ -560,7 +562,7 @@ class FiscalDocumentController extends Controller
     }
 
     /** @return array<string, string> */
-    private function emptyLine(): array
+    private function emptyLine(SupportedTaxTreatment $defaultTax): array
     {
         return [
             'operation_type' => FiscalOperationType::GoodsTransfer->value,
@@ -571,14 +573,14 @@ class FiscalDocumentController extends Controller
             'unit_of_measure' => 'un',
             'unit_price' => '0',
             'discount_percentage' => '0',
-            'tax_treatment' => 'IVA_NOR_14',
+            'tax_treatment' => $defaultTax->value,
         ];
     }
 
     private function taxTreatmentValue(?FiscalDocumentLineTax $tax): string
     {
         if ($tax === null) {
-            return SupportedTaxTreatment::VatNormal14->value;
+            return '';
         }
 
         return SupportedTaxTreatment::fromLegacyComponents(
@@ -586,7 +588,7 @@ class FiscalDocumentController extends Controller
             $tax->tax_code,
             (string) CanonicalNumber::fromBasisPoints($tax->tax_rate_basis_points),
             $tax->tax_exemption_code,
-        )->value ?? SupportedTaxTreatment::NotSubject->value;
+        )?->value ?? '';
     }
 
     /** @return array<string, string> */

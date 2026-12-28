@@ -37,7 +37,7 @@ final readonly class ServiceCreateInput implements \JsonSerializable
         abort_unless(preg_match('/\A[A-Z0-9][A-Z0-9._-]{0,59}\z/', $values['code']) === 1, 422);
         abort_unless(preg_match('/\A[A-Z][A-Z0-9._-]{0,9}\z/', $values['unit_of_measure']) === 1, 422);
         abort_unless(self::validMinor($values['unit_price_minor']) && $values['currency_code'] === 'AOA', 422);
-        abort_unless(in_array($values['tax_treatment'], ['IVA_NOR_14', 'IVA_ISE_M00', 'NS_M02', 'IVA_ISE_M04'], true), 422);
+        abort_unless(is_string($values['tax_treatment']) && SupportedTaxTreatment::tryFrom($values['tax_treatment'])?->matchesKind('service'), 422);
 
         return new self($values, true);
     }

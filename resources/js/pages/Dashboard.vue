@@ -27,7 +27,7 @@ import { initials } from '@/lib/initials';
 import { useCanPrepareDocuments } from '@/lib/navigation';
 import { relativeTime } from '@/lib/relative-time';
 import { decisionsFor } from '@/lib/today-decisions';
-import { onboarding } from '@/routes';
+import { dashboard, onboarding } from '@/routes';
 import { show as agtConnection } from '@/routes/agt/connection';
 import { index as agtSubmissions } from '@/routes/agt/submissions';
 import { show as customerShow } from '@/routes/customers';
@@ -96,6 +96,15 @@ interface TrendDay {
 const props = defineProps<{
     companyReadiness: CompanyReadiness;
     setupGuideUrl: string | null;
+    simplifiedVat: {
+        month: string;
+        previous: string;
+        next: string | null;
+        received: number;
+        review: number;
+        count: number;
+        estimate: number;
+    } | null;
     agtReadiness: AgtReadiness;
     now: string;
     currencyCode: string;
@@ -211,6 +220,11 @@ function formatAmount(minor: number): string {
 }
 
 /** A headline figure: millions shortened to "23,4 M", anything smaller in full. */
+const vatCurrency = new Intl.NumberFormat('pt-AO', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
 function headlineAmount(minor: number): string {
     const value = Math.round(minor / 100);
 
@@ -454,6 +468,95 @@ const chartPoints = computed(() =>
                 </Link>
             </div>
 
+            <section
+                v-if="simplifiedVat"
+                aria-labelledby="vat-heading"
+                :class="[card, 'space-y-4 p-5']"
+            >
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="vat-heading" :class="cardTitle">
+                        IVA · Regime Simplificado
+                    </h2>
+                    <nav
+                        class="flex items-center gap-3 text-sm"
+                        aria-label="Mês dos recebimentos"
+                    >
+                        <Link
+                            :href="
+                                dashboard.url({
+                                    query: {
+                                        vat_month: simplifiedVat.previous,
+                                    },
+                                })
+                            "
+                            preserve-scroll
+                            class="underline focus-ring"
+                            >Anterior</Link
+                        >
+                        <time :datetime="simplifiedVat.month">{{
+                            new Date(
+                                simplifiedVat.month + '-01T12:00:00Z',
+                            ).toLocaleDateString('pt-AO', {
+                                month: 'long',
+                                year: 'numeric',
+                                timeZone: 'Africa/Luanda',
+                            })
+                        }}</time>
+                        <Link
+                            v-if="simplifiedVat.next"
+                            :href="
+                                dashboard.url({
+                                    query: { vat_month: simplifiedVat.next },
+                                })
+                            "
+                            preserve-scroll
+                            class="underline focus-ring"
+                            >Seguinte</Link
+                        >
+                    </nav>
+                </div>
+                <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div>
+                        <dt class="text-xs text-[var(--ui-ink-2)]">
+                            Recebido em produção ({{ simplifiedVat.count }}
+                            documentos)
+                        </dt>
+                        <dd class="mt-1 numeric text-lg font-semibold">
+                            {{
+                                vatCurrency.format(simplifiedVat.received / 100)
+                            }}
+                            Kz
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-[var(--ui-ink-2)]">
+                            A rever · fora da estimativa
+                        </dt>
+                        <dd class="mt-1 numeric text-lg font-semibold">
+                            {{ vatCurrency.format(simplifiedVat.review / 100) }}
+                            Kz
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-[var(--ui-ink-2)]">
+                            Estimativa de 7% antes de deduções
+                        </dt>
+                        <dd class="mt-1 numeric text-lg font-semibold">
+                            {{
+                                vatCurrency.format(simplifiedVat.estimate / 100)
+                            }}
+                            Kz
+                        </dd>
+                    </div>
+                </dl>
+                <p class="text-xs leading-relaxed text-[var(--ui-ink-2)]">
+                    Somamos FR, TV e RG em Kz pela data de pagamento. Separe
+                    para revisão os documentos com arrendamento ou IVA cobrado.
+                    Confirme adiantamentos, devoluções, retenções e deduções com
+                    o contabilista. Esta estimativa não é uma declaração nem
+                    acresce à factura.
+                </p>
+            </section>
             <div class="flex flex-wrap gap-4">
                 <section
                     v-if="setupIncomplete"
