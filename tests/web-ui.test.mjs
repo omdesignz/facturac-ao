@@ -929,6 +929,12 @@ test('changing the VAT regime preserves the local company form until a successfu
         assert.equal(form.profile.value[field], value);
     }
     assert.equal(company.legal_name, 'Original');
+    form.applyRegime('simplified');
+    assert.equal(form.regimeConfirmed.value, false);
+    assert.equal(form.profile.value.tax_regime, 'simplified');
+    form.resetTaxpayer();
+    assert.equal(form.profile.value.tax_regime, '');
+    assert.equal(form.profile.value.address_line, typed.address_line);
     form.syncSavedProfile();
     assert.equal(form.profile.value.legal_name, 'Original');
 });
@@ -1002,4 +1008,96 @@ test('tax selection matches the exact exemption and product type even for identi
     );
     assert.deepEqual(vatForKind(taxes, 'product'), [book]);
     assert.deepEqual(vatForKind(taxes, 'service'), [school]);
+});
+
+test('the NIF lookup uses the selected workspace, supports BI and rejects stale results', async () => {
+    let lookup;
+    const company = {
+        currentWorkspace: {
+            ...shared.currentWorkspace,
+            public_id: 'workspace-1',
+        },
+        purpose: 'company',
+        name: '',
+        number: '000.000.001la123',
+    };
+    const html = await render(
+        'components/TaxpayerLookup',
+        company,
+        '/onboarding',
+        1160,
+        (state) => {
+            lookup = state;
+        },
+    );
+    assert.match(html, /Consultar NIF na AGT/);
+    assert.equal(lookup.nif.value, '000000001LA123');
+    let resolve;
+    lookup.request.submit = () =>
+        new Promise((done) => {
+            resolve = done;
+        });
+    const slow = lookup.check();
+    lookup.cancel();
+    resolve({ record: { name: 'Outro', regime: 'general', active: true } });
+    await slow;
+    assert.equal(lookup.record.value, null);
+    lookup.request.submit = async (route) => {
+        assert.equal(route.method, 'post');
+        assert.equal(route.url, '/agt/consultar-nif');
+        return {
+            record: { name: 'Oficina', regime: 'simplified', active: true },
+        };
+    };
+    await lookup.check();
+    assert.equal(lookup.name.value, 'Oficina');
+    assert.equal(lookup.record.value.regime, 'simplified');
+    lookup.request.submit = async () => {
+        throw new Error('offline');
+    };
+    await lookup.check();
+    assert.equal(lookup.state.value, 'failed');
+    assert.equal(lookup.record.value, null);
+});
+
+test('customer lookup keeps manual names and skips foreign, generic and partial NIFs', async () => {
+    const customer = {
+        currentWorkspace: {
+            ...shared.currentWorkspace,
+            public_id: 'workspace-1',
+        },
+        purpose: 'customer',
+        country: 'AO',
+        name: 'Nome preenchido',
+        number: '5000000001',
+    };
+    for (const override of [
+        { country: 'PT' },
+        { number: '9999999999' },
+        { number: '50000' },
+    ]) {
+        const html = await render(
+            'components/TaxpayerLookup',
+            { ...customer, ...override },
+            '/customers',
+        );
+        assert.doesNotMatch(html, /Consultar NIF na AGT/);
+    }
+    let lookup;
+    await render(
+        'components/TaxpayerLookup',
+        customer,
+        '/customers',
+        1160,
+        (state) => {
+            lookup = state;
+        },
+    );
+    lookup.request.submit = async () => ({
+        record: { name: 'Oficina', regime: null, active: true },
+    });
+    await lookup.check();
+    assert.equal(lookup.name.value, 'Nome preenchido');
+    lookup.applyName();
+    assert.equal(lookup.name.value, 'Oficina');
 });

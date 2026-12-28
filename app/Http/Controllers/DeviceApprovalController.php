@@ -12,6 +12,7 @@ use App\Fiscal\Agt\Signing\DeviceChallenge;
 use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Signing\InvoiceRehearsal;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\Fiscal\Documents\AgtSubmissionExecution;
 use App\Http\Requests\DeviceApprovalRequest;
 use App\Jobs\PollAgtSubmissionStatus;
@@ -29,7 +30,7 @@ use Illuminate\Validation\ValidationException;
 class DeviceApprovalController extends Controller
 {
     public function __invoke(DeviceApprovalRequest $request, string $purpose, IssueFiscalDocument $issue,
-        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer): JsonResponse
+        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer, TaxpayerLookup $lookup): JsonResponse
     {
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
@@ -45,6 +46,7 @@ class DeviceApprovalController extends Controller
             if ($purpose === 'issue') {
                 $document = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();
                 abort_unless($actor->can('issue', $document), 403);
+                $lookup->checkIssuer($company->workspace_id, $company->tax_identification_number, $company->tax_regime?->value, true);
                 if ($approved) {
                     $issue->execute($document, $actor, $data['series'], (int) $data['revision'], $data);
                     $result = ['issued' => true, 'redirect' => route('documents.index', ['documento' => $document->public_id])];

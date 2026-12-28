@@ -77,6 +77,7 @@ use App\Http\Controllers\SupportComplaintController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TaxpayerAssociationController;
 use App\Http\Controllers\TaxpayerKeyController;
+use App\Http\Controllers\TaxpayerLookupController;
 use App\Http\Controllers\TermsAcceptanceController;
 use App\Http\Controllers\TransactionReportController;
 use App\Http\Controllers\TransportDocumentCancellationController;
@@ -268,8 +269,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/relatorios/exportar/ficheiros/{transactionExport}', [TransactionReportController::class, 'file'])->middleware('throttle:30,1')->name('transaction-reports.file');
         Route::post('/relatorios/exportar/excel', [TransactionReportController::class, 'download'])->middleware('throttle:6,1')->name('transaction-reports.download');
         Route::put('/customers/{customer}/follow-up', [CustomerFollowUpController::class, 'update'])->name('customers.follow-up.update');
+        Route::post('/agt/consultar-nif', TaxpayerLookupController::class)
+            ->middleware(['throttle:10,1,agt-nif-minute', 'throttle:120,1440,agt-nif-day'])->name('agt.nif');
         Route::get('/onboarding', [OnboardingController::class, 'show'])->name('onboarding');
-        Route::put('/onboarding', [OnboardingController::class, 'update'])->name('onboarding.update');
+        Route::put('/onboarding', [OnboardingController::class, 'update'])->middleware('throttle:10,1,company-profile')->name('onboarding.update');
         Route::put('/current-workspace/{workspace}', [CurrentWorkspaceController::class, 'update'])
             ->name('workspace.current.update');
         Route::get('/settings/security', SecurityController::class)

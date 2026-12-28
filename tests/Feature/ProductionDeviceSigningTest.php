@@ -672,3 +672,23 @@ test('a saved draft with incompatible VAT cannot reach device signing or advance
     Http::assertSentCount(1);
     Queue::assertNothingPushed();
 });
+
+test('AGT issuer status and regime conflicts stop device approval before a number is consumed', function (string $status, string $regime): void {
+    config(['agt.nif_lookup_enabled' => true]);
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing),
+        '*/consultarNIF/v5/obter*' => Http::response(['ObterContribuinte' => ['mensagem' => 'Consulta realizada com sucesso.', 'contribuinte' => [
+            'numeroNIF' => '5000000001', 'nome' => 'Empresa', 'estadoContribuinte' => $status, 'regimeIva' => $regime,
+        ]]])]);
+    $series = enableTestFt();
+    $draft = deviceDraft();
+    $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), $this->app['session']->getId());
+    $this->postJson(route('agt.device.challenge', 'issue'), ['company' => $this->company->public_id, 'series' => $series->public_id,
+        'draft' => $draft->public_id, 'revision' => $draft->revision])->assertUnprocessable()->assertJsonValidationErrors('approval')->assertDontSee('signing_input');
+    expect($series->refresh()->next_number)->toBe(1)->and($draft->refresh()->document_no)->toBeNull()->and(AgtSubmission::count())->toBe(0);
+    Http::assertSentCount(2);
+    Queue::assertNothingPushed();
+})->with([['G', 'GNAD'], ['F', 'GNAD'], ['A', 'SIMP']]);

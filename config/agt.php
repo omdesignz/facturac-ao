@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'nif_lookup_enabled' => (bool) env('AGT_NIF_LOOKUP_ENABLED', env('APP_ENV') === 'production'),
     'default_environment' => env('AGT_DEFAULT_ENVIRONMENT', 'homologation'),
     'schema_version' => env('AGT_SCHEMA_VERSION', '2.0'),
 

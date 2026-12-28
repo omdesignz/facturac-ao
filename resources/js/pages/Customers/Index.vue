@@ -20,6 +20,7 @@ import RecordDialog from '@/components/RecordDialog.vue';
 import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import TaxpayerLookup from '@/components/TaxpayerLookup.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -501,29 +502,6 @@ async function deactivate(customer: Customer): Promise<void> {
             <form class="space-y-5" @submit.prevent="submit">
                 <div class="grid gap-5 sm:grid-cols-2">
                     <FormField
-                        class="sm:col-span-2"
-                        for="customer-name"
-                        label="Nome ou denominação"
-                        :error="form.errors.name"
-                        error-id="customer-name-error"
-                        ><input
-                            id="customer-name"
-                            v-model="form.name"
-                            type="text"
-                            required
-                            autocomplete="off"
-                            class="block form-input"
-                            :aria-invalid="
-                                form.errors.name ? 'true' : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.name
-                                    ? 'customer-name-error'
-                                    : undefined
-                            "
-                    /></FormField>
-
-                    <FormField
                         for="customer-nif"
                         label="NIF"
                         :error="form.errors.tax_identification_number"
@@ -562,6 +540,37 @@ async function deactivate(customer: Customer): Promise<void> {
                             :describedby="
                                 form.errors.country_code
                                     ? 'customer-country-error'
+                                    : undefined
+                            "
+                    /></FormField>
+
+                    <TaxpayerLookup
+                        v-if="!editing && dialogOpen"
+                        class="sm:col-span-2"
+                        purpose="customer"
+                        :number="form.tax_identification_number"
+                        :country="form.country_code"
+                        v-model:name="form.name"
+                    />
+                    <FormField
+                        class="sm:col-span-2"
+                        for="customer-name"
+                        label="Nome ou denominação"
+                        :error="form.errors.name"
+                        error-id="customer-name-error"
+                        ><input
+                            id="customer-name"
+                            v-model="form.name"
+                            type="text"
+                            required
+                            autocomplete="off"
+                            class="block form-input"
+                            :aria-invalid="
+                                form.errors.name ? 'true' : undefined
+                            "
+                            :aria-describedby="
+                                form.errors.name
+                                    ? 'customer-name-error'
                                     : undefined
                             "
                     /></FormField>

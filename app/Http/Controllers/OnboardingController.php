@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\SaveCompanyProfile;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\Http\Requests\UpdateOnboardingRequest;
 use App\Models\User;
 use App\Models\Workspace;
@@ -116,10 +117,13 @@ class OnboardingController extends Controller
     public function update(
         UpdateOnboardingRequest $request,
         SaveCompanyProfile $saveCompanyProfile,
+        TaxpayerLookup $lookup,
     ): RedirectResponse {
         /** @var Workspace $workspace */
         $workspace = $request->attributes->get('currentWorkspace');
-        $saveCompanyProfile->execute($workspace, $request->companyProfile());
+        $profile = $request->companyProfile();
+        $lookup->checkIssuer($workspace->id, $profile['tax_identification_number'], $profile['tax_regime']);
+        $saveCompanyProfile->execute($workspace, $profile);
 
         return redirect()
             ->route('onboarding')

@@ -88,7 +88,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Confirme a identidade',
-                    'body' => 'Em Preparar empresa, preencha a denominação social, o NIF tal como consta do cadastro, incluindo letras e zeros iniciais, e o CAE principal. Confirme o regime de IVA no cadastro da AGT e assinale a confirmação. Este dado determina o IVA sugerido. Se houver divergência, peça apoio antes de ligar a empresa. O nome comercial é opcional.',
+                    'body' => 'Em Preparar empresa, introduza o NIF com as letras e os zeros iniciais. A Facturac consulta a AGT e preenche o nome e o regime de IVA quando disponíveis. Confira os dados, confirme o regime e indique o CAE. Se a consulta falhar ou faltar o regime, consulte o cadastro e preencha os campos em falta. Se o NIF não estiver activo, esclareça a situação com a AGT.',
                 ],
                 [
                     'title' => 'Identifique o estabelecimento',
@@ -175,7 +175,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Crie ou encontre o cliente',
-                    'body' => 'Abra Clientes e pesquise antes de criar um novo registo. Confira nome, NIF, país e morada. Evite duplicados: podem dividir o histórico e dificultar a cobrança.',
+                    'body' => 'Pesquise em Clientes para evitar duplicados. Em Novo cliente, escolha Angola e introduza o NIF. Confira o estado e o nome devolvidos pela AGT. Se já escreveu um nome, escolha Usar o nome da AGT para o substituir. Se a consulta falhar, confira o NIF e complete a ficha manualmente. Para outros países, preencha os dados do cliente sem consulta.',
                 ],
                 [
                     'title' => 'Defina as condições',
@@ -767,7 +767,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Confirme o regime no cadastro',
-                    'body' => 'Em Preparar empresa, indique o regime do cadastro AGT. Se a ficha estiver bloqueada e o regime tiver mudado, peça apoio antes de emitir.',
+                    'body' => 'Em Preparar empresa, confirme o regime indicado pela AGT. Se faltar, consulte o Portal do Contribuinte. Um NIF inactivo ou um regime diferente do cadastro impede a aprovação da factura. Se a ficha estiver bloqueada, peça apoio. O IVA da venda depende do regime da sua empresa e da operação.',
                 ],
                 [
                     'title' => 'Escolha o tratamento por operação',

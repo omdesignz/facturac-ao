@@ -21,6 +21,7 @@ import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import TaxpayerLookup from '@/components/TaxpayerLookup.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { localIsoDate, startOfYearIsoDate } from '@/lib/dates';
@@ -107,6 +108,28 @@ const profileIsConfigured = computed(
 
 const profile = ref({ ...props.company });
 const regimeConfirmed = ref(false);
+const matchedRegime = ref('');
+
+function resetTaxpayer(): void {
+    if (
+        matchedRegime.value &&
+        profile.value.tax_regime === matchedRegime.value
+    ) {
+        profile.value.tax_regime = '';
+    }
+
+    matchedRegime.value = '';
+    regimeConfirmed.value = false;
+}
+
+function applyRegime(regime: string | null): void {
+    regimeConfirmed.value = false;
+    matchedRegime.value = regime ?? '';
+
+    if (regime) {
+        profile.value.tax_regime = regime;
+    }
+}
 
 function syncSavedProfile(): void {
     profile.value = { ...props.company };
@@ -275,8 +298,9 @@ const taxRegimeOptions = computed(() =>
                                     <p
                                         class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
                                     >
-                                        Guardamos o NIF como texto para
-                                        preservar zeros iniciais e letras.
+                                        Introduza o NIF para consultar o nome e
+                                        o regime de IVA na AGT. Conserve as
+                                        letras e os zeros iniciais.
                                     </p>
                                 </div>
                             </div>
@@ -285,20 +309,6 @@ const taxRegimeOptions = computed(() =>
                                 :disabled="!canUpdate || processing"
                                 class="grid grid-cols-1 gap-x-6 gap-y-6 p-5 disabled:opacity-70 sm:grid-cols-6 sm:p-7"
                             >
-                                <FormField
-                                    class="sm:col-span-4"
-                                    for="legal-name"
-                                    label="Denominação social"
-                                    :error="errors.legal_name"
-                                    ><input
-                                        id="legal-name"
-                                        name="legal_name"
-                                        type="text"
-                                        autocomplete="organization"
-                                        required
-                                        v-model="profile.legal_name"
-                                        class="block form-input"
-                                /></FormField>
                                 <FormField
                                     class="sm:col-span-2"
                                     for="tax-id"
@@ -315,6 +325,29 @@ const taxRegimeOptions = computed(() =>
                                         "
                                         class="block form-input font-mono uppercase"
                                 /></FormField>
+                                <FormField
+                                    class="sm:col-span-4"
+                                    for="legal-name"
+                                    label="Denominação social"
+                                    :error="errors.legal_name"
+                                    ><input
+                                        id="legal-name"
+                                        name="legal_name"
+                                        type="text"
+                                        autocomplete="organization"
+                                        required
+                                        v-model="profile.legal_name"
+                                        class="block form-input"
+                                /></FormField>
+                                <TaxpayerLookup
+                                    v-if="canUpdate"
+                                    class="sm:col-span-6"
+                                    purpose="company"
+                                    :number="profile.tax_identification_number"
+                                    v-model:name="profile.legal_name"
+                                    @reset="resetTaxpayer"
+                                    @matched="applyRegime"
+                                />
                                 <FormField
                                     class="sm:col-span-3"
                                     for="trade-name"
@@ -334,6 +367,7 @@ const taxRegimeOptions = computed(() =>
                                     >
                                     <SelectInput
                                         id="tax-regime"
+                                        :disabled="!!matchedRegime"
                                         v-model="profile.tax_regime"
                                         name="tax_regime"
                                         class="mt-2"
@@ -347,10 +381,11 @@ const taxRegimeOptions = computed(() =>
                                     <p
                                         class="mt-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
                                     >
-                                        Consulte o seu cadastro no Portal do
-                                        Contribuinte. Em caso de dúvida,
-                                        confirme com a AGT ou com o
-                                        contabilista.
+                                        {{
+                                            matchedRegime
+                                                ? 'Regime indicado pela AGT para este NIF.'
+                                                : 'Se tiver dúvidas, confira o cadastro no Portal do Contribuinte.'
+                                        }}
                                     </p>
                                     <p
                                         v-if="profile.tax_regime"
