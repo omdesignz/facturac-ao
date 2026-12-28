@@ -4,6 +4,7 @@ import { CheckCircle2, Fingerprint, LoaderCircle } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
+import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
 import { signDeviceApproval, KeyInputError } from '@/lib/taxpayer-key';
 import type { DevicePurpose, DeviceReview } from '@/lib/taxpayer-key';
 import { show as connection } from '@/routes/agt/connection';
@@ -124,6 +125,7 @@ async function start() {
     }
 
     const current = ++attempt;
+    window.clearTimeout(expiry);
     visible.value = true;
     busy.value = true;
     error.value = '';
@@ -396,6 +398,14 @@ defineExpose({ start });
                             :disabled="busy"
                             placeholder="Cole a chave do Portal do Contribuinte"
                     /></label>
+                    <details v-if="!deviceKey" class="text-sm">
+                        <summary
+                            class="cursor-pointer rounded font-medium focus-ring"
+                        >
+                            Onde encontro a chave no Portal?
+                        </summary>
+                        <TaxpayerKeyGuide class="mt-3" :nif="review.nif" />
+                    </details>
                     <p class="text-xs text-zinc-600 dark:text-zinc-400">
                         A chave fica neste dispositivo. Só as assinaturas são
                         enviadas. A aprovação expira em 3 minutos.

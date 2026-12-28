@@ -714,3 +714,69 @@ test('an unissued draft is not presented as money already owed in the inspector'
     assert.match(html, /Continuar rascunho/);
     assert.doesNotMatch(html, />Por receber[^<]*</);
 });
+
+test('representatives can find their exact company and get a key from the Portal without sharing the NIF in the link', async () => {
+    const company = {
+        public_id: 'sample',
+        legal_name: 'Empresa de teste',
+        nif: '5000000019',
+    };
+    const screen = await render(
+        'pages/Agt/TaxpayerKeys',
+        {
+            company,
+            canCheckAgt: true,
+            seriesYears: [2026, 2027],
+            registration: {
+                fingerprint: null,
+                proved_at: null,
+                confirmed_at: null,
+            },
+        },
+        '/agt/taxpayer-keys',
+        375,
+    );
+    const html = screen.replace(/\s+/g, ' ');
+    assert.match(
+        html,
+        /Espaço do Contribuinte.*Seleccionar.*5000000019.*Menu de Serviços.*Facturação Electrónica.*Consultar.*Detalhes da adesão.*Chave Privada/,
+    );
+    assert.match(html, /Aderir à Facturação Electrónica/);
+    assert.match(html, /href="https:\/\/portaldocontribuinte.minfin.gov.ao\/"/);
+    assert.match(html, /rel="noopener noreferrer"/);
+    assert.match(html, /placeholder="Cole a chave privada"/);
+    assert.doesNotMatch(html, /Pedir série FT/);
+    const dialogGuide = await render('components/TaxpayerKeyGuide', {
+        nif: company.nif,
+    });
+    assert.match(dialogGuide, /5000000019/);
+    assert.doesNotMatch(dialogGuide, /Aderir à Facturação Electrónica/);
+});
+
+test('returning verified companies can go straight to an explicit series review', async () => {
+    const html = await render(
+        'pages/Agt/TaxpayerKeys',
+        {
+            company: {
+                public_id: 'sample',
+                legal_name: 'Empresa de teste',
+                nif: '5000000019',
+            },
+            canCheckAgt: true,
+            seriesYears: [2026, 2027],
+            registration: {
+                fingerprint: 'a'.repeat(64),
+                proved_at: '2026-12-28T12:00:00Z',
+                confirmed_at: '2026-12-28T12:00:00Z',
+            },
+        },
+        '/agt/taxpayer-keys',
+        375,
+    );
+    assert.match(html, /Pedir série FT/);
+    assert.match(html, /31 de Dezembro/);
+    assert.doesNotMatch(
+        html,
+        /placeholder="Cole a chave privada"|Primeira adesão ao serviço/,
+    );
+});

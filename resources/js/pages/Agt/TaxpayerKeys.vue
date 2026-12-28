@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Head, useHttp } from '@inertiajs/vue3';
 import {
-    ArrowUpRight,
     CircleCheck,
     Fingerprint,
     LoaderCircle,
@@ -14,6 +13,7 @@ import DeviceApproval from '@/components/DeviceApproval.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { KeyInputError, proveTaxpayerKey } from '@/lib/taxpayer-key';
 import type { CompanyIdentity, KeyChallenge } from '@/lib/taxpayer-key';
@@ -224,7 +224,11 @@ async function verify(): Promise<void> {
                 <PageHeader
                     eyebrow="Configuração · AGT"
                     title="Chaves do contribuinte"
-                    description="Verifique as chaves de produção da sua empresa. Este passo não emite facturas nem activa a emissão."
+                    :description="
+                        !editing && saved.confirmed_at && seriesYears.length
+                            ? 'Chave confirmada. Escolha o ano e reveja o pedido antes de o aprovar. Pedir uma série não emite facturas.'
+                            : 'Confirme o NIF com a chave da empresa. A verificação não pede uma série nem emite facturas.'
+                    "
                 >
                     <template #actions>
                         <AppButton :href="onboarding.url()"
@@ -233,80 +237,26 @@ async function verify(): Promise<void> {
                     </template>
                 </PageHeader>
                 <div
-                    class="grid items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
+                    class="grid items-start gap-5"
+                    :class="
+                        editing
+                            ? 'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]'
+                            : 'mx-auto max-w-2xl'
+                    "
                 >
                     <section
+                        v-if="editing"
                         class="min-w-0 rounded-xl surface p-5 sm:p-6"
                         aria-labelledby="portal-steps"
                     >
                         <h2 id="portal-steps" class="text-base font-semibold">
                             Como obter as chaves
                         </h2>
-                        <ol
-                            class="mt-4 list-decimal space-y-4 pl-5 text-sm/6 text-[var(--ui-ink-2)] marker:font-semibold"
-                        >
-                            <li>
-                                Entre no
-                                <strong>Portal do Contribuinte</strong> com o
-                                NIF do representante e seleccione a empresa com
-                                o NIF
-                                <strong class="[overflow-wrap:anywhere]">{{
-                                    company.nif
-                                }}</strong
-                                >.
-                            </li>
-                            <li>
-                                Abra
-                                <strong
-                                    >Serviços gerais → Facturação Electrónica →
-                                    Acessar</strong
-                                >.
-                            </li>
-                            <li>
-                                <strong>Primeira adesão?</strong> Escolha
-                                <strong>Aderir à Facturação Electrónica</strong
-                                >, confira o NIF, seleccione
-                                <strong>Software</strong> e confirme a adesão no
-                                Portal. Se já tem adesão activa por software,
-                                passe ao passo seguinte.
-                                <details class="mt-2">
-                                    <summary
-                                        class="cursor-pointer rounded font-medium focus-ring"
-                                    >
-                                        O Portal pede um endereço de retorno ou
-                                        mostra outra modalidade?
-                                    </summary>
-                                    <p class="mt-2">
-                                        Confirme o endereço de retorno (Callback
-                                        URL) com o apoio antes de aderir. Se já
-                                        emite por outra modalidade, fale com a
-                                        AGT antes de a alterar.
-                                    </p>
-                                </details>
-                            </li>
-                            <li>
-                                Escolha
-                                <strong>Consultar → Detalhes da adesão</strong>.
-                                Confirme que a adesão está activa na modalidade
-                                <strong>Software</strong>.
-                            </li>
-                            <li>
-                                Em <strong>Chaves criptografadas</strong>, use o
-                                ícone de copiar. Copie apenas a
-                                <strong>Chave Privada</strong>. A Facturac
-                                identifica a chave pública neste dispositivo.
-                            </li>
-                        </ol>
-                        <AppButton
-                            external
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            href="https://portaldocontribuinte.minfin.gov.ao/"
-                            class="mt-5"
-                        >
-                            Abrir Portal do Contribuinte
-                            <ArrowUpRight aria-hidden="true" class="size-4" />
-                        </AppButton>
+                        <TaxpayerKeyGuide
+                            class="mt-4"
+                            :nif="company.nif"
+                            onboarding
+                        />
                     </section>
                     <section
                         class="min-w-0 rounded-xl surface p-5 sm:p-6"
