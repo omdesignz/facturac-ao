@@ -18,7 +18,7 @@ test('the guide is available before workspace setup and contains complete linked
         ->assertInertia(fn (Assert $page) => $page
             ->component('Help/Guide')
             ->where('selectedChapter', null)
-            ->where('progressKey', 'facturac.guide.2026.10.'.$user->id)
+            ->where('progressKey', 'facturac.guide.2026.12.'.$user->id)
             ->has('guide.chapters', 16)
             ->where('guide.chapters.0.url', route('onboarding'))
         );
@@ -73,7 +73,7 @@ test('chapters can be deep linked and invalid chapters are rejected', function (
     $this->get(route('help.guide.index', ['chapter' => ['pos']]))->assertNotFound();
 });
 
-test('solo entrepreneur guidance is linked and preserves the boundary between tests and real issuance', function () {
+test('the representative can follow key verification and series setup without a test invoice', function () {
     $chapters = collect(config('user-guide.chapters'));
     $chapter = $chapters->firstWhere('id', 'empreendedor-agt');
 
@@ -83,18 +83,19 @@ test('solo entrepreneur guidance is linked and preserves the boundary between te
         ->assertInertia(fn (Assert $page) => $page
             ->where('selectedChapter', 'empreendedor-agt')
             ->where('guide.chapters.2.id', 'empreendedor-agt')
-            ->where('guide.chapters.2.url', route('onboarding'))
+            ->where('guide.chapters.2.url', route('agt.connection.show'))
             ->where('guide.chapters.2.tip', $chapter['tip'])
         );
 
     expect($chapters->firstWhere('id', 'comecar')['related'])->toContain($chapter['id'])
         ->and($chapters->firstWhere('id', 'empresa')['related'])->toContain($chapter['id'])
-        ->and($chapter['summary'])->toContain('certificação do software cabe à VAP', 'adesão fiscal é da sua empresa', 'Não precisa de repetir a homologação')
-        ->and($chapter['steps'][0]['body'])->toContain('Escolha e confirme explicitamente o regime fiscal', 'dois factores (MFA)')
-        ->and($chapter['steps'][1]['body'])->toContain('credenciais API e a chave do produtor', 'empresa, NIF e ambiente de testes', 'chave previamente preparada', 'palavra-passe Facturac', 'Portal do Contribuinte fica consigo')
-        ->and($chapter['steps'][2]['body'])->toContain('a consulta não emite facturas', 'série FT autorizada e utilizável', 'primeira factura de teste', 'verificação controlada pela VAP')
-        ->and($chapter['tip'])->toContain('verificado localmente', 'disponibilização da versão', 'activação AGT em produção', 'custódia reais das chaves', 'séries de produção')
-        ->and($chapter['answer'])->toContain('Ajuda e reclamações', 'Nunca envie', 'email ou chat');
+        ->and($chapter['summary'])->toContain('empreendedores individuais')
+        ->and($chapter['steps'][0]['body'])->toContain('Espaço do Contribuinte', 'Detalhes da adesão', 'ACTIVA', 'SOFTWARE')
+        ->and($chapter['steps'][1]['body'])->toContain('Verificar com a AGT', 'não cria uma série')
+        ->and($chapter['steps'][2]['body'])->toContain('Aprovar e pedir série', 'sem emitir factura', '1 de Janeiro')
+        ->and($chapter['tip'])->toContain('chave privada fica no dispositivo', 'passkey', 'Nunca a envie')
+        ->and($chapter['screenshots'][1]['instruction'])->toContain('Aprovar simulação')
+        ->and(json_encode($chapter, JSON_UNESCAPED_UNICODE))->not->toContain('factura de teste', 'associação preparada', 'homologação');
 
     $html = view('help.guide-pdf', ['guide' => config('user-guide'), 'logo' => public_path('brand/facturac-ao.svg')])->render();
     expect($html)->toContain('href="#empreendedor-agt"', 'name="empreendedor-agt"', e($chapter['title']), e($chapter['summary']), e($chapter['tip']), e($chapter['answer']));
@@ -103,13 +104,25 @@ test('solo entrepreneur guidance is linked and preserves the boundary between te
     }
 });
 
+test('the public illustrated guide is available alongside the authenticated manual', function () {
+    $url = config('user-guide.quick_start');
+    $this->actingAs(User::factory()->create())->get(route('help.guide.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('guide.quick_start', $url)
+            ->has('guide.chapters.0.screenshots', 2)
+            ->has('guide.chapters.2.screenshots', 2));
+    expect($url)->toBe('/guia-primeiros-passos.pdf')
+        ->and(file_get_contents(public_path(ltrim($url, '/')), false, null, 0, 5))->toBe('%PDF-')
+        ->and(view('help.guide-pdf', ['guide' => config('user-guide'), 'logo' => public_path('brand/facturac-ao.svg')])->render())
+        ->toContain(e(url($url)), 'Activar MFA', 'Guardar perfil da empresa', 'Rever pedido de série FT');
+});
+
 test('reading progress is separated between user accounts', function () {
     $first = User::factory()->create();
     $second = User::factory()->create();
     foreach ([$first, $second] as $user) {
         $this->actingAs($user)->get(route('help.guide.index'))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('progressKey', 'facturac.guide.2026.10.'.$user->id));
+                ->where('progressKey', 'facturac.guide.2026.12.'.$user->id));
     }
 });
 

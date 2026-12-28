@@ -74,10 +74,10 @@
         .chapter-title { font-size: 27pt; line-height: 1.08; letter-spacing: -0.6pt; color: #171716; }
         .summary { font-size: 12pt; line-height: 1.5; color: #6f6f69; }
         .open-in-app { font-family: hankengroteskmedium; font-weight: bold; font-size: 8.5pt; color: #171716; background-color: #f7f7f5; border: 0.2mm solid #e6e5df; border-radius: 3mm; padding: 1.6mm 3.4mm; }
-        .step-cell { padding-bottom: 6mm; }
+        .step-cell { padding-bottom: 4.5mm; }
         .step-number { width: 15mm; font-size: 24pt; line-height: 1; letter-spacing: -1pt; color: #f39c0b; }
         .step-title { font-family: hankengroteskmedium; font-weight: bold; font-size: 12.5pt; color: #171716; }
-        .step-body { font-size: 10.5pt; line-height: 1.65; color: #3a3a37; }
+        .step-body { font-size: 10.5pt; line-height: 1.47; color: #3a3a37; }
         .note { background-color: #fffaeb; border-left: 0.8mm solid #f9b233; padding: 4.5mm 5.5mm; border-radius: 1.5mm; }
         .note p { font-size: 10.5pt; line-height: 1.6; color: #2b2b28; }
         .panel { background-color: #f7f7f5; padding: 5mm 5.5mm; border-radius: 3mm; }
@@ -210,7 +210,7 @@
         @endforeach
     </table>
 
-    <p class="muted" style="margin-top:2mm;font-size:8pt;line-height:1.5;">O guia descreve a aplicação nesta edição. As opções dependem das permissões e da configuração da empresa. As listas de conferência são apoio à aprendizagem; não substituem a validação dos dados nem o enquadramento fiscal da operação.</p>
+    <p class="muted" style="margin-top:2mm;font-size:8pt;line-height:1.5;"><a href="{{ url($guide['quick_start']) }}">Primeiros passos com imagens (PDF)</a> · Pode partilhar este guia breve com quem ainda não tem conta. As opções disponíveis dependem das permissões e da configuração da empresa.</p>
 </div>
 
 @foreach ($topics as $topic)
@@ -269,7 +269,7 @@
                         <td class="step-cell">
                             <table width="100%">
                                 <tr><td style="padding-bottom:1.8mm;" class="step-title">{{ $step['title'] }}</td></tr>
-                                <tr><td class="step-body" style="line-height:1.65;">{{ $step['body'] }}</td></tr>
+                                <tr><td class="step-body" style="line-height:1.47;">{{ $step['body'] }}</td></tr>
                             </table>
                         </td>
                     </tr>

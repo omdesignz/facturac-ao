@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useHttp } from '@inertiajs/vue3';
+import { Head, router, useHttp } from '@inertiajs/vue3';
 import {
     CircleCheck,
     Fingerprint,
@@ -224,6 +224,7 @@ async function verify(): Promise<void> {
                 }
             }
 
+            router.flushAll();
             saved.value = result;
             replaceKey.value = false;
             editing.value = false;

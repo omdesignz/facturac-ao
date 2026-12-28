@@ -30,6 +30,7 @@ import { index as guideIndex, pdf as guidePdf } from '@/routes/help/guide';
 const props = defineProps<{
     guide: {
         edition: string;
+        quick_start: string;
         updated_at: string;
         title: string;
         subtitle: string;
@@ -282,6 +283,18 @@ function openChapter(id: string | null): void {
                             Leia pela ordem, ou procure só a tarefa de hoje.
                         </p>
 
+                        <a
+                            :href="guide.quick_start"
+                            target="_blank"
+                            rel="noopener"
+                            class="mt-4 inline-flex items-center gap-2 rounded text-sm font-semibold underline decoration-accent-400 underline-offset-4 focus-ring"
+                        >
+                            <ArrowDownToLine
+                                class="size-4"
+                                aria-hidden="true"
+                            />
+                            Primeiros passos com imagens (PDF)
+                        </a>
                         <div class="mt-7 max-w-xl">
                             <label
                                 class="field-adorned [--field-adorn-start:3rem]"
@@ -974,6 +987,26 @@ function openChapter(id: string | null): void {
                         >
                             {{ active.summary }}
                         </p>
+                        <a
+                            v-if="
+                                [
+                                    'comecar',
+                                    'empresa',
+                                    'empreendedor-agt',
+                                    'agt',
+                                ].includes(active.id)
+                            "
+                            :href="guide.quick_start"
+                            target="_blank"
+                            rel="noopener"
+                            class="mt-4 inline-flex items-center gap-2 rounded text-sm font-semibold underline decoration-accent-400 underline-offset-4 focus-ring"
+                        >
+                            <ArrowDownToLine
+                                class="size-4"
+                                aria-hidden="true"
+                            />
+                            Primeiros passos com imagens (PDF)
+                        </a>
                         <div class="mt-6 flex flex-wrap gap-2.5">
                             <AppButton
                                 variant="ink"

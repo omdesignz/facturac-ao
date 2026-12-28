@@ -844,3 +844,78 @@ test('the production connection stays free of internal checks even with multiple
         /Verificação local|Ambiente de testes|Homologação|API do produtor|support\/agt|taxpayer-association/,
     );
 });
+
+test('changing the VAT regime preserves the local company form until a successful save', async () => {
+    const company = {
+        status_label: 'Em preparação',
+        legal_name: 'Original',
+        tax_identification_number: '',
+        tax_regime: '',
+        province_code: 'LUA',
+        address_line: '',
+    };
+    let form;
+    await render(
+        'pages/Onboarding',
+        {
+            company,
+            taxpayerKeyState: null,
+            canUpdate: true,
+            canUpdateBankDetails: false,
+            bankDetails: {},
+            agtConnection: { configured: false, verified: false },
+            setupProgress: {
+                production_ready: false,
+                next_step: 'company',
+                items: [],
+            },
+            taxRegimes: [{ value: 'general', label: 'Regime geral' }],
+            provinces: [{ value: 'LUA', label: 'Luanda' }],
+        },
+        '/onboarding',
+        1160,
+        (state) => {
+            form = state;
+        },
+    );
+    const typed = {
+        legal_name: 'Oficina',
+        tax_identification_number: '000000001LA123',
+        address_line: 'Rua das Flores, 12',
+    };
+    Object.assign(form.profile.value, typed);
+    form.profile.value.tax_regime = 'general';
+    form.regimeConfirmed.value = true;
+    for (const [field, value] of Object.entries(typed)) {
+        assert.equal(form.profile.value[field], value);
+    }
+    assert.equal(company.legal_name, 'Original');
+    form.syncSavedProfile();
+    assert.equal(form.profile.value.legal_name, 'Original');
+});
+
+test('finishing a successful series request always loads fresh production status', async (t) => {
+    const { router } = await server.ssrLoadModule('@inertiajs/vue3');
+    const visit = t.mock.method(router, 'visit', () => {});
+    let approval;
+    await render(
+        'components/DeviceApproval',
+        { purpose: 'series', context: { company: 'demo', year: 2026 } },
+        '/agt/taxpayer-keys',
+        390,
+        (state) => {
+            approval = state;
+        },
+    );
+    approval.result.value = { series: 'FT26DEMO', next: 1 };
+    globalThis.window = { clearTimeout };
+    try {
+        approval.close();
+    } finally {
+        delete globalThis.window;
+    }
+    assert.deepEqual(visit.mock.calls[0].arguments, [
+        '/agt/connection',
+        { fresh: true },
+    ]);
+});

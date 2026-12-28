@@ -1,8 +1,9 @@
 <?php
 
 return [
-    'edition' => '2026.10',
-    'updated_at' => '13 de Outubro de 2026',
+    'edition' => '2026.12',
+    'quick_start' => '/guia-primeiros-passos.pdf',
+    'updated_at' => '28 de Dezembro de 2026',
     'title' => 'Guia de utilização',
     'subtitle' => 'Do primeiro acesso à gestão do dia a dia.',
     /*
@@ -28,32 +29,48 @@ return [
         [
             'id' => 'comecar',
             'category' => 'Primeiros passos',
-            'title' => 'O seu primeiro dia no facturac',
-            'summary' => 'Um percurso simples: preparar a empresa, organizar os dados e acompanhar a primeira venda.',
+            'title' => 'Da conta à primeira factura',
+            'summary' => 'Prepare a empresa, proteja a conta e confirme a ligação à AGT. Pode ensaiar a assinatura sem emitir uma factura.',
             'route' => 'onboarding',
-            'minutes' => 3,
+            'minutes' => 4,
             'steps' => [
                 [
-                    'title' => 'Prepare a base',
-                    'body' => 'Comece em Configuração → Preparar empresa. Confira a identidade fiscal, o estabelecimento e os dados bancários. Depois, peça ao responsável pela empresa para configurar a ligação AGT e as séries adequadas.',
+                    'title' => 'Crie a conta e confirme o email',
+                    'body' => 'Escolha Criar conta e preencha os seus dados. Na mensagem da Facturac, escolha Confirmar o meu email. Se não chegar, veja o correio não solicitado ou use Reenviar email.',
                 ],
                 [
-                    'title' => 'Organize o trabalho',
-                    'body' => 'Cadastre um cliente e um artigo ou serviço. Em Documentos fiscais, prepare um rascunho e confira as linhas, os impostos e o total. Guardar um rascunho não equivale a emitir.',
+                    'title' => 'Registe a empresa e active dois factores',
+                    'body' => 'Em Hoje, abra Empresa e estabelecimento. Confira NIF, regime de IVA, CAE e sede. Escolha Guardar perfil da empresa e depois Activar dois factores. Confirme a palavra-passe da Facturac, escolha Activar MFA, leia o código QR com uma aplicação de autenticação e introduza os seis dígitos. Guarde os códigos de recuperação.',
                 ],
                 [
-                    'title' => 'Feche o ciclo',
-                    'body' => 'Quando estiver tudo correcto e a emissão estiver disponível, emita o documento e acompanhe-o no Monitor AGT. Confira o estado apresentado antes de o considerar aceite. Use este guia para aprender cada etapa, ao seu ritmo.',
+                    'title' => 'Confirme a ligação e abra um rascunho',
+                    'body' => 'Em Ligação AGT, siga Obter e verificar chave e peça uma série FT para o ano em que vai facturar. Quando vir 5 de 5 etapas concluídas, escolha Simular assinatura ou Preparar factura. Guardar rascunho não atribui número nem envia a factura à AGT.',
                 ],
             ],
             'checklist' => [
-                'Sei onde configurar a empresa.',
-                'Distingo guardar de emitir.',
-                'Sei onde acompanhar a comunicação à AGT.',
+                'Confirmei o email e os dados da empresa.',
+                'Activei a autenticação em dois passos.',
+                'Sei distinguir um rascunho de uma emissão.',
             ],
-            'tip' => 'Os vistos deste guia registam a sua aprendizagem. Não emitem documentos nem verificam a configuração real da empresa.',
-            'question' => 'Não encontro uma opção.',
-            'answer' => 'Confirme a empresa seleccionada e as suas permissões. Algumas acções pertencem ao proprietário ou a utilizadores autorizados. Se necessário, contacte o administrador.',
+            'tip' => 'Hoje agrupa a preparação em quatro tarefas. Ligação AGT mostra cinco requisitos e indica a próxima acção. Os vistos de leitura deste guia são independentes da configuração.',
+            'question' => 'O que faço se não puder continuar?',
+            'answer' => 'Confira a empresa seleccionada e as suas permissões. Se aparecer Ver planos e códigos, consulte Plano e cobrança. Um administrador pode ajudar a concluir a configuração.',
+            'screenshots' => [
+                [
+                    'src' => '/brand/guide-dashboard.png',
+                    'title' => 'Onde começar',
+                    'alt' => 'Painel Hoje após a confirmação do email, com uma de quatro tarefas concluída.',
+                    'caption' => 'Abra Hoje e siga a primeira tarefa por fazer.',
+                    'instruction' => 'Escolha Empresa e estabelecimento. Se já tiver guardado o perfil, avance para Autenticação em dois passos.',
+                ],
+                [
+                    'src' => '/brand/guide-mfa.png',
+                    'title' => 'Proteger a conta',
+                    'alt' => 'Secção Autenticação de dois factores com o botão Activar MFA.',
+                    'caption' => 'A aplicação de autenticação gera um código temporário no seu telefone.',
+                    'instruction' => 'Leia o QR apenas na sua própria conta. Se o código expirar, introduza o seguinte. Nunca partilhe o QR, os códigos ou a palavra-passe.',
+                ],
+            ],
             'related' => [
                 'empresa',
                 'empreendedor-agt',
@@ -71,21 +88,21 @@ return [
             'steps' => [
                 [
                     'title' => 'Confirme a identidade',
-                    'body' => 'Abra Preparar empresa. Preencha a razão social, nome comercial, NIF, regime fiscal e actividade. Reveja os dados com o responsável fiscal antes de guardar.',
+                    'body' => 'Em Preparar empresa, preencha a denominação social, o NIF tal como consta do cadastro, incluindo letras e zeros iniciais, e o CAE principal. Escolha o regime de IVA e assinale a confirmação. O nome comercial é opcional.',
                 ],
                 [
                     'title' => 'Identifique o estabelecimento',
-                    'body' => 'Indique o código, nome e morada do estabelecimento. Para outras lojas ou unidades, abra Estabelecimentos. Ao criar um documento, confirme sempre qual é a unidade emissora.',
+                    'body' => 'Reveja o código interno e o nome da sede. Complete a morada, o município e a província. Clique em Guardar perfil da empresa. Confirme o NIF antes de associar a empresa à AGT, pois os dados fiscais ficam protegidos após a ligação.',
                 ],
                 [
                     'title' => 'Personalize os documentos',
-                    'body' => 'Carregue o logótipo da empresa e configure banco, titular, número da conta e IBAN. Estes dados alimentam os documentos apropriados. Use a pré-visualização para conferir a apresentação.',
+                    'body' => 'O logótipo e os dados bancários são opcionais. Pode adicioná-los mais tarde e conferir a apresentação na pré-visualização.',
                 ],
             ],
             'checklist' => [
                 'Conferi NIF, regime e actividade.',
                 'Confirmei o estabelecimento e a morada.',
-                'Revi o logótipo e os dados bancários.',
+                'Guardei o perfil da empresa.',
             ],
             'tip' => 'A ficha actual da empresa e um documento já emitido têm funções diferentes. Uma alteração à configuração não deve ser usada para tentar corrigir um documento fiscal emitido.',
             'question' => 'Os campos estão bloqueados.',
@@ -99,32 +116,48 @@ return [
         [
             'id' => 'empreendedor-agt',
             'category' => 'Primeiros passos',
-            'title' => 'Empreendedor individual e AGT',
-            'summary' => 'Trabalha por conta própria? A certificação do software cabe à VAP; a adesão fiscal é da sua empresa. Não precisa de repetir a homologação do produtor. Confirme o seu enquadramento antes de avançar.',
-            'route' => 'onboarding',
+            'title' => 'Chave do representante e série FT',
+            'summary' => 'Empresas e empreendedores individuais precisam de acesso ao NIF no Portal do Contribuinte.',
+            'route' => 'agt.connection.show',
             'minutes' => 4,
             'steps' => [
                 [
-                    'title' => 'Confirme os dados essenciais',
-                    'body' => 'Em Preparar empresa, indique nome ou razão social, NIF, actividade (CAE), sede e estabelecimento. Escolha e confirme explicitamente o regime fiscal com o responsável fiscal; não é atribuído automaticamente. Active a autenticação de dois factores (MFA) da conta Facturac.',
+                    'title' => 'Encontre a chave da empresa',
+                    'body' => 'Em Ligação AGT, use Obter e verificar chave. No Portal, seleccione o NIF em Espaço do Contribuinte. Abra Facturação Electrónica → Consultar → Detalhes da adesão. Confirme ACTIVA e SOFTWARE.',
                 ],
                 [
-                    'title' => 'Autorize a associação preparada pela VAP',
-                    'body' => 'A AGT disponibiliza as chaves do contribuinte; a VAP prepara a associação segura e gere as credenciais API e a chave do produtor, distintas do seu acesso fiscal. Como proprietário ou administrador, confira empresa, NIF e ambiente de testes, autorize a associação à chave previamente preparada e confirme a sua palavra-passe Facturac quando solicitada. A palavra-passe do Portal do Contribuinte fica consigo.',
+                    'title' => 'Confirme o NIF na Facturac',
+                    'body' => 'Copie a Chave Privada de Chaves criptografadas. Cole-a na Facturac e limpe a área de transferência. Confira o NIF e use Verificar com a AGT. A consulta não cria uma série.',
                 ],
                 [
-                    'title' => 'Verifique a ligação e prepare a primeira factura',
-                    'body' => 'Use Verificar ligação AGT: a consulta não emite facturas. Confirme uma série FT autorizada e utilizável para a empresa e o ambiente; sem série, a ligação verificada não basta. Prepare o primeiro rascunho e confira os dados. A validação da primeira factura de teste integra a verificação controlada pela VAP, sem repetir a homologação por cliente.',
+                    'title' => 'Peça a série de facturas',
+                    'body' => 'Escolha o ano e use Rever pedido de série FT. Confira o NIF, o ano e a sede. Aprovar e pedir série envia o pedido à AGT sem emitir factura. A série futura abre a 1 de Janeiro, à hora de Luanda.',
                 ],
             ],
             'checklist' => [
-                'Confirmei os dados, o regime fiscal e a protecção MFA.',
-                'Autorizei a associação da empresa, NIF e ambiente correctos.',
-                'Distingo ligação verificada, série FT utilizável e emissão real.',
+                'Seleccionei o NIF correcto no Portal.',
+                'A AGT confirmou a chave.',
+                'Tenho uma série FT disponível para o ano actual.',
             ],
-            'tip' => 'Percurso implementado e verificado localmente, em testes. Antes de facturar a sério, obtenha confirmação da disponibilização da versão, da activação AGT em produção, do provisionamento e custódia reais das chaves e das séries de produção. Preparar um rascunho não é emitir.',
-            'question' => 'A preparação ou a verificação ficou bloqueada.',
-            'answer' => 'Sem preparação, peça à VAP a associação; sem série FT, peça uma série autorizada. Para outros erros, consulte a mensagem e contacte Ajuda e reclamações com a referência e a hora. Nunca envie palavras-passe, chaves ou códigos MFA por email ou chat.',
+            'tip' => 'A chave privada fica no dispositivo. Pode colá-la em cada aprovação ou guardar uma cópia cifrada com passkey, se disponível. Nunca a envie por email ou chat.',
+            'question' => 'Já facturei este ano noutro programa. Como procedo?',
+            'answer' => 'Assinale a opção para quem vem de outro programa. Peça uma série nova e conserve o histórico original. Verifique as séries antes de repetir um pedido.',
+            'screenshots' => [
+                [
+                    'src' => '/brand/guide-year.png',
+                    'title' => 'Escolher o ano da série',
+                    'alt' => 'Escolha do ano e opção para quem vem de outro programa.',
+                    'caption' => 'A imagem usa 2026 como exemplo. Escolha o ano em que vai emitir.',
+                    'instruction' => 'A chave temporária dura três minutos. Se expirar, volte a introduzi-la no dispositivo. Confira o ano e o estabelecimento antes de aprovar.',
+                ],
+                [
+                    'src' => '/brand/guide-ready.png',
+                    'title' => 'Confirmar que está tudo pronto',
+                    'alt' => 'Ligação AGT com cinco etapas concluídas e opção Preparar factura.',
+                    'caption' => 'Em Séries e assinatura, confirme o código e o próximo número.',
+                    'instruction' => 'Para ensaiar, escolha Simular assinatura e procure a indicação Sem valor fiscal. Aprovar simulação não consome um número nem contacta a AGT.',
+                ],
+            ],
             'related' => [
                 'empresa',
                 'agt',
@@ -262,7 +295,7 @@ return [
                 ],
                 [
                     'title' => 'Emita e acompanhe',
-                    'body' => 'Guarde para continuar depois ou emita quando estiver pronto. A emissão atribui numeração e congela o conteúdo fiscal. Consulte o estado no Monitor AGT; depois use as opções de impressão, PDF ou envio disponíveis no documento.',
+                    'body' => 'Para uma factura FT, escolha Guardar rascunho para continuar depois. Só use Rever e aprovar no dispositivo para uma venda real. Confira os valores e a série antes de assinar. Depois da emissão, acompanhe o estado no Monitor AGT.',
                 ],
             ],
             'checklist' => [
@@ -560,7 +593,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Prepare a ligação',
-                    'body' => 'O responsável autorizado configura a Ligação AGT e executa a verificação disponível. Confirme o ambiente utilizado e as séries do estabelecimento. Uma configuração de homologação não é produção.',
+                    'body' => 'Em Ligação AGT, confirme a chave do representante e a série FT do ano actual. Use Simular assinatura para testar sem emitir. Reservar uma série não cria uma factura.',
                 ],
                 [
                     'title' => 'Acompanhe a submissão',
@@ -572,7 +605,7 @@ return [
                 ],
             ],
             'checklist' => [
-                'Confirmei o ambiente e as séries.',
+                'Confirmei o ano, a sede e a série FT.',
                 'Sei encontrar o estado e a mensagem da AGT.',
                 'Sei reunir a referência antes de pedir apoio.',
             ],

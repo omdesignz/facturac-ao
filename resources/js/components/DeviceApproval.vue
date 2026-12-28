@@ -129,7 +129,7 @@ function close() {
     reset();
 
     if (complete?.series) {
-        router.visit(connection.url());
+        router.visit(connection.url(), { fresh: true });
     }
 
     if (complete?.status) {
@@ -348,6 +348,11 @@ async function confirm() {
         }
 
         window.clearTimeout(expiry);
+
+        if (data.series) {
+            router.flushAll();
+        }
+
         result.value = data;
         review.value = null;
         emit('complete');

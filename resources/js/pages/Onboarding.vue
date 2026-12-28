@@ -105,10 +105,12 @@ const profileIsConfigured = computed(
         props.company.status === 'active',
 );
 
-const taxRegime = ref(props.company.tax_regime);
+const profile = ref({ ...props.company });
 const regimeConfirmed = ref(false);
 
-const provinceCode = ref(props.company.province_code);
+function syncSavedProfile(): void {
+    profile.value = { ...props.company };
+}
 
 const logoInput = ref<InstanceType<typeof FileInput> | null>(null);
 const logoForm = useForm<{ logo: File | null }>({ logo: null });
@@ -248,6 +250,7 @@ const taxRegimeOptions = computed(() =>
                         v-bind="onboardingUpdate.form()"
                         :options="{ preserveScroll: true }"
                         set-defaults-on-success
+                        @success="syncSavedProfile"
                         class="space-y-8"
                         #default="{ errors, processing, isDirty }"
                     >
@@ -293,7 +296,7 @@ const taxRegimeOptions = computed(() =>
                                         type="text"
                                         autocomplete="organization"
                                         required
-                                        :value="company.legal_name"
+                                        v-model="profile.legal_name"
                                         class="block form-input"
                                 /></FormField>
                                 <FormField
@@ -307,8 +310,8 @@ const taxRegimeOptions = computed(() =>
                                         type="text"
                                         inputmode="text"
                                         required
-                                        :value="
-                                            company.tax_identification_number
+                                        v-model="
+                                            profile.tax_identification_number
                                         "
                                         class="block form-input font-mono uppercase"
                                 /></FormField>
@@ -322,7 +325,7 @@ const taxRegimeOptions = computed(() =>
                                         id="trade-name"
                                         name="trade_name"
                                         type="text"
-                                        :value="company.trade_name"
+                                        v-model="profile.trade_name"
                                         class="block form-input"
                                 /></FormField>
                                 <div class="sm:col-span-3">
@@ -331,7 +334,7 @@ const taxRegimeOptions = computed(() =>
                                     >
                                     <SelectInput
                                         id="tax-regime"
-                                        v-model="taxRegime"
+                                        v-model="profile.tax_regime"
                                         name="tax_regime"
                                         class="mt-2"
                                         :options="taxRegimeOptions"
@@ -385,7 +388,7 @@ const taxRegimeOptions = computed(() =>
                                         name="main_cae_code"
                                         type="text"
                                         required
-                                        :value="company.main_cae_code"
+                                        v-model="profile.main_cae_code"
                                         class="block form-input font-mono uppercase"
                                         placeholder="Ex.: 62010"
                                 /></FormField>
@@ -431,7 +434,7 @@ const taxRegimeOptions = computed(() =>
                                         name="establishment_code"
                                         type="text"
                                         required
-                                        :value="company.establishment_code"
+                                        v-model="profile.establishment_code"
                                         class="block form-input font-mono uppercase"
                                 /></FormField>
                                 <FormField
@@ -444,7 +447,7 @@ const taxRegimeOptions = computed(() =>
                                         name="establishment_name"
                                         type="text"
                                         required
-                                        :value="company.establishment_name"
+                                        v-model="profile.establishment_name"
                                         class="block form-input"
                                 /></FormField>
                                 <FormField
@@ -458,7 +461,7 @@ const taxRegimeOptions = computed(() =>
                                         type="text"
                                         autocomplete="street-address"
                                         required
-                                        :value="company.address_line"
+                                        v-model="profile.address_line"
                                         class="block form-input"
                                 /></FormField>
                                 <FormField
@@ -471,7 +474,7 @@ const taxRegimeOptions = computed(() =>
                                         name="municipality"
                                         type="text"
                                         required
-                                        :value="company.municipality"
+                                        v-model="profile.municipality"
                                         class="block form-input"
                                 /></FormField>
                                 <FormField
@@ -481,7 +484,7 @@ const taxRegimeOptions = computed(() =>
                                     :error="errors.province_code"
                                     ><SelectInput
                                         id="province-code"
-                                        v-model="provinceCode"
+                                        v-model="profile.province_code"
                                         name="province_code"
                                         :options="provinceOptions"
                                         placeholder="Escolha a província"
