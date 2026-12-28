@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
+use App\Actions\Fortify\GenerateWebPasskeyOptions;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\ResolveAndroidPasskeyAssociation;
 use App\Actions\Fortify\UpdateUserPassword;
@@ -22,6 +23,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Fortify;
+use Laravel\Passkeys\Actions\GenerateRegistrationOptions;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -30,7 +32,7 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(GenerateRegistrationOptions::class, GenerateWebPasskeyOptions::class);
     }
 
     /**

@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { router, useHttp } from '@inertiajs/vue3';
+import { router, useHttp, usePage } from '@inertiajs/vue3';
 import { CheckCircle2, Fingerprint, LoaderCircle } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
-import { signDeviceApproval, KeyInputError } from '@/lib/taxpayer-key';
+import { deviceError, savedKey, unlockForReview } from '@/lib/device-key-store';
+import type { SavedKey } from '@/lib/device-key-store';
+import {
+    verifySigningInput,
+    signDeviceApproval,
+    KeyInputError,
+} from '@/lib/taxpayer-key';
 import type { DevicePurpose, DeviceReview } from '@/lib/taxpayer-key';
 import { show as connection } from '@/routes/agt/connection';
 import { challenge, approve } from '@/routes/agt/device';
@@ -26,6 +32,14 @@ const props = defineProps<{
     deviceKey?: CryptoKey | null;
     embedded?: boolean;
 }>();
+const page = usePage();
+const account = computed(() => ({
+    account: page.props.auth.user?.id ?? 0,
+    company: String(props.context.company),
+}));
+const stored = shallowRef<SavedKey>();
+let manual = false;
+let operation: AbortController | undefined;
 const emit = defineEmits<{ complete: []; forget: [] }>();
 const title = computed(
     () =>
@@ -76,6 +90,9 @@ function clearFields() {
 }
 function reset() {
     attempt++;
+    operation?.abort();
+    manual = false;
+    stored.value = undefined;
     window.clearTimeout(expiry);
     clearFields();
     visible.value = false;
@@ -107,7 +124,11 @@ function onError(errors: Record<string, unknown>) {
     passwordNeeded.value = 'password' in errors;
     error.value = passwordNeeded.value
         ? 'Confirme a sua palavra-passe da Facturac.'
-        : String(errors.approval ?? 'Actualize os dados e volte a tentar.');
+        : String(
+              errors.passkey_id ??
+                  errors.approval ??
+                  'Actualize os dados e volte a tentar.',
+          );
 }
 function onHttpException({ status }: { status: number }) {
     error.value =
@@ -118,6 +139,15 @@ function onHttpException({ status }: { status: number }) {
               : 'Consulte o estado da operação antes de repetir.';
 
     return false;
+}
+function pasteInstead() {
+    if (busy.value) {
+        return;
+    }
+
+    manual = true;
+    stored.value = undefined;
+    void start();
 }
 async function start() {
     if (busy.value) {
@@ -135,10 +165,24 @@ async function start() {
     clearFields();
 
     try {
+        if (props.purpose !== 'series' && !manual && account.value.account) {
+            const entry = await savedKey(account.value).catch(() => undefined);
+
+            if (current !== attempt) {
+                return;
+            }
+
+            stored.value = entry;
+        }
+
         const data = await begin
             .transform(() => ({
                 ...reviewContext,
-                ...(pw ? { password: pw } : {}),
+                ...(stored.value
+                    ? { passkey_id: stored.value.credential }
+                    : pw
+                      ? { password: pw }
+                      : {}),
             }))
             .submit(challenge(props.purpose), { onError, onHttpException });
 
@@ -149,6 +193,9 @@ async function start() {
         if (
             !data ||
             data.purpose !== props.purpose ||
+            data.passkey?.credential !== stored.value?.credential ||
+            (stored.value &&
+                data.passkey?.fingerprint !== stored.value.fingerprint) ||
             (data.purpose === 'issue' &&
                 (data.draft !== reviewContext.draft ||
                     data.revision !== reviewContext.revision)) ||
@@ -160,6 +207,8 @@ async function start() {
         review.value = data;
         passwordNeeded.value = false;
         expiry = window.setTimeout(() => {
+            operation?.abort();
+
             if (!busy.value) {
                 clearFields();
                 review.value = null;
@@ -190,7 +239,7 @@ async function confirm() {
     const source = props.deviceKey ?? keyField.value?.value.trim();
     clearFields();
 
-    if (!source) {
+    if (!source && !stored.value) {
         error.value = 'Cole a chave privada da empresa para aprovar.';
 
         return;
@@ -202,10 +251,39 @@ async function confirm() {
     let submitted = false;
 
     try {
-        const signed = await signDeviceApproval(snapshot, source);
+        verifySigningInput(snapshot);
+        operation = new AbortController();
+        const unlocked = stored.value
+            ? await unlockForReview(
+                  account.value,
+                  stored.value,
+                  snapshot,
+                  operation.signal,
+              )
+            : null;
 
         if (
             current !== attempt ||
+            operation.signal.aborted ||
+            JSON.stringify(reviewContext) !== JSON.stringify(props.context)
+        ) {
+            throw new Error();
+        }
+
+        const signed = await signDeviceApproval(
+            snapshot,
+            unlocked?.signer ?? source!,
+        );
+        const verification = unlocked
+            ? {
+                  passkey_id: snapshot.passkey!.credential,
+                  assertion: unlocked.assertion,
+              }
+            : {};
+
+        if (
+            current !== attempt ||
+            operation.signal.aborted ||
             JSON.stringify(reviewContext) !== JSON.stringify(props.context)
         ) {
             throw new Error();
@@ -213,7 +291,12 @@ async function confirm() {
 
         submitted = true;
         const data = await finish
-            .transform(() => ({ ...reviewContext, ...signed, confirmed: true }))
+            .transform(() => ({
+                ...reviewContext,
+                ...signed,
+                ...verification,
+                confirmed: true,
+            }))
             .submit(approve(props.purpose), { onError, onHttpException });
 
         if (current !== attempt) {
@@ -240,7 +323,7 @@ async function confirm() {
             return;
         }
 
-        if (submitted) {
+        if (submitted || operation?.signal.aborted) {
             review.value = null;
         }
 
@@ -248,7 +331,9 @@ async function confirm() {
             error.value =
                 e instanceof KeyInputError
                     ? e.message
-                    : 'Confirme o estado da operação antes de repetir.';
+                    : stored.value && !submitted
+                      ? deviceError(e)
+                      : 'Confirme o estado da operação antes de repetir.';
         }
     } finally {
         finish.response = null;
@@ -378,10 +463,26 @@ defineExpose({ start });
                         v-if="deviceKey"
                         class="flex flex-wrap items-center justify-between gap-2"
                     >
-                        <span>Chave verificada neste dispositivo.</span
+                        <span>Chave temporária para este pedido de série.</span
                         ><AppButton size="sm" @click="emit('forget')"
-                            >Remover chave</AppButton
+                            >Esquecer chave temporária</AppButton
                         >
+                    </div>
+                    <div
+                        v-else-if="stored"
+                        class="rounded-xl border border-[var(--ui-line)] p-3"
+                    >
+                        <p class="flex items-center gap-2 font-semibold">
+                            <Fingerprint
+                                class="size-5"
+                                aria-hidden="true"
+                            />Chave guardada neste dispositivo
+                        </p>
+                        <p class="mt-1 text-[var(--ui-ink-2)]">
+                            Ao aprovar, confirme com Face ID, Touch ID ou o
+                            desbloqueio do dispositivo. A confirmação vale só
+                            para esta operação.
+                        </p>
                     </div>
                     <label v-else class="block font-medium"
                         >Chave privada do representante
@@ -398,7 +499,7 @@ defineExpose({ start });
                             :disabled="busy"
                             placeholder="Cole a chave do Portal do Contribuinte"
                     /></label>
-                    <details v-if="!deviceKey" class="text-sm">
+                    <details v-if="!deviceKey && !stored" class="text-sm">
                         <summary
                             class="cursor-pointer rounded font-medium focus-ring"
                         >
@@ -407,8 +508,12 @@ defineExpose({ start });
                         <TaxpayerKeyGuide class="mt-3" :nif="review.nif" />
                     </details>
                     <p class="text-xs text-zinc-600 dark:text-zinc-400">
-                        A chave fica neste dispositivo. Só as assinaturas são
-                        enviadas. A aprovação expira em 3 minutos.
+                        A chave privada fica neste dispositivo. A aprovação
+                        expira em 3 minutos.
+                        <template v-if="!stored && purpose !== 'series'"
+                            >Para evitar colar a chave em cada aprovação, pode
+                            guardá-la em Ligação à AGT.</template
+                        >
                     </p>
                 </template>
                 <label v-else-if="passwordNeeded" class="block font-medium"
@@ -429,6 +534,12 @@ defineExpose({ start });
                     {{ error }}
                 </p>
                 <div v-if="!result" class="flex flex-wrap justify-end gap-2">
+                    <AppButton
+                        v-if="stored"
+                        :disabled="busy"
+                        @click="pasteInstead"
+                        >Colar chave em alternativa</AppButton
+                    >
                     <AppButton :disabled="busy" @click="close"
                         >Cancelar</AppButton
                     >

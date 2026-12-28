@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Agt\TaxpayerSeriesProbe;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
@@ -26,6 +27,7 @@ class TaxpayerKeyController extends Controller
                 'nif' => $company->tax_identification_number,
             ],
             'registration' => TaxpayerKeyVerification::status($company),
+            'deviceStorage' => $probe->available() ? DevicePasskey::settings($request->user(), $company) : null,
             'seriesYears' => DeviceProducer::enabled() ? app(FiscalSeriesYearWindow::class)->allowedYears(now()) : [],
             'canCheckAgt' => $probe->available(),
         ]);

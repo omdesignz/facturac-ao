@@ -19,6 +19,7 @@ use App\Models\AgtSubmission;
 use App\Models\User;
 use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\RecordsNotFoundException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,10 @@ class DeviceApprovalController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
         $company = $request->company();
-        DeviceChallenge::authorize($actor, $company);
+        DeviceChallenge::authorizeAccount($actor, $company);
+        if (! $request->filled('passkey_id')) {
+            DeviceChallenge::authorize($actor, $company);
+        }
         $data = $request->safe()->except('password');
         $approved = $request->routeIs('agt.device.approve');
         $result = null;
@@ -85,7 +89,7 @@ class DeviceApprovalController extends Controller
                 }
             }
             if (! $approved) {
-                $result = $challenge->start($review, $company, $actor);
+                $result = $challenge->start($review, $company, $actor, $data['passkey_id'] ?? null);
             }
 
             return response()->json($result)->header('Cache-Control', 'private, no-store');
@@ -95,7 +99,7 @@ class DeviceApprovalController extends Controller
             throw ValidationException::withMessages(['approval' => $e->getMessage()]);
         } catch (SigningKeyUnavailable) {
             throw ValidationException::withMessages(['approval' => 'A assinatura não corresponde à empresa ou ao pedido. Confira a chave.']);
-        } catch (DomainException|ConnectionException|\Illuminate\Database\RecordsNotFoundException|\Illuminate\Database\MultipleRecordsFoundException|\JsonException $e) {
+        } catch (DomainException|ConnectionException|RecordsNotFoundException|\Illuminate\Database\MultipleRecordsFoundException|\JsonException $e) {
             throw ValidationException::withMessages(['approval' => $purpose === 'series' ? 'Não foi possível confirmar a série. Consulte o estado antes de repetir ou contacte o apoio.' : 'Não foi possível confirmar os dados. Actualize a página.']);
         }
     }

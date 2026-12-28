@@ -41,7 +41,20 @@ class DeviceApprovalRequest extends FormRequest
         $approval = $this->routeIs('agt.device.approve');
         $rules = ['company' => ['required', 'string', Rule::in([$this->company->public_id])]];
         $purpose = $this->route('purpose');
-        if (! $approval) {
+        $usePasskey = $purpose !== 'series' && $this->has('passkey_id');
+        if ($usePasskey) {
+            $binary = ['required', 'string', 'regex:/\A[A-Za-z0-9_-]+\z/'];
+            $rules['passkey_id'] = [...$binary, 'max:1366'];
+            if ($approval) {
+                $rules += [
+                    'assertion' => ['required', 'array:clientDataJSON,authenticatorData,signature,userHandle'],
+                    'assertion.clientDataJSON' => [...$binary, 'max:3072'],
+                    'assertion.authenticatorData' => [...$binary, 'max:2048'],
+                    'assertion.signature' => [...$binary, 'max:1400'],
+                    'assertion.userHandle' => ['present', 'nullable', 'string', 'max:128', 'regex:/\A[A-Za-z0-9_-]+\z/'],
+                ];
+            }
+        } elseif (! $approval) {
             $rules['password'] = [Rule::requiredIf(time() - (int) $this->session()->get('auth.password_confirmed_at', 0) >= 600), 'nullable', 'string', 'current_password:web'];
         }
         $id = ['required', 'string', 'ulid'];
@@ -62,7 +75,8 @@ class DeviceApprovalRequest extends FormRequest
             }
         }
         $body = StrictCommandJson::object($this->getContent());
-        abort_if(array_diff(array_keys($body), array_keys($rules)) !== [], 422);
+        $fields = array_filter(array_keys($rules), static fn (string $field): bool => ! str_contains($field, '.'));
+        abort_if(array_diff(array_keys($body), $fields) !== [], 422);
 
         return $rules;
     }

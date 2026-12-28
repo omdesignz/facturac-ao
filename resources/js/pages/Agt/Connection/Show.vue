@@ -28,6 +28,7 @@ import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
 import DataTable from '@/components/DataTable.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
+import DeviceKeyManager from '@/components/DeviceKeyManager.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -36,6 +37,7 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { connectionRecovery } from '@/lib/connection-recovery';
+import type { VerifiedStorage } from '@/lib/device-key-store';
 import type { KeyState } from '@/lib/taxpayer-key';
 import { update, associate, show } from '@/routes/agt/connection';
 import { store as runConnectionCheck } from '@/routes/agt/connection-checks';
@@ -120,6 +122,7 @@ interface SeriesRequestOptions {
 }
 
 const props = defineProps<{
+    deviceStorage?: VerifiedStorage | null;
     deviceApproval: { company: string; series: string; live: boolean } | null;
     productionSigning: {
         series: string;
@@ -319,6 +322,14 @@ function formatDate(value: string | null): string {
                             </dd>
                         </div>
                     </dl>
+                    <DeviceKeyManager
+                        v-if="deviceStorage"
+                        :key="deviceStorage.company + deviceStorage.account"
+                        class="mt-5"
+                        :settings="deviceStorage"
+                        :nif="deviceStorage.nif"
+                        :fingerprint="deviceStorage.fingerprint"
+                    />
                     <div
                         v-if="deviceApproval"
                         class="mt-5 flex flex-wrap items-center gap-3"

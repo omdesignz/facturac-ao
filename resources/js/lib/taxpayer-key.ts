@@ -52,13 +52,22 @@ function wrapRsa(
 async function importKey(
     value: string,
     privateKey: boolean,
+    accepted?: (der: Uint8Array<ArrayBuffer>) => void,
 ): Promise<CryptoKey> {
     const kind = privateKey ? 'PRIVATE' : 'PUBLIC';
     const format = privateKey ? 'pkcs8' : 'spki';
-    const load = (der: Uint8Array<ArrayBuffer>) =>
-        crypto.subtle.importKey(format, der, rsa, !privateKey, [
-            privateKey ? 'sign' : 'verify',
-        ]);
+    const load = async (der: Uint8Array<ArrayBuffer>) => {
+        const key = await crypto.subtle.importKey(
+            format,
+            der,
+            rsa,
+            !privateKey,
+            [privateKey ? 'sign' : 'verify'],
+        );
+        accepted?.(der);
+
+        return key;
+    };
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     let wrapped: Uint8Array<ArrayBuffer> | undefined;
 
@@ -274,9 +283,64 @@ async function deriveVerificationKey(value: string): Promise<CryptoKey> {
     }
 }
 
+// The caller encrypts this short-lived copy, then zeroes it in a finally block.
+export async function keyForStorage(
+    value: string,
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; fingerprint: string }> {
+    let bytes = new Uint8Array(0);
+
+    try {
+        const key = await importKey(value, true, (der) => {
+            bytes = der.slice();
+        });
+        const bits = (key.algorithm as RsaHashedKeyAlgorithm).modulusLength;
+
+        if (bits < 2048 || bits > 8192) {
+            throw new KeyInputError('Use a chave privada da adesão.');
+        }
+
+        const publicKey = await deriveVerificationKey(value);
+        const proof = encoder.encode(
+            'facturac.ao/agt/local-key/v1:' +
+                base64(crypto.getRandomValues(new Uint8Array(32)).buffer),
+        );
+
+        if (
+            !(await crypto.subtle.verify(
+                rsa,
+                publicKey,
+                await crypto.subtle.sign(rsa, key, proof),
+                proof,
+            ))
+        ) {
+            throw new KeyInputError('A chave não corresponde à adesão.');
+        }
+
+        const spki = base64(await crypto.subtle.exportKey('spki', publicKey));
+        const pem =
+            '-----BEGIN PUBLIC KEY-----\n' +
+            spki.match(/.{1,64}/g)!.join('\n') +
+            '\n-----END PUBLIC KEY-----\n';
+        const digest = await crypto.subtle.digest(
+            'SHA-256',
+            encoder.encode(pem),
+        );
+        const fingerprint = Array.from(new Uint8Array(digest), (n) =>
+            n.toString(16).padStart(2, '0'),
+        ).join('');
+
+        return { bytes, fingerprint };
+    } catch (error) {
+        bytes.fill(0);
+
+        throw error;
+    }
+}
+
 export type DevicePurpose = 'simulation' | 'series' | 'issue' | 'status';
 export interface DeviceReview {
     purpose: DevicePurpose;
+    passkey?: { credential: string; fingerprint: string; rp: string };
     nonce: string;
     proof_input: string;
     signing_input: string | null;
@@ -298,7 +362,7 @@ export interface DeviceReview {
     draft?: string;
 }
 
-function verifySigningInput(review: DeviceReview): void {
+export function verifySigningInput(review: DeviceReview): void {
     const invalid = () =>
         new KeyInputError(
             'Os dados a assinar não correspondem à operação apresentada.',

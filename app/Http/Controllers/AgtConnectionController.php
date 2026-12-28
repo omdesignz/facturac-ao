@@ -9,6 +9,7 @@ use App\Fiscal\Agt\AgtConnectionReadiness;
 use App\Fiscal\Agt\CompanySetupProgress;
 use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\PreparedTaxpayerAssociation;
+use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
 use App\FiscalDocumentType;
@@ -72,13 +73,15 @@ class AgtConnectionController extends Controller
         $production = Gate::allows('manageAgtConnection', $legalEntity) && $user->hasEnabledTwoFactorAuthentication()
             ? $legalEntity->agtConnections()->where('workspace_id', $workspace->id)->where('environment', AgtEnvironment::Production)
                 ->where('status', AgtConnectionStatus::Verified)->whereNotNull('device_signing')->whereNotNull('verified_at')
-                ->first(['id', 'verified_at', 'establishment_number'])
+                ->first(['id', 'verified_at', 'establishment_number', 'taxpayer_key_fingerprint'])
             : null;
         $deviceSeries = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
             ->where('environment', AgtEnvironment::Production)->where('document_type', FiscalDocumentType::Invoice)
             ->first(['public_id', 'series_code', 'series_year', 'next_number']);
 
         return Inertia::render('Agt/Connection/Show', [
+            'deviceStorage' => $production && $deviceSeries && ($settings = DevicePasskey::settings($user, $legalEntity))
+                ? [...$settings, 'fingerprint' => $production->taxpayer_key_fingerprint, 'nif' => $legalEntity->tax_identification_number] : null,
             'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id, 'live' => DeviceProducer::enabled() && $deviceSeries->series_year === now('Africa/Luanda')->year] : null,
             'productionSigning' => $production && $deviceSeries ? [
                 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,

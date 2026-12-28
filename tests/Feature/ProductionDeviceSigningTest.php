@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Fortify;
+use Laravel\Passkeys\Passkey;
+use Laravel\Passkeys\Passkeys;
 use Spatie\Activitylog\Models\Activity;
 
 function deviceTestKey(string $kind): OpenSSLAsymmetricKey
@@ -347,7 +349,9 @@ test('another company proves its own key and explicitly obtains exactly one FT s
     Establishment::factory()->headOffice()->create(['legal_entity_id' => $company->id, 'workspace_id' => $manager->current_workspace_id]);
     $this->actingAs($manager)->withSession(['auth.password_confirmed_at' => time()]);
     $this->withCookie(config('session.cookie'), session()->getId());
-    $this->get(route('agt.taxpayer-keys.show'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('canCheckAgt', true)->where('seriesYears', [2026, 2027]));
+    $this->get(route('agt.taxpayer-keys.show'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('canCheckAgt', true)->where('seriesYears', [2026, 2027])
+        ->where('deviceStorage.account', $manager->id)->where('deviceStorage.company', $company->public_id)
+        ->where('deviceStorage.credentials', [])->missing('deviceStorage.private_key'));
     $context = ['company' => $company->public_id, 'nif' => '5000000019', 'previous' => null, 'check_agt' => true, 'confirmed' => true];
     $begin = $this->postJson(route('agt.taxpayer-keys.challenge'), $context)->assertOk()->json();
     $pem = openssl_pkey_get_details(deviceTestKey('second'))['key'];
@@ -415,3 +419,93 @@ test('a stale, altered, expired or unapproved production intent cannot allocate 
     Queue::assertNothingPushed();
     Http::assertSentCount(1);
 })->with(['different company key', 'wrong proof', 'edited', 'changed line', 'expired', 'paused', 'broad production', 'race', 'revision', 'not confirmed', 'closed', 'other session']);
+
+/** @return array{Passkey,OpenSSLAsymmetricKey} */
+function invoicePasskey(User $actor): array
+{
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    $ec = openssl_pkey_get_details($key)['ec'];
+    // A standard ES256 COSE_Key containing the two public P-256 coordinates.
+    $cose = hex2bin('a5010203262001215820').str_pad($ec['x'], 32, "\0", STR_PAD_LEFT).hex2bin('225820').str_pad($ec['y'], 32, "\0", STR_PAD_LEFT);
+    $options = test()->getJson(route('passkey.registration-options'))->assertOk()->json('options');
+    $encode = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    $client = json_encode(['type' => 'webauthn.create', 'challenge' => $options['challenge'],
+        'origin' => config('app.url'), 'crossOrigin' => false], JSON_THROW_ON_ERROR);
+    $id = random_bytes(32);
+    $authData = hash('sha256', $options['rp']['id'], true).chr(0x45).pack('N', 0)
+        .str_repeat("\0", 16).pack('n', strlen($id)).$id.$cose;
+    $attestation = "\xA3\x63fmt\x64none\x67attStmt\xA0\x68authData\x58".chr(strlen($authData)).$authData;
+    test()->postJson(route('passkey.store'), ['name' => 'Test device', 'credential' => [
+        'id' => $encode($id), 'rawId' => $encode($id), 'type' => 'public-key', 'authenticatorAttachment' => 'platform',
+        'clientExtensionResults' => ['prf' => ['enabled' => true]],
+        'response' => ['clientDataJSON' => $encode($client), 'attestationObject' => $encode($attestation), 'transports' => ['internal']],
+    ]])->assertOk()->assertJsonPath('status', 'passkey-registered');
+
+    return [$actor->passkeys()->sole(), $key];
+}
+
+/** @return array<string,string|null> */
+function invoiceAssertion(OpenSSLAsymmetricKey $key, string $message, string $mode): array
+{
+    $encode = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    $client = json_encode(['type' => 'webauthn.get', 'challenge' => $encode(hash('sha256', $mode === 'unrelated' ? 'different' : $message, true)),
+        'origin' => $mode === 'wrong origin' ? 'https://other.test' : config('app.url'), 'crossOrigin' => false], JSON_THROW_ON_ERROR);
+    $data = hash('sha256', Passkeys::relyingPartyId(), true).chr($mode === 'presence only' ? 1 : 5).pack('N', 1);
+    openssl_sign($data.hash('sha256', $client, true), $signature, $key, OPENSSL_ALGO_SHA256);
+
+    return ['clientDataJSON' => $encode($client), 'authenticatorData' => $encode($data), 'signature' => $encode($signature), 'userHandle' => $mode === 'valid' ? $encode(test()->manager->getPasskeyUserHandle()) : null];
+}
+
+test('saved device approval requires both a valid signed FT and a fresh verified account passkey for this exact review', function (string $mode): void {
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    Queue::fake();
+    $series = enableTestFt();
+    [$passkey,$authenticator] = invoicePasskey($this->manager);
+    if ($mode === 'valid') {
+        $this->get(route('agt.connection.show'))->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('deviceStorage.credentials', [$passkey->credential_id])
+            ->where('deviceStorage.account', $this->manager->id)
+            ->where('deviceStorage.company', $this->company->public_id)
+            ->where('deviceStorage.fingerprint', $series->agtConnection->taxpayer_key_fingerprint)
+            ->missing('deviceStorage.private_key'));
+    }
+    $this->travelTo(Carbon::parse('2027-01-03 10:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time() - 7200]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $draft = deviceDraft();
+    $context = ['company' => $this->company->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision, 'series' => $series->public_id];
+    $begin = route('agt.device.challenge', 'issue');
+    $end = route('agt.device.approve', 'issue');
+    $this->postJson($begin, $context)->assertJsonValidationErrors('password');
+    $this->postJson($begin, [...$context, 'passkey_id' => 'unregistered'])->assertJsonValidationErrors('passkey_id');
+    $context['passkey_id'] = $passkey->credential_id;
+    $review = $this->postJson($begin, $context)->assertOk()->assertJsonPath('passkey.credential', $passkey->credential_id)
+        ->assertJsonPath('passkey.fingerprint', $series->agtConnection->taxpayer_key_fingerprint)->json();
+    $data = [...$context, 'nonce' => $review['nonce'], 'confirmed' => true, 'proof' => deviceTestSign($review['proof_input']),
+        'signature' => deviceTestSign($review['signing_input'], $mode === 'wrong taxpayer' ? 'other' : 'company'),
+        'assertion' => invoiceAssertion($authenticator, $review['proof_input'], $mode)];
+    if ($mode === 'revoked') {
+        $passkey->delete();
+    } elseif ($mode === 'extension') {
+        $data['assertion']['prf'] = 'must-not-be-sent';
+    } elseif ($mode === 'missing') {
+        unset($data['assertion']);
+    } elseif ($mode === 'downgrade') {
+        $this->postJson($begin, [...array_diff_key($context, ['passkey_id' => true]), 'password' => 'password'])->assertOk();
+        unset($data['assertion'],$data['passkey_id']);
+    }
+    $response = $this->postJson($end, $data);
+    if ($mode === 'valid') {
+        $response->assertOk()->assertJson(['issued' => true]);
+        expect($passkey->refresh()->last_used_at)->not->toBeNull()->and($series->fresh()->next_number)->toBe(2)
+            ->and(AgtSubmission::sole()->request_body)->not->toContain($data['assertion']['signature']);
+        $this->postJson($end, $data)->assertForbidden();
+        $this->postJson($begin, array_diff_key($context, ['passkey_id' => true]))->assertJsonValidationErrors('password');
+    } else {
+        $response->assertUnprocessable()->assertDontSee('must-not-be-sent');
+        expect($series->fresh()->next_number)->toBe(1)->and(AgtSubmission::count())->toBe(0);
+        Queue::assertNothingPushed();
+    }
+    Http::assertSentCount(1);
+})->with(['valid', 'presence only', 'wrong origin', 'unrelated', 'wrong taxpayer', 'revoked', 'extension', 'missing', 'downgrade']);

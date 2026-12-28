@@ -10,11 +10,14 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
+import DeviceKeyManager from '@/components/DeviceKeyManager.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import type { StorageSettings } from '@/lib/device-key-store';
+import { deviceError, saveKey } from '@/lib/device-key-store';
 import { KeyInputError, proveTaxpayerKey } from '@/lib/taxpayer-key';
 import type { CompanyIdentity, KeyChallenge } from '@/lib/taxpayer-key';
 import { onboarding } from '@/routes';
@@ -29,10 +32,13 @@ interface Registration {
 const props = defineProps<{
     company: CompanyIdentity & { legal_name: string };
     registration: Registration;
+    deviceStorage?: StorageSettings | null;
     canCheckAgt: boolean;
     seriesYears: number[];
 }>();
 
+const manager = ref<InstanceType<typeof DeviceKeyManager> | null>(null);
+const storageMessage = ref('');
 const saved = ref(props.registration);
 const editing = ref(
     !props.registration.fingerprint ||
@@ -153,6 +159,13 @@ async function verify(): Promise<void> {
     const options = { onError: invalid, onHttpException: failed };
 
     try {
+        storageMessage.value = '';
+        const protectedEntry = await manager.value?.prepare(privateText);
+
+        if (current !== attempt) {
+            return;
+        }
+
         const proof = await proveTaxpayerKey(
             props.company,
             null,
@@ -191,6 +204,26 @@ async function verify(): Promise<void> {
         }
 
         if (current === attempt) {
+            if (protectedEntry && result.confirmed_at && props.deviceStorage) {
+                try {
+                    await saveKey(
+                        props.deviceStorage,
+                        protectedEntry,
+                        result.fingerprint,
+                    );
+                    storageMessage.value =
+                        'Chave protegida neste navegador. As facturas exigem confirmação individual.';
+                } catch (e) {
+                    storageMessage.value =
+                        'A AGT confirmou a chave, mas a cópia local não foi guardada. ' +
+                        deviceError(e);
+                }
+
+                if (current !== attempt) {
+                    return;
+                }
+            }
+
             saved.value = result;
             replaceKey.value = false;
             editing.value = false;
@@ -323,6 +356,23 @@ async function verify(): Promise<void> {
                                 />A chave privada fica consigo. Após a
                                 verificação, limpe a área de transferência.
                             </p>
+                            <p
+                                v-if="storageMessage"
+                                role="status"
+                                class="text-sm/6"
+                            >
+                                {{ storageMessage }}
+                            </p>
+                            <DeviceKeyManager
+                                v-if="deviceStorage && saved.confirmed_at"
+                                :settings="deviceStorage"
+                                :nif="company.nif"
+                                :fingerprint="saved.fingerprint"
+                                @removed="
+                                    forget();
+                                    storageMessage = '';
+                                "
+                            />
                             <div
                                 v-if="saved.confirmed_at && seriesYears.length"
                                 class="space-y-3 rounded-xl border border-[var(--ui-line)] p-4"
@@ -369,7 +419,8 @@ async function verify(): Promise<void> {
                                         >A chave fica disponível nesta página
                                         por 3 minutos.</span
                                     ><AppButton size="sm" @click="forget"
-                                        >Remover chave</AppButton
+                                        >Terminar utilização
+                                        temporária</AppButton
                                     >
                                 </div>
                                 <DeviceApproval
@@ -466,10 +517,28 @@ async function verify(): Promise<void> {
                                 <p class="text-sm/6 text-[var(--ui-ink-2)]">
                                     {{
                                         canCheckAgt
-                                            ? 'A Facturac guarda apenas a chave pública. A consulta à AGT confirma o NIF sem criar uma série. Pode reutilizar a chave privada neste dispositivo durante 3 minutos para pedir a série.'
+                                            ? 'O servidor da Facturac guarda apenas a chave pública. A consulta à AGT confirma o NIF sem criar uma série. Pode reutilizar a chave privada durante 3 minutos para pedir a série.'
                                             : 'A Facturac vai verificar o par e guardar a chave pública. A consulta à AGT ainda não está disponível.'
                                     }}
                                 </p>
+                                <DeviceKeyManager
+                                    v-if="deviceStorage && canCheckAgt"
+                                    ref="manager"
+                                    :key="
+                                        deviceStorage.company +
+                                        deviceStorage.account
+                                    "
+                                    onboarding
+                                    :disabled="busy"
+                                    :settings="deviceStorage"
+                                    :nif="company.nif"
+                                    :fingerprint="saved.fingerprint"
+                                    @reset="clearInputs"
+                                    @removed="
+                                        forget();
+                                        storageMessage = '';
+                                    "
+                                />
                                 <label
                                     class="flex cursor-pointer items-start gap-2 text-sm/6"
                                 >

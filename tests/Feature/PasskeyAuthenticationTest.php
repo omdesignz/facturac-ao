@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\MobilePasskeyChallenges;
 use App\Models\User;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\Features;
@@ -79,4 +80,17 @@ test('a passkey cannot be deleted by a different user', function () {
         ->delete(route('passkey.destroy', $passkey));
 
     expect($owner->passkeys()->whereKey($passkey->getKey())->exists())->toBeTrue();
+});
+
+test('web passkeys request PRF support at creation without sending evaluation inputs or changing mobile registration', function (): void {
+    $actor = User::factory()->withWorkspace()->create();
+    $response = $this->actingAs($actor)->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('passkey.registration-options'))->assertOk()
+        ->assertJsonPath('options.authenticatorSelection.userVerification', 'required')
+        ->assertJsonMissingPath('options.extensions.prf.eval');
+    $options = json_decode($response->getContent(), false, flags: JSON_THROW_ON_ERROR)->options;
+    expect($options->extensions->prf)->toBeInstanceOf(stdClass::class);
+    $this->get(route('settings.security'))->assertOk();
+    $mobile = app(MobilePasskeyChallenges::class)->registration($actor);
+    expect($mobile['options']['extensions'] ?? [])->not->toHaveKey('prf');
 });

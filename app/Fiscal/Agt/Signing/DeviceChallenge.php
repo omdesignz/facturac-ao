@@ -11,22 +11,27 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class DeviceChallenge
 {
-    public function __construct(private CanonicalJson $json, private DeviceSignature $device) {}
+    public function __construct(private CanonicalJson $json, private DeviceSignature $device, private DevicePasskey $passkeys) {}
 
     public static function authorize(User $actor, LegalEntity $company): void
     {
+        self::authorizeAccount($actor, $company);
+        abort_unless(time() - (int) session('auth.password_confirmed_at', 0) < 600, 403);
+    }
+
+    public static function authorizeAccount(User $actor, LegalEntity $company): void
+    {
         abort_unless($actor->current_workspace_id === $company->workspace_id && $actor->hasVerifiedEmail()
             && $actor->hasEnabledTwoFactorAuthentication() && Gate::forUser($actor)->allows('manageAgtConnection', $company)
-            && ! session()->has((string) config('impersonation.session.impersonator'))
-            && time() - (int) session('auth.password_confirmed_at', 0) < 600, 403);
+            && ! session()->has((string) config('impersonation.session.impersonator')), 403);
     }
 
     /** @param array<string,mixed> $review
      * @return array<string,mixed>
      */
-    public function start(array $review, LegalEntity $company, User $actor): array
+    public function start(array $review, LegalEntity $company, User $actor, ?string $passkeyId = null): array
     {
-        self::authorize($actor, $company);
+        $review = $this->bindApproval($review, $company, $actor, $passkeyId);
         $nonce = bin2hex(random_bytes(32));
         $message = $this->message($review, $nonce, $company, $actor);
         abort_unless(Cache::add('device-approval:'.$nonce, hash('sha256', $message), 180), 503);
@@ -35,11 +40,11 @@ final readonly class DeviceChallenge
     }
 
     /** @param array<string,mixed> $review
-     * @param  array<string,string>  $data
+     * @param  array<string,mixed>  $data
      */
     public function consume(array $review, LegalEntity $company, User $actor, string $public, #[\SensitiveParameter] array $data): void
     {
-        self::authorize($actor, $company);
+        $review = $this->bindApproval($review, $company, $actor, $data['passkey_id'] ?? null);
         $message = $this->message($review, $data['nonce'], $company, $actor);
         $key = 'device-approval:'.$data['nonce'];
         $stored = Cache::lock($key.':lock', 10)->get(fn () => Cache::pull($key));
@@ -47,6 +52,29 @@ final readonly class DeviceChallenge
             throw ValidationException::withMessages(['approval' => 'O pedido expirou ou os dados mudaram. Reveja os dados antes de aprovar novamente.']);
         }
         $this->device->verify($message, base64_decode($data['proof'], true) ?: '', $public);
+        if (isset($review['passkey'])) {
+            abort_unless(hash_equals($review['passkey']['fingerprint'], hash('sha256', $public)), 403);
+            $this->passkeys->confirm($actor, $message, $review['passkey']['credential'], $data['assertion']);
+        }
+    }
+
+    /**
+     * @param  array<string,mixed>  $review
+     * @return array<string,mixed>
+     */
+    private function bindApproval(array $review, LegalEntity $company, User $actor, ?string $passkeyId): array
+    {
+        if ($passkeyId === null) {
+            self::authorize($actor, $company);
+
+            return $review;
+        }
+
+        self::authorizeAccount($actor, $company);
+        abort_unless(in_array($review['purpose'], ['issue', 'status', 'simulation'], true), 403);
+        $review['passkey'] = $this->passkeys->selected($actor, $company, $passkeyId);
+
+        return $review;
     }
 
     /** @param array<string,mixed> $review */
