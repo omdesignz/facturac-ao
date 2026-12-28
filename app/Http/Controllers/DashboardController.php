@@ -21,7 +21,7 @@ class DashboardController extends Controller
     /**
      * Handle the incoming request.
      */
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, ProductionSetup $setup): Response
     {
         /** @var Workspace $workspace */
         $workspace = $request->attributes->get('currentWorkspace');
@@ -38,6 +38,8 @@ class DashboardController extends Controller
                 'status_label' => $legalEntity->status->label(),
             ];
         $agtConnection = ProductionSetup::connection($legalEntity);
+        $office = $legalEntity?->establishments()->where('is_head_office', true)->first();
+        $progress = $setup->evaluate($legalEntity, $office, $request->user(), $agtConnection);
 
         $now = CarbonImmutable::now();
         $kpis = $legalEntity instanceof LegalEntity
@@ -46,6 +48,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'companyReadiness' => $companyReadiness,
+            'setupGuideUrl' => collect($progress['items'])->contains('done', false) ? config('user-guide.quick_start') : null,
             'agtReadiness' => [
                 'configured' => $agtConnection !== null,
                 'verified' => ProductionSetup::verified($agtConnection),

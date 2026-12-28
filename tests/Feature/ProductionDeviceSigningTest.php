@@ -641,13 +641,15 @@ test('production readiness follows the usable current series and billing without
     Http::fake([$this->endpoint => Http::response($this->listing)]);
     $series = enableTestFt();
     $this->travelTo(Carbon::parse('2027-01-03 10:00:00', 'Africa/Luanda'));
-    $this->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('agtReadiness.verified', true)->where('currentWorkspace.legal_entity.agt.verified', true));
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('setupGuideUrl', null)->where('agtReadiness.verified', true)->where('currentWorkspace.legal_entity.agt.verified', true));
     $this->get(route('onboarding'))->assertInertia(fn (Assert $p) => $p->where('setupProgress.production_ready', true)->where('setupProgress.next_step', 'draft'));
     $this->get(route('company-setup.show', $this->tenant))->assertRedirect(route('invoices.create'));
     $series->forceFill(['status' => FiscalSeriesStatus::Closed])->save();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('setupGuideUrl', config('user-guide.quick_start')));
     $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('deviceApproval.live', false)->where('setupProgress.next_step', 'series'));
     $series->forceFill(['status' => FiscalSeriesStatus::Open])->save();
     $this->tenant->forceFill(['created_at' => now()->subDays(30)])->save();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $p) => $p->where('setupGuideUrl', null));
     $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('deviceApproval.live', false)
         ->where('setupProgress.next_step', 'billing')->where('currentWorkspace.legal_entity.agt.verified', true));
     Http::assertSentCount(1);

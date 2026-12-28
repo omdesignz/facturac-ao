@@ -28,13 +28,23 @@ class WelcomeToFacturac extends Notification implements ShouldQueue
     {
         $firstName = Str::of((string) ($notifiable->name ?? ''))->trim()->before(' ')->toString();
 
-        return (new MailMessage)
+        $guide = config('user-guide.quick_start');
+        $path = public_path(ltrim($guide, '/'));
+
+        $message = (new MailMessage)
             ->subject('Boas-vindas ao facturac.ao')
             ->greeting($firstName === '' ? 'Olá,' : "Olá, {$firstName}.")
-            ->line('O seu email está confirmado e a conta está aberta. Para emitir a primeira factura, faltam três passos:')
+            ->line('O seu email está confirmado. Prepare a empresa para emitir a primeira factura em três passos.')
             ->line($this->steps())
             ->action('Preparar a minha empresa', route('onboarding'))
-            ->line('Alguma dúvida pelo caminho? Responda a este email; quem o lê é a nossa equipa.');
+            ->line(new HtmlString('Acompanhe a configuração passo a passo no [guia ilustrado em PDF]('.url($guide).').'))
+            ->line('Tem dúvidas? Responda a este email para falar com a nossa equipa.');
+
+        if (is_file($path) && is_readable($path)) {
+            $message->attach($path, ['as' => 'facturac-primeiros-passos.pdf', 'mime' => 'application/pdf']);
+        }
+
+        return $message;
     }
 
     /**
@@ -45,9 +55,9 @@ class WelcomeToFacturac extends Notification implements ShouldQueue
     private function steps(): HtmlString
     {
         return new HtmlString(implode("\n", [
-            '1. **Os dados da empresa.** Confirme o NIF, a morada e o regime de IVA.',
-            '2. **A ligação à AGT.** Siga a configuração e confirme a ligação antes de emitir documentos reais.',
-            '3. **A segurança da conta.** Active os dois factores em [Definições → Segurança]('.route('settings.security').').',
+            '1. **Dados da empresa.** Confirme o NIF, a actividade, o regime de IVA e a morada da sede.',
+            '2. **Segurança da conta.** Active a autenticação em dois passos em [Definições → Segurança]('.route('settings.security').').',
+            '3. **[Ligação à AGT]('.route('agt.connection.show').').** Verifique a chave do representante e confirme a série de facturas (FT) para o ano actual.',
         ]));
     }
 }

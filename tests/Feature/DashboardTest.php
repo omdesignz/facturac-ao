@@ -67,6 +67,7 @@ test('a workspace that has not set up its company sees the checklist and no figu
         ->assertInertia(fn (Assert $page) => $page
             ->component('Dashboard')
             ->where('companyReadiness.configured', false)
+            ->where('setupGuideUrl', config('user-guide.quick_start'))
             ->where('kpis', null)
             ->where('focus', null)
             ->where('review', null)
@@ -80,6 +81,7 @@ test('a configured company with nothing issued gets zeros and no focus document'
     $this->actingAs($fixture['owner'])
         ->get(route('dashboard'))
         ->assertInertia(fn (Assert $page) => $page
+            ->where('setupGuideUrl', config('user-guide.quick_start'))
             ->where('kpis.issued_today', 0)
             ->where('kpis.billed_today_minor', 0)
             ->where('kpis.outstanding_minor', 0)

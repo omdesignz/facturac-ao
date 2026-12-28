@@ -31,6 +31,10 @@ test('transactional emails render the Facturac identity in HTML and plain text',
         ->not->toContain('laravel.com/img', 'Hello!', 'Regards,', 'All rights reserved')
         ->and($text)->toContain('facturac.ao', 'geral@vapsolucoes.ao', $message->actionUrl)
         ->not->toContain('Hello!', 'Regards,', 'All rights reserved');
+    if ($kind !== 'welcome') {
+        expect($message->attachments)->toBeEmpty()
+            ->and($html)->not->toContain(config('user-guide.quick_start'));
+    }
 })->with(['verification', 'reset', 'welcome', 'subscription']);
 
 test('verification keeps a signed expiring link and password reset keeps its token and email', function () {
@@ -56,7 +60,21 @@ test('welcome is queued after commit and replies reach the monitored inbox', fun
     $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
     expect($email->getReplyTo()[0]->getAddress())->toBe('geral@vapsolucoes.ao')
         ->and($email->getSubject())->toBe('Boas-vindas ao facturac.ao')
-        ->and($email->getHtmlBody())->toContain(route('onboarding'), route('settings.security'));
+        ->and($email->getHtmlBody())->toContain(route('onboarding'), route('settings.security'), route('agt.connection.show'), 'href="'.url(config('user-guide.quick_start')).'"')
+        ->and($email->getTextBody())->toContain(url(config('user-guide.quick_start')));
+
+    $pdf = collect($email->getAttachments())->sole();
+    expect($pdf->getFilename())->toBe('facturac-primeiros-passos.pdf')
+        ->and($pdf->getMediaType().'/'.$pdf->getMediaSubtype())->toBe('application/pdf')
+        ->and(hash('sha256', $pdf->getBody()))->toBe(hash_file('sha256', public_path(ltrim(config('user-guide.quick_start'), '/'))));
+});
+
+test('welcome keeps its online link if the worker has no local guide', function () {
+    config(['mail.default' => 'array', 'user-guide.quick_start' => '/missing-local-guide.pdf']);
+    app(MailChannel::class)->send(User::factory()->create(), new WelcomeToFacturac);
+    $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+    expect($email->getAttachments())->toBeEmpty()
+        ->and($email->getHtmlBody())->toContain('href="'.url('/missing-local-guide.pdf').'"');
 });
 
 test('registration waits for verification and repeated verification does not repeat the welcome', function () {

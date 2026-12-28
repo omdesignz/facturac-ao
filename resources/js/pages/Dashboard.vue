@@ -18,6 +18,7 @@ import ChartFrame from '@/components/charts/ChartFrame.vue';
 import ChartTrend from '@/components/charts/ChartTrend.vue';
 import DocumentBalanceOverview from '@/components/dashboard/DocumentBalanceOverview.vue';
 import type { DocumentOverview } from '@/components/dashboard/DocumentBalanceOverview.vue';
+import SetupGuideLink from '@/components/dashboard/SetupGuideLink.vue';
 import ReminderDialog from '@/components/ReminderDialog.vue';
 import TodayDecisions from '@/components/TodayDecisions.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -94,6 +95,7 @@ interface TrendDay {
 
 const props = defineProps<{
     companyReadiness: CompanyReadiness;
+    setupGuideUrl: string | null;
     agtReadiness: AgtReadiness;
     now: string;
     currencyCode: string;
@@ -317,7 +319,7 @@ const chartPoints = computed(() =>
             class="mx-auto flex max-w-[90rem] flex-col gap-5 px-4 pt-6 pb-10 sm:px-6"
         >
             <header class="flex flex-wrap items-center gap-4">
-                <div class="flex min-w-0 flex-1 items-baseline gap-3">
+                <div class="flex min-w-0 flex-[1_1_13rem] items-baseline gap-3">
                     <h1
                         class="text-page-title leading-[1.2] font-[650] tracking-[-0.025em]"
                     >
@@ -325,6 +327,10 @@ const chartPoints = computed(() =>
                     </h1>
                     <p class="text-xs text-[var(--ui-ink-3)]">{{ dateLine }}</p>
                 </div>
+                <SetupGuideLink
+                    v-if="!setupIncomplete && setupGuideUrl"
+                    :href="setupGuideUrl"
+                />
                 <AppButton
                     v-if="canPrepareDocuments"
                     variant="ink"
@@ -457,8 +463,8 @@ const chartPoints = computed(() =>
                         'flex min-w-0 flex-[999_1_33.75rem] flex-col gap-4 px-5 pt-[1.125rem] pb-5 max-sm:flex-none',
                     ]"
                 >
-                    <div class="flex items-start gap-4">
-                        <div class="flex flex-1 flex-col gap-1">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div class="flex flex-[1_1_15rem] flex-col gap-1">
                             <h2 id="setup-title" :class="cardTitle">
                                 Prepare a empresa para facturar
                             </h2>
@@ -467,6 +473,10 @@ const chartPoints = computed(() =>
                                 {{ readiness.length }} passos concluídos
                             </p>
                         </div>
+                        <SetupGuideLink
+                            v-if="setupGuideUrl"
+                            :href="setupGuideUrl"
+                        />
                     </div>
                     <div
                         class="h-1.5 overflow-clip rounded-full bg-[var(--ui-well)]"

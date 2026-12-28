@@ -514,6 +514,7 @@ test('appearance choices and account navigation expose named keyboard controls',
 });
 
 const dashboard = {
+    setupGuideUrl: null,
     companyReadiness: {
         configured: true,
         status: 'configured',
@@ -543,6 +544,41 @@ const dashboard = {
     },
     canRemindCustomers: false,
 };
+
+test('the dashboard links to the PDF once throughout setup and retires it when ready', async () => {
+    const setupGuideUrl = '/guia-primeiros-passos.pdf';
+    for (const configured of [false, true]) {
+        const html = await render(
+            'pages/Dashboard',
+            {
+                ...dashboard,
+                companyReadiness: { ...dashboard.companyReadiness, configured },
+                setupGuideUrl,
+            },
+            '/dashboard',
+            375,
+        );
+        const links =
+            html.match(
+                /<a [^>]*href="\/guia-primeiros-passos\.pdf"[^>]*>.*?<\/a>/gs,
+            ) ?? [];
+        assert.equal(links.length, 1);
+        assert.match(links[0], /target="_blank"/);
+        assert.match(links[0], /rel="noopener noreferrer"/);
+        assert.match(links[0], /Guia ilustrado \(PDF\)/);
+        if (configured) {
+            assert.match(html, /Facturado hoje/);
+            assert.match(html, /href="\/documents\/invoices\/create"/);
+        } else {
+            assert.match(
+                html,
+                /<section[^>]*aria-labelledby="setup-title"[^>]*>.*?Guia ilustrado.*?<\/section>/s,
+            );
+        }
+    }
+    const ready = await render('pages/Dashboard', dashboard);
+    assert.ok(!ready.includes(setupGuideUrl));
+});
 
 test('the first-use dashboard gives a viewer no write actions', async () => {
     const html = await render('pages/Dashboard', {
