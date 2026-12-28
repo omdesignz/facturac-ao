@@ -15,6 +15,7 @@ import {
 import type { DevicePurpose, DeviceReview } from '@/lib/taxpayer-key';
 import { show as connection } from '@/routes/agt/connection';
 import { challenge, approve } from '@/routes/agt/device';
+import { show as billing } from '@/routes/billing';
 import { create as createInvoice } from '@/routes/invoices';
 
 interface Result {
@@ -32,8 +33,16 @@ const props = defineProps<{
     context: Record<string, string | number>;
     deviceKey?: CryptoKey | null;
     embedded?: boolean;
+    allowSavedSeries?: boolean;
 }>();
 const page = usePage();
+const subscriptionDenied = ref(false);
+const seriesBlocked = computed(
+    () =>
+        props.purpose === 'series' &&
+        (subscriptionDenied.value ||
+            page.props.subscriptionAccess?.features.invoicing === false),
+);
 const account = computed(() => ({
     account: page.props.auth.user?.id ?? 0,
     company: String(props.context.company),
@@ -137,7 +146,20 @@ function onError(errors: Record<string, unknown>) {
                   'Actualize os dados e volte a tentar.',
           );
 }
-function onHttpException({ status }: { status: number }) {
+function onHttpException({ status, data }: { status: number; data: string }) {
+    if (status === 403 && props.purpose === 'series') {
+        try {
+            if (JSON.parse(data)?.code === 'SUBSCRIPTION_REQUIRED') {
+                reset();
+                subscriptionDenied.value = true;
+
+                return false;
+            }
+        } catch {
+            // A non-JSON denial still uses the access message below.
+        }
+    }
+
     error.value =
         status === 429
             ? 'Aguarde um minuto antes de voltar a tentar.'
@@ -157,7 +179,7 @@ function pasteInstead() {
     void start();
 }
 async function start() {
-    if (busy.value) {
+    if (busy.value || seriesBlocked.value) {
         return;
     }
 
@@ -172,7 +194,12 @@ async function start() {
     clearFields();
 
     try {
-        if (props.purpose !== 'series' && !manual && account.value.account) {
+        if (
+            (props.purpose !== 'series' || props.allowSavedSeries) &&
+            !props.deviceKey &&
+            !manual &&
+            account.value.account
+        ) {
             const entry = await savedKey(account.value).catch(() => undefined);
 
             if (current !== attempt) {
@@ -364,8 +391,18 @@ defineExpose({ start });
 
 <template>
     <div>
+        <div v-if="seriesBlocked" role="status" class="space-y-3 text-sm/6">
+            <p>
+                Para pedir a série FT de {{ context.year }}, active um plano com
+                facturação. Pode usar um código de dias grátis em «Plano e
+                cobrança».
+            </p>
+            <AppButton variant="ink" :href="billing.url()"
+                >Ver planos e códigos</AppButton
+            >
+        </div>
         <label
-            v-if="purpose === 'series'"
+            v-else-if="purpose === 'series'"
             class="mb-3 flex items-start gap-2 text-sm/6"
         >
             <input
@@ -379,11 +416,13 @@ defineExpose({ start });
             de origem.
         </label>
         <AppButton
-            v-if="!embedded"
+            v-if="!embedded && !seriesBlocked"
             :variant="purpose === 'series' ? 'ink' : 'outline'"
             @click="start"
             ><Fingerprint class="size-4" aria-hidden="true" />{{
-                title
+                purpose === 'series'
+                    ? 'Rever pedido de série FT · ' + context.year
+                    : title
             }}</AppButton
         >
         <RecordDialog

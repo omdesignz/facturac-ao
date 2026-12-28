@@ -72,7 +72,12 @@ final readonly class ActivateProductionSigning
         }
 
         if ($actor !== null) {
-            DeviceChallenge::authorize($actor, $entity);
+            if ($existing) {
+                // DeviceChallenge binds the password or fresh passkey assertion to this additional series.
+                DeviceChallenge::authorizeAccount($actor, $entity);
+            } else {
+                DeviceChallenge::authorize($actor, $entity);
+            }
             if ((! $existing && ! $entity->agt_key_confirmed_at) || ! $key || ! preg_match('/\A[A-Za-z0-9._-]{1,30}\z/', $office->code)) {
                 throw new DomainException('Confirme primeiro a chave da empresa com a AGT.');
             }

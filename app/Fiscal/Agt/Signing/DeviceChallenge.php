@@ -71,7 +71,7 @@ final readonly class DeviceChallenge
         }
 
         self::authorizeAccount($actor, $company);
-        abort_unless(in_array($review['purpose'], ['issue', 'status', 'simulation'], true), 403);
+        abort_unless(in_array($review['purpose'], ['issue', 'status', 'simulation', 'series'], true), 403);
         $review['passkey'] = $this->passkeys->selected($actor, $company, $passkeyId);
 
         return $review;
@@ -82,6 +82,6 @@ final readonly class DeviceChallenge
     {
         $scope = $this->json->encode([$review, $company->workspace_id, $company->id, $actor->id, session()->getId()]);
 
-        return 'facturac.ao/agt/'.$review['purpose'].'/v1:'.$nonce.':'.hash('sha256',$scope);
+        return 'facturac.ao/agt/'.$review['purpose'].'/v1:'.$nonce.':'.hash('sha256', $scope);
     }
 }

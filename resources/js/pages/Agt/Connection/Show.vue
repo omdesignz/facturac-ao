@@ -377,6 +377,7 @@ function formatDate(value: string | null): string {
                             </p>
                             <DeviceApproval
                                 purpose="series"
+                                :allow-saved-series="!!deviceStorage"
                                 :context="{
                                     company: deviceApproval.company,
                                     year,

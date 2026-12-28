@@ -745,7 +745,7 @@ test('representatives can find their exact company and get a key from the Portal
     assert.match(html, /href="https:\/\/portaldocontribuinte.minfin.gov.ao\/"/);
     assert.match(html, /rel="noopener noreferrer"/);
     assert.match(html, /placeholder="Cole a chave privada"/);
-    assert.doesNotMatch(html, /Pedir série FT/);
+    assert.doesNotMatch(html, /Rever pedido de série FT/);
     const dialogGuide = await render('components/TaxpayerKeyGuide', {
         nif: company.nif,
     });
@@ -773,10 +773,30 @@ test('returning verified companies can go straight to an explicit series review'
         '/agt/taxpayer-keys',
         375,
     );
-    assert.match(html, /Pedir série FT/);
+    assert.match(html, /Rever pedido de série FT · 2026/);
     assert.match(html, /31 de Dezembro/);
     assert.doesNotMatch(
         html,
         /placeholder="Cole a chave privada"|Primeira adesão ao serviço/,
     );
+});
+
+test('expired invoicing access explains the block before opening any series challenge', async () => {
+    const html = await render(
+        'components/DeviceApproval',
+        {
+            purpose: 'series',
+            context: { company: 'sample', year: 2026 },
+            allowSavedSeries: true,
+            subscriptionAccess: {
+                status: 'expired',
+                features: { invoicing: false },
+            },
+        },
+        '/agt/connection',
+        375,
+    );
+    assert.match(html, /Para pedir a série FT de 2026, active um plano/);
+    assert.match(html, /href="\/settings\/billing"/);
+    assert.doesNotMatch(html, /Rever pedido|Já emiti facturas/);
 });

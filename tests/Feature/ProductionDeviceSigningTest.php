@@ -363,6 +363,11 @@ test('another company proves its own key and explicitly obtains exactly one FT s
     expect($company->fresh()->agt_taxpayer_public_key)->toBe($pem)->and($company->fresh()->agt_key_confirmed_at)->not->toBeNull();
     $scope = ['company' => $company->public_id, 'year' => 2027];
     $this->postJson(route('agt.device.challenge', 'simulation'), ['company' => $company->public_id, 'series' => $original->public_id])->assertNotFound();
+    if ($outcome === 'success') {
+        [$credential] = invoicePasskey($manager);
+        $this->postJson(route('agt.device.challenge', 'series'), [...$scope, 'passkey_id' => $credential->credential_id])
+            ->assertJsonValidationErrors('passkey_id');
+    }
     $intent = deviceIntent('series', $scope, 'second');
     Http::assertSentCount(2);
     if (! in_array($outcome, ['success', 'entrepreneur'], true)) {
@@ -578,3 +583,56 @@ test('a verified connection can add a current FT while preserving the original f
     expect($next->fresh()->document_no)->toBe('FT FT27TEST/1')->and($current->fresh()->next_number)->toBe(2);
     expect(Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/solicitarSerie'))->count())->toBe(1);
 })->with(['clean', 'migration', 'unknown']);
+
+test('additional FT series require a fresh passkey bound to the exact approved request or manual confirmation', function (string $mode): void {
+    $empty = ['resultCode' => '1', 'seriesResultCount' => 0];
+    $confirmation = [...$this->listing, 'seriesInfo' => [[...$this->row, 'seriesCode' => 'FT26NEW', 'seriesYear' => '2026']]];
+    Http::fake([
+        $this->endpoint => Http::sequence()->push($this->listing)->push($empty)->push($confirmation),
+        '*/solicitarSerie' => Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => 'FT26NEW', 'firstDocumentNo' => '1', 'lastDocumentNo' => '100', 'authorizedQuantity' => 100]]),
+    ]);
+    $future = enableTestFt();
+    [$credential, $authenticator] = invoicePasskey($this->manager);
+    $this->travelTo(Carbon::parse('2026-12-29 10:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time() - 7200]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $begin = route('agt.device.challenge', 'series');
+    $end = route('agt.device.approve', 'series');
+    $scope = ['company' => $this->company->public_id, 'year' => 2026];
+    $this->postJson($begin, $scope)->assertJsonValidationErrors('password');
+    $scope['passkey_id'] = $credential->credential_id;
+    $review = $this->postJson($begin, $scope)->assertOk()->assertJsonPath('year', 2026)
+        ->assertJsonPath('passkey.fingerprint', $future->agtConnection->taxpayer_key_fingerprint)->json();
+    $intent = [...$scope, 'confirmed' => true, 'nonce' => $review['nonce'], 'proof' => deviceTestSign($review['proof_input']),
+        'signature' => deviceTestSign($review['signing_input']), 'listing_signature' => deviceTestSign($review['listing_input']),
+        'assertion' => invoiceAssertion($authenticator, $review['proof_input'], $mode)];
+    if ($mode === 'revoked') {
+        $credential->delete();
+    } elseif ($mode === 'migration') {
+        $intent['migration'] = 1;
+    } elseif ($mode === 'expired') {
+        $this->tenant->forceFill(['created_at' => now()->subDays(30)])->save();
+    } elseif ($mode === 'missing') {
+        unset($intent['assertion']);
+    }
+    Http::assertSentCount(1);
+    $response = $this->postJson($end, $intent);
+    if ($mode === 'valid') {
+        $response->assertOk()->assertJson(['year' => 2026, 'series' => 'FT26NEW']);
+        expect($credential->refresh()->last_used_at)->not->toBeNull();
+        $this->postJson($end, $intent)->assertUnprocessable();
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn (Request $request) => str_contains($request->body(), $intent['assertion']['signature']));
+    } else {
+        if ($mode === 'expired') {
+            $response->assertForbidden()->assertJsonPath('code', 'SUBSCRIPTION_REQUIRED');
+            $this->postJson($begin, $scope)->assertForbidden()->assertJsonPath('code', 'SUBSCRIPTION_REQUIRED');
+        } else {
+            $response->assertUnprocessable();
+        }
+        Http::assertSentCount(1);
+        expect(FiscalSeries::count())->toBe(1)->and(DB::table('agt_device_series_requests')->count())->toBe(0);
+    }
+    expect($future->fresh()->next_number)->toBe(1)->and(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
+})->with(['valid', 'presence only', 'unrelated', 'migration', 'revoked', 'expired', 'missing']);

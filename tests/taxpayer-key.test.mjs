@@ -591,3 +591,58 @@ test('unsupported PRF, cancellation, wrong account, key rotation and altered cip
         ),
     );
 });
+
+test('an additional FT review unlocks the saved key only after device approval and signs the reviewed year and listing', async (t) => {
+    const state = virtualDevice(t);
+    const { owner } = state;
+    const entry = await protectKey(owner, () => keyForStorage(privateText));
+    await saveKey(owner, entry, keyHash);
+    const fields = {
+        documentType: 'FT',
+        establishmentNumber: 'SEDE',
+        seriesContingencyIndicator: 'N',
+        seriesYear: 2026,
+        taxRegistrationNumber: company.nif,
+    };
+    const review = {
+        ...deviceReview,
+        purpose: 'series',
+        year: 2026,
+        office: 'SEDE',
+        nif: company.nif,
+        proof_input:
+            'facturac.ao/agt/series/v1:' + nonce + ':' + 'a'.repeat(64),
+        listing_input: input,
+        signing_input:
+            input.split('.')[0] +
+            '.' +
+            Buffer.from(JSON.stringify(fields)).toString('base64url'),
+    };
+    state.mode = 'cancel';
+    await assert.rejects(unlockForReview(owner, entry, review));
+    state.mode = 'verified';
+    const { signer, assertion } = await unlockForReview(owner, entry, review);
+    const signed = await signDeviceApproval(review, signer);
+    assert.equal(
+        JSON.parse(Buffer.from(assertion.clientDataJSON, 'base64url'))
+            .challenge,
+        createHash('sha256').update(review.proof_input).digest('base64url'),
+    );
+
+    for (const [message, signature] of [
+        [review.proof_input, signed.proof],
+        [review.signing_input, signed.signature],
+        [input, signed.listing_signature],
+    ]) {
+        assert.ok(
+            verify(
+                'sha256',
+                Buffer.from(message),
+                publicText,
+                Buffer.from(signature, 'base64'),
+            ),
+        );
+    }
+
+    await assert.rejects(signDeviceApproval({ ...review, year: 2027 }, signer));
+});

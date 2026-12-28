@@ -41,7 +41,7 @@ class DeviceApprovalRequest extends FormRequest
         $approval = $this->routeIs('agt.device.approve');
         $rules = ['company' => ['required', 'string', Rule::in([$this->company->public_id])]];
         $purpose = $this->route('purpose');
-        $usePasskey = $purpose !== 'series' && $this->has('passkey_id');
+        $usePasskey = $this->has('passkey_id');
         if ($usePasskey) {
             $binary = ['required', 'string', 'regex:/\A[A-Za-z0-9_-]+\z/'];
             $rules['passkey_id'] = [...$binary, 'max:1366'];
