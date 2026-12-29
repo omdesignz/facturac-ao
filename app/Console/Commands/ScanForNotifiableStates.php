@@ -11,6 +11,7 @@ use App\Models\Workspace;
 use App\Notifications\CustomerOverCreditLimit;
 use App\Notifications\InvoiceFellOverdue;
 use App\Notifications\QuoteExpiringSoon;
+use App\Notifications\SupplierPaymentDue;
 use App\Notifications\WorkspaceNotification;
 use App\QuoteStatus;
 use Carbon\CarbonImmutable;
@@ -51,6 +52,7 @@ class ScanForNotifiableStates extends Command
 
         foreach (Workspace::query()->with('legalEntities')->cursor() as $workspace) {
             foreach ($workspace->legalEntities as $legalEntity) {
+                $raised += $this->supplierPayments($workspace, $legalEntity, $today);
                 $raised += $this->overdueInvoices($workspace, $legalEntity, $today);
                 $raised += $this->expiringQuotes($workspace, $legalEntity, $today);
                 $raised += $this->overLimitCustomers($workspace, $legalEntity);
@@ -60,6 +62,22 @@ class ScanForNotifiableStates extends Command
         $this->info("{$raised} notificação(ões) levantada(s).");
 
         return self::SUCCESS;
+    }
+
+    private function supplierPayments(Workspace $workspace, LegalEntity $company, CarbonImmutable $today): int
+    {
+        $raised = 0;
+        $pending = $company->expenses()->where('workspace_id', $workspace->id)
+            ->whereNotNull('reminder_days')->whereColumn('paid_minor', '<', 'gross_total_minor')
+            ->whereDate('due_on', '>=', $today->toDateString())->whereDate('due_on', '<=', $today->addDays(7)->toDateString());
+        foreach ($pending->lazyById(100) as $expense) {
+            $due = $expense->due_on?->toDateString();
+            if ($due && $expense->reminder_days !== null && $due <= $today->addDays($expense->reminder_days)->toDateString()) {
+                $raised += $this->raise($workspace, new SupplierPaymentDue($workspace->id, $company->id, $expense->public_id, $due, $expense->reminder_days));
+            }
+        }
+
+        return $raised;
     }
 
     private function overdueInvoices(

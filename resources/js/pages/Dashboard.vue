@@ -17,6 +17,8 @@ import type { PurchaseSummary } from '@/components/dashboard/MonthlyExpenses.vue
 import RecentSales from '@/components/dashboard/RecentSales.vue';
 import type { Sale } from '@/components/dashboard/RecentSales.vue';
 import SetupGuideLink from '@/components/dashboard/SetupGuideLink.vue';
+import type { PayableSummary } from '@/components/dashboard/UpcomingPayables.vue';
+import UpcomingPayables from '@/components/dashboard/UpcomingPayables.vue';
 import ReminderDialog from '@/components/ReminderDialog.vue';
 import TodayDecisions from '@/components/TodayDecisions.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -101,6 +103,7 @@ const props = defineProps<{
     trend?: TrendDay[] | null;
     recentSales?: Sale[];
     monthlyExpenses?: PurchaseSummary | null;
+    upcomingPayables?: PayableSummary | null;
     /** Viewers may read the ledger, but reminders are not theirs to prepare. */
     canRemindCustomers: boolean;
     lowStock?: { name: string; quantity: number; unit: string } | null;
@@ -837,6 +840,10 @@ const chartPoints = computed(() =>
                 </div>
             </div>
 
+            <UpcomingPayables
+                v-if="showFigures && upcomingPayables"
+                :summary="upcomingPayables"
+            />
             <CustomerStatement
                 v-if="showFigures"
                 :collections="collections"

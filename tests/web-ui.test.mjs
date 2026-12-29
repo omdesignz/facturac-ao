@@ -7111,3 +7111,113 @@ test('AGT verification opens on demand and keeps the separate signed-in consulta
         );
     }
 });
+
+test('verified line items use the same escaped descriptions and tax amounts in both inbox views', async () => {
+    const html = await render('components/InboxLines', {
+        row: {
+            currency: 'AOA',
+            lines: [
+                {
+                    description: 'Manutenção & <sensor>',
+                    quantity: '2.5',
+                    unit: 'un',
+                    price: '40',
+                    net: 10000,
+                    taxes: [{ type: 'IVA', rate: '14', amount: 1400 }],
+                },
+            ],
+        },
+    });
+    assert.match(html, /Manutenção &amp; &lt;sensor&gt;/);
+    assert.match(html, /2,5/);
+    assert.match(html, /14%/);
+    assert.match(html, /100 Kz/);
+    assert.match(html, /14 Kz/);
+});
+test('purchase account shows only scoped journal entries and keeps unchecked and paid states distinct', async () => {
+    const props = {
+        company: 'org-a',
+        today: '2026-09-10',
+        expense: {
+            number: 'FT EX/7',
+            type: 'FT',
+            date: '2026-09-04',
+            currency: 'AOA',
+            id: 'exp-a',
+            gross: 11400,
+            paid: 0,
+            open: null,
+            due: null,
+            reminder: null,
+            revision: 1,
+            supplier: {
+                name: 'Oficina & Oficina',
+                nif: '5000000001',
+                id: 'sup-a',
+            },
+            category: 'Serviços',
+        },
+        payments: [],
+        attachments: [],
+    };
+    const page = await render(
+        'pages/Purchases/Payable',
+        props,
+        '/despesas/exp-a/conta',
+        390,
+    );
+    assert.match(page, /Por conferir/);
+    assert.match(page, /Registar pagamento/);
+    assert.match(page, /fornecedores\/sup-a\/extracto/);
+    const paid = await render(
+        'pages/Purchases/Payable',
+        {
+            ...props,
+            expense: { ...props.expense, paid: 11400, open: 0 },
+            payments: [
+                {
+                    id: 'payment-a',
+                    amount: 11400,
+                    date: '2026-09-08',
+                    reference: 'Operação <13>',
+                },
+            ],
+            attachments: [
+                {
+                    id: 'attachment-a',
+                    payment: 'payment-a',
+                    date: '2026-09-08',
+                    bytes: 12000,
+                    extension: 'pdf',
+                },
+            ],
+        },
+        '/despesas/exp-a/conta',
+        1040,
+    );
+    assert.match(paid, /Liquidada/);
+    assert.doesNotMatch(paid, /Registar pagamento/);
+    assert.match(paid, /Operação &lt;13&gt;/);
+    assert.match(paid, /despesas\/exp-a\/conta\/anexos\/attachment-a/);
+    const today = await render('components/dashboard/UpcomingPayables', {
+        summary: {
+            count: 1,
+            from: '2026-09-10',
+            to: '2026-10-10',
+            totals: [{ currency: 'AOA', open: '7400' }],
+            items: [
+                {
+                    id: 'exp-a',
+                    currency: 'AOA',
+                    open: 7400,
+                    due: '2026-09-08',
+                    supplier: 'Oficina',
+                    number: 'FT EX/7',
+                },
+            ],
+        },
+    });
+    assert.match(today, /74 Kz/);
+    assert.match(today, /Venceu/);
+    assert.match(today, /payment=open/);
+});

@@ -17,6 +17,8 @@ class PurchaseIndexRequest extends FormRequest
             'expense' => ['nullable', 'string', 'ulid'],
             'selection' => ['sometimes', 'bail', 'array', 'list', 'min:1', 'max:10', 'prohibits:supplier,expense'],
             'selection.*' => ['bail', 'required', 'string', 'ulid', 'distinct:ignore_case'],
+            'payment' => ['nullable', 'string', Rule::in(['pending', 'open', 'paid'])],
+            'due_by' => ['nullable', 'date_format:Y-m-d'],
             'sort' => ['nullable', 'string', Rule::in(['recent', 'name', 'count'])],
             'category' => ['nullable', 'string', Rule::enum(ExpenseCategory::class)],
             'from' => ['nullable', 'date_format:Y-m-d'],

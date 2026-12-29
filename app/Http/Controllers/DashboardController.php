@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Analytics\DashboardQuery;
+use App\Analytics\PayablesQuery;
 use App\Analytics\SimplifiedVatReport;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Models\CatalogueItem;
@@ -23,7 +24,7 @@ class DashboardController extends Controller
     /**
      * Handle the incoming request.
      */
-    public function __invoke(Request $request, ProductionSetup $setup, SimplifiedVatReport $vat): Response
+    public function __invoke(Request $request, ProductionSetup $setup, SimplifiedVatReport $vat, PayablesQuery $payables): Response
     {
         /** @var Workspace $workspace */
         $workspace = $request->attributes->get('currentWorkspace');
@@ -84,6 +85,8 @@ class DashboardController extends Controller
             'collections' => Inertia::defer(fn (): ?array => $legalEntity instanceof LegalEntity
                 ? $this->dashboard->collections($legalEntity, 5)
                 : null),
+            'upcomingPayables' => $companyReadiness['configured'] && $legalEntity && Gate::allows('viewPurchases', $legalEntity)
+                ? Inertia::defer(fn (): ?array => $payables->upcoming($legalEntity, $now)) : null,
             'monthlyExpenses' => $companyReadiness['configured'] && $legalEntity && Gate::allows('viewPurchases', $legalEntity)
                 ? Inertia::defer(fn (): ?array => $this->dashboard->monthlyExpenses($legalEntity, $now))
                 : null,

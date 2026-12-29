@@ -45,6 +45,7 @@ import { useRegisterSearch } from '@/lib/use-register-search';
 import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { inbox } from '@/routes/agt';
 import { index, update } from '@/routes/expenses';
+import { show as account, statement } from '@/routes/payables';
 import { index as suppliers } from '@/routes/suppliers';
 import type { Register } from '@/types/register';
 
@@ -56,6 +57,8 @@ interface Filters {
     supplier?: string;
     expense?: string;
     selection?: string[];
+    payment?: string;
+    due_by?: string;
 }
 
 const props = defineProps<{
@@ -178,6 +181,39 @@ async function closeExpense(goToSupplier = false) {
         router.get(index.url(), { supplier: selected.value.supplier.id });
     }
 }
+const balanceOptions = [
+    { value: '', label: 'Todos os pagamentos' },
+    { value: 'open', label: 'Em aberto' },
+    { value: 'pending', label: 'Por conferir' },
+    { value: 'paid', label: 'Liquidadas' },
+];
+function balanceLabel(expense: Expense) {
+    if (expense.open == null) {
+        return 'Por conferir';
+    }
+
+    if (expense.open === 0) {
+        return 'Liquidada';
+    }
+
+    return (
+        displayMoney(expense.open, expense.currency) +
+        ' em aberto' +
+        (expense.due
+            ? ' · ' +
+              (expense.due < props.today ? 'Venceu ' : 'Vence ') +
+              displayDate(expense.due)
+            : '')
+    );
+}
+async function openAccount() {
+    if (!selected.value || !(await canLeaveDetails())) {
+        return;
+    }
+
+    detailsOpen.value = false;
+    router.get(account.url(selected.value.id));
+}
 function selectCategory(value: string) {
     category.value = value;
     newQuery();
@@ -285,7 +321,10 @@ onMounted(() => {
                             aria-hidden="true"
                     /></AppButton>
                 </div>
-                <div v-else-if="supplier" class="flex items-center gap-3">
+                <div
+                    v-else-if="supplier"
+                    class="flex flex-wrap items-center gap-3"
+                >
                     <EntityAvatar :name="supplier.name" size="lg" />
                     <div class="min-w-0">
                         <h2
@@ -303,6 +342,16 @@ onMounted(() => {
                         ><X class="size-4" aria-hidden="true"
                     /></AppButton>
                 </div>
+                <AppButton
+                    v-if="supplier"
+                    external
+                    :href="statement.url(supplier.id)"
+                    size="sm"
+                    ><ArrowDownToLine
+                        class="size-4"
+                        aria-hidden="true"
+                    />Extracto do fornecedor</AppButton
+                >
                 <ExpenseBreakdown
                     v-for="total in totals"
                     :key="total.currency"
@@ -313,12 +362,29 @@ onMounted(() => {
                     :supplier="!!supplier"
                     @filter="selectCategory"
                 />
+                <AppButton
+                    v-if="filters.due_by"
+                    size="sm"
+                    @click="newQuery({ due_by: undefined })"
+                    >Vencimento até {{ displayDate(filters.due_by)
+                    }}<X class="size-3.5" aria-label="Limpar vencimento"
+                /></AppButton>
                 <div class="flex flex-wrap items-center gap-3">
                     <SearchField
                         v-model="term"
                         label="Procurar despesas"
                         placeholder="Fornecedor, NIF ou número"
                         class="xl:me-auto"
+                    />
+                    <SelectInput
+                        :model-value="filters.payment ?? ''"
+                        :options="balanceOptions"
+                        aria-label="Filtrar pagamentos"
+                        class="min-w-0 grow sm:w-56 sm:grow-0"
+                        @update:model-value="
+                            (value: string) =>
+                                newQuery({ payment: value, due_by: undefined })
+                        "
                     />
                     <SelectInput
                         :model-value="category"
@@ -480,6 +546,16 @@ onMounted(() => {
                                 class="text-[0.8125rem] wrap-anywhere text-[var(--ui-ink-2)] tabular-nums"
                             >
                                 {{ purchaseReference(expense) }}
+                                <span
+                                    class="mt-1 block text-xs text-[var(--ui-ink-3)]"
+                                    :class="{
+                                        'text-[var(--ui-critical)]!':
+                                            expense.open &&
+                                            expense.due &&
+                                            expense.due < today,
+                                    }"
+                                    >{{ balanceLabel(expense) }}</span
+                                >
                             </td>
                             <td
                                 class="text-[0.8125rem] whitespace-nowrap text-[var(--ui-ink-2)]"
@@ -545,6 +621,10 @@ onMounted(() => {
                                     class="mt-1 block text-xs wrap-anywhere text-[var(--ui-ink-3)]"
                                     >{{ purchaseReference(expense) }} ·
                                     {{ displayDate(expense.date) }}</span
+                                >
+                                <span
+                                    class="mt-1 block text-xs text-[var(--ui-ink-2)]"
+                                    >{{ balanceLabel(expense) }}</span
                                 >
                                 <span
                                     class="mt-2 flex items-center gap-2 text-xs text-[var(--ui-ink-2)]"
@@ -666,6 +746,21 @@ onMounted(() => {
                         }}</span>
                     </div>
                 </div>
+                <button
+                    type="button"
+                    class="flex w-full items-center gap-3 rounded-lg border border-[var(--ui-line)] p-3 text-start focus-ring hover:bg-[var(--ui-wash)]"
+                    @click="openAccount"
+                >
+                    <span class="min-w-0 flex-1"
+                        ><span class="block text-sm font-semibold"
+                            >Pagamentos e comprovativos</span
+                        >
+                        <span
+                            class="mt-1 block text-xs text-[var(--ui-ink-2)]"
+                            >{{ balanceLabel(selected) }}</span
+                        ></span
+                    ><ChevronRight class="size-4 shrink-0" aria-hidden="true" />
+                </button>
                 <FormField
                     label="Categoria"
                     for="expense-category"

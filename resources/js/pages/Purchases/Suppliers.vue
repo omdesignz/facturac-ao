@@ -23,7 +23,12 @@ import type { Register } from '@/types/register';
 interface SupplierRow extends Supplier {
     count: number;
     lastDate: string | null;
-    totals: { currency: string; gross: string }[];
+    totals: {
+        currency: string;
+        gross: string;
+        open: string;
+        unchecked: number;
+    }[];
 }
 const props = defineProps<{
     suppliers: Register<SupplierRow>;
@@ -199,6 +204,22 @@ useRegisterSearch(term, searchSuppliers);
                                             total.currency,
                                         )
                                     }}
+                                    <span
+                                        v-if="total.open && total.open !== '0'"
+                                        class="mt-1 block text-xs font-medium text-[var(--ui-ink-2)]"
+                                        >{{
+                                            displayMoney(
+                                                total.open,
+                                                total.currency,
+                                            )
+                                        }}
+                                        em aberto</span
+                                    ><span
+                                        v-if="total.unchecked"
+                                        class="mt-1 block text-xs font-normal text-[var(--ui-ink-3)]"
+                                        >{{ total.unchecked }} por
+                                        conferir</span
+                                    >
                                 </div>
                             </td>
                             <td>
@@ -242,7 +263,24 @@ useRegisterSearch(term, searchSuppliers);
                                                 total.gross,
                                                 total.currency,
                                             )
-                                        }}</span
+                                        }}<span
+                                            v-if="
+                                                total.open && total.open !== '0'
+                                            "
+                                            class="mt-1 block text-xs font-medium text-[var(--ui-ink-2)]"
+                                            >{{
+                                                displayMoney(
+                                                    total.open,
+                                                    total.currency,
+                                                )
+                                            }}
+                                            em aberto</span
+                                        ><span
+                                            v-if="total.unchecked"
+                                            class="mt-1 block text-xs font-normal text-[var(--ui-ink-3)]"
+                                            >{{ total.unchecked }} por
+                                            conferir</span
+                                        ></span
                                     >
                                 </div>
                             </div>

@@ -28,6 +28,8 @@ export interface Expense {
     currency: string;
     type: string;
     importedAt: string;
+    due: string | null;
+    open: number | null;
 }
 const wholeNumbers = new Intl.NumberFormat('pt-PT', { useGrouping: 'always' });
 

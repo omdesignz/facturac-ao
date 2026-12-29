@@ -11,10 +11,14 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property CarbonImmutable $document_date
  * @property ExpenseCategory $category
+ * @property CarbonImmutable|null $due_on
+ * @property int $paid_minor
+ * @property int|null $reminder_days
  */
 #[Fillable([
     'workspace_id', 'legal_entity_id', 'supplier_id', 'imported_by', 'document_no', 'document_key', 'document_type',
@@ -49,13 +53,31 @@ class Expense extends Model
         return $this->belongsTo(LegalEntity::class);
     }
 
+    /** @return HasMany<ExpensePayment, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(ExpensePayment::class);
+    }
+
+    /** @return HasMany<ExpenseAttachment, $this> */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(ExpenseAttachment::class);
+    }
+
+    public function outstandingMinor(): ?int
+    {
+        return $this->due_on === null && $this->paid_minor === 0 ? null : $this->gross_total_minor - $this->paid_minor;
+    }
+
     /** @return array<string,string> */
     protected function casts(): array
     {
         return [
             'revision' => 'integer', 'document_date' => 'immutable_date', 'category' => ExpenseCategory::class,
             'gross_total_minor' => 'integer', 'net_total_minor' => 'integer', 'tax_payable_minor' => 'integer',
-            'note' => 'encrypted',
+            'note' => 'encrypted', 'due_on' => 'immutable_date', 'reminder_days' => 'integer',
+            'paid_minor' => 'integer', 'payable_revision' => 'integer',
         ];
     }
 }

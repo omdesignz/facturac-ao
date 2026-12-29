@@ -55,6 +55,7 @@ use App\Http\Controllers\LegalDocumentController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\PayableController;
 use App\Http\Controllers\PaymentReminderController;
 use App\Http\Controllers\PlatformRevenueController;
 use App\Http\Controllers\PlatformSettingController;
@@ -561,6 +562,17 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/agt/series', AgtSeriesRequestController::class)
                 ->middleware(['mfa', 'password.confirm', 'throttle:1,1'])
                 ->name('agt.series.store');
+        });
+        Route::middleware(['mfa', 'cache.headers:private;no_store'])->controller(PayableController::class)->name('payables.')->group(function (): void {
+            Route::get('/fornecedores/{supplier}/extracto', 'statement')->whereUlid('supplier')->middleware('throttle:10,1,statements')->name('statement');
+            Route::prefix('despesas/{expense}/conta')->whereUlid('expense')->group(function (): void {
+                Route::get('/', 'show')->name('show');
+                Route::put('/vencimento', 'schedule')->middleware('throttle:60,1,payable')->name('schedule');
+                Route::post('/pagamentos', 'pay')->middleware('throttle:30,1,pay')->name('pay');
+                Route::post('/pagamentos/{payment}/estornar', 'reverse')->whereUlid('payment')->middleware('throttle:30,1,void')->name('reverse');
+                Route::post('/anexos', 'attach')->middleware('throttle:15,1,evidence')->name('attach');
+                Route::get('/anexos/{attachment}', 'download')->whereUlid('attachment')->middleware('throttle:60,1,proofs')->name('download');
+            });
         });
         Route::middleware('cache.headers:private;no_store')->controller(PurchaseController::class)->group(function (): void {
             Route::get('/despesas', 'expenses')->name('expenses.index');

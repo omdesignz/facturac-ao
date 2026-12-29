@@ -19,6 +19,7 @@ enum NotificationTopic: string
     case VatRegimeChanged = 'vat_regime_changed';
     case DailyClose = 'daily_close';
     case InvoiceOverdue = 'invoice_overdue';
+    case SupplierPaymentDue = 'supplier_payment_due';
     case QuoteAccepted = 'quote_accepted';
     case QuoteExpiring = 'quote_expiring';
     case RecurringDue = 'recurring_due';
@@ -40,6 +41,7 @@ enum NotificationTopic: string
             self::VatRegimeChanged => 'Regime de IVA',
             self::DailyClose => 'Fecho do dia',
             self::InvoiceOverdue => 'Facturas vencidas',
+            self::SupplierPaymentDue => 'Pagamentos a fornecedores',
             self::QuoteAccepted => 'Orçamentos aceites',
             self::QuoteExpiring => 'Orçamentos a expirar',
             self::RecurringDue => 'Avenças de amanhã',
@@ -62,6 +64,7 @@ enum NotificationTopic: string
             self::PaymentReceived => 'Quando um colega emite o recibo de um pagamento de cliente.',
             self::VatRegimeChanged => 'Quando a AGT indicar um regime diferente para a empresa.',
             self::DailyClose => 'Ao fim do dia: o que vendeu, o que recebeu e o que ainda lhe devem. Só para proprietários e administradores.',
+            self::SupplierPaymentDue => 'Quando se aproxima o vencimento de uma despesa com aviso activo.',
             self::InvoiceOverdue => 'No dia seguinte ao vencimento de uma factura por pagar.',
             self::QuoteAccepted => 'Quando um orçamento passa a aceite e pode virar factura.',
             self::QuoteExpiring => 'Três dias antes de um orçamento perder a validade.',
@@ -95,6 +98,7 @@ enum NotificationTopic: string
     public function isFor(WorkspaceRole $role): bool
     {
         return match ($this) {
+            self::SupplierPaymentDue => $role->canManageWorkspace() || $role === WorkspaceRole::Accountant,
             self::DailyClose, self::VatRegimeChanged, self::MonthlyDocumentLimit => $role->canManageWorkspace(),
             // Only those who may run an avença can be asked to skip or run one.
             self::RecurringDue => $role !== WorkspaceRole::Viewer,
@@ -130,6 +134,7 @@ enum NotificationTopic: string
             'mail' => match ($this) {
                 self::DocumentRejected,
                 self::InvoiceOverdue,
+                self::SupplierPaymentDue,
                 self::CreditLimitExceeded,
                 self::ImportCompleted,
                 self::BillingActivity,
@@ -143,6 +148,7 @@ enum NotificationTopic: string
                 self::DocumentOpened,
                 self::PaymentReceived,
                 self::InvoiceOverdue,
+                self::SupplierPaymentDue,
                 self::QuoteAccepted,
                 self::RecurringDue,
                 self::CreditLimitExceeded,
@@ -163,7 +169,7 @@ enum NotificationTopic: string
     {
         return match ($this) {
             self::DocumentRejected, self::CreditLimitExceeded => 'critical',
-            self::InvoiceOverdue, self::QuoteExpiring, self::StockLow, self::VatRegimeChanged, self::MonthlyDocumentLimit => 'warning',
+            self::InvoiceOverdue, self::SupplierPaymentDue, self::QuoteExpiring, self::StockLow, self::VatRegimeChanged, self::MonthlyDocumentLimit => 'warning',
             self::DocumentAccepted, self::QuoteAccepted, self::PaymentReceived => 'success',
             default => 'neutral',
         };

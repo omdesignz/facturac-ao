@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ImportReceivedInvoices;
+use App\Analytics\PayablesQuery;
 use App\ExpenseCategory;
 use App\Http\Requests\ImportExpensesRequest;
 use App\Http\Requests\PurchaseIndexRequest;
@@ -26,12 +27,16 @@ class PurchaseController extends Controller
     public function expenses(PurchaseIndexRequest $request): Response
     {
         $company = $this->company($request);
-        $filters = $request->safe()->only(['search', 'category', 'from', 'to', 'supplier', 'expense', 'selection']);
+        $filters = $request->safe()->only(['search', 'category', 'from', 'to', 'supplier', 'expense', 'selection', 'payment', 'due_by']);
         $supplier = $request->filled('supplier') ? $company->suppliers()->where('public_id', $filters['supplier'])->firstOrFail() : null;
         $query = $company->expenses()->where('workspace_id', $company->workspace_id)
             ->when($supplier, fn ($query) => $query->where('supplier_id', $supplier->id))
             ->when($request->filled('expense'), fn ($query) => $query->where('public_id', $filters['expense']))
             ->when(isset($filters['selection']), fn ($query) => $query->whereIn('public_id', $filters['selection']))
+            ->when(($filters['payment'] ?? null) === 'open', fn ($query) => $query->whereRaw('('.PayablesQuery::OPEN.') > 0'))
+            ->when(($filters['payment'] ?? null) === 'pending', fn ($query) => $query->whereNull('due_on')->where('paid_minor', 0))
+            ->when(($filters['payment'] ?? null) === 'paid', fn ($query) => $query->where('paid_minor', '>', 0)->whereColumn('paid_minor', 'gross_total_minor'))
+            ->when($request->filled('due_by'), fn ($query) => $query->whereDate('due_on', '<=', $filters['due_by']))
             ->when($request->filled('category'), fn ($query) => $query->where('category', $filters['category']))
             ->when($request->filled('from'), fn ($query) => $query->where('document_date', '>=', $filters['from']))
             ->when($request->filled('to'), fn ($query) => $query->whereDate('document_date', '<=', $filters['to']))
@@ -73,7 +78,7 @@ class PurchaseController extends Controller
                 'net' => $expense->net_total_minor, 'tax' => $expense->tax_payable_minor, 'gross' => $expense->gross_total_minor,
                 'category' => $expense->category->value, 'note' => $expense->note,
                 'importedAt' => $expense->created_at->setTimezone('Africa/Luanda')->format('d/m/Y H:i'),
-                'revision' => $expense->revision,
+                'revision' => $expense->revision, 'due' => $expense->due_on?->toDateString(), 'open' => $expense->outstandingMinor(),
             ]),
         ]);
     }
@@ -95,7 +100,7 @@ class PurchaseController extends Controller
             ->orderByRaw('CASE WHEN name IS NULL THEN 1 ELSE 0 END')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
         $amounts = $company->expenses()->where('workspace_id', $company->workspace_id)
             ->whereIn('supplier_id', $suppliers->getCollection()->pluck('id'))
-            ->toBase()->selectRaw('supplier_id, currency_code, SUM(gross_total_minor) AS gross')
+            ->toBase()->selectRaw('supplier_id, currency_code, SUM(gross_total_minor) AS gross, SUM('.PayablesQuery::OPEN.') AS outstanding, SUM(CASE WHEN due_on IS NULL AND paid_minor = 0 THEN 1 ELSE 0 END) AS unchecked')
             ->groupBy('supplier_id', 'currency_code')->orderBy('currency_code')->get()->groupBy('supplier_id');
 
         Inertia::encryptHistory();
@@ -109,7 +114,7 @@ class PurchaseController extends Controller
                 'count' => (int) $supplier->expenses_count,
                 'lastDate' => $supplier->expenses_max_document_date ? substr((string) $supplier->expenses_max_document_date, 0, 10) : null,
                 'totals' => $amounts->get($supplier->id, collect())->map(fn (object $sum): array => [
-                    'currency' => $sum->currency_code, 'gross' => (string) $sum->gross,
+                    'currency' => $sum->currency_code, 'gross' => (string) $sum->gross, 'open' => (string) $sum->outstanding, 'unchecked' => (int) $sum->unchecked,
                 ]),
             ]),
         ]);
