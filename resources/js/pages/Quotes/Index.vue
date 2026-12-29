@@ -101,7 +101,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
     <AppLayout>
         <Head title="Orçamentos" />
 
-        <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex min-h-[calc(100dvh-var(--app-bar-height))] flex-col">
             <div class="px-4 empty:hidden sm:px-6"><FlashBanner /></div>
 
             <TitleBar section="Vender" title="Orçamentos" register>

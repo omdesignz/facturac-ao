@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ArrowUpRight } from '@lucide/vue';
-import EntityAvatar from '@/components/EntityAvatar.vue';
 import { displayDate } from '@/lib/dates';
 import { displayMoney } from '@/lib/purchases';
 import { index } from '@/routes/documents';
@@ -15,33 +14,21 @@ export interface Sale {
     balance: 'cleared' | 'overdue' | 'current' | 'review';
 }
 defineProps<{ sales?: Sale[]; currency: string }>();
-const styles = {
-    cleared: {
-        label: 'Sem saldo',
-        classes: 'text-[var(--ui-positive)] bg-[var(--ui-positive-wash)]',
-    },
-    overdue: {
-        label: 'Em atraso',
-        classes: 'text-[var(--ui-critical)] bg-[var(--ui-critical-wash)]',
-    },
-    current: {
-        label: 'Por vencer',
-        classes: 'text-[var(--ui-gold-ink)] bg-[var(--ui-gold-wash)]',
-    },
-    review: {
-        label: 'A rever',
-        classes: 'text-[var(--ui-critical)] bg-[var(--ui-critical-wash)]',
-    },
+const labels = {
+    cleared: 'Sem saldo',
+    overdue: 'Em atraso',
+    current: 'Por vencer',
+    review: 'A rever',
 };
 </script>
 <template>
     <section
         v-if="!sales || sales.length"
         aria-labelledby="recent-sales"
-        class="min-w-0 overflow-clip rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+        class="recent-sales"
     >
         <header
-            class="flex flex-wrap items-center justify-between gap-2 px-5 pt-4 pb-3.5"
+            class="flex flex-wrap items-center justify-between gap-2 pb-3.5"
         >
             <h2
                 id="recent-sales"
@@ -51,27 +38,25 @@ const styles = {
             </h2>
             <Link
                 :href="index.url()"
-                class="inline-flex items-center gap-1 rounded-md py-1 text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
-                >Ver todas<ArrowUpRight class="size-3.5" aria-hidden="true"
-            /></Link>
+                class="inline-flex items-center gap-1 rounded-md py-1 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] underline-offset-4 focus-ring hover:text-[var(--ui-ink)] hover:underline"
+            >
+                Ver todas<ArrowUpRight class="size-3.5" aria-hidden="true" />
+            </Link>
         </header>
         <div
             v-if="!sales"
             role="status"
             aria-label="A carregar vendas"
-            class="space-y-3 p-5 motion-safe:animate-pulse"
+            class="space-y-3 motion-safe:animate-pulse"
         >
             <div
                 v-for="n in 4"
                 :key="n"
-                class="h-10 rounded-lg bg-[var(--ui-head)]"
+                class="h-10 rounded bg-[var(--ui-head)]"
             />
         </div>
         <div v-else>
-            <div
-                class="hidden grid-cols-[minmax(0,1.8fr)_0.9fr_1fr_minmax(7rem,1fr)] items-center gap-3 border-y border-[var(--ui-line)] bg-[var(--ui-head)] px-5 py-2.5 text-xs font-medium text-[var(--ui-ink-3)] md:grid"
-                aria-hidden="true"
-            >
+            <div class="sale-row sale-labels" aria-hidden="true">
                 <span>Cliente</span><span>Data</span><span>Cobrança</span
                 ><span class="text-end">Total</span>
             </div>
@@ -79,41 +64,112 @@ const styles = {
                 v-for="sale in sales"
                 :key="sale.id"
                 :href="index.url({ query: { documento: sale.id } })"
-                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-[var(--ui-line)] px-5 py-3.5 text-[0.8125rem] focus-ring transition-colors last:border-b-0 hover:bg-[var(--ui-head)] focus-visible:-outline-offset-2 md:grid-cols-[minmax(0,1.8fr)_0.9fr_1fr_minmax(7rem,1fr)] md:gap-3"
+                class="sale-row focus-ring"
             >
-                <div class="flex min-w-0 items-center gap-2.5">
-                    <EntityAvatar :name="sale.customer" size="sm" />
-                    <span class="min-w-0">
-                        <span
-                            class="block truncate font-semibold"
-                            :title="sale.customer"
-                            >{{ sale.customer }}</span
-                        >
-                        <span
-                            class="mt-0.5 block truncate text-xs text-[var(--ui-ink-3)]"
-                            >{{ sale.number }}</span
-                        >
-                    </span>
-                </div>
-                <span
-                    class="row-start-2 text-xs text-[var(--ui-ink-3)] max-md:ps-[2.625rem] md:row-auto md:text-[0.8125rem]"
-                    >{{ displayDate(sale.date) }}</span
-                >
-                <span class="max-md:justify-self-end">
+                <span class="sale-customer">
                     <span
-                        class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs leading-4 font-medium whitespace-nowrap"
-                        :class="styles[sale.balance].classes"
-                        ><span
-                            class="size-1.5 rounded-full bg-current"
-                            aria-hidden="true"
-                        />{{ styles[sale.balance].label }}</span
+                        class="block truncate font-medium"
+                        :title="sale.customer"
+                        >{{ sale.customer }}</span
+                    >
+                    <span
+                        class="block truncate text-xs text-[var(--ui-ink-3)]"
+                        :title="sale.number ?? undefined"
+                        >{{ sale.number }}</span
                     >
                 </span>
-                <span
-                    class="col-start-2 row-start-1 text-right text-sm font-semibold tabular-nums md:col-auto md:row-auto"
-                    >{{ displayMoney(sale.gross, currency) }}</span
+                <time :datetime="sale.date">{{ displayDate(sale.date) }}</time>
+                <span class="sale-status"
+                    ><span aria-hidden="true" :data-balance="sale.balance" />{{
+                        labels[sale.balance]
+                    }}</span
                 >
+                <span class="sale-amount">{{
+                    displayMoney(sale.gross, currency)
+                }}</span>
             </Link>
         </div>
     </section>
 </template>
+<style scoped>
+.recent-sales {
+    container-type: inline-size;
+}
+.sale-row {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.8fr) minmax(5rem, 0.75fr) minmax(6rem, 0.8fr)
+        minmax(6.75rem, 1fr);
+    gap: 1rem;
+    align-items: center;
+    padding-block: 0.875rem;
+    border-block-start: 1px solid var(--ui-line);
+    font-size: 0.84375rem;
+    line-height: 1.55;
+}
+.sale-labels {
+    border-block-start: 0;
+    color: var(--ui-ink-3);
+    font-size: 0.78125rem;
+    font-weight: 500;
+    padding-block: 0.375rem 0.625rem;
+}
+.sale-customer {
+    min-inline-size: 0;
+}
+.sale-amount {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+}
+.sale-status,
+time {
+    color: var(--ui-ink-2);
+    font-size: 0.8125rem;
+}
+.sale-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.sale-status span {
+    display: block;
+    inline-size: 0.4375rem;
+    block-size: 0.4375rem;
+    border-radius: 50%;
+    flex: none;
+}
+@media (hover: hover) {
+    a.sale-row:hover {
+        background: var(--ui-head);
+        box-shadow:
+            -0.5rem 0 var(--ui-head),
+            0.5rem 0 var(--ui-head);
+    }
+}
+@container (inline-size < 34rem) {
+    .sale-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+        gap: 0.125rem 0.625rem;
+    }
+    .sale-labels {
+        display: none;
+    }
+    .sale-amount {
+        grid-area: 1/2;
+        align-self: start;
+    }
+    .sale-status {
+        grid-area: 2/2;
+        justify-self: end;
+    }
+    time {
+        grid-area: 2/1;
+    }
+    .sale-status,
+    time {
+        font-size: 0.75rem;
+    }
+}
+</style>

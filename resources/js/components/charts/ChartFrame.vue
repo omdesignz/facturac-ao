@@ -16,6 +16,7 @@ defineProps<{
     columns: string[];
     /** One row of already-formatted strings per data point. */
     rows: string[][];
+    flush?: boolean;
     empty?: boolean;
     emptyMessage?: string;
 }>();
@@ -24,9 +25,13 @@ const showTable = ref(false);
 </script>
 
 <template>
-    <section class="viz overflow-clip rounded-2xl surface">
+    <section
+        class="viz"
+        :class="{ 'overflow-clip rounded-2xl surface': !flush }"
+    >
         <header
-            class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 pt-5"
+            class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
+            :class="{ 'px-5 pt-5': !flush }"
         >
             <div class="min-w-0" :class="{ 'flex-1': !$slots.legend }">
                 <h2
@@ -115,7 +120,7 @@ const showTable = ref(false);
             </table>
         </div>
 
-        <div v-else class="px-5 pt-5 pb-4">
+        <div v-else :class="flush ? 'pt-2' : 'px-5 pt-5 pb-4'">
             <slot />
         </div>
     </section>

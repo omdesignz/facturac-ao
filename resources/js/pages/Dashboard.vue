@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import {
-    ArrowDownRight,
-    ArrowUpRight,
-    Inbox,
-    CalendarDays,
-    Clock3,
-    FileText,
-    HandCoins,
-    Plus,
-} from '@lucide/vue';
+import { ArrowDownRight, ArrowUpRight, Inbox, Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import ChartFrame from '@/components/charts/ChartFrame.vue';
@@ -140,7 +131,11 @@ const decisions = computed(() =>
 );
 
 const page = usePage();
-const user = computed(() => page.props.auth.user);
+const allowanceWarning = computed(() => {
+    const usage = page.props.subscriptionAccess?.document_usage;
+
+    return usage?.near_limit || usage?.remaining === 0;
+});
 
 /** Everything on this page is read in the business's own timezone. */
 const TIMEZONE = 'Africa/Luanda';
@@ -198,20 +193,6 @@ function headlineAmount(minor: number): string {
     return formatAmount(minor);
 }
 
-const greeting = computed(() => {
-    const name = user.value?.name?.trim().split(/\s+/)[0];
-    const hour = Number(
-        new Intl.DateTimeFormat('en-GB', {
-            hour: 'numeric',
-            hourCycle: 'h23',
-            timeZone: TIMEZONE,
-        }).format(nowDate.value),
-    );
-    const salutation =
-        hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
-
-    return name ? salutation + ', ' + name : 'Hoje';
-});
 const canCheckInbox = computed(
     () =>
         !page.props.impersonation &&
@@ -310,16 +291,12 @@ const stats = computed(() => {
                     to: props.now.slice(0, 10),
                 },
             }),
-            icon: FileText,
-            color: 'bg-[#fff1d2] text-[#9c5900] dark:bg-amber-400/15 dark:text-amber-300',
             amount: k.billed_today_minor,
             detail: plural(k.issued_today, 'documento', 'documentos'),
         },
         {
             label: 'Por receber',
             href: debtsIndex.url(),
-            icon: HandCoins,
-            color: 'bg-[#e2f6ef] text-[#087a60] dark:bg-emerald-400/15 dark:text-emerald-300',
             amount: k.outstanding_minor,
             detail: props.collections
                 ? plural(
@@ -332,8 +309,6 @@ const stats = computed(() => {
         {
             label: 'Em atraso',
             href: debtsIndex.url(),
-            icon: Clock3,
-            color: 'bg-[#ffe9ed] text-[#c53c5c] dark:bg-rose-400/15 dark:text-rose-300',
             amount: k.overdue_minor,
             detail:
                 plural(k.overdue_count, 'documento', 'documentos') +
@@ -347,8 +322,6 @@ const stats = computed(() => {
                     to: props.documentOverview?.to,
                 },
             }),
-            icon: CalendarDays,
-            color: 'bg-[#e9edff] text-[#4a60b8] dark:bg-blue-400/15 dark:text-blue-300',
             count: props.documentOverview?.issued ?? 0,
             detail: monthLabel.value,
         },
@@ -410,17 +383,13 @@ const chartPoints = computed(() =>
 <template>
     <AppLayout>
         <Head title="Hoje" />
-        <div
-            class="page-shell flex flex-col gap-5 px-4 pt-6 pb-10 sm:px-6 lg:px-8 lg:pt-8"
-        >
-            <header class="flex flex-wrap items-center justify-between gap-4">
-                <div class="min-w-0">
-                    <h1 class="wrap-anywhere">{{ greeting }}</h1>
-                    <p class="mt-1.5 text-[0.84375rem] text-[var(--ui-ink-3)]">
-                        {{ dateLine }}
-                    </p>
+        <div class="today page-shell px-4 sm:px-6 lg:px-8">
+            <header class="today-heading">
+                <div class="today-date">
+                    <h1>Hoje</h1>
+                    <time :datetime="now.slice(0, 10)">{{ dateLine }}</time>
                 </div>
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="today-actions">
                     <SetupGuideLink
                         v-if="!showSetup && setupGuideUrl"
                         :href="setupGuideUrl"
@@ -428,10 +397,12 @@ const chartPoints = computed(() =>
                     />
                     <AppButton
                         v-else-if="!showSetup && showFigures && canCheckInbox"
+                        size="sm"
+                        variant="quiet"
                         :href="inbox.url({ query: { recebidas: 1 } })"
-                        ><Inbox class="size-4" aria-hidden="true" />Caixa
-                        AGT</AppButton
                     >
+                        <Inbox class="size-4" aria-hidden="true" />Caixa AGT
+                    </AppButton>
                     <AppButton
                         v-if="
                             canPrepareDocuments && companyReadiness.configured
@@ -439,15 +410,21 @@ const chartPoints = computed(() =>
                         class="max-sm:hidden"
                         variant="ink"
                         :href="invoiceCreate.url()"
-                        ><Plus
-                            class="size-[1.0625rem]"
-                            aria-hidden="true"
-                        />Nova factura</AppButton
                     >
+                        <Plus class="size-4" aria-hidden="true" />Nova factura
+                    </AppButton>
                 </div>
             </header>
 
-            <DocumentAllowance />
+            <DocumentAllowance
+                v-if="
+                    allowanceWarning ||
+                    !showFigures ||
+                    !focus ||
+                    !documentOverview
+                "
+                :compact="!allowanceWarning"
+            />
             <CompanySetupProgress
                 v-if="showSetup"
                 on-dashboard
@@ -456,36 +433,23 @@ const chartPoints = computed(() =>
                 :taxpayer-key-state="agtReadiness.verified ? 'connected' : null"
             />
 
-            <div
+            <nav
                 v-if="showFigures && kpis"
-                class="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4 xl:gap-5"
+                class="today-metrics"
+                aria-label="Resumo de vendas e cobranças"
             >
                 <Link
                     v-for="stat in stats"
                     :key="stat.label"
                     :href="stat.href"
-                    class="group min-w-0 rounded-2xl bg-[var(--surface-raised)] px-3.5 py-4 shadow-[var(--ui-card-shadow)] focus-ring transition-[box-shadow,background-color] hover:bg-[var(--ui-head)] sm:px-4 sm:py-[1.125rem] xl:px-5"
+                    class="focus-ring"
                 >
+                    <span class="metric-label"
+                        >{{ stat.label
+                        }}<ArrowUpRight aria-hidden="true" class="size-3.5"
+                    /></span>
                     <span
-                        class="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] sm:gap-2.5 sm:text-[0.84375rem]"
-                    >
-                        <span
-                            class="grid size-7 shrink-0 place-items-center rounded-[9px] sm:size-8 sm:rounded-[10px]"
-                            :class="stat.color"
-                            ><component
-                                :is="stat.icon"
-                                class="size-[1.0625rem]"
-                                :stroke-width="1.85"
-                                aria-hidden="true"
-                        /></span>
-                        {{ stat.label }}
-                        <ArrowUpRight
-                            class="ms-auto hidden size-3.5 text-[var(--ui-ink-3)] transition-transform motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5 xl:block"
-                            aria-hidden="true"
-                        />
-                    </span>
-                    <span
-                        class="mt-3 flex flex-wrap items-baseline gap-x-1.5 text-[clamp(1.25rem,1rem+0.8vw,1.8125rem)] leading-[1.15] font-semibold tracking-[-0.035em] tabular-nums"
+                        class="metric-amount"
                         :title="
                             stat.amount != null
                                 ? vatCurrency.format(stat.amount / 100) +
@@ -495,27 +459,25 @@ const chartPoints = computed(() =>
                         "
                     >
                         <template v-if="stat.amount != null">
-                            <span class="hidden xl:inline">{{
+                            <span class="metric-exact">{{
                                 headlineAmount(stat.amount)
                             }}</span>
-                            <span class="xl:hidden">{{
+                            <span class="metric-compact" aria-hidden="true">{{
                                 Math.abs(stat.amount) >= 100000000
                                     ? axisAmount(stat.amount)
                                     : formatAmount(stat.amount)
                             }}</span>
-                            <span
-                                class="text-sm font-medium tracking-tight text-[var(--ui-ink-2)]"
-                                >{{ currencyLabel }}</span
-                            >
+                            <span class="metric-currency">{{
+                                currencyLabel
+                            }}</span>
                         </template>
-                        <template v-else>{{ stat.count }}</template>
+                        <template v-else>{{
+                            stat.count?.toLocaleString('pt-AO')
+                        }}</template>
                     </span>
-                    <span
-                        class="mt-1.5 block text-[0.78125rem] text-[var(--ui-ink-3)] first-letter:uppercase"
-                        >{{ stat.detail }}</span
-                    >
+                    <span class="metric-detail">{{ stat.detail }}</span>
                 </Link>
-            </div>
+            </nav>
 
             <section
                 v-if="simplifiedVat"
@@ -606,7 +568,7 @@ const chartPoints = computed(() =>
                     acresce à factura.
                 </p>
             </section>
-            <div v-if="showFigures && !focus" class="flex flex-wrap gap-5">
+            <div v-if="showFigures && !focus" class="flex flex-wrap gap-7">
                 <section
                     v-if="!showSetup"
                     :class="[
@@ -664,12 +626,10 @@ const chartPoints = computed(() =>
                 </div>
             </div>
 
-            <div
-                v-if="showFigures && focus"
-                class="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.88fr)_minmax(21rem,1fr)]"
-            >
+            <div v-if="showFigures && focus" class="today-panels">
                 <ChartFrame
                     class="dash-chart min-w-0"
+                    flush
                     title="Facturação"
                     :columns="[
                         'Dia',
@@ -683,7 +643,7 @@ const chartPoints = computed(() =>
                         <div
                             role="group"
                             aria-label="Período do gráfico"
-                            class="flex rounded-lg bg-[var(--ui-wash)] p-1"
+                            class="flex gap-0.5 rounded-lg bg-[var(--ui-wash)] p-0.5"
                         >
                             <button
                                 v-for="period in periods"
@@ -715,14 +675,14 @@ const chartPoints = computed(() =>
                             </p>
                             <span
                                 v-if="change"
-                                class="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold tabular-nums"
+                                class="flex items-center gap-1 text-[0.8125rem] font-medium tabular-nums"
                                 :title="
                                     'Em relação a ' + periodLabel(previousTrend)
                                 "
                                 :class="
                                     change.gain
-                                        ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
-                                        : 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
+                                        ? 'text-[var(--ui-positive)]'
+                                        : 'text-[var(--ui-critical)]'
                                 "
                             >
                                 <component
@@ -742,11 +702,11 @@ const chartPoints = computed(() =>
                             </span>
                         </div>
                         <div
-                            class="mt-2 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ui-ink-3)]"
+                            class="mt-2 mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ui-ink-3)]"
                         >
                             <span class="flex items-center gap-2"
                                 ><span
-                                    class="h-[3px] w-4 rounded-full bg-[var(--viz-primary)]"
+                                    class="h-0.5 w-4 rounded-full bg-[var(--viz-primary)]"
                                 />{{ periodLabel(periodTrend) }}</span
                             >
                             <span
@@ -766,7 +726,7 @@ const chartPoints = computed(() =>
                             :tick-format="axisAmount"
                             series-label="Facturado"
                             comparison-label="Anterior"
-                            :height="203"
+                            :height="206"
                             smooth
                         />
                     </template>
@@ -777,26 +737,32 @@ const chartPoints = computed(() =>
                         aria-label="A carregar facturação"
                     />
                 </ChartFrame>
-                <DocumentBalanceOverview
-                    v-if="documentOverview"
-                    :summary="documentOverview"
-                    :period="monthLabel"
-                    :href="
-                        documentsIndex.url({
-                            query: {
-                                from: documentOverview.from,
-                                to: documentOverview.to,
-                            },
-                        })
-                    "
-                />
+                <div v-if="documentOverview" class="today-side">
+                    <DocumentBalanceOverview
+                        :summary="documentOverview"
+                        :period="monthLabel"
+                        :href="
+                            documentsIndex.url({
+                                query: {
+                                    from: documentOverview.from,
+                                    to: documentOverview.to,
+                                },
+                            })
+                        "
+                    />
+
+                    <DocumentAllowance v-if="!allowanceWarning" compact />
+                </div>
 
                 <RecentSales
                     :sales="recentSales"
                     :currency="currencyCode"
                     class="self-start"
                 />
-                <div class="grid min-w-0 content-start gap-5">
+                <div
+                    class="today-side today-tasks"
+                    :class="{ 'today-wide': recentSales?.length === 0 }"
+                >
                     <TodayDecisions
                         :decisions="decisions"
                         :currency-label="currencyLabel"
@@ -810,7 +776,7 @@ const chartPoints = computed(() =>
                     <section
                         v-if="activity.length || monthlyExpenses === null"
                         aria-labelledby="activity-title"
-                        :class="[card, 'px-5 pt-4 pb-3']"
+                        class="min-w-0"
                     >
                         <h2 id="activity-title" :class="[cardTitle, 'mbe-3']">
                             Actividade
@@ -896,3 +862,225 @@ const chartPoints = computed(() =>
         />
     </AppLayout>
 </template>
+
+<style scoped>
+.today {
+    --cleared: #1d9a83;
+    --current: #7591b3;
+    --overdue: #df6654;
+    --drafts: #c4cbd6;
+    --gutter: clamp(1.5rem, 3vw, 3.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+    padding-block: clamp(1.5rem, 2.4vw, 2.75rem) 2.75rem;
+    container-type: inline-size;
+}
+.today :deep([data-balance='cleared']) {
+    background-color: var(--cleared);
+}
+.today :deep([data-balance='current']) {
+    background-color: var(--current);
+}
+.today :deep([data-balance='drafts']) {
+    background-color: var(--drafts);
+}
+.today :deep([data-balance='review']),
+.today :deep([data-balance='overdue']) {
+    background-color: var(--overdue);
+}
+.today-heading,
+.today-actions,
+.today-date {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+.today-heading {
+    justify-content: space-between;
+}
+.today-date {
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+}
+.today-date time {
+    color: var(--ui-ink-3);
+    font-size: 0.875rem;
+}
+.today-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 1rem;
+    padding-block: 0.25rem;
+}
+.today-metrics a {
+    min-inline-size: 0;
+    container-type: inline-size;
+    border-radius: 0.25rem;
+}
+.metric-label {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    color: var(--ui-ink-2);
+    font-size: 0.84375rem;
+    line-height: 1.4;
+    font-weight: 500;
+}
+.metric-label svg {
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.today-metrics a:focus-visible svg {
+    opacity: 1;
+}
+.metric-amount {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.375rem;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.25rem, 10.5cqi, 1.75rem);
+    letter-spacing: -0.043em;
+    font-weight: 600;
+    line-height: 1.25;
+    margin-block: 0.375rem;
+    overflow-wrap: anywhere;
+}
+.metric-compact {
+    display: none;
+}
+.metric-currency {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--ui-ink-2);
+    letter-spacing: -0.01em;
+}
+.metric-detail {
+    display: block;
+    font-size: 0.78125rem;
+    line-height: 1.45;
+    color: var(--ui-ink-3);
+}
+.metric-detail::first-letter {
+    text-transform: uppercase;
+}
+.today-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1.92fr) minmax(19rem, 1fr);
+    gap: 0 var(--gutter);
+    border-block-start: 1px solid var(--ui-hairline);
+    position: relative;
+}
+.today-panels > * {
+    min-inline-size: 0;
+    padding-block: 1.75rem;
+}
+.today-side {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+}
+.today-side::before {
+    content: '';
+    position: absolute;
+    inset-block: 1.75rem;
+    inset-inline-start: calc(var(--gutter) / -2);
+    border-inline-start: 1px solid var(--ui-hairline);
+}
+.today-side > aside {
+    align-self: start;
+}
+.today-tasks {
+    gap: 1.5rem;
+    grid-column: 2;
+}
+.today-tasks > * + * {
+    border-block-start: 1px solid var(--ui-hairline);
+    padding-block-start: 1.5rem;
+}
+.today-panels > :nth-child(n + 3) {
+    border-block-start: 1px solid var(--ui-hairline);
+    padding-block-end: 0;
+}
+.today-tasks::before {
+    inset-block-end: 0;
+}
+@container (inline-size >= 44rem) {
+    .today-tasks.today-wide {
+        display: grid;
+        grid-column: 1 / -1;
+        grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+        column-gap: var(--gutter);
+        align-items: start;
+    }
+    .today-wide::before {
+        display: none;
+    }
+    .today-wide > * + * {
+        padding-block-start: 0;
+        border-block-start: 0;
+    }
+}
+@media (hover: hover) {
+    .today-metrics a:hover svg {
+        opacity: 1;
+    }
+    .today-metrics a:hover .metric-label {
+        color: var(--ui-ink);
+    }
+}
+@container (inline-size < 44rem) {
+    .today-panels {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .today-side::before {
+        display: none;
+    }
+    .today-side {
+        border-block-start: 1px solid var(--ui-hairline);
+    }
+    .today-tasks {
+        grid-column: auto;
+    }
+    .today-panels > * {
+        padding-block: 1.5rem;
+    }
+    .today-panels > :nth-child(3) {
+        padding-block-end: 1.5rem;
+    }
+    .today-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        row-gap: 1.5rem;
+    }
+    .today-date {
+        flex-direction: column;
+    }
+    .today-date time {
+        font-size: 0.8125rem;
+    }
+}
+@container (inline-size < 9.5rem) {
+    .metric-exact {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: clip;
+        clip-path: inset(50%);
+    }
+    .metric-compact {
+        display: inline;
+    }
+}
+@container (inline-size < 11rem) {
+    .metric-label {
+        font-size: 0.8125rem;
+    }
+    .metric-detail {
+        font-size: 0.75rem;
+    }
+}
+</style>

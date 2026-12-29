@@ -36,12 +36,12 @@ function register(uncategorised = false): string {
 <template>
     <section
         v-if="summary !== null"
-        class="min-w-0 overflow-clip rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+        class="min-w-0"
         aria-label="Despesas importadas este mês"
     >
         <div
             v-if="!summary"
-            class="space-y-3 p-5 motion-safe:animate-pulse"
+            class="space-y-3 motion-safe:animate-pulse"
             role="status"
             aria-label="A carregar despesas"
         >
@@ -52,7 +52,7 @@ function register(uncategorised = false): string {
         <template v-else>
             <Link
                 :href="register()"
-                class="group block rounded-2xl px-5 pt-4 pb-5 focus-ring transition-colors hover:bg-[var(--ui-head)] focus-visible:-outline-offset-2"
+                class="group block rounded underline-offset-4 focus-ring hover:[&_h2]:underline"
             >
                 <div class="flex items-center justify-between gap-2">
                     <h2
@@ -65,14 +65,14 @@ function register(uncategorised = false): string {
                         class="size-4 shrink-0 text-[var(--ui-ink-3)] group-hover:text-[var(--ui-ink)]"
                     />
                 </div>
-                <div class="mt-4 grid gap-3 divide-y divide-[var(--ui-line)]">
+                <div class="mt-3 grid gap-3 divide-y divide-[var(--ui-line)]">
                     <div
                         v-for="item in summary.totals"
                         :key="item.currency"
                         class="pb-3 last:pb-0"
                     >
                         <p
-                            class="text-[1.5rem]/7 font-semibold tracking-[-0.04em] wrap-anywhere tabular-nums"
+                            class="text-[1.375rem]/7 font-semibold tracking-[-0.04em] wrap-anywhere tabular-nums"
                         >
                             {{ displayMoney(item.amount, item.currency) }}
                         </p>
@@ -94,7 +94,7 @@ function register(uncategorised = false): string {
             <Link
                 v-if="summary.pending"
                 :href="register(true)"
-                class="flex min-h-11 items-center gap-2.5 border-t border-[var(--ui-hairline)] px-5 py-3 text-[0.8125rem] font-semibold text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-head)] focus-visible:-outline-offset-2"
+                class="mt-3 flex min-h-11 items-center gap-2.5 border-t border-[var(--ui-hairline)] py-3 text-[0.8125rem] font-semibold text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-head)] focus-visible:-outline-offset-2"
             >
                 <Tag
                     class="size-4 shrink-0 text-[var(--ui-gold-ink)]"

@@ -52,7 +52,7 @@ const periods = computed(() => {
             v-for="period in periods"
             :key="period.label"
             type="button"
-            class="rounded-lg bg-[var(--ui-head)] px-3 py-2 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-wash)] aria-pressed:bg-[var(--ui-gold-wash)] aria-pressed:text-[var(--ui-gold-ink)] aria-pressed:shadow-none pointer-coarse:min-h-11"
+            class="rounded-md px-3 py-2 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-wash)] aria-pressed:bg-[var(--ui-well)] aria-pressed:text-[var(--ui-ink)] pointer-coarse:min-h-11"
             :aria-pressed="start === period.start && end === period.end"
             @click="$emit('select', period.start, period.end)"
         >

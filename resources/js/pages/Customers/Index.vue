@@ -313,7 +313,7 @@ async function deactivate(customer: Customer): Promise<void> {
     <AppLayout>
         <Head title="Clientes" />
 
-        <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex min-h-[calc(100dvh-var(--app-bar-height))] flex-col">
             <TitleBar register section="Cobrar" title="Clientes">
                 <template #actions>
                     <SearchField

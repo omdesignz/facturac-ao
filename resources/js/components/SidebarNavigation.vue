@@ -191,7 +191,7 @@ function initials(name: string): string {
                     <li v-for="group in sections" :key="group.key">
                         <p
                             v-if="group.items.length > 1"
-                            class="px-3 text-[0.6875rem] font-semibold tracking-[0.075em] text-[var(--ui-ink-3)] uppercase"
+                            class="px-3 text-xs font-medium text-[var(--ui-ink-3)]"
                         >
                             {{ group.name }}
                         </p>
@@ -211,9 +211,9 @@ function initials(name: string): string {
                                     "
                                     :class="[
                                         activeItem === item
-                                            ? 'bg-[var(--ui-gold-wash)] font-semibold text-[var(--ui-ink)]'
+                                            ? 'bg-[var(--ui-nav-current)] font-semibold text-[var(--ui-ink)]'
                                             : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]',
-                                        'flex min-h-11 items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm focus-ring transition-colors',
+                                        'flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm focus-ring transition-colors',
                                     ]"
                                     @click="$emit('navigate')"
                                 >
@@ -221,9 +221,9 @@ function initials(name: string): string {
                                         :is="item.icon"
                                         :class="[
                                             activeItem === item
-                                                ? 'text-[var(--ui-gold-ink)]'
+                                                ? 'text-[var(--ui-ink)]'
                                                 : 'text-[var(--ui-ink-3)]',
-                                            'size-5 shrink-0',
+                                            'size-[1.125rem] shrink-0',
                                         ]"
                                         :stroke-width="1.75"
                                         aria-hidden="true"

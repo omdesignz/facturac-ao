@@ -5,10 +5,6 @@ import {
     CircleDashed,
     CircleX,
     FileSpreadsheet,
-    HandCoins,
-    ReceiptText,
-    Percent,
-    Files,
     FileClock,
     Package,
     Timer,
@@ -199,7 +195,7 @@ const submissionHealth = computed(() => [
     <AppLayout>
         <Head title="Análises" />
         <div class="page-shell px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-            <div class="min-w-0 space-y-5">
+            <div class="@container/report min-w-0 space-y-7">
                 <header
                     class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center"
                 >
@@ -216,6 +212,7 @@ const submissionHealth = computed(() => [
                         <SelectInput
                             class="min-w-0 flex-1 lg:min-w-48"
                             aria-label="Período de análise"
+                            size="sm"
                             :model-value="selectedPeriod"
                             :options="periodOptions"
                             @update:model-value="
@@ -234,11 +231,12 @@ const submissionHealth = computed(() => [
                         </AppButton>
                     </div>
                 </header>
-                <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                <section
+                    aria-label="Resumo do período"
+                    class="grid grid-cols-2 gap-x-4 gap-y-6 pt-0.5 sm:gap-x-6 @min-[44rem]/report:grid-cols-4"
+                >
                     <StatTile
                         label="Facturado"
-                        :icon="ReceiptText"
-                        accent="gold"
                         :unit="unit"
                         :value="amount(summary.billed_minor)"
                         :current="summary.billed_minor"
@@ -249,21 +247,17 @@ const submissionHealth = computed(() => [
                     />
                     <StatTile
                         label="Recebido até hoje"
-                        :icon="HandCoins"
-                        accent="teal"
                         :unit="unit"
                         :value="amount(summary.paid_minor)"
+                        :tone="summary.paid_minor > 0 ? 'good' : 'neutral'"
                         :current="summary.paid_minor"
                         :previous="previousSummary.paid_minor"
                         :previous-value="
                             amount(previousSummary.paid_minor) + ' ' + unit
                         "
-                        :tone="summary.paid_minor > 0 ? 'good' : 'neutral'"
                     />
                     <StatTile
                         label="IVA liquidado"
-                        :icon="Percent"
-                        accent="purple"
                         :unit="unit"
                         :value="amount(summary.tax_minor)"
                         :current="summary.tax_minor"
@@ -274,8 +268,6 @@ const submissionHealth = computed(() => [
                     />
                     <StatTile
                         label="Documentos"
-                        :icon="Files"
-                        accent="blue"
                         :value="String(summary.document_count)"
                         :current="summary.document_count"
                         :previous="previousSummary.document_count"
@@ -284,9 +276,10 @@ const submissionHealth = computed(() => [
                 </section>
 
                 <div
-                    class="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.9fr)_minmax(19rem,1fr)]"
+                    class="grid min-w-0 gap-6 border-t border-[var(--ui-hairline)] pt-7 @min-[52rem]/report:grid-cols-[minmax(0,1.92fr)_minmax(19rem,1fr)]"
                 >
                     <ChartFrame
+                        flush
                         title="Evolução da facturação"
                         class="dash-chart"
                         :columns="[
@@ -319,10 +312,10 @@ const submissionHealth = computed(() => [
                     </ChartFrame>
 
                     <section
-                        class="min-w-0 rounded-2xl bg-[var(--surface-raised)] px-5 shadow-[var(--ui-card-shadow)]"
+                        class="min-w-0 border-t border-[var(--ui-hairline)] pt-6 @min-[52rem]/report:border-s @min-[52rem]/report:border-t-0 @min-[52rem]/report:ps-6 @min-[52rem]/report:pt-0"
                     >
                         <h2
-                            class="pt-5 pb-2 text-[0.9375rem] font-semibold tracking-[-0.02em]"
+                            class="pt-1.5 pb-1 text-[0.9375rem] font-semibold tracking-[-0.02em]"
                         >
                             Saldos e impostos
                         </h2>
@@ -386,8 +379,12 @@ const submissionHealth = computed(() => [
                         </div>
                     </section>
                 </div>
-                <div class="grid gap-5 lg:grid-cols-2">
+                <div
+                    class="grid gap-x-12 gap-y-7 @min-[46rem]/report:grid-cols-2"
+                >
                     <ChartFrame
+                        flush
+                        class="border-t border-[var(--ui-hairline)] pt-6"
                         title="Principais clientes"
                         subtitle="Clientes com maior valor facturado."
                         :columns="['Cliente', 'Documentos', 'Facturado']"
@@ -401,6 +398,8 @@ const submissionHealth = computed(() => [
                     </ChartFrame>
 
                     <ChartFrame
+                        flush
+                        class="border-t border-[var(--ui-hairline)] pt-6"
                         title="Por tipo de documento"
                         subtitle="Peso de cada tipo no valor emitido."
                         :columns="['Tipo', 'Quantidade', 'Valor']"
@@ -415,9 +414,11 @@ const submissionHealth = computed(() => [
                     </ChartFrame>
                 </div>
 
-                <section class="viz overflow-hidden rounded-2xl surface">
-                    <header class="px-5 pt-5">
-                        <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
+                <section class="viz border-t border-[var(--ui-hairline)] pt-6">
+                    <header>
+                        <h2
+                            class="text-[0.9375rem] font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
+                        >
                             Operação
                         </h2>
                         <p
@@ -428,7 +429,7 @@ const submissionHealth = computed(() => [
                         </p>
                     </header>
 
-                    <div class="p-5">
+                    <div class="py-5">
                         <div
                             v-if="operations.submissions_total === 0"
                             class="py-6 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
@@ -474,10 +475,12 @@ const submissionHealth = computed(() => [
                     </div>
 
                     <div
-                        class="grid gap-px border-t border-zinc-100 bg-zinc-100 sm:grid-cols-2 lg:grid-cols-4 dark:border-white/10 dark:bg-white/10"
+                        class="grid grid-cols-2 gap-6 border-t border-[var(--ui-hairline)] pt-6 @min-[44rem]/report:grid-cols-4"
                     >
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-[var(--ui-ink-3)]">
+                        <div class="min-w-0">
+                            <p
+                                class="text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                            >
                                 Aceitação AGT
                             </p>
                             <p
@@ -490,7 +493,7 @@ const submissionHealth = computed(() => [
                                 }}
                             </p>
                             <p
-                                class="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                class="mt-1 inline-flex flex-wrap items-center gap-1.5 text-xs text-[var(--ui-ink-3)]"
                             >
                                 <Timer class="size-3.5" aria-hidden="true" />
                                 mediana
@@ -502,8 +505,10 @@ const submissionHealth = computed(() => [
                             </p>
                         </div>
 
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-[var(--ui-ink-3)]">
+                        <div class="min-w-0">
+                            <p
+                                class="text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                            >
                                 Rascunhos por fechar
                             </p>
                             <p
@@ -512,7 +517,7 @@ const submissionHealth = computed(() => [
                                 {{ operations.drafts_open }}
                             </p>
                             <p
-                                class="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                class="mt-1 inline-flex flex-wrap items-center gap-1.5 text-xs text-[var(--ui-ink-3)]"
                             >
                                 <FileClock
                                     class="size-3.5"
@@ -522,8 +527,10 @@ const submissionHealth = computed(() => [
                             </p>
                         </div>
 
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-[var(--ui-ink-3)]">
+                        <div class="min-w-0">
+                            <p
+                                class="text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                            >
                                 Clientes activos
                             </p>
                             <p
@@ -532,15 +539,17 @@ const submissionHealth = computed(() => [
                                 {{ operations.active_customers }}
                             </p>
                             <p
-                                class="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                class="mt-1 inline-flex flex-wrap items-center gap-1.5 text-xs text-[var(--ui-ink-3)]"
                             >
                                 <Users class="size-3.5" aria-hidden="true" />
                                 na ficha de clientes
                             </p>
                         </div>
 
-                        <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-[var(--ui-ink-3)]">
+                        <div class="min-w-0">
+                            <p
+                                class="text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                            >
                                 Valor em armazém
                             </p>
                             <p

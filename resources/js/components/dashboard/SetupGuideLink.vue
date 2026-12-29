@@ -11,7 +11,8 @@ defineProps<{ href: string; compact?: boolean }>();
         external
         target="_blank"
         rel="noopener noreferrer"
-        variant="outline"
+        :variant="compact ? 'quiet' : 'outline'"
+        :size="compact ? 'sm' : 'md'"
     >
         <BookOpen class="size-4" aria-hidden="true" />
         <span :class="{ 'max-sm:sr-only': compact }">Guia ilustrado (PDF)</span>

@@ -391,7 +391,7 @@ defineExpose({ focusSearch, announce });
         <h2 id="pos-catalogue-heading" class="sr-only">Artigos</h2>
 
         <div
-            class="sticky inset-bs-[calc(4rem+var(--impersonation-bar,0px))] z-10 -mt-2 bg-[var(--surface-page)] pt-2 pb-3"
+            class="sticky inset-bs-[calc(var(--app-bar-height)+var(--impersonation-bar,0px))] z-10 -mt-2 bg-[var(--surface-page)] pt-2 pb-3"
         >
             <div class="flex items-center gap-2.5">
                 <div class="relative min-w-0 flex-1">

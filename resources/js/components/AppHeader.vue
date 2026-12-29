@@ -61,7 +61,7 @@ const guideUrl = computed(() => {
 
 <template>
     <header
-        class="sticky inset-bs-[var(--impersonation-bar,0px)] z-40 flex h-16 shrink-0 items-center gap-2 border-b border-[var(--ui-hairline)] bg-[var(--surface-page)] px-3 min-[400px]:gap-3 min-[400px]:px-4 sm:gap-4 sm:px-6 lg:px-8"
+        class="sticky inset-bs-[var(--impersonation-bar,0px)] z-40 flex h-[var(--app-bar-height)] shrink-0 items-center gap-2 border-b border-[var(--ui-hairline)] bg-[var(--surface-page)] px-3 min-[400px]:gap-3 min-[400px]:px-4 sm:gap-3 sm:px-6 lg:px-8"
     >
         <Link
             v-if="!isDesktop"
@@ -78,14 +78,14 @@ const guideUrl = computed(() => {
         <SidebarToggle v-if="isDesktop" />
         <span
             v-if="isDesktop"
-            class="h-5 w-px bg-[var(--ui-hairline)]"
+            class="h-4 w-px bg-[var(--ui-hairline)]"
             aria-hidden="true"
         />
 
         <nav
             v-if="isDesktop"
             aria-label="Localização"
-            class="flex min-w-0 flex-1 items-center gap-2 text-sm text-[var(--ui-ink-2)]"
+            class="flex min-w-0 flex-1 items-center gap-2 text-[0.8125rem] text-[var(--ui-ink-3)]"
         >
             <span class="max-w-52 truncate" :title="companyName">{{
                 companyName
@@ -118,7 +118,7 @@ const guideUrl = computed(() => {
                 class="grid size-9 place-items-center rounded-lg text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
             >
                 <CircleHelp
-                    class="size-[1.1875rem]"
+                    class="size-[1.125rem]"
                     :stroke-width="1.75"
                     aria-hidden="true"
                 />

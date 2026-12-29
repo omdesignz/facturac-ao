@@ -9,16 +9,14 @@
 const base =
     'btn inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap tracking-[-0.012em] focus-ring transition-[color,background-color,box-shadow,scale] duration-150 ease-out motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
-const medium =
-    'h-[2.4375rem] rounded-[9px] px-4 text-[0.84375rem] pointer-coarse:h-11';
-const small =
-    'h-[2.125rem] rounded-lg px-3 text-[0.8125rem] pointer-coarse:h-11';
+const medium = 'h-9 rounded-[7px] px-3.5 text-[0.84375rem] pointer-coarse:h-11';
+const small = 'h-8 rounded-md px-3 text-[0.8125rem] pointer-coarse:h-11';
 /** Row actions inside a list or card, where a 32px button would shout. */
-const extraSmall = 'h-[1.625rem] px-2.5 rounded-md text-xs pointer-coarse:h-11';
+const extraSmall = 'h-7 px-2.5 rounded-md text-xs pointer-coarse:h-11';
 const large = 'h-10 rounded-lg px-4 text-sm pointer-coarse:h-11';
 
 const ink =
-    'bg-[var(--ui-ink)] font-semibold text-[var(--surface-raised)] shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(23_34_56/0.15),0_2px_4px_rgb(23_34_56/0.06)] hover:bg-[color-mix(in_oklch,var(--ui-ink)_90%,var(--surface-raised))] dark:shadow-none';
+    'bg-[var(--ui-ink)] font-semibold text-[var(--surface-raised)] shadow-[0_1px_2px_rgb(18_22_34/0.12)] hover:bg-[color-mix(in_oklch,var(--ui-ink)_90%,var(--surface-raised))] dark:shadow-none';
 /** Existing create/charge callers share the selected design's ink emphasis. */
 const gold = ink;
 const outline =

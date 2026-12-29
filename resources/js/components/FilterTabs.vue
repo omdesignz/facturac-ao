@@ -73,7 +73,7 @@ watch(() => props.modelValue, revealActive, { flush: 'post' });
                     : undefined,
         }"
         @scroll.passive="measure"
-        class="flex min-w-0 [scrollbar-width:none] items-center gap-5 overflow-x-auto overscroll-x-contain sm:gap-6"
+        class="flex min-w-0 [scrollbar-width:none] items-center gap-2 overflow-x-auto overscroll-x-contain min-[24rem]:gap-2.5 sm:gap-6"
     >
         <button
             v-for="option in options"
@@ -85,7 +85,7 @@ watch(() => props.modelValue, revealActive, { flush: 'post' });
                 navRows && modelValue === option.value ? 'true' : undefined
             "
             :class="[
-                'relative flex min-h-11 shrink-0 items-center gap-2 rounded-t-md px-px py-3.5 text-[0.84375rem] font-[550] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-accent-500 motion-safe:transition-colors',
+                'relative flex min-h-11 shrink-0 items-center gap-1 rounded-t-md py-3 text-xs font-[550] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-accent-500 motion-safe:transition-colors min-[24rem]:gap-1.5 min-[24rem]:text-[0.78125rem] sm:gap-2 sm:px-px sm:py-3.5 sm:text-[0.84375rem]',
                 modelValue === option.value
                     ? 'text-[var(--ui-ink)]'
                     : 'text-[var(--ui-ink-3)] hover:text-[var(--ui-ink)]',
@@ -100,18 +100,22 @@ watch(() => props.modelValue, revealActive, { flush: 'post' });
                 v-if="option.count !== undefined"
                 :class="[
                     'rounded-md px-1.5 py-0.5 text-[0.71875rem]/4 font-semibold tabular-nums',
-                    compactCounts && 'max-[22rem]:sr-only',
+                    compactCounts &&
+                        !(option.attention && option.count > 0) &&
+                        (modelValue === option.value
+                            ? 'max-[24rem]:sr-only'
+                            : 'max-[33rem]:sr-only'),
                     option.attention && option.count > 0
                         ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
                         : modelValue === option.value
-                          ? 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
-                          : 'bg-[var(--ui-wash)] text-[var(--ui-ink-3)]',
+                          ? 'bg-[var(--ui-well)] text-[var(--ui-ink)]'
+                          : 'text-[var(--ui-ink-3)]',
                 ]"
                 >{{ option.count }}</span
             >
             <span
                 aria-hidden="true"
-                class="absolute inset-x-0 bottom-0 h-[3px] rounded-t-sm bg-accent-400 motion-safe:transition-transform"
+                class="absolute inset-x-0 bottom-0 h-0.5 rounded-t-sm bg-[var(--ui-ink)] motion-safe:transition-transform"
                 :class="
                     modelValue === option.value ? 'scale-x-100' : 'scale-x-0'
                 "

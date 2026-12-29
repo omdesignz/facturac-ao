@@ -556,7 +556,7 @@ function whatsAppLink(entry: {
 <template>
     <AppLayout>
         <Head title="Quem me deve" />
-        <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex min-h-[calc(100dvh-var(--app-bar-height))] flex-col">
             <div class="px-4 empty:hidden sm:px-6"><FlashBanner /></div>
 
             <!-- ------------------------------------------------ title bar -->

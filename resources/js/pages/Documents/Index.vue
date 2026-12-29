@@ -935,7 +935,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
     <AppLayout :selecting="selecting">
         <Head title="Documentos fiscais" />
 
-        <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex min-h-[calc(100dvh-var(--app-bar-height))] flex-col">
             <div class="px-4 empty:hidden sm:px-6 lg:px-8"><FlashBanner /></div>
 
             <header
@@ -1043,6 +1043,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                     class="flex-1"
                     :model-value="status"
                     label="Filtrar por estado"
+                    compact-counts
                     :options="statusSegments"
                     @update:model-value="selectStatus"
                 />
@@ -1146,7 +1147,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                 <section
                     aria-label="Documentos"
                     :aria-busy="loading"
-                    class="relative min-w-0 flex-1 rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] transition-opacity duration-150 ease-out"
+                    class="relative min-w-0 flex-1 border-b border-[var(--ui-hairline)] transition-opacity duration-150 ease-out"
                     :class="loading ? 'opacity-60 delay-150' : ''"
                 >
                     <div
@@ -1206,12 +1207,12 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                             data="documents"
                             :buffer="400"
                             :manual-after="4"
-                            class="overflow-x-auto rounded-2xl"
+                            class="overflow-x-auto"
                         >
                             <div
                                 :class="[
                                     gridColumns,
-                                    'grid h-11 items-center border-b border-[var(--ui-hairline)] bg-[var(--ui-head)] text-[0.78125rem] font-semibold text-[var(--ui-ink-2)] max-md:hidden',
+                                    'grid h-10 items-center border-b border-[var(--ui-hairline)] text-[0.78125rem] font-medium text-[var(--ui-ink-3)] max-md:hidden',
                                 ]"
                                 aria-hidden="true"
                             >
@@ -1238,7 +1239,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                             >
                                 <div
                                     v-if="row.kind === 'group'"
-                                    class="flex min-h-9 items-center gap-1.5 border-b border-[var(--ui-line)] bg-[var(--ui-wash)] px-4 text-xs font-semibold text-[var(--ui-ink-2)] sm:px-5"
+                                    class="flex min-h-8 items-center gap-1.5 border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-3 text-xs font-medium text-[var(--ui-ink-2)]"
                                 >
                                     {{ row.label }}
                                     <button

@@ -188,7 +188,7 @@ onBeforeUnmount(() => stopListening?.());
                 isDesktop
                     ? sidebarCompact
                         ? 'ps-[4.5rem]'
-                        : 'ps-[15.5rem]'
+                        : 'ps-[var(--sidebar-width)]'
                     : ''
             "
         >
@@ -202,7 +202,7 @@ onBeforeUnmount(() => stopListening?.());
                 ref="main"
                 tabindex="-1"
                 :class="[
-                    'min-h-[calc(100dvh-4rem)] page-enter focus:outline-hidden',
+                    'min-h-[calc(100dvh-var(--app-bar-height))] page-enter focus:outline-hidden',
                     tabBarShown
                         ? 'max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))]'
                         : '',

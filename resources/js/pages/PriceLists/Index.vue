@@ -199,7 +199,7 @@ function toggleDefault(): void {
     <AppLayout>
         <Head title="Tabelas de preços" />
 
-        <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex min-h-[calc(100dvh-var(--app-bar-height))] flex-col">
             <TitleBar register section="Registos" title="Tabelas de preços">
                 <template #actions>
                     <AppButton

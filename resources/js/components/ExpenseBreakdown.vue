@@ -38,7 +38,7 @@ function filter(category: string) {
 <template>
     <section
         :aria-label="'Despesas em ' + total.currency"
-        class="grid items-center gap-4 rounded-2xl border border-[var(--ui-hairline)] bg-[var(--surface-raised)] p-4 sm:gap-5 sm:p-6 xl:grid-cols-[minmax(15rem,0.42fr)_minmax(0,1fr)] xl:gap-8"
+        class="grid items-center gap-4 border-b border-[var(--ui-hairline)] pb-6 sm:gap-5 sm:pt-2 sm:pb-7 xl:grid-cols-[minmax(15rem,0.42fr)_minmax(0,1fr)] xl:gap-8"
     >
         <div class="min-w-0">
             <h2 class="text-[0.8125rem] font-medium text-[var(--ui-ink-2)]">
@@ -65,7 +65,7 @@ function filter(category: string) {
             <template v-if="segments.length > 1">
                 <!-- Each visual segment extends the pointer target of the corresponding filter below. -->
                 <div
-                    class="-my-2 flex h-7 gap-[3px] overflow-hidden rounded-md"
+                    class="-my-2 flex h-7 gap-0.5 overflow-hidden rounded-md"
                     aria-hidden="true"
                 >
                     <div
@@ -78,7 +78,7 @@ function filter(category: string) {
                         @click="filter(part.category)"
                     >
                         <span
-                            class="h-3 w-full rounded-[2px] transition-opacity motion-reduce:transition-none"
+                            class="h-2.5 w-full rounded-[2px] transition-opacity motion-reduce:transition-none"
                             :class="
                                 highlighted && part.category !== highlighted
                                     ? 'opacity-40'

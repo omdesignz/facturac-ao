@@ -230,7 +230,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
     <AppLayout>
         <Head title="Artigos e serviços" />
 
-        <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex min-h-[calc(100dvh-var(--app-bar-height))] flex-col">
             <TitleBar register section="Registos" title="Artigos e serviços">
                 <template #actions>
                     <SearchField

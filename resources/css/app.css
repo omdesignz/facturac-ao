@@ -58,7 +58,7 @@
     --color-accent-950: #451c03;
 
     /* Fluid type: page titles, stat values and the public pages' headlines. */
-    --text-page-title: clamp(1.55rem, 1.4rem + 0.5vw, 1.875rem);
+    --text-page-title: clamp(1.5rem, 1.4rem + 0.35vw, 1.75rem);
     --text-stat: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
     --text-hero: clamp(2.85rem, 1.87rem + 4.92vw, 5.25rem);
     --text-hero--line-height: 0.98;
@@ -111,7 +111,10 @@
     /* Warm paper by day, near-black at night: the iPhone app's own ground. */
     --surface-page: #ffffff;
     --surface-raised: #ffffff;
-    --surface-side: #fbfbfd;
+    --surface-side: #f9f9fa;
+    --sidebar-width: 14.5rem;
+    --app-bar-height: 3.5rem;
+    --ui-nav-current: #ebebee;
 
     /* Durations for hand-written CSS; Tailwind's own come from duration-*. */
     --duration-instant: 75ms;
@@ -126,6 +129,7 @@
     --surface-page: #09090a;
     --surface-raised: #111113;
     --surface-side: #0c0c0e;
+    --ui-nav-current: #26262a;
 }
 
 html {
@@ -266,13 +270,13 @@ input[type='search']::-webkit-search-decoration {
     font-family: var(--font-sans);
     font-size: var(--text-page-title);
     line-height: 1.18;
-    font-weight: 640;
+    font-weight: 600;
     letter-spacing: -0.038em;
 }
 
 @utility paper-block {
     min-width: 0;
-    border-radius: 1rem;
+    border-radius: 0.625rem;
     background: var(--surface-raised);
     box-shadow: var(--ui-card-shadow);
     scroll-margin-top: 12rem;
@@ -469,10 +473,10 @@ input[type='search']::-webkit-search-decoration {
 @utility form-input {
     appearance: none;
     width: 100%;
-    min-block-size: 2.625rem;
-    border-radius: 0.625rem;
-    padding-block: 0.6875rem;
-    padding-inline: 0.875rem;
+    min-block-size: 2.5rem;
+    border-radius: 0.4375rem;
+    padding-block: 0.625rem;
+    padding-inline: 0.75rem;
     background-color: var(--surface-raised);
     color: var(--ui-ink);
     font-size: 0.875rem;
@@ -639,7 +643,7 @@ input[type='search']::-webkit-search-decoration {
 /** The compact field of a table row: 36px, 44px under a coarse pointer. */
 @utility form-input-sm {
     min-block-size: 2.25rem;
-    border-radius: 0.5rem;
+    border-radius: 0.375rem;
     padding-block: 0.5rem;
     padding-inline: 0.625rem;
     font-size: 0.75rem;
@@ -701,14 +705,14 @@ input[type='search']::-webkit-search-decoration {
 }
 
 /**
- * The search well in a page header: a pill, quiet until it is used. It takes
+ * The search well in a page header, quiet until it is used. It takes
  * the same adornments as a form-input.
  */
 @utility form-search {
     width: 100%;
     min-block-size: 2.5rem;
     appearance: none;
-    border-radius: 9999px;
+    border-radius: 0.4375rem;
     padding-block: 0.5rem;
     padding-inline: 1rem var(--field-adorn-end, 1rem);
     background-color: rgb(24 24 27 / 0.045);
@@ -1737,23 +1741,22 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
 :root {
     --ui-halo: rgb(249 178 51 / 0.22);
     --ui-halo-invalid: rgb(225 29 72 / 0.13);
-    --ui-hairline: #e5e7ec;
-    --ui-line: #ebedf1;
-    --ui-line-strong: #d7dbe2;
-    --ui-card-shadow:
-        0 0 0 1px var(--ui-hairline), 0 2px 4px rgb(23 34 56 / 0.025);
+    --ui-hairline: #e4e6e9;
+    --ui-line: #ededef;
+    --ui-line-strong: #d9dbdf;
+    --ui-card-shadow: 0 0 0 1px var(--ui-hairline);
     --ui-control-shadow:
-        0 0 0 1px var(--ui-line-strong), 0 2px 3px rgb(23 34 56 / 0.04);
+        0 0 0 1px var(--ui-line-strong), 0 1px 2px rgb(23 34 56 / 0.045);
     --ui-pop-shadow:
         0 0 0 1px var(--ui-hairline), 0 4px 10px rgb(23 34 56 / 0.05),
         0 16px 40px rgb(23 34 56 / 0.11);
-    --ui-wash: #f5f6f9;
-    --ui-well: #eff1f5;
-    --ui-head: #f8f9fb;
+    --ui-wash: #f5f6f7;
+    --ui-well: #eef0f2;
+    --ui-head: #f8f9fa;
     --ui-pop: #ffffff;
-    --ui-ink: #171b25;
-    --ui-ink-2: #494f60;
-    --ui-ink-3: #687082;
+    --ui-ink: #17191e;
+    --ui-ink-2: #464950;
+    --ui-ink-3: #656972;
     --ui-gold-ink: #925300;
     --ui-gold-wash: #fff1d2;
     --ui-positive: #067654;
@@ -1933,32 +1936,20 @@ tbody tr {
     padding-block: 0.8125rem;
     font-size: 0.78125rem;
     line-height: 1.2;
-    font-weight: 550;
-    color: var(--ui-ink-2);
-    background: var(--ui-head);
+    font-weight: 500;
+    color: var(--ui-ink-3);
 }
 
 .dark .data-table thead th {
     color: var(--color-zinc-400);
 }
 
-/* A table on a work surface lines its first and last columns up with the title bar. */
+/* A register's outer cells line up with the page gutters. */
 .data-table-edge :is(th, td):first-child {
-    padding-inline-start: 1rem;
+    padding-inline-start: 0.5rem;
 }
-
 .data-table-edge :is(th, td):last-child {
-    padding-inline-end: 1rem;
-}
-
-@media (min-width: 40rem) {
-    .data-table-edge :is(th, td):first-child {
-        padding-inline-start: 1.5rem;
-    }
-
-    .data-table-edge :is(th, td):last-child {
-        padding-inline-end: 1.5rem;
-    }
+    padding-inline-end: 0.5rem;
 }
 
 :where(.data-table) tbody td {
@@ -1972,7 +1963,7 @@ tbody tr {
  */
 @media (hover: hover) and (pointer: fine) {
     main .data-table tbody tr:not(:has(input, select, textarea)) > td {
-        padding-block: 0.875rem;
+        padding-block: 0.75rem;
     }
 
     tbody tr [data-row-actions] {
@@ -2076,49 +2067,6 @@ summary:focus-visible {
     :where(main p, main li, main dd, main dt, footer p, footer li)
         a:not([class*='flex']):not([class*='block']):not(.sr-only) {
         padding-block: 0.7em;
-    }
-}
-
-/*
- * The homepage's one bold move: the dot from the wordmark, rising behind the
- * product. It moves once, on load, and not at all for anyone who asked for less.
- */
-.hero-sun {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 50%;
-    inline-size: max(56rem, 110vw);
-    aspect-ratio: 1;
-    border-radius: 9999px;
-    background-color: var(--color-accent-400);
-    translate: -50% 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .hero-sun {
-        animation: hero-sun-rise 1.2s var(--ease-out) both;
-    }
-
-    .hero-window,
-    .hero-phone {
-        animation: hero-lift 0.9s var(--ease-out) 0.2s both;
-    }
-
-    .hero-phone {
-        animation-delay: 0.4s;
-    }
-}
-
-@keyframes hero-sun-rise {
-    from {
-        translate: -50% 7rem;
-    }
-}
-
-@keyframes hero-lift {
-    from {
-        opacity: 0;
-        translate: 0 2rem;
     }
 }
 
@@ -2345,7 +2293,7 @@ summary:focus-visible {
         padding-top: 0.75rem;
     }
     .rail-entry {
-        height: 2.1875rem;
+        height: 2.125rem;
     }
 }
 @media (max-height: 880px) {
@@ -2467,9 +2415,8 @@ summary:focus-visible {
 }
 
 .dash-chart.viz {
-    border-radius: 1rem;
-    --viz-primary: #ed990a;
-    --viz-comparison: #9faabd;
+    --viz-primary: #345be8;
+    --viz-comparison: #9ba7ba;
     --viz-grid: var(--ui-chart-grid);
     --viz-axis: var(--ui-hairline);
     --viz-ink-muted: var(--ui-ink-3);
@@ -2480,6 +2427,6 @@ summary:focus-visible {
     border-block-start: 2px dashed var(--viz-comparison);
 }
 .dark .dash-chart.viz {
-    --viz-primary: #ffc054;
-    --viz-comparison: #818ba0;
+    --viz-primary: #8ca4ff;
+    --viz-comparison: #8794aa;
 }

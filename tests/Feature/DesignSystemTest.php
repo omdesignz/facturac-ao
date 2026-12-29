@@ -48,7 +48,7 @@ test('the work surfaces open on the shared title row and run edge to edge', func
 test('the composer keeps draft actions visible above a bounded sheet and a separate issuance summary', function (): void {
     $source = (string) file_get_contents(resource_path('js/pages/Invoices/Create.vue'));
     expect($source)
-        ->toContain('page-shell', 'sticky inset-bs-16', 'aria-keyshortcuts="Control+S Meta+S"', 'aria-label="Totais e emissão"')
+        ->toContain('page-shell', 'sticky inset-bs-[calc(var(--app-bar-height)+var(--impersonation-bar,0px))]', 'aria-keyshortcuts="Control+S Meta+S"', 'aria-label="Totais e emissão"')
         ->toContain('xl:sticky', 'useUnsavedChanges(')
         ->not->toContain('window.confirm(', '<PageHeader');
     expect(substr_count($source, 'Guardar rascunho'))->toBe(1);
@@ -242,8 +242,8 @@ test('the form family is declared once, in the stylesheet', function () {
         expect($css)->toContain("@utility {$utility} {");
     }
 
-    // Text fields are 42px, and 44px under a coarse pointer.
-    expect($css)->toMatch('/@utility form-input \{\s*appearance: none;\s*width: 100%;\s*min-block-size: 2\.625rem;/')
+    // Text fields are 40px, and 44px under a coarse pointer.
+    expect($css)->toMatch('/@utility form-input \{\s*appearance: none;\s*width: 100%;\s*min-block-size: 2\.5rem;/')
         ->toContain('min-block-size: 2.75rem;');
 });
 
@@ -375,7 +375,9 @@ test('the desktop navigation is a sidebar that folds to a rail of icons', functi
         ->toContain("event.key === '\\\\'")
         ->and($layout)->toContain('<AppSidebar />')
         ->toContain("'ps-[4.5rem]'")
-        ->toContain("'ps-[15.5rem]'")
+        ->toContain("'ps-[var(--sidebar-width)]'")
+        ->and($sidebar)->toContain('w-[var(--sidebar-width)]')
+        ->and(File::get(resource_path('css/app.css')))->toContain('--sidebar-width:')
         ->and($header)->not->toContain('AppTopNav')
         ->toContain('<GlobalSearch v-if="!staffSections" class="lg:max-w-72" />');
 
@@ -563,7 +565,8 @@ test('money in a page figure carries its currency, and counters pair up on a pho
         ->and(substr_count((string) file_get_contents(resource_path('js/pages/Customers/Show.vue')), ':unit="currencyLabel(props.currencyCode)"'))->toBe(4)
         ->and((string) file_get_contents(resource_path('js/pages/Saft/Index.vue')))->toContain('grid grid-cols-2 gap-3')
         ->and((string) file_get_contents(resource_path('js/pages/Analytics/Index.vue')))
-        ->toContain('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4')
+        ->toMatch('/aria-label="Resumo do período"\s+class="grid grid-cols-2 [^"]*@min-\[44rem\]\/report:grid-cols-4"/')
+        ->toMatch('/label="Recebido até hoje"\s+:unit="unit"\s+:value="amount\(summary\.paid_minor\)"/')
         ->toContain(":tone=\"summary.paid_minor > 0 ? 'good' : 'neutral'\"");
 });
 

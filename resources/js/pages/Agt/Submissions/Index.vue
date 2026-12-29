@@ -242,7 +242,7 @@ function abbreviate(value: string | null): string {
     <AppLayout>
         <Head title="Monitor AGT" />
 
-        <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
+        <div class="flex min-h-[calc(100dvh-var(--app-bar-height))] flex-col">
             <TitleBar section="Fiscal" title="Monitor AGT" register>
                 <template #actions>
                     <SearchField

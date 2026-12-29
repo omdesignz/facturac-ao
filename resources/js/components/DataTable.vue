@@ -61,7 +61,7 @@ function activateRow(event: MouseEvent) {
         class="overflow-x-auto overscroll-x-contain"
         :class="
             edge
-                ? 'mx-4 mt-5 mb-4 rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] sm:mx-6 lg:mx-8'
+                ? 'mx-4 mt-3 mb-4 border-b border-[var(--ui-hairline)] sm:mx-6 lg:mx-8'
                 : ''
         "
     >

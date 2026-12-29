@@ -1079,7 +1079,7 @@ watch(
                                     </div>
                                 </header>
                                 <div
-                                    class="sticky top-[calc(4rem+var(--impersonation-bar,0px))] z-10 hidden grid-cols-[minmax(0,1fr)_8rem_6rem] items-center gap-1 border-y border-[var(--ui-hairline)] bg-[var(--ui-wash)] px-6 py-3 text-center text-[0.8125rem] font-[550] text-[var(--ui-ink-2)] sm:grid"
+                                    class="sticky top-[calc(var(--app-bar-height)+var(--impersonation-bar,0px))] z-10 hidden grid-cols-[minmax(0,1fr)_8rem_6rem] items-center gap-1 border-y border-[var(--ui-hairline)] bg-[var(--ui-wash)] px-6 py-3 text-center text-[0.8125rem] font-[550] text-[var(--ui-ink-2)] sm:grid"
                                     aria-hidden="true"
                                 >
                                     <span class="text-left">Tema</span

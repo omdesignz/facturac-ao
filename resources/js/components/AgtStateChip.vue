@@ -1,32 +1,34 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
+import { CircleCheck, CircleDashed } from '@lucide/vue';
 import { computed } from 'vue';
 import { show as agtConnection } from '@/routes/agt/connection';
 
-/**
- * Whether the AGT link is live, always in view. Green when verified, gold when
- * it still needs checking; either way it opens the connection page, where the
- * state is explained. On a phone it is the one chip the header keeps.
- */
 const agt = computed(() => usePage().props.currentWorkspace?.legal_entity?.agt);
+const status = computed(() =>
+    agt.value?.verified ? 'AGT ligada' : 'AGT por verificar',
+);
 </script>
 
 <template>
     <Link
         v-if="agt"
         :href="agtConnection.url()"
-        class="flex h-9 shrink-0 items-center justify-center gap-2 rounded-full bg-zinc-900/[0.04] px-3 text-xs font-semibold text-zinc-800 focus-ring transition hover:bg-zinc-900/[0.07] max-[30rem]:w-9 max-[30rem]:px-0 dark:bg-white/[0.08] dark:text-zinc-100 dark:hover:bg-white/15 pointer-coarse:max-[30rem]:size-11"
+        :aria-label="status"
+        :title="status"
+        class="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-wash)] pointer-coarse:h-11"
     >
-        <span
-            :class="[
-                'size-2 rounded-full',
-                agt.verified ? 'bg-emerald-500' : 'bg-accent-400',
-            ]"
+        <component
+            :is="agt.verified ? CircleCheck : CircleDashed"
             aria-hidden="true"
+            class="size-4"
+            :class="
+                agt.verified
+                    ? 'text-[var(--ui-positive)]'
+                    : 'text-[var(--ui-warning)]'
+            "
         />
-        <!-- On a narrow phone the dot alone says it, so the header keeps its room. -->
-        <span class="max-[30rem]:sr-only">{{
-            agt.verified ? 'AGT ligada' : 'AGT por verificar'
-        }}</span>
+        <span class="hidden min-[30rem]:inline">{{ status }}</span>
+        <span class="min-[30rem]:hidden">AGT</span>
     </Link>
 </template>

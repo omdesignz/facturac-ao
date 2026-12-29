@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { Component } from 'vue';
 
 const props = withDefaults(
     defineProps<{
@@ -8,8 +7,6 @@ const props = withDefaults(
         value: string;
         previousValue?: string;
         unit?: string;
-        icon?: Component;
-        accent?: 'gold' | 'teal' | 'blue' | 'purple';
         row?: boolean;
         detail?: string;
         /** Previous-period value, in the same unit, to derive the change from. */
@@ -89,7 +86,7 @@ const valueTone = computed(
             'min-w-0',
             row
                 ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-3.5'
-                : '@container rounded-2xl bg-[var(--surface-raised)] p-3.5 shadow-[var(--ui-card-shadow)] sm:p-5',
+                : '@container',
         ]"
     >
         <p
@@ -98,30 +95,17 @@ const valueTone = computed(
                 row && 'col-start-1 row-start-1',
             ]"
         >
-            <span
-                v-if="icon"
-                class="hidden size-8 shrink-0 place-items-center rounded-[10px] sm:grid"
-                :class="[
-                    {
-                        gold: 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
-                        teal: 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]',
-                        blue: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
-                        purple: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
-                    }[accent ?? 'gold'],
-                ]"
-                ><component :is="icon" class="size-4" aria-hidden="true"
-            /></span>
             {{ label }}
         </p>
         <p
             :class="[
-                'font-semibold wrap-anywhere lining-nums',
+                'font-semibold wrap-anywhere lining-nums tabular-nums',
                 row
                     ? [
                           valueTone,
                           'col-start-2 row-span-2 row-start-1 text-end text-[1rem] tracking-[-0.025em]',
                       ]
-                    : 'mt-3 text-[clamp(1rem,12cqi,1.6875rem)]/tight tracking-[-0.035em] text-[var(--ui-ink)]',
+                    : 'mt-1.5 text-[clamp(1.125rem,10.5cqi,1.75rem)]/tight tracking-[-0.043em] text-[var(--ui-ink)]',
             ]"
         >
             {{ value
@@ -141,11 +125,11 @@ const valueTone = computed(
                 v-if="change"
                 :class="[
                     changeIsGood === null
-                        ? 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]'
+                        ? 'text-[var(--ui-ink-3)]'
                         : changeIsGood
-                          ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
-                          : 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
-                    'inline-flex h-5 items-center rounded-md px-1.5 text-xs font-medium tabular-nums',
+                          ? 'text-[var(--ui-positive)]'
+                          : 'text-[var(--ui-critical)]',
+                    'inline-flex items-center text-[0.78125rem] font-medium tabular-nums',
                 ]"
             >
                 <span v-if="change.direction !== 'flat'" class="sr-only">{{

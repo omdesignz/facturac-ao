@@ -1,16 +1,8 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import {
-    ArrowUpRight,
-    Check,
-    Clock3,
-    CircleAlert,
-    Files,
-    FilePenLine,
-} from '@lucide/vue';
+import { ArrowUpRight } from '@lucide/vue';
 import { computed, ref, useId } from 'vue';
 import { chartShare } from '@/lib/chart-axis';
-import { balanceTicks, documentSectors } from '@/lib/document-sectors';
 
 export interface DocumentOverview {
     from: string;
@@ -30,39 +22,24 @@ const props = defineProps<{
 }>();
 const number = new Intl.NumberFormat('pt-AO').format;
 const id = useId();
+
 const statuses = [
     {
         key: 'cleared',
         label: 'Sem saldo',
-        icon: Check,
-        start: '#05866b',
-        end: '#28ce9c',
-        ink: '#047356',
+        note: 'Não há valor por cobrar nestes documentos.',
     },
     {
         key: 'current',
         label: 'Por vencer',
-        icon: Clock3,
-        start: '#f3970c',
-        end: '#ffd369',
-        ink: '#915000',
+        note: 'Ainda dentro do prazo de pagamento.',
     },
     {
         key: 'overdue',
         label: 'Em atraso',
-        icon: CircleAlert,
-        start: '#e24863',
-        end: '#ff8a84',
-        ink: '#b42341',
+        note: 'O prazo de pagamento já terminou.',
     },
-    {
-        key: 'drafts',
-        label: 'Rascunhos',
-        icon: FilePenLine,
-        start: '#8294af',
-        end: '#c4d2e7',
-        ink: '#52617b',
-    },
+    { key: 'drafts', label: 'Rascunhos', note: 'Guardados, ainda por emitir.' },
 ] as const;
 type Status = (typeof statuses)[number]['key'];
 
@@ -71,268 +48,219 @@ const groups = computed(() =>
         ...status,
         count: props.summary[status.key],
         share: chartShare(props.summary[status.key], props.summary.total),
-        style: { '--ink': status.ink, '--tint': status.end },
     })),
 );
-const plot = computed(() => documentSectors(groups.value));
-const legendColumns = computed(() => {
-    const largest = Math.max(...groups.value.map((group) => group.count));
-
-    if (largest >= 100_000) {
-        return 'grid-cols-1';
-    }
-
-    if (largest >= 10_000) {
-        return 'grid-cols-1 @min-[20rem]/balance:grid-cols-2';
-    }
-
-    return largest >= 100
-        ? 'grid-cols-1 @min-[18.5rem]/balance:grid-cols-2'
-        : 'grid-cols-2';
-});
+const segments = computed(() => groups.value.filter(({ count }) => count > 0));
 const hovered = ref<Status | null>(null);
 const pinned = ref<Status | null>(null);
 const active = computed(() =>
     groups.value.find((group) => group.key === (hovered.value ?? pinned.value)),
 );
-const count = computed(() => active.value?.count ?? props.summary.total);
 
-const countSize = computed(() => {
-    if (count.value >= 10_000_000) {
-        return 'text-sm';
-    }
-
-    if (count.value >= 100_000) {
-        return 'text-xl';
-    }
-
-    return count.value >= 10_000 ? 'text-2xl' : 'text-[2.125rem]';
-});
-
-function preview(key: Status, event: PointerEvent) {
+function preview(key: Status, event: PointerEvent): void {
     if (event.pointerType !== 'touch') {
         hovered.value = key;
     }
 }
 
-function toggle(key: Status) {
+function toggle(key: Status): void {
     hovered.value = null;
     pinned.value = pinned.value === key ? null : key;
+}
+
+function reset(): void {
+    hovered.value = null;
+    pinned.value = null;
 }
 </script>
 
 <template>
-    <section
-        aria-labelledby="balance-overview"
-        @keydown.esc="
-            pinned = null;
-            hovered = null;
-        "
-        class="@container/balance flex min-w-0 flex-col gap-1.5 rounded-2xl bg-[var(--surface-raised)] p-5 shadow-[var(--ui-card-shadow)]"
-    >
-        <header class="flex min-h-8 items-center justify-between gap-2">
-            <h2
-                id="balance-overview"
-                class="text-[0.9375rem] font-semibold tracking-[-0.02em]"
-            >
+    <section class="balance" :aria-labelledby="id" @keydown.esc="reset">
+        <h2 :id="id">
+            <Link :href="href" class="focus-ring">
                 Documentos de venda de {{ period }}
-            </h2>
-            <Link
-                :href="href"
-                aria-label="Ver documentos"
-                class="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-lg text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] @max-[22rem]/balance:hover:bg-[var(--ui-wash)]"
-                ><span class="hidden @min-[22rem]/balance:inline"
-                    >Ver todos</span
-                >
-                <ArrowUpRight
-                    class="size-4 @min-[22rem]/balance:size-3.5"
-                    aria-hidden="true"
-            /></Link>
-        </header>
-
-        <div
-            class="relative flex min-h-[13.25rem] flex-1 items-center justify-center overflow-hidden"
-        >
-            <svg
-                class="absolute h-[13.25rem] w-[20.25rem] max-w-none"
-                viewBox="-162 -106 324 212"
-                fill="none"
-                aria-hidden="true"
-            >
-                <defs>
-                    <linearGradient
-                        v-for="arc in plot.arcs"
-                        :id="id + arc.key"
-                        :key="arc.key"
-                        gradientUnits="userSpaceOnUse"
-                        :x1="arc.from[0]"
-                        :y1="arc.from[1]"
-                        :x2="arc.to[0]"
-                        :y2="arc.to[1]"
-                    >
-                        <stop :stop-color="arc.start" />
-                        <stop offset="1" :stop-color="arc.end" />
-                    </linearGradient>
-                </defs>
-                <path
-                    :d="balanceTicks"
-                    stroke="var(--ui-ink-3)"
-                    stroke-linecap="round"
-                    opacity=".32"
-                />
-                <g v-if="!summary.total">
-                    <circle
-                        r="71.5"
-                        stroke="var(--ui-well)"
-                        stroke-width="27"
-                    />
-                    <circle
-                        r="71.5"
-                        stroke="var(--ui-ink-3)"
-                        stroke-width="25"
-                        stroke-dasharray="1 3"
-                        opacity=".12"
-                    />
-                </g>
-                <g
-                    v-for="arc in plot.arcs"
-                    :key="arc.key"
-                    :style="arc.style"
-                    class="text-[var(--ink)] dark:text-[var(--tint)]"
-                >
-                    <path
-                        :data-sector="arc.key"
-                        :d="arc.path"
-                        :fill="'url(#' + id + arc.key + ')'"
-                        fill-rule="evenodd"
-                        :stroke="'url(#' + id + arc.key + ')'"
-                        :stroke-width="active?.key === arc.key ? 5 : 0"
-                        stroke-opacity=".38"
-                        stroke-linejoin="round"
-                        paint-order="stroke"
-                        class="cursor-pointer transition-[stroke-width,opacity] duration-150 ease-out motion-reduce:transition-none"
-                        :class="
-                            active && active.key !== arc.key && 'opacity-45'
-                        "
-                        @pointerenter="preview(arc.key, $event)"
-                        @pointerleave="hovered = null"
-                        @click="toggle(arc.key)"
-                    />
-                    <g
-                        v-if="plot.labelsFit"
-                        class="pointer-events-none hidden @min-[19.5rem]/balance:inline"
-                    >
-                        <path
-                            :d="arc.leader"
-                            stroke="currentColor"
-                            stroke-linecap="round"
-                            opacity=".52"
-                        />
-                        <circle
-                            :cx="arc.dot[0]"
-                            :cy="arc.dot[1]"
-                            r="2"
-                            fill="currentColor"
-                        />
-                        <text
-                            :x="arc.side * 112"
-                            :y="arc.y + 4"
-                            :text-anchor="arc.side > 0 ? 'start' : 'end'"
-                            font-size="12"
-                            font-weight="600"
-                            fill="currentColor"
-                        >
-                            {{ arc.share }}
-                        </text>
-                    </g>
-                </g>
-            </svg>
-            <div
-                class="pointer-events-none relative grid justify-items-center gap-0.5 text-center"
-                aria-hidden="true"
-            >
-                <span
-                    v-if="active"
-                    :style="active.style"
-                    class="inline-flex h-5 items-center rounded-full bg-[color-mix(in_srgb,var(--tint)_18%,transparent)] px-2 text-xs font-semibold text-[var(--ink)] tabular-nums dark:text-[var(--tint)]"
-                    >{{ active.share }}</span
-                >
-                <Files v-else class="my-0.5 size-4 text-[var(--ui-ink-3)]" />
-                <span
-                    class="leading-[1.1] font-semibold tracking-[-0.045em] tabular-nums"
-                    :class="countSize"
-                    >{{ number(count) }}</span
-                >
-                <span class="text-xs text-[var(--ui-ink-3)]">{{
-                    active?.label ??
-                    (summary.total === 1 ? 'Documento' : 'Documentos')
-                }}</span>
-            </div>
-            <span class="sr-only"
-                >{{ number(summary.total) }}
-                {{ summary.total === 1 ? 'documento' : 'documentos' }}</span
-            >
+                <ArrowUpRight aria-hidden="true" class="size-4 shrink-0" />
+            </Link>
+        </h2>
+        <div class="balance-total">
+            <span class="wrap-anywhere">{{ number(summary.total) }}</span>
+            <span>{{ summary.total === 1 ? 'documento' : 'documentos' }}</span>
         </div>
-        <dl
-            v-if="summary.total"
-            :class="legendColumns"
-            class="grid gap-x-3 gap-y-0.5 border-t border-[var(--ui-line)] pt-2 @min-[20rem]/balance:gap-x-5"
-        >
-            <div
-                v-for="group in groups"
+        <div class="balance-track" aria-hidden="true">
+            <span
+                v-for="group in segments"
                 :key="group.key"
-                :style="group.style"
-                class="relative flex min-h-8 items-center justify-between gap-1 rounded-lg text-[0.8125rem] hover:bg-[var(--ui-wash)] pointer-coarse:min-h-11"
-                :class="pinned === group.key && 'bg-[var(--ui-wash)]'"
-                @pointerenter="preview(group.key, $event)"
-                @pointerleave="hovered = null"
+                :data-balance="group.key"
+                :style="{ flexGrow: group.count }"
+                :class="{ faded: active && group.key !== active.key }"
+            />
+        </div>
+        <ul role="list">
+            <li v-for="group in groups" :key="group.key">
+                <button
+                    type="button"
+                    class="balance-line focus-ring"
+                    :class="{ highlighted: active?.key === group.key }"
+                    :aria-pressed="pinned === group.key"
+                    :aria-label="
+                        [group.label, number(group.count), group.share].join(
+                            ', ',
+                        )
+                    "
+                    :aria-describedby="id + '-' + group.key"
+                    @pointerenter="preview(group.key, $event)"
+                    @pointerleave="hovered = null"
+                    @click="toggle(group.key)"
+                >
+                    <span class="balance-label">
+                        <span :data-balance="group.key" aria-hidden="true" />
+                        {{ group.label }}
+                    </span>
+                    <span class="balance-count">{{ number(group.count) }}</span>
+                    <span class="balance-share">{{ group.share }}</span>
+                </button>
+                <span :id="id + '-' + group.key" hidden>{{ group.note }}</span>
+            </li>
+        </ul>
+        <p v-if="!summary.total">Ainda não há documentos de venda neste mês.</p>
+        <p v-else>
+            <template v-if="active">{{ active.note }}</template>
+            <template v-else
+                >{{ number(summary.issued) }}
+                {{ summary.issued === 1 ? 'emitido' : 'emitidos' }} e
+                {{ number(summary.drafts) }}
+                {{ summary.drafts === 1 ? 'rascunho' : 'rascunhos' }}.</template
             >
-                <dt>
-                    <button
-                        type="button"
-                        class="flex items-center gap-1.5 rounded-lg text-start font-medium text-[var(--ui-ink-2)] focus-ring after:absolute after:inset-0"
-                        :aria-pressed="pinned === group.key"
-                        :aria-label="
-                            group.label +
-                            ', ' +
-                            number(group.count) +
-                            ', ' +
-                            group.share
-                        "
-                        @click="toggle(group.key)"
-                        @focus="hovered = group.key"
-                        @blur="hovered = null"
-                    >
-                        <span
-                            class="grid size-[1.375rem] shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--tint)_18%,transparent)] text-[var(--ink)] dark:text-[var(--tint)]"
-                            aria-hidden="true"
-                            ><component :is="group.icon" class="size-3.5"
-                        /></span>
-                        <span class="grid">
-                            {{ group.label }}
-                            <span
-                                aria-hidden="true"
-                                class="text-[0.71875rem]/4 text-[var(--ui-ink-3)] tabular-nums"
-                                :class="
-                                    plot.labelsFit &&
-                                    '@min-[19.5rem]/balance:hidden'
-                                "
-                                >{{ group.share }}</span
-                            >
-                        </span>
-                    </button>
-                </dt>
-                <dd class="font-semibold whitespace-nowrap tabular-nums">
-                    {{ number(group.count) }}
-                </dd>
-            </div>
-        </dl>
-        <p v-else class="text-center text-[0.8125rem] text-[var(--ui-ink-3)]">
-            Ainda não há documentos de venda neste mês.
-        </p>
-        <p class="sr-only">
-            Sem saldo inclui pagamentos, compensações e documentos sem cobrança.
-            Saldos actuais na moeda da empresa.
         </p>
     </section>
 </template>
+
+<style scoped>
+.balance {
+    container-type: inline-size;
+    min-inline-size: 0;
+    font-variant-numeric: tabular-nums;
+}
+h2 a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-block-size: 2rem;
+    line-height: 1.4;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    border-radius: 0.3rem;
+}
+h2 svg {
+    color: var(--ui-ink-3);
+}
+.balance-total {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    align-items: baseline;
+    margin-block-start: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--ui-ink-3);
+}
+.balance-total span:first-child {
+    color: var(--ui-ink);
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.04em;
+}
+.balance-track {
+    display: flex;
+    gap: 2px;
+    block-size: 0.625rem;
+    margin-block: 1.25rem 1rem;
+    border-radius: 0.1875rem;
+    overflow: clip;
+}
+.balance-track:empty {
+    background: var(--ui-well);
+}
+.balance-track span {
+    flex-basis: 0;
+    min-inline-size: 1px;
+    transition: opacity 140ms;
+}
+.faded {
+    opacity: 0.28;
+}
+li + li {
+    border-block-start: 1px solid var(--ui-line);
+}
+.balance-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 4.25rem;
+    gap: 0.625rem;
+    align-items: center;
+    inline-size: calc(100% + 0.75rem);
+    margin-inline: -0.375rem;
+    padding: 0.5rem 0.375rem;
+    line-height: 1.5;
+    min-block-size: 2.5rem;
+    border-radius: 0.375rem;
+    font-size: 0.84375rem;
+    text-align: end;
+    overflow-wrap: anywhere;
+}
+.balance-line.highlighted {
+    background: var(--ui-head);
+}
+.balance-label {
+    display: flex;
+    gap: 0.625rem;
+    align-items: center;
+    text-align: start;
+    color: var(--ui-ink-2);
+}
+.balance-label span {
+    display: block;
+    flex: none;
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 0.125rem;
+}
+.balance-count {
+    font-weight: 500;
+}
+.balance-share {
+    color: var(--ui-ink-3);
+}
+p {
+    color: var(--ui-ink-3);
+    font-size: 0.78125rem;
+    line-height: 1.45;
+    margin-block-start: 0.75rem;
+    overflow-wrap: anywhere;
+}
+@container (inline-size < 16rem) {
+    .balance-line {
+        grid-template-columns: minmax(0, 1fr) 4.25rem;
+        gap: 0.125rem 0.375rem;
+    }
+    .balance-label {
+        grid-column: span 2;
+    }
+    .balance-count {
+        text-align: start;
+        padding-inline-start: 1.125rem;
+    }
+}
+@media (pointer: coarse) {
+    .balance-line {
+        min-block-size: 2.75rem;
+    }
+}
+@media (hover: hover) {
+    h2 a:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.2rem;
+    }
+}
+</style>

@@ -80,15 +80,15 @@ export function totalsByCurrency(
 }
 
 const colors: Record<string, string> = {
-    bank: '#7397ed',
-    services: '#896dd6',
-    supplies: '#edaa24',
-    utilities: '#16a78c',
-    rent: '#df7997',
-    transport: '#38a8d1',
-    technology: '#5365ae',
-    other: '#e17e48',
-    uncategorised: '#b7bfcd',
+    bank: '#b57954',
+    services: '#8374af',
+    supplies: '#3965c4',
+    utilities: '#95a45b',
+    rent: '#af788c',
+    transport: '#309588',
+    technology: '#425777',
+    other: '#7d8ca1',
+    uncategorised: '#bbc2cd',
 };
 export function categoryColor(value: string) {
     return colors[value] ?? colors.uncategorised;

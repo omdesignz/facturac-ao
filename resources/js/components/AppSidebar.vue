@@ -30,7 +30,7 @@ import { create as createInvoice } from '@/routes/invoices';
 import { update as switchWorkspace } from '@/routes/workspace/current';
 
 /**
- * The desktop's navigation: the full list, or a 56px rail of icons that keeps
+ * The desktop's navigation: the full list, or a 72px rail of icons that keeps
  * every place reachable. ⌘\ or the toggle at the start of the bar above
  * switches between them; the sidebar holds no control for its own width.
  * Daily work is pinned; the full map remains under Mais opções and in the
@@ -221,11 +221,10 @@ onMounted(() => window.addEventListener('keydown', handleKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 
 const itemBase =
-    'rail-entry group/item relative flex items-center rounded-[9px] text-[0.8625rem] tracking-[-0.012em] focus-ring transition-colors';
-const itemActive =
-    'bg-[var(--ui-gold-wash)] font-semibold text-[var(--ui-ink)]';
+    'rail-entry group/item relative flex items-center rounded-md text-[0.84375rem] tracking-[-0.012em] focus-ring transition-colors';
+const itemActive = 'bg-[var(--ui-nav-current)] font-[550] text-[var(--ui-ink)]';
 const itemIdle =
-    'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]';
+    'font-[450] text-[var(--ui-ink-2)] hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink)]';
 const tooltip =
     'pointer-events-none absolute start-full top-1/2 z-50 ms-3 -translate-y-1/2 rounded-md bg-white px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-zinc-900 opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/item:opacity-100 group-hover/item:delay-150 group-focus-visible/item:opacity-100 dark:bg-[#1a1a1e] dark:text-zinc-100';
 </script>
@@ -236,13 +235,13 @@ const tooltip =
             'workspace-rail flex h-full flex-col border-e border-[var(--ui-hairline)] bg-[var(--surface-side)]',
             sidebarCompact
                 ? 'w-[4.5rem] items-center pb-3'
-                : 'w-[15.5rem] px-3.5 pb-3',
+                : 'w-[var(--sidebar-width)] px-3 pb-3',
         ]"
         aria-label="Barra lateral"
     >
         <Link
             :href="dashboard.url()"
-            class="rail-brand flex h-16 shrink-0 items-center rounded-lg text-[var(--ui-ink)] focus-ring"
+            class="rail-brand flex h-14 shrink-0 items-center rounded-lg text-[var(--ui-ink)] focus-ring"
             :class="sidebarCompact ? 'justify-center px-2' : 'px-2.5'"
             aria-label="facturac.ao, ir para Hoje"
         >
@@ -253,7 +252,7 @@ const tooltip =
             />
             <BrandWordmark
                 v-else
-                class="h-[1.25rem] w-auto"
+                class="h-[1.125rem] w-auto"
                 aria-hidden="true"
             />
         </Link>
@@ -263,13 +262,13 @@ const tooltip =
                 'flex shrink-0 items-center',
                 sidebarCompact
                     ? 'size-10 justify-center'
-                    : 'rail-company h-[3.375rem] gap-2.5 rounded-lg bg-[var(--surface-raised)] px-2.5 shadow-[var(--ui-control-shadow)]',
+                    : 'rail-company h-12 gap-2.5 rounded-md px-2.5',
             ]"
         >
             <span
-                class="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--ui-ink)] text-[var(--surface-raised)]"
+                class="grid size-8 shrink-0 place-items-center rounded-md bg-[var(--ui-ink)] text-[var(--surface-raised)]"
             >
-                <ShieldCheck class="size-[1.125rem]" aria-hidden="true" />
+                <ShieldCheck class="size-[1.0625rem]" aria-hidden="true" />
             </span>
             <span
                 :class="
@@ -301,16 +300,16 @@ const tooltip =
                         'flex items-center rounded-lg text-start focus-ring transition-colors hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.04]',
                         sidebarCompact
                             ? 'size-10 justify-center'
-                            : 'rail-company h-[3.375rem] w-full gap-2.5 bg-[var(--surface-raised)] px-2.5 shadow-[var(--ui-control-shadow)]',
+                            : 'rail-company h-12 w-full gap-2.5 px-2.5',
                     ]"
                     :aria-label="`Mudar de empresa. Actual: ${companyName}`"
                 >
                     <span
                         :class="[
-                            'grid shrink-0 place-items-center rounded-lg bg-[var(--ui-ink)] font-semibold tracking-tight text-[var(--surface-raised)]',
+                            'grid shrink-0 place-items-center rounded-md bg-[var(--ui-ink)] font-semibold tracking-tight text-[var(--surface-raised)]',
                             sidebarCompact
                                 ? 'size-7 text-[0.6875rem]'
-                                : 'size-8 text-[0.75rem]',
+                                : 'size-7 text-[0.6875rem]',
                         ]"
                         aria-hidden="true"
                         >{{ companyInitials }}</span
@@ -322,7 +321,7 @@ const tooltip =
                                 >{{ companyName }}</span
                             >
                             <span
-                                class="block truncate text-[0.71875rem] text-zinc-500 dark:text-zinc-400"
+                                class="block truncate text-xs text-[var(--ui-ink-3)]"
                                 >{{ companyDetail }}</span
                             >
                         </span>
@@ -412,7 +411,7 @@ const tooltip =
                     'flex flex-col',
                     sidebarCompact
                         ? 'items-center gap-px'
-                        : 'rail-section gap-0.5 pt-4 first:pt-0',
+                        : 'rail-section gap-px pt-5 first:pt-0',
                 ]"
             >
                 <span
@@ -422,7 +421,7 @@ const tooltip =
                 />
                 <p
                     v-else-if="section.label"
-                    class="rail-label mb-0.5 flex h-[1.375rem] items-center px-3 text-[0.6875rem] font-semibold tracking-[0.075em] text-[var(--ui-ink-3)] uppercase"
+                    class="rail-label mb-1 flex h-[1.375rem] items-center px-2.5 text-xs font-medium text-[var(--ui-ink-3)]"
                 >
                     {{ section.label }}
                 </p>
@@ -439,19 +438,19 @@ const tooltip =
                         item.active ? itemActive : itemIdle,
                         sidebarCompact
                             ? 'size-9 justify-center'
-                            : 'h-[2.3125rem] gap-3 px-3',
+                            : 'h-[2.125rem] gap-2.5 px-2.5',
                     ]"
                 >
                     <component
                         :is="item.icon"
                         :class="[
-                            'size-[1.125rem]',
+                            'size-[1.0625rem]',
                             'shrink-0',
                             item.active
-                                ? 'text-[var(--ui-gold-ink)]'
+                                ? 'text-[var(--ui-ink)]'
                                 : 'text-[var(--ui-ink-3)] group-hover/item:text-[var(--ui-ink)]',
                         ]"
-                        :stroke-width="1.8"
+                        :stroke-width="1.65"
                         aria-hidden="true"
                     />
                     <span v-if="!sidebarCompact" class="truncate">{{
@@ -480,19 +479,19 @@ const tooltip =
                         currentExtra ? itemActive : itemIdle,
                         sidebarCompact
                             ? 'size-9 justify-center'
-                            : 'h-[2.3125rem] gap-3 px-3',
+                            : 'h-[2.125rem] gap-2.5 px-2.5',
                         open && !currentExtra && 'bg-[var(--ui-wash)]',
                     ]"
                 >
                     <component
                         :is="currentExtra?.icon ?? PanelsTopLeft"
                         :class="[
-                            'size-[1.125rem] shrink-0',
+                            'size-[1.0625rem] shrink-0',
                             currentExtra
-                                ? 'text-[var(--ui-gold-ink)]'
+                                ? 'text-[var(--ui-ink)]'
                                 : 'text-[var(--ui-ink-3)]',
                         ]"
-                        :stroke-width="1.8"
+                        :stroke-width="1.65"
                         aria-hidden="true"
                     />
                     <template v-if="!sidebarCompact"
@@ -515,7 +514,9 @@ const tooltip =
                     :data-menu-motion="open"
                     :class="[
                         'fixed bottom-20 z-50 flex max-h-[calc(100dvh-11rem)] max-w-[calc(100vw-17rem)] origin-bottom-left divide-x divide-[var(--ui-line)] overflow-y-auto overscroll-contain menu-panel p-2 text-sm focus:outline-none',
-                        sidebarCompact ? 'inset-s-[5rem]' : 'inset-s-[16rem]',
+                        sidebarCompact
+                            ? 'inset-s-[5rem]'
+                            : 'inset-s-[calc(var(--sidebar-width)+0.25rem)]',
                     ]"
                 >
                     <div
@@ -526,7 +527,7 @@ const tooltip =
                     >
                         <p
                             role="presentation"
-                            class="px-2.5 pt-1.5 pb-2 text-[0.6875rem] font-semibold tracking-[0.075em] text-[var(--ui-ink-3)] uppercase"
+                            class="px-2.5 pt-1.5 pb-2 text-xs font-medium text-[var(--ui-ink-3)]"
                         >
                             {{ column.title }}
                         </p>
@@ -552,10 +553,10 @@ const tooltip =
                                     :class="[
                                         'size-[1.0625rem] shrink-0',
                                         item.active
-                                            ? 'text-[var(--ui-gold-ink)]'
+                                            ? 'text-[var(--ui-ink)]'
                                             : 'text-[var(--ui-ink-3)]',
                                     ]"
-                                    :stroke-width="1.8"
+                                    :stroke-width="1.65"
                                     aria-hidden="true"
                                 />
                                 {{ item.label }}
@@ -573,13 +574,15 @@ const tooltip =
                 itemBase,
                 itemIdle,
                 'mt-2 shrink-0',
-                sidebarCompact ? 'size-9 justify-center' : 'h-10 gap-3 px-3',
+                sidebarCompact
+                    ? 'size-9 justify-center'
+                    : 'h-10 gap-2.5 px-2.5',
             ]"
             aria-label="Área de cliente"
         >
             <ArrowLeft
-                class="size-[1.125rem]"
-                :stroke-width="1.8"
+                class="size-[1.0625rem]"
+                :stroke-width="1.65"
                 aria-hidden="true"
             />
             <span :class="sidebarCompact ? tooltip : ''">Área de cliente</span>
@@ -594,8 +597,8 @@ const tooltip =
                     :class="[
                         'size-2 rounded-full',
                         agt.verified
-                            ? 'bg-[var(--ui-positive)] shadow-[0_0_0_3px_var(--ui-positive-wash)]'
-                            : 'bg-accent-400 shadow-[0_0_0_3px_rgb(249_178_51/0.2)]',
+                            ? 'bg-[var(--ui-positive)]'
+                            : 'bg-accent-400',
                     ]"
                     aria-hidden="true"
                 />
@@ -608,8 +611,8 @@ const tooltip =
                 :class="[itemBase, itemIdle, 'mt-2 size-9 justify-center']"
             >
                 <ShieldCheck
-                    class="size-[1.125rem] text-zinc-400 dark:text-zinc-500"
-                    :stroke-width="1.8"
+                    class="size-[1.0625rem] text-zinc-400 dark:text-zinc-500"
+                    :stroke-width="1.65"
                     aria-hidden="true"
                 />
                 <span

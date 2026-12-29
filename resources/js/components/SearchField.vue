@@ -27,7 +27,7 @@ defineExpose({ focus: () => input.value?.focus() });
 
 <template>
     <div
-        class="relative flex h-[2.4375rem] min-w-0 items-center gap-2.5 rounded-[9px] bg-[var(--surface-raised)] ps-3.5 pe-2 text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-within:shadow-[0_0_0_1px_var(--color-accent-400),0_0_0_4px_var(--ui-halo)] max-md:w-full md:w-64 pointer-coarse:h-11"
+        class="relative flex h-9 min-w-0 items-center gap-2.5 rounded-[7px] bg-[var(--surface-raised)] ps-3 pe-2 text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-within:shadow-[0_0_0_1px_var(--color-accent-400),0_0_0_4px_var(--ui-halo)] max-md:w-full md:w-64 pointer-coarse:h-11"
     >
         <label :for="fieldId" class="sr-only">{{ label }}</label>
         <Search class="size-4 shrink-0" aria-hidden="true" />
@@ -46,7 +46,7 @@ defineExpose({ focus: () => input.value?.focus() });
         <button
             v-if="query && !disabled"
             type="button"
-            class="grid size-6 shrink-0 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
+            class="grid size-7 shrink-0 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] pointer-coarse:size-10"
             @click="clear"
         >
             <span class="sr-only">Limpar procura</span>

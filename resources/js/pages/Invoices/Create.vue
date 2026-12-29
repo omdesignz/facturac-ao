@@ -2011,7 +2011,7 @@ function confirmIssue(): void {
 
             <!-- ------------------------------------------------ title bar -->
             <header
-                class="sticky inset-bs-16 z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] bg-[var(--surface-page)] px-4 py-3 sm:-mx-6 sm:mb-5 sm:flex-nowrap sm:px-6 sm:py-4 lg:-mx-8 lg:px-8 lg:pt-5"
+                class="sticky inset-bs-[calc(var(--app-bar-height)+var(--impersonation-bar,0px))] z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] bg-[var(--surface-page)] px-4 py-3 sm:-mx-6 sm:mb-5 sm:flex-nowrap sm:px-6 sm:py-4 lg:-mx-8 lg:px-8 lg:pt-5"
             >
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">

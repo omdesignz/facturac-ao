@@ -139,7 +139,10 @@ const action = computed(() => {
     <section
         :aria-labelledby="onDashboard ? 'setup-title' : 'setup-heading'"
         :class="[
-            '@container/setup overflow-hidden rounded-2xl surface',
+            '@container/setup',
+            expanded
+                ? 'border-y border-[var(--ui-hairline)] py-6 sm:py-8'
+                : 'overflow-hidden rounded-xl surface',
             expanded &&
                 'grid items-stretch lg:grid-cols-[minmax(0,1.3fr)_minmax(19rem,1fr)]',
         ]"
@@ -147,7 +150,7 @@ const action = computed(() => {
         <div
             :class="
                 expanded
-                    ? 'flex min-w-0 flex-col items-start justify-center gap-5 p-5 sm:p-8 lg:pe-12'
+                    ? 'flex min-w-0 flex-col items-start justify-center gap-5 pb-6 lg:pe-12 lg:pb-0'
                     : 'flex flex-wrap items-center justify-between gap-5 p-5 sm:p-6'
             "
         >
@@ -159,7 +162,7 @@ const action = computed(() => {
                 "
                 :class="
                     onDashboard
-                        ? 'w-24 sm:w-32 lg:w-40'
+                        ? 'w-24 sm:w-32 lg:w-36'
                         : 'hidden w-40 lg:block'
                 "
             />
@@ -223,7 +226,7 @@ const action = computed(() => {
             :class="[
                 'grid min-w-0 border-[var(--ui-line)]',
                 expanded
-                    ? 'gap-1 border-t p-3 sm:p-5 lg:border-s lg:border-t-0'
+                    ? 'gap-1 border-t pt-5 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0'
                     : 'gap-3 border-t p-5 sm:px-6 @min-[34rem]/setup:grid-cols-2 @min-[51rem]/setup:grid-cols-5',
             ]"
         >
@@ -235,10 +238,10 @@ const action = computed(() => {
                 "
                 :class="[
                     'flex min-w-0 items-start gap-2.5 text-[0.8125rem]/5',
-                    expanded && 'rounded-xl p-3',
+                    expanded && 'rounded-lg px-3 py-3',
                     expanded &&
                         item.key === progress.next_step &&
-                        'bg-[var(--ui-gold-wash)]',
+                        'bg-[var(--ui-head)]',
                 ]"
             >
                 <span
@@ -248,7 +251,7 @@ const action = computed(() => {
                         item.done
                             ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
                             : item.key === progress.next_step
-                              ? 'bg-accent-400 text-[#362004]'
+                              ? 'bg-[var(--ui-ink)] text-[var(--surface-page)]'
                               : 'bg-[var(--ui-wash)] text-[var(--ui-ink-3)] ring-1 ring-[var(--ui-line-strong)] ring-inset',
                     ]"
                 >

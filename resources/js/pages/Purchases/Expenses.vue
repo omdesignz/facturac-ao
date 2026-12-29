@@ -434,7 +434,7 @@ onMounted(() => {
                 </EmptyState>
                 <div
                     v-else
-                    class="overflow-hidden rounded-[14px] bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+                    class="overflow-hidden border-b border-[var(--ui-hairline)]"
                 >
                     <DataTable
                         interactive

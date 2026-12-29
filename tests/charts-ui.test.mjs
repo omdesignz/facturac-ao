@@ -203,9 +203,10 @@ test('a stat tile signs its change so it reads without colour', async () => {
 
     assert.match(text(down), /−92%/);
     assert.match(text(down), /vs mês anterior/);
-    assert.match(down, /--ui-critical-wash/);
+    assert.match(down, /text-\[var\(--ui-critical\)\]/);
+    assert.doesNotMatch(down, /ui-card-shadow/);
     assert.match(text(up), /\+12%/);
-    assert.match(up, /--ui-positive-wash/);
+    assert.match(up, /text-\[var\(--ui-positive\)\]/);
 });
 
 test('small changes remain visible and a rise from zero is never given a percentage', async () => {

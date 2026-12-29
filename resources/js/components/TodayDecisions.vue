@@ -54,71 +54,67 @@ onMounted(() => {
     later.value = readLater();
 });
 
-/** Each kind of decision keeps its own mark, so the eye sorts them before reading. */
-const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
-    fiscal: {
-        icon: ShieldAlert,
-        tile: 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]',
-    },
-    collection: {
-        icon: Mail,
-        tile: 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
-    },
-    stock: {
-        icon: PackageMinus,
-        tile: 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]',
-    },
+const marks: Record<Decision['key'], Component> = {
+    fiscal: ShieldAlert,
+    collection: Mail,
+    stock: PackageMinus,
 };
 </script>
 
 <template>
     <section
         aria-labelledby="decisions-title"
-        class="flex min-w-0 flex-col self-start rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+        class="flex w-full min-w-0 flex-col self-start"
     >
-        <div class="flex items-center gap-2 px-5 pt-4 pb-4">
+        <div class="flex min-h-7 items-center gap-2 pb-3.5">
             <h2
                 id="decisions-title"
-                class="flex-1 text-[0.9375rem] font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
+                class="text-[0.9375rem] font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
             >
-                Precisa de si
+                A tratar
             </h2>
             <span
                 v-if="visible.length > 0"
-                class="grid h-5 min-w-5 place-items-center rounded-full bg-[var(--ui-gold-wash)] px-1.5 text-[0.71875rem] font-semibold text-[var(--ui-gold-ink)]"
+                class="text-[0.8125rem] text-[var(--ui-ink-3)] tabular-nums"
                 >{{ visible.length }}</span
             >
         </div>
 
         <p
             v-if="visible.length === 0"
-            class="border-t border-[var(--ui-line)] px-5 py-5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+            class="text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
         >
-            Nada para decidir hoje. O que pôs de lado volta amanhã.
+            {{
+                later.length
+                    ? 'As tarefas adiadas voltam amanhã.'
+                    : 'Sem tarefas pendentes.'
+            }}
         </p>
 
         <ul v-else role="list">
             <li
-                v-for="(decision, index) in visible"
+                v-for="decision in visible"
                 :key="decision.key"
-                class="flex gap-3 border-t border-[var(--ui-line)] px-5 py-3"
+                class="flex gap-3 border-t border-[var(--ui-line)] py-4 first:border-t-0 first:pt-1 last:pb-0"
             >
                 <span
-                    :class="[
-                        'grid size-9 shrink-0 place-items-center rounded-lg',
-                        marks[decision.key].tile,
-                    ]"
+                    class="mt-0.5 shrink-0"
+                    :class="
+                        decision.key === 'fiscal'
+                            ? 'text-[var(--ui-critical)]'
+                            : 'text-[var(--ui-ink-2)]'
+                    "
                     aria-hidden="true"
                 >
                     <component
-                        :is="marks[decision.key].icon"
-                        class="size-[0.9375rem]"
+                        :is="marks[decision.key]"
+                        class="size-4"
                         :stroke-width="1.9"
                     />
                 </span>
                 <div class="min-w-0 flex-1">
                     <p
-                        class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
+                        class="text-sm/5 font-medium wrap-anywhere text-[var(--ui-ink)]"
                     >
                         {{ decision.headline }}
                         <span
@@ -130,25 +126,25 @@ const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
                     </p>
                     <p
                         v-if="decision.detail"
-                        class="mt-0.5 text-xs/[1.45] text-[var(--ui-ink-2)] first-letter:uppercase"
+                        class="mt-1 text-[0.8125rem]/5 wrap-anywhere text-[var(--ui-ink-3)] first-letter:uppercase"
                     >
                         {{ decision.detail }}
                     </p>
-                    <div class="mt-2.5 flex items-center gap-1.5">
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
                         <AppButton
                             v-if="
                                 decision.kind === 'remind' && decision.customer
                             "
-                            :variant="index === 0 ? 'gold' : 'outline'"
-                            size="xs"
+                            variant="outline"
+                            size="sm"
                             @click="emit('remind', decision.customer)"
                         >
                             {{ decision.action }}
                         </AppButton>
                         <AppButton
                             v-else-if="decision.href"
-                            :variant="index === 0 ? 'gold' : 'outline'"
-                            size="xs"
+                            variant="outline"
+                            size="sm"
                             :href="decision.href"
                         >
                             {{ decision.action }}
@@ -157,7 +153,7 @@ const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
                         <AppButton
                             v-if="decision.secondary.href"
                             variant="quiet"
-                            size="xs"
+                            size="sm"
                             class="px-2"
                             :href="decision.secondary.href"
                         >
@@ -166,7 +162,7 @@ const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
                         <AppButton
                             v-else
                             variant="quiet"
-                            size="xs"
+                            size="sm"
                             class="px-2"
                             @click="putAway(decision)"
                         >

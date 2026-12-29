@@ -248,6 +248,29 @@ test('the terms reminder uses the same clear choice for new and returning custom
     );
 });
 
+test('AGT keeps an identifiable state link in the phone header', async () => {
+    for (const verified of [false, true]) {
+        const html = await render(
+            'components/AgtStateChip',
+            { currentWorkspace: { legal_entity: { agt: { verified } } } },
+            '/dashboard',
+            320,
+        );
+        assert.ok(html.includes('href="/agt/connection"'));
+        const state = verified ? 'AGT ligada' : 'AGT por verificar';
+        assert.ok(html.includes('aria-label="' + state + '"'));
+        assert.match(html, /<span[^>]*>AGT<\/span>/);
+    }
+
+    const empty = await render(
+        'components/AgtStateChip',
+        { currentWorkspace: null },
+        '/dashboard',
+        390,
+    );
+    assert.doesNotMatch(empty, /href=/);
+});
+
 test('large document counts remain exact while the decorative plot is bounded', async () => {
     const html = await render('components/dashboard/DocumentBalanceOverview', {
         summary: {
@@ -263,12 +286,12 @@ test('large document counts remain exact while the decorative plot is bounded', 
         period: 'novembro',
         href: '/documentos',
     });
-    assert.equal((html.match(/data-sector="/g) ?? []).length, 4);
+    assert.equal((html.match(/flex-grow:/g) ?? []).length, 4);
     assert.doesNotMatch(html, /NaN|Infinity|<text\b/);
     assert.match(html, /Rascunhos, 7, &lt;0,1%/);
     assert.match(html, /30[\s\u00a0\u202f]?057/);
     assert.match(html, /Em atraso/);
-    assert.match(html, /<dt\b[^]*?Sem saldo/);
+    assert.match(html, /<button\b[^>]*aria-label="Sem saldo, /);
     assert.match(html, /20[\s\u00a0\u202f]?000/);
     assert.match(html, /href="\/documentos"/);
 });
@@ -291,54 +314,69 @@ test('an empty document overview explains its zeros without inventing sales', as
     assert.match(html, /Ainda não há documentos de venda neste mês/);
     assert.doesNotMatch(
         html,
-        /Cada ponto colorido corresponde|data-sector=|NaN|Infinity|%<\/text>/,
+        /Cada ponto colorido corresponde|flex-grow:|NaN|Infinity|%<\/text>/,
     );
 });
 
-test('the Hoje ring preserves extremes and moves crowded percentage labels into the key', async () => {
+test('the Hoje bar keeps exact proportions, even for zero and tiny shares', async () => {
     const { chartShare } = await server.ssrLoadModule(
         '/resources/js/lib/chart-axis.ts',
     );
-    const { documentSectors } = await server.ssrLoadModule(
-        '/resources/js/lib/document-sectors.ts',
-    );
-    const plot = (...counts) =>
-        documentSectors(counts.map((count) => ({ count })));
     assert.equal(chartShare(0, 0), '0%');
     assert.equal(chartShare(9999, 10000), '>99,9%');
     assert.equal(chartShare(1, 10000), '<0,1%');
     assert.equal(chartShare(1, 1000), '0,1%');
     assert.equal(chartShare(22, 64), '34,4%');
     assert.equal(chartShare(1, 1), '100%');
-    assert.deepEqual(plot(0, 0, 0, 0).arcs, []);
-    const single = plot(0, 0, 1, 0);
-    assert.equal(single.arcs.length, 1);
-    assert.equal(single.arcs[0].y, 0);
-    assert.equal(single.arcs[0].path.match(/Z/g).length, 2);
-    const halves = plot(2, 0, 2, 0);
-    assert.deepEqual(
-        halves.arcs.map((arc) => arc.dot),
-        [
-            [90, 0],
-            [-90, 0],
-        ],
-    );
-    assert.equal(halves.labelsFit, true);
-    assert.equal(plot(22, 29, 7, 6).labelsFit, true);
-    assert.equal(plot(5, 5, 45, 45).labelsFit, false);
-    assert.equal(plot(5000, 1, 7, 19).labelsFit, false);
 
-    for (const counts of [
+    for (const [cleared, current, overdue, drafts] of [
+        [0, 0, 0, 0],
+        [0, 0, 1, 0],
+        [2, 0, 2, 0],
+        [5, 5, 45, 45],
+        [5000, 1, 7, 19],
         [1, 1, 1, 1],
         [1, 999999, 0, 0],
         [1, 10, 0, 1234],
     ]) {
-        const { arcs } = plot(...counts);
-        assert.equal(arcs.length, counts.filter(Number).length);
+        const issued = cleared + current + overdue;
+        const total = issued + drafts;
+        const html = await render(
+            'components/dashboard/DocumentBalanceOverview',
+            {
+                summary: {
+                    from: '2026-12-01',
+                    to: '2026-12-29',
+                    cleared,
+                    current,
+                    overdue,
+                    drafts,
+                    issued,
+                    total,
+                },
+                period: 'dezembro',
+                href: '/documentos',
+            },
+        );
+        assert.doesNotMatch(
+            html,
+            /NaN|Infinity|undefined|<path[^>]* d="M[ -]?[0-9.]+,[ -]?[0-9.]+ A/,
+        );
+        assert.equal((html.match(/class="balance-track"/g) ?? []).length, 1);
+        assert.equal((html.match(/<li\b/g) ?? []).length, 4);
+        const counts = [cleared, current, overdue, drafts];
+        assert.deepEqual(
+            [...html.matchAll(/flex-grow:\s*(\d+)/g)].map(([, value]) =>
+                Number(value),
+            ),
+            counts.filter(Boolean),
+        );
 
-        for (const arc of arcs) {
-            assert.doesNotMatch(arc.path, /NaN|Infinity|undefined/);
-            assert.notDeepEqual(arc.from, arc.to);
+        for (const count of counts) {
+            const share = chartShare(count, total)
+                .replace('<', '&lt;')
+                .replace('>', '&gt;');
+            assert.ok(html.includes('>' + share + '</span>'), share);
         }
     }
 });
@@ -367,21 +405,35 @@ test('Hoje offers the same sales figures to keyboard and touch users and restore
             chart = state;
         },
     );
-    assert.equal((html.match(/data-sector="/g) ?? []).length, 4);
-    assert.equal((html.match(/<text\b/g) ?? []).length, 4);
+    assert.equal((html.match(/flex-grow:/g) ?? []).length, 4);
+    assert.equal((html.match(/<button\b/g) ?? []).length, 4);
+
+    for (const [, body] of html.matchAll(
+        /<button\b[^>]*>([\s\S]*?)<\/button>/g,
+    )) {
+        assert.match(body, /class="balance-count"[^>]*>\d+/);
+        assert.match(body, /class="balance-share"[^>]*>[\d,]+%/);
+    }
+
+    assert.match(html, /34,4%<\/span>/);
+    assert.match(html, /9,4%<\/span>/);
     assert.match(html, /aria-label="Por vencer, 29, 45,3%"/);
     assert.match(html, /aria-label="Em atraso, 7, 10,9%"/);
-    assert.equal(chart.count.value, 64);
+    assert.equal(chart.active.value, undefined);
     chart.toggle('overdue');
-    assert.equal(chart.count.value, 7);
+    assert.equal(chart.active.value.count, 7);
     chart.preview('drafts', { pointerType: 'touch' });
-    assert.equal(chart.count.value, 7);
+    assert.equal(chart.active.value.count, 7);
     chart.preview('current', { pointerType: 'mouse' });
-    assert.equal(chart.count.value, 29);
+    assert.equal(chart.active.value.count, 29);
     chart.hovered.value = null;
-    assert.equal(chart.count.value, 7);
+    assert.equal(chart.active.value.count, 7);
     chart.toggle('overdue');
-    assert.equal(chart.count.value, 64);
+    assert.equal(chart.active.value, undefined);
+    chart.toggle('drafts');
+    assert.equal(chart.active.value.key, 'drafts');
+    chart.reset();
+    assert.equal(chart.active.value, undefined);
 });
 
 async function invoiceEditor(overrides = {}) {
@@ -2463,6 +2515,51 @@ const dashboard = {
     canRemindCustomers: false,
 };
 
+test('Hoje reserves space while sales load and gives the full row to tasks if there are no sales to show', async () => {
+    const props = {
+        ...dashboard,
+        focus: { reason: 'latest' },
+        documentOverview: {
+            from: '2026-11-01',
+            to: '2026-11-07',
+            total: 0,
+            issued: 0,
+            cleared: 0,
+            current: 0,
+            overdue: 0,
+            drafts: 0,
+        },
+    };
+    const pending = await render('pages/Dashboard', props);
+    assert.match(pending, /A carregar vendas/);
+    assert.doesNotMatch(pending, /today-wide/);
+
+    const empty = await render('pages/Dashboard', {
+        ...props,
+        recentSales: [],
+    });
+    assert.match(empty, /class="[^"]*today-wide/);
+    assert.doesNotMatch(empty, /Vendas recentes|A carregar vendas/);
+    assert.match(empty, /Ainda não há documentos de venda neste mês/);
+
+    const populated = await render('pages/Dashboard', {
+        ...props,
+        recentSales: [
+            {
+                id: 'example',
+                customer: 'Empresa exemplo',
+                date: '2026-10-30',
+                number: 'FT SEDE/1',
+                balance: 'cleared',
+                gross: 11240,
+            },
+        ],
+    });
+    assert.doesNotMatch(populated, /today-wide|A carregar vendas/);
+    assert.match(populated, /href="\/documentos\?documento=example"/);
+    assert.match(populated, /112,40 Kz/);
+});
+
 test('the dashboard shows remaining documents and a single warning as the limit approaches', async () => {
     const show = (used, limit, nearLimit, packsAvailable = true) =>
         render(
@@ -2693,7 +2790,7 @@ test('the document register preserves cents and currency beside independent coll
     )?.[0];
     assert.ok(register);
     assert.doesNotMatch(register, /overflow-[xy]?-?(?:auto|scroll)/);
-    assert.match(html, /<div class="overflow-x-auto rounded-2xl">/);
+    assert.match(html, /<div class="overflow-x-auto">/);
 });
 
 test('the POS catalogue keeps exact prices and full article names on keyboard-operable tiles', async () => {

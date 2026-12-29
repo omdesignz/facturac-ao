@@ -77,7 +77,7 @@ function tabClass(href: string): string {
     return [
         'flex flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-semibold focus-ring',
         isActive(href)
-            ? 'text-[var(--ui-ink)] [&>svg]:text-[var(--ui-gold-ink)]'
+            ? 'text-[var(--ui-ink)] [&>svg]:text-[var(--ui-ink)]'
             : 'text-[var(--ui-ink-3)]',
     ].join(' ');
 }
@@ -114,7 +114,7 @@ function tabClass(href: string): string {
             >
                 <Link
                     :href="invoiceCreate.url()"
-                    class="grid size-11 place-items-center rounded-[14px] bg-[var(--ui-ink)] text-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] focus-ring hover:opacity-90 active:scale-95 motion-safe:transition"
+                    class="grid size-11 place-items-center rounded-[10px] bg-[var(--ui-ink)] text-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] focus-ring hover:opacity-90 active:scale-95 motion-safe:transition"
                 >
                     <Plus
                         class="size-6"
@@ -148,7 +148,7 @@ function tabClass(href: string): string {
                     aria-haspopup="dialog"
                     :aria-current="otherStaffPage ? 'page' : undefined"
                     :class="{
-                        'text-[var(--ui-ink)]! [&>svg]:text-[var(--ui-gold-ink)]':
+                        'text-[var(--ui-ink)]! [&>svg]:text-[var(--ui-ink)]':
                             otherStaffPage,
                     }"
                     class="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-semibold text-[var(--ui-ink-3)] focus-ring"

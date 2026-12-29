@@ -619,14 +619,14 @@ onBeforeUnmount(() => {
         <button
             v-else
             type="button"
-            class="group flex h-9 w-full max-w-md min-w-0 items-center gap-2.5 rounded-[9px] bg-[var(--ui-head)] ps-3 pe-2 text-left text-[0.8125rem] text-[var(--ui-ink-3)] ring-1 ring-[var(--ui-hairline)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-zinc-700 max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:px-0 xl:min-w-44 dark:bg-white/[0.06] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-200"
+            class="group ms-auto flex h-9 w-full max-w-64 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-[0.8125rem] text-[var(--ui-ink-3)] focus-ring transition-colors hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:px-0 xl:min-w-44"
             aria-haspopup="dialog"
             :aria-keyshortcuts="isApplePlatform ? 'Meta+K' : 'Control+K'"
             @click="openPalette"
         >
             <Search class="size-4 shrink-0" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate max-xl:sr-only">
-                Procurar na empresa…
+                Procurar na empresa
             </span>
             <span
                 class="hidden shrink-0 items-center gap-1 xl:flex"
@@ -635,7 +635,7 @@ onBeforeUnmount(() => {
                 <kbd
                     v-for="key in shortcutKeys"
                     :key="key"
-                    class="grid h-5 min-w-5 place-items-center rounded-md bg-white px-1.5 font-sans text-xs leading-none font-medium text-zinc-500 shadow-[0_0_0_1px_rgb(23_23_22/0.08)] dark:bg-white/10 dark:text-zinc-300 dark:shadow-none"
+                    class="grid h-5 min-w-5 place-items-center rounded border border-[var(--ui-hairline)] bg-[var(--ui-head)] px-1 font-sans text-[0.6875rem] leading-none font-medium text-[var(--ui-ink-2)]"
                     >{{ key }}</kbd
                 >
             </span>

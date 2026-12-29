@@ -396,7 +396,7 @@ const summary = computed(() => {
                     <stop
                         offset="0"
                         stop-color="var(--viz-primary)"
-                        :stop-opacity="smooth ? 0.31 : 0.12"
+                        stop-opacity="0.11"
                     />
                     <stop
                         offset="1"
@@ -504,8 +504,8 @@ const summary = computed(() => {
                     :d="comparisonPath"
                     fill="none"
                     stroke="var(--viz-comparison)"
-                    :stroke-dasharray="smooth ? '5 5' : undefined"
-                    :stroke-width="smooth ? 1.8 : 1.5"
+                    :stroke-dasharray="smooth ? '3 4' : undefined"
+                    stroke-width="1.5"
                     stroke-linejoin="round"
                     stroke-linecap="round"
                 />
@@ -515,7 +515,7 @@ const summary = computed(() => {
                     :d="linePath"
                     fill="none"
                     stroke="var(--viz-primary)"
-                    :stroke-width="smooth ? 2.75 : 2"
+                    :stroke-width="smooth ? 2.25 : 2"
                     stroke-linejoin="round"
                     stroke-linecap="round"
                 />
@@ -531,7 +531,11 @@ const summary = computed(() => {
                         :cx="x(lastIndex)"
                         :cy="y(points[lastIndex].value)"
                         r="4.5"
-                        fill="var(--color-accent-400)"
+                        :fill="
+                            highlightLast
+                                ? 'var(--color-accent-400)'
+                                : 'var(--viz-primary)'
+                        "
                         stroke="var(--viz-surface)"
                         stroke-width="2"
                     />
