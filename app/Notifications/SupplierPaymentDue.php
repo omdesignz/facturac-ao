@@ -80,6 +80,6 @@ final class SupplierPaymentDue extends WorkspaceNotification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)->subject($this->title())->line($this->body())->action('Ver despesa',$this->url());
+        return (new MailMessage)->subject($this->title())->line($this->body())->action('Ver despesa', $this->url());
     }
 }

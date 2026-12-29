@@ -247,10 +247,10 @@ final readonly class BankStatementReader
             if (preg_match('/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/D', $v)) {
                 $v = str_replace('.', '', $v);
             } elseif (preg_match('/^\d{1,3}(?:,\d{3})+\.\d{1,2}$/D', $v)) {
-                $v = str_replace(',','',$v);
+                $v = str_replace(',', '', $v);
             }
             try {
-                $minor = $this->values->moneyToMinorUnits(str_replace(',','.',$v));
+                $minor = $this->values->moneyToMinorUnits(str_replace(',', '.', $v));
 
                 return $negative ? -$minor : $minor;
             } catch (DomainException) {

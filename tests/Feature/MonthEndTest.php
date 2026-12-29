@@ -156,6 +156,6 @@ test('month controls respect Luanda, enforce finance access and reject cross-com
     $this->get(route('month-end.index', ['company' => $other->public_id]))->assertForbidden();
     $this->user->workspaceMemberships()->sole()->update(['role' => WorkspaceRole::Billing]);
     $this->get(route('month-end.index'))->assertForbidden();
-    $this->get(route('month-end.download','zip'))->assertForbidden();
-    $this->assertDatabaseCount('monthly_reviews',0);
+    $this->get(route('month-end.download', 'zip'))->assertForbidden();
+    $this->assertDatabaseCount('monthly_reviews', 0);
 });

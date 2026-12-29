@@ -91,7 +91,7 @@ class CustomerPortalController extends Controller
     {
         return response($bytes, 200, [
             'Content-Type' => 'application/pdf', 'Content-Length' => (string) strlen($bytes),
-            'Content-Disposition' => 'attachment; filename="'.preg_replace('/[^a-zA-Z0-9._-]/','-',$name).'"',
+            'Content-Disposition' => 'attachment; filename="'.preg_replace('/[^a-zA-Z0-9._-]/', '-', $name).'"',
         ]);
     }
 }

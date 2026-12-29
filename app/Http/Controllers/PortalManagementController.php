@@ -106,6 +106,6 @@ class PortalManagementController extends Controller
     /** @return Builder<PortalSubmission> */
     private function entries(LegalEntity $company): Builder
     {
-        return PortalSubmission::query()->where('workspace_id',$company->workspace_id)->where('legal_entity_id',$company->id);
+        return PortalSubmission::query()->where('workspace_id', $company->workspace_id)->where('legal_entity_id', $company->id);
     }
 }

@@ -265,6 +265,6 @@ test('unreviewed bank rows block month end and reconciliation updates the accoun
     } finally {
         unlink($path);
     }
-    $this->putJson(route('bank.decide',$row->public_id),['revision' => 2, 'classification' => 'reopen'] + $this->decision)->assertRedirect();
+    $this->putJson(route('bank.decide', $row->public_id), ['revision' => 2, 'classification' => 'reopen'] + $this->decision)->assertRedirect();
     expect($summary()['stale'])->toBeTrue();
 });

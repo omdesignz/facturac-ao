@@ -204,10 +204,10 @@ final readonly class ReconcileStatement
     /** @param array<string,mixed> $data
      * @param  list<array<string,mixed>>  $rows
      */
-    private function seal(array $data,array $rows): string
+    private function seal(array $data, array $rows): string
     {
         $data['rows'] = $rows;
 
-        return hash('sha256',json_encode($data,JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
     }
 }

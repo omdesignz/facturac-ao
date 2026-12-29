@@ -155,6 +155,6 @@ test('supplier exports are tenant scoped, formula safe, and separate outstanding
     $this->postJson(route('payables.pay', $this->id), ['company' => (string) Str::ulid()] + $this->payment)->assertForbidden();
     $this->postJson(route('payables.pay', Expense::factory()->create()->public_id), $this->payment)->assertNotFound();
     $this->withSession([(string) config('impersonation.session.impersonator') => $this->owner->id]);
-    $this->get(route('payables.show',$this->id))->assertForbidden();
-    $this->get(route('payables.statement',$this->supplier->public_id))->assertForbidden();
+    $this->get(route('payables.show', $this->id))->assertForbidden();
+    $this->get(route('payables.statement', $this->supplier->public_id))->assertForbidden();
 });
