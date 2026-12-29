@@ -58,12 +58,10 @@ final readonly class InvoiceDetail
     {
         $scope = $this->scope($review);
         $signed = $this->device->complete($scope, $connection->device_signing['taxpayer_public'], $signature);
-        // AGT v2 names the signed field documentNo and uses invoiceNo in its wire example.
-        // Both refer to the same reviewed identifier in one read-only request.
         $body = $this->json->encode([
             'schemaVersion' => '2.0', 'submissionUUID' => (string) Str::uuid(),
             'submissionTimeStamp' => now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'softwareInfo' => $this->producer->software($connection), ...$scope, 'invoiceNo' => $scope['documentNo'], 'jwsSignature' => $signed,
+            'softwareInfo' => $this->producer->software($connection), ...$scope, 'jwsSignature' => $signed,
         ]);
         try {
             $response = Http::withBasicAuth($connection->basic_auth_username, $connection->basic_auth_password)

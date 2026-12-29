@@ -1267,10 +1267,11 @@ test('device approved detail uses only consultarFactura and never reserves, impo
         if ($request->url() !== DeviceProducer::BASE.'/consultarFactura') {
             return false;
         }
-        expect($request->method())->toBe('POST')->and($request['documentNo'])->toBe('FT DEMO/1')->and($request['invoiceNo'])->toBe($request['documentNo'])
+        expect($request->method())->toBe('POST')->and($request['documentNo'])->toBe('FT DEMO/1')
             ->and($request['taxRegistrationNumber'])->toBe('5000000001')
             ->and($request['jwsSignature'])->toStartWith($review['signing_input'].'.')
-            ->and($request->data())->not->toHaveKeys(['action', 'deductAllVAT', 'documents', 'taxpayer_public', 'issuer']);
+            ->and($request->data())->not->toHaveKeys(['action', 'deductAllVAT', 'documents', 'taxpayer_public', 'issuer', 'invoiceNo'])
+            ->and(array_keys($request->data()))->toEqualCanonicalizing(['documentNo', 'taxRegistrationNumber', 'schemaVersion', 'softwareInfo', 'submissionUUID', 'submissionTimeStamp', 'jwsSignature']);
 
         return true;
     });
@@ -1598,7 +1599,7 @@ test('only an authenticated AGT listing may supply an unprefixed consultation nu
     $fetch()->assertJsonValidationErrors('approval')->assertJsonMissingPath('detail');
     Http::assertSentCount(7);
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/consultarFactura')
-        && ($request['documentNo'] !== 'GFTEST/008' || $request['invoiceNo'] !== 'GFTEST/008' || $request['taxRegistrationNumber'] !== '5000000001' || ! str_starts_with($request['jwsSignature'], $review['signing_input'].'.')));
+        && ($request['documentNo'] !== 'GFTEST/008' || array_key_exists('invoiceNo', $request->data()) || $request['taxRegistrationNumber'] !== '5000000001' || ! str_starts_with($request['jwsSignature'], $review['signing_input'].'.')));
     foreach (['fiscal_documents', 'expenses', 'suppliers', 'agt_submissions', 'agt_inbox_records'] as $table) {
         $this->assertDatabaseCount($table, 0);
     }
