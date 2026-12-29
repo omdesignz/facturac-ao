@@ -7041,3 +7041,73 @@ test('the representative sees the exact AGT number when the listing separates th
     assert.equal(screen.match(/GFTEST\/008/g)?.length, 2);
     assert.doesNotMatch(screen, /private-digest/);
 });
+
+test('AGT verification opens on demand and keeps the separate signed-in consultation link free of identifiers', async () => {
+    const row = {
+        supplier: '5000000018',
+        type: 'GF',
+        number: 'GFDEMO/008',
+        listingToken: 'private-proof',
+    };
+
+    for (const entry of [
+        row,
+        { ...row, number: 'GF GFDEMO/008' },
+        undefined,
+        { ...row, supplier: '9999999999' },
+        { ...row, number: 'FT GFDEMO/008' },
+        { ...row, number: 'GF GFDEMO/008?redirect=private' },
+    ]) {
+        const allowed = entry === row || entry?.number === 'GF GFDEMO/008';
+        let instance;
+        const html = await render(
+            'components/InboxVerification',
+            { row: entry },
+            '/agt/inbox',
+            375,
+            (state) => {
+                instance = state;
+            },
+        );
+        const screen = html.split('</script>').pop().replace(/\s+/g, ' ');
+        assert.equal(screen.includes('Abrir documento na AGT'), allowed);
+        assert.match(screen, /Portal do Contribuinte/);
+        assert.match(
+            screen,
+            /href="https:\/\/quiosqueagt\.minfin\.gov\.ao\/facturacao-eletronica\/consulta"/,
+        );
+        assert.match(screen, /rel="noopener noreferrer"/);
+        assert.match(screen, /referrerpolicy="no-referrer"/);
+        assert.doesNotMatch(
+            screen,
+            /consultar-fe|private-proof|5000000018|GFDEMO|detalhes\/documento/,
+        );
+
+        if (allowed) {
+            assert.match(screen, /validade/);
+            assert.match(screen, /NIF do emitente e o número/);
+        }
+
+        const calls = [];
+        globalThis.window = { open: (...args) => calls.push(args) };
+
+        try {
+            instance.openDocument();
+        } finally {
+            delete globalThis.window;
+        }
+
+        assert.deepEqual(
+            calls,
+            allowed
+                ? [
+                      [
+                          'https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=5000000018&document=GF%20GFDEMO%2F008',
+                          '_blank',
+                          'noopener,noreferrer',
+                      ],
+                  ]
+                : [],
+        );
+    }
+});

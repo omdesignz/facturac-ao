@@ -2,7 +2,6 @@
 import { router, useHttp, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
-    ArrowUpRight,
     CheckCircle2,
     ChevronDown,
     Clock3,
@@ -795,27 +794,15 @@ defineExpose({ start });
                 >
                     <p class="text-sm/6 text-[var(--ui-ink-2)]">
                         <template v-if="detailReason === 'not_found'"
-                            >A factura aparece na lista da AGT, mas o serviço de
-                            detalhe não encontrou o número (E93). Confira as
-                            linhas no original.</template
+                            >A factura consta da lista da AGT. A consulta por
+                            número não a encontrou (E93).</template
                         >
                         <template v-else
-                            >A AGT não devolveu as linhas desta factura. Para
-                            conferir os artigos ou serviços, consulte o
-                            original.</template
+                            >A consulta por número não devolveu as linhas desta
+                            factura.</template
                         >
                     </p>
                     <slot name="periodSummary" />
-                    <a
-                        href="https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consulta"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        referrerpolicy="no-referrer"
-                        class="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
-                    >
-                        Abrir o Portal do Contribuinte
-                        <ArrowUpRight class="size-4" aria-hidden="true" />
-                    </a>
                 </div>
                 <p
                     v-else-if="error"

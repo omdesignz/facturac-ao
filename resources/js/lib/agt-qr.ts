@@ -1,5 +1,8 @@
 export type InvoiceIdentifier = { issuer: string; number: string };
 
+const kiosk =
+    'https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe';
+
 export function invoiceIdentifier(
     nif: string,
     document: string,
@@ -26,13 +29,32 @@ export function invoiceIdentifier(
     return { issuer, number };
 }
 
+/** Build the official verification address from the exact identifiers on a reviewed row. */
+export function agtVerificationUrl(
+    issuer: string,
+    number: string,
+): string | null {
+    const id = invoiceIdentifier(issuer, number);
+
+    if (!id || id.issuer !== issuer || id.number !== number) {
+        return null;
+    }
+
+    return (
+        kiosk +
+        '?emissor=' +
+        encodeURIComponent(issuer) +
+        '&document=' +
+        encodeURIComponent(number)
+    );
+}
+
 /** Treat QR data as untrusted text. Never follow, render or send the scanned URL. */
 export function readAgtQr(data: string): InvoiceIdentifier | null {
     if (
         data.length > 512 ||
-        !/^https:\/\/quiosqueagt\.minfin\.gov\.ao\/facturacao-eletronica\/consultar-fe\?[^#\\\u0000-\u001f]+$/.test(
-            data,
-        )
+        !data.startsWith(kiosk + '?') ||
+        /[#\\\u0000-\u001f]/.test(data)
     ) {
         return null;
     }

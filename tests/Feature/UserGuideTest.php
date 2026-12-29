@@ -14,7 +14,7 @@ test('the guide explains AGT lookup, missing data, status checks and client nami
         ->and($chapters['pos']['steps'][2]['body'])->toContain('Turno', 'Fechar caixa')
         ->and($chapters['clientes']['steps'][0]['body'])->toContain('Novo cliente', 'Usar o nome da AGT', 'outros países')
         ->and($chapters['documentos']['tip'])->toContain('25 documentos', 'ficheiro ZIP', 'Escolher', 'Lembrar', 'não envia mensagens')
-        ->and(collect($chapters['caixa-agt']['screenshots'])->pluck('instruction')->implode(' '))->toContain('Se a AGT não enviar as linhas', 'Voltar à lista', 'original')
+        ->and(collect($chapters['caixa-agt']['screenshots'])->pluck('instruction')->implode(' '))->toContain('Se a AGT não enviar as linhas', 'Voltar à lista', 'original', 'Abrir documento na AGT', 'verificar a validade', 'Portal do Contribuinte', 'NIF do emitente e o número da factura')
         ->and($chapters['caixa-agt']['steps'][2]['body'])->toContain('nome do fornecedor na AGT pelo NIF', 'nome, NIF ou número', 'até 10 facturas', 'Juntar ou Retirar', 'entre pesquisas', 'Rever selecção', 'Ver todas')
         ->and($chapters['caixa-agt']['tip'])->toContain('não cria despesas', '20 minutos')
         ->and($chapters['caixa-agt']['answer'])->toContain('reutiliza o fornecedor pelo NIF', 'não duplica a factura', 'despesas do mês', 'totais por moeda');
@@ -184,7 +184,7 @@ test('the public illustrated guide is available alongside the authenticated manu
         ->and(view('help.guide-pdf', ['guide' => config('user-guide'), 'logo' => public_path('brand/facturac-ao.svg')])->render())
         ->toContain(e(url($url)), 'Activar MFA', 'Guardar perfil da empresa', 'Rever pedido de série FT',
             'FT, FR, TV, GF, RG, NC e ND', 'Simular assinatura', 'Aprovar e emitir é definitivo', 'Consultar estado na AGT', 'Comparar com Excel', 'Cada página requer aprovação',
-            'A imagem fica no dispositivo', 'Consultar detalhe', 'Alterações e notas', 'Guardar nova versão', 'não aceita nem rejeita a factura',
+            'A imagem fica no dispositivo', 'Consultar detalhe', 'Alterações e notas', 'Guardar nova versão', 'não aceita nem rejeita a factura', 'Abrir documento na AGT', 'verificar a validade',
             'Em Colunas e folhas', 'No telemóvel, use as setas ou escolha Tabela.', 'Descarregar Excel');
 });
 

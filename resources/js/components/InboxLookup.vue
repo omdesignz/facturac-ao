@@ -14,6 +14,7 @@ import DeviceApproval from '@/components/DeviceApproval.vue';
 import FormField from '@/components/FormField.vue';
 import InboxSave from '@/components/InboxSave.vue';
 import InboxScanner from '@/components/InboxScanner.vue';
+import InboxVerification from '@/components/InboxVerification.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { correctionReasons } from '@/lib/agt-inbox';
 import type { DocumentRow, DetailResult, HistoryState } from '@/lib/agt-inbox';
@@ -335,6 +336,7 @@ defineExpose({ open, clear, reset });
                             </div>
                         </dl>
                     </div>
+                    <InboxVerification :row="listing" />
                 </template>
             </DeviceApproval>
         </template>
@@ -518,12 +520,13 @@ defineExpose({ open, clear, reset });
                         >{{ display(line.net) }}</span
                     >
                 </div>
-                <p
-                    v-if="!row.lines?.length"
-                    class="py-4 text-[0.84375rem] text-[var(--ui-ink-2)]"
-                >
-                    A AGT não devolveu linhas para este documento.
-                </p>
+                <div v-if="!row.lines?.length" class="space-y-3 py-4">
+                    <p class="text-[0.84375rem] text-[var(--ui-ink-2)]">
+                        A consulta por número não devolveu as linhas deste
+                        documento.
+                    </p>
+                    <InboxVerification :row="row" />
+                </div>
                 <dl
                     class="ms-auto max-w-xs space-y-2 py-4 text-sm tabular-nums"
                 >

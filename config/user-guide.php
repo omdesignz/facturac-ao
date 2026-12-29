@@ -1,7 +1,7 @@
 <?php
 
 // Refresh the cached PDF and illustrations without resetting readers’ progress.
-$assetRevision = '20261229-5';
+$assetRevision = '20261229-6';
 
 return [
     'asset_revision' => $assetRevision,
@@ -1078,8 +1078,8 @@ return [
                     'mobile' => ['src' => '/brand/guide-phone-inbox-detail.png', 'width' => 1101, 'height' => 2820],
                     'title' => 'Conferir os artigos e os impostos',
                     'alt' => 'Factura de manutenção e assistência técnica com duas linhas e total de 153 900 Kz. Válida na AGT e por confirmar pelo adquirente.',
-                    'caption' => 'Confira emitente, adquirente, linhas e impostos quando disponíveis. Válida na AGT e Por confirmar podem aparecer juntas. A segunda indicação refere-se ao adquirente.',
-                    'instruction' => 'Se a AGT não enviar as linhas, confira os totais em Por período e os artigos no original. Voltar à lista conserva a pesquisa. A consulta não aceita nem rejeita a factura.',
+                    'caption' => 'Válida na AGT indica a validação fiscal. Por confirmar refere-se ao adquirente. A consulta não aceita nem rejeita a factura.',
+                    'instruction' => 'Se a AGT não enviar as linhas, use Abrir documento na AGT para verificar a validade. O endereço inclui o NIF do emitente e o número da factura. Para ver os artigos, abra a factura no Portal do Contribuinte com a conta da empresa ou consulte o original. Voltar à lista conserva a pesquisa.',
                 ],
                 [
                     'src' => '/brand/guide-inbox-history.png',
