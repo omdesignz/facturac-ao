@@ -573,7 +573,7 @@ const chartPoints = computed(() =>
                     v-if="!showSetup"
                     :class="[
                         card,
-                        'grid min-w-0 flex-[999_1_33.75rem] place-items-center px-6 py-12 text-center max-sm:flex-none',
+                        'grid min-w-0 flex-[999_1_33.75rem] place-items-center px-6 py-12 text-center',
                     ]"
                 >
                     <div class="max-w-md">

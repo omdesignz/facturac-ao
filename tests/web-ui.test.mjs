@@ -2948,6 +2948,23 @@ test('the dashboard links to the PDF once throughout setup and retires it when r
     assert.match(established, /Guia ilustrado/);
 });
 
+test('the first invoice panel can shrink on phones and wrap both actions', async () => {
+    const html = await render('pages/Dashboard', dashboard);
+    const heading = html.indexOf('Ainda não emitiu nenhum documento');
+    assert.notEqual(heading, -1);
+
+    const panel = html.slice(
+        html.lastIndexOf('<section', heading),
+        html.indexOf('</section>', heading),
+    );
+    const openingTag = panel.slice(0, panel.indexOf('>'));
+    assert.match(openingTag, /min-w-0/);
+    assert.doesNotMatch(openingTag, /flex-none|shrink-0/);
+    assert.match(panel, /flex-wrap/);
+    assert.match(panel, /href="\/documents\/invoices\/create"/);
+    assert.match(panel, /href="\/imports"/);
+});
+
 test('the first-use dashboard gives a viewer no write actions', async () => {
     const html = await render('pages/Dashboard', {
         ...dashboard,
