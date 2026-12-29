@@ -74,14 +74,14 @@
         .chapter-title { font-size: 27pt; line-height: 1.08; letter-spacing: -0.6pt; color: #171716; }
         .summary { font-size: 12pt; line-height: 1.5; color: #6f6f69; }
         .open-in-app { font-family: hankengroteskmedium; font-weight: bold; font-size: 8.5pt; color: #171716; background-color: #f7f7f5; border: 0.2mm solid #e6e5df; border-radius: 3mm; padding: 1.6mm 3.4mm; }
-        .step-cell { padding-bottom: 4.5mm; }
+        .step-cell { padding-bottom: 3.5mm; }
         .step-number { width: 15mm; font-size: 24pt; line-height: 1; letter-spacing: -1pt; color: #f39c0b; }
         .step-title { font-family: hankengroteskmedium; font-weight: bold; font-size: 12.5pt; color: #171716; }
         .step-body { font-size: 10.5pt; line-height: 1.47; color: #3a3a37; }
         .note { background-color: #fffaeb; border-left: 0.8mm solid #f9b233; padding: 4.5mm 5.5mm; border-radius: 1.5mm; }
         .note p { font-size: 10.5pt; line-height: 1.6; color: #2b2b28; }
-        .panel { background-color: #f7f7f5; padding: 5mm 5.5mm; border-radius: 3mm; }
-        .check-row td { padding: 1.6mm 0; vertical-align: middle; font-size: 10.5pt; }
+        .panel { background-color: #f7f7f5; padding: 4mm 5.5mm; border-radius: 3mm; }
+        .check-row td { padding: 1.25mm 0; vertical-align: middle; font-size: 10.5pt; }
         .check-box { width: 7mm; }
         .box { width: 3.4mm; height: 3.4mm; border: 0.3mm solid #9a9a93; border-radius: 0.8mm; background-color: #ffffff; }
         .question { font-family: hankengroteskmedium; font-weight: bold; font-size: 10.5pt; color: #171716; }
@@ -258,9 +258,9 @@
             <h1 class="chapter-title">{{ $chapter['title'] }}</h1>
             <div style="height:3.5mm;"></div>
             <p class="summary">{{ $chapter['summary'] }}</p>
-            <div style="height:6mm;"></div>
+            <div style="height:4mm;"></div>
             <div style="height:0.6mm;background-color:#171716;width:16mm;"></div>
-            <div style="height:7mm;"></div>
+            <div style="height:5mm;"></div>
 
             <table width="100%">
                 @foreach ($chapter['steps'] as $step)
@@ -292,7 +292,7 @@
                 </table>
             </div>
             <div style="height:5mm;"></div>
-            <div style="border-top:0.2mm solid #e6e5df;border-bottom:0.2mm solid #e6e5df;padding:4.5mm 0;">
+            <div style="border-top:0.2mm solid #e6e5df;border-bottom:0.2mm solid #e6e5df;padding:3.5mm 0;">
                 <p class="eyebrow">Pergunta frequente</p>
                 <div style="height:2mm;"></div>
                 <p class="question">{{ $chapter['question'] }}</p>
@@ -300,7 +300,7 @@
             </div>
 
             @if ($chapter['related'] !== [])
-                <div style="height:6mm;"></div>
+                <div style="height:3.5mm;"></div>
                 <table class="related"><tr>
                     <td style="vertical-align:middle;padding-right:3mm;"><p class="eyebrow">Continue a aprender</p></td>
                     <td style="vertical-align:middle;font-size:8.5pt;">
@@ -347,23 +347,30 @@
         @endforeach
 
         @foreach ($chapter['screenshots'] ?? [] as $screenshot)
-            <pagebreak />
-            <bookmark content="{{ $chapter['title'] }}: exemplo visual" level="2" />
+            @php($continued = $screenshot['print_with_previous'] ?? false)
+            @php($paired = $continued || ($chapter['screenshots'][$loop->index + 1]['print_with_previous'] ?? false))
+            @php($maxHeight = $paired ? 78 : 164)
+            @php($printWidth = min(170, floor($maxHeight * $screenshot['width'] / $screenshot['height'])))
+            @unless ($continued)
+                <pagebreak />
+                <div class="page">
+                    <p class="eyebrow"><a href="#{{ $chapter['id'] }}">{{ $numberOf($chapter) }} &nbsp;·&nbsp; {{ $chapter['title'] }}</a> &nbsp; / &nbsp; Dados de demonstração</p>
+                </div>
+            @endunless
+            <bookmark content="{{ $screenshot['title'] }}" level="2" />
             <div class="page">
-                <p class="eyebrow">Exemplo visual &nbsp;·&nbsp; dados de demonstração</p>
-                <div style="height:3mm;"></div>
-                <h2 class="chapter-title" style="font-size:22pt;">{{ $screenshot['title'] }}</h2>
-                <div style="height:2.5mm;"></div>
+                <div style="height:{{ $continued ? 7 : 3 }}mm;"></div>
+                <h2 class="chapter-title" style="font-size:{{ $paired ? 17 : 22 }}pt;">{{ $screenshot['title'] }}</h2>
+                <div style="height:2mm;"></div>
                 <p class="summary" style="font-size:10.5pt;">{{ $screenshot['caption'] }}</p>
-                <div style="height:6mm;"></div>
-                @php([$shotWidth, $shotHeight] = getimagesize(public_path(ltrim($screenshot['src'], '/'))) ?: [1, 1])
-                {{-- A tall screen is set narrower, so the whole of it stays on its page. --}}
-                @php($printWidth = min(182, round(150 * $shotWidth / max($shotHeight, 1))))
-                <div style="padding:6mm 0;background-color:#f7f7f5;border-radius:3mm;text-align:center;">
+                <div style="height:{{ $paired ? 3 : 6 }}mm;"></div>
+                <div style="border:0.25mm solid #e4e6e9;border-radius:3mm;text-align:center;line-height:1;">
                     <img src="{{ public_path(ltrim($screenshot['src'], '/')) }}" style="width:{{ $printWidth }}mm;" alt="{{ $screenshot['alt'] }}">
                 </div>
-                <div style="height:5mm;"></div>
-                <div class="note"><p>{{ $screenshot['instruction'] }}</p></div>
+                <div style="height:{{ $paired ? 3 : 5 }}mm;"></div>
+                <div class="note" style="padding:{{ $paired ? '2mm 3.5mm' : '4mm 5mm' }};">
+                    <p style="line-height:1.4;">{{ $screenshot['instruction'] }}</p>
+                </div>
             </div>
         @endforeach
     @endforeach

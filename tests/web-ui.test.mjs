@@ -5425,6 +5425,68 @@ test('theme previews keep their accessible names and light is selected by defaul
     assert.match(html, /Sistema/);
 });
 
+test('the plan guide reserves the right image proportions on phones and desktop', async () => {
+    const chapter = {
+        id: 'planos',
+        title: 'Escolher e activar um plano',
+        category: 'Primeiros passos',
+        url: '/settings/billing',
+        summary: 'Confirme o total antes de activar.',
+        minutes: 4,
+        steps: [],
+        checklist: [],
+        tip: '',
+        question: '',
+        answer: '',
+        related: [],
+        screenshots: [
+            {
+                src: '/brand/guide-activation.png',
+                width: 1624,
+                height: 760,
+                mobile: {
+                    src: '/brand/guide-phone-activation.png',
+                    width: 1070,
+                    height: 1180,
+                },
+                title: 'Confirmar a activação',
+                caption: 'Confira a duração.',
+                alt: 'Total de 0 Kz',
+                instruction: 'Confirme a oferta.',
+            },
+        ],
+    };
+    const html = await render(
+        'pages/Help/Guide',
+        {
+            guide: {
+                edition: '1',
+                asset_revision: '2',
+                quick_start: '/primeiros.pdf',
+                updated_at: '2026',
+                title: 'Guia de utilização',
+                subtitle: 'Guia',
+                chapters: [chapter],
+                categories: { 'Primeiros passos': 'Configurar a empresa' },
+                popular: [],
+            },
+            selectedChapter: chapter.id,
+            progressKey: 'guide-test',
+        },
+        '/ajuda/guia?chapter=planos',
+    );
+    assert.match(html, /href="\/settings\/billing"/);
+    assert.match(html, /href="\/brand\/guide-activation\.png\?v=2"/);
+    assert.match(
+        html,
+        /<source media="\(max-width: 40rem\)" srcset="\/brand\/guide-phone-activation\.png\?v=2" width="1070" height="1180"/,
+    );
+    assert.match(
+        html,
+        /<img src="\/brand\/guide-activation\.png\?v=2" width="1624" height="760" alt="Total de 0 Kz"/,
+    );
+});
+
 test('purchase guidance only offers links available to that member', async () => {
     const chapter = {
         id: 'caixa-agt',

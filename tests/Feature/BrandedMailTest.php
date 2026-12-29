@@ -61,14 +61,15 @@ test('welcome is queued after commit and replies reach the monitored inbox', fun
     expect($email->getReplyTo()[0]->getAddress())->toBe('geral@vapsolucoes.ao')
         ->and($email->getSubject())->toBe('Boas-vindas ao facturac.ao')
         ->and($email->getHtmlBody())->toContain(route('onboarding'), route('settings.security'), route('agt.connection.show'), 'href="'.url(config('user-guide.quick_start')).'"')
-        ->and($email->getTextBody())->toContain(url(config('user-guide.quick_start')))
+        ->and($email->getTextBody())->toContain(url(config('user-guide.quick_start')), route('help.guide.index', ['chapter' => 'planos']))
+        ->and($email->getHtmlBody())->toContain('Conta e segurança', 'Activar MFA', 'Ver planos e códigos', route('help.guide.index', ['chapter' => 'planos']))
         ->and($email->getHtmlBody())->toContain('cinco etapas', 'Dados fiscais da empresa', 'Estabelecimento', 'Autenticação em dois passos', 'Chave do representante', 'Série de facturas')
         ->and(preg_match_all('/<li\b/i', $email->getHtmlBody()))->toBe(5);
 
     $pdf = collect($email->getAttachments())->sole();
     expect($pdf->getFilename())->toBe('facturac-primeiros-passos.pdf')
         ->and($pdf->getMediaType().'/'.$pdf->getMediaSubtype())->toBe('application/pdf')
-        ->and(hash('sha256', $pdf->getBody()))->toBe(hash_file('sha256', public_path(ltrim(config('user-guide.quick_start'), '/'))));
+        ->and(hash('sha256', $pdf->getBody()))->toBe(hash_file('sha256', public_path('guia-primeiros-passos.pdf')));
 });
 
 test('welcome keeps its online link if the worker has no local guide', function () {

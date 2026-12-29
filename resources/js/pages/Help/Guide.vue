@@ -34,6 +34,7 @@ import { index as guideIndex, pdf as guidePdf } from '@/routes/help/guide';
 const props = defineProps<{
     guide: {
         edition: string;
+        asset_revision: string;
         quick_start: string;
         updated_at: string;
         title: string;
@@ -179,6 +180,10 @@ const saved = computed(
 
 function chapterNumber(chapter: GuideChapter): string {
     return String(props.guide.chapters.indexOf(chapter) + 1).padStart(2, '0');
+}
+
+function illustrationUrl(src: string): string {
+    return `${src}?v=${props.guide.asset_revision}`;
 }
 
 function isRead(chapter: GuideChapter): boolean {
@@ -1144,17 +1149,32 @@ function openChapter(id: string | null): void {
                             {{ screenshot.caption }}
                         </p>
                         <a
-                            :href="screenshot.src"
+                            :href="illustrationUrl(screenshot.src)"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="mt-5 block overflow-hidden rounded-2xl ring-1 ring-zinc-900/10 focus-ring dark:ring-white/10"
+                            class="mt-5 block overflow-hidden rounded-xl bg-white ring-1 ring-zinc-900/10 focus-ring dark:ring-white/10"
                             :aria-label="`Ampliar: ${screenshot.title}`"
-                            ><img
-                                :src="screenshot.src"
-                                :alt="screenshot.alt"
-                                loading="lazy"
-                                class="h-auto w-full"
-                        /></a>
+                        >
+                            <picture>
+                                <source
+                                    v-if="screenshot.mobile"
+                                    media="(max-width: 40rem)"
+                                    :srcset="
+                                        illustrationUrl(screenshot.mobile.src)
+                                    "
+                                    :width="screenshot.mobile.width"
+                                    :height="screenshot.mobile.height"
+                                />
+                                <img
+                                    :src="illustrationUrl(screenshot.src)"
+                                    :width="screenshot.width"
+                                    :height="screenshot.height"
+                                    :alt="screenshot.alt"
+                                    loading="lazy"
+                                    class="block h-auto w-full"
+                                />
+                            </picture>
+                        </a>
                         <figcaption class="mt-3">
                             <span
                                 class="text-[0.8125rem] text-[var(--ui-ink-3)]"

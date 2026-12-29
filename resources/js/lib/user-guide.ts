@@ -22,6 +22,9 @@ export interface GuideChapter {
     source?: { label: string; url: string };
     screenshots?: {
         src: string;
+        width: number;
+        height: number;
+        mobile?: { src: string; width: number; height: number };
         title: string;
         alt: string;
         caption: string;
@@ -40,7 +43,8 @@ export function normaliseGuideText(value: string): string {
         .normalize('NFD')
         .replace(/\p{Diacritic}/gu, '')
         .toLocaleLowerCase('pt')
-        .replace(/factur/g, 'fatur');
+        .replace(/factur/g, 'fatur')
+        .replace(/\bactiv/g, 'ativ');
 }
 
 export function matchesGuideSearch(
@@ -124,6 +128,7 @@ export function readGuideProgress(
 export function chapterForScreen(component: string): string | undefined {
     const chapters: Record<string, string> = {
         Onboarding: 'empresa',
+        'Billing/Show': 'planos',
         'Establishments/Index': 'empresa',
         'Agt/Connection/Show': 'agt',
         'Agt/TaxpayerKeys': 'empreendedor-agt',

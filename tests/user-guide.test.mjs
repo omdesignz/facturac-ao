@@ -31,6 +31,22 @@ test('search ignores accents and case and searches workflow instructions, not on
     assert.equal(matchesGuideSearch(chapters[0], 'inventario'), false);
 });
 
+test('plan searches accept both spellings of activar and activação', () => {
+    const plan = {
+        ...chapters[0],
+        title: 'Escolher e activar um plano',
+        summary: 'Confirme a activação depois de aplicar o código.',
+    };
+    for (const term of [
+        'ativar plano',
+        'ACTIVAR',
+        'ativacao',
+        'activação código',
+    ]) {
+        assert.equal(matchesGuideSearch(plan, term), true);
+    }
+});
+
 test('reading state restores only recognised chapters and checklist items', () => {
     assert.deepEqual(
         readGuideProgress(
@@ -102,6 +118,7 @@ test('the guide button opens the relevant chapter or the full guide on a general
     }
 
     assert.equal(chapterForScreen('Invoices/Create'), 'documentos');
+    assert.equal(chapterForScreen('Billing/Show'), 'planos');
     assert.equal(chapterForScreen('Dashboard'), undefined);
     assert.equal(chapterForScreen('Support/Index'), undefined);
 });
