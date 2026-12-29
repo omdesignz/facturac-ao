@@ -798,7 +798,7 @@ return [
             'steps' => [
                 ['title' => 'Escolha o período', 'body' => 'O proprietário ou administrador com MFA e ligação de produção abre Caixa AGT. Seleccione até 31 dias e escolha Consultar facturas. Confira o NIF, as datas e as listas antes de aprovar no dispositivo. Cada página requer aprovação.'],
                 ['title' => 'Confira as emitidas', 'body' => 'A Facturac compara o número, o tipo, a data, a moeda, os valores e o estado do documento. Consulte todas as páginas. Se aparecer Dados parciais, confira o original no Portal do Contribuinte. Só na AGT pode indicar uma venda de outro programa. Abra Detalhes e consulte o Monitor AGT antes de repetir qualquer operação.'],
-                ['title' => 'Confira as recebidas', 'body' => 'Em Comparar com as minhas compras, cole colunas do Excel sem cabeçalho. Use o NIF do fornecedor, número, data, total e moeda. Exemplo fictício para Dezembro de 2026 — 5000000000;FT EXEMPLO/1;2026-12-01;11400,00;AOA. Escolha Comparar compras.'],
+                ['title' => 'Confira as recebidas', 'body' => 'Em Comparar com as minhas compras, cole colunas do Excel sem cabeçalho. Use o NIF do fornecedor, número, data, total e moeda. Exemplo fictício para Dezembro de 2026 — 5000000000;FT EXEMPLO/1;2026-12-01;11400,00;AOA. Escolha Comparar compras. Se vir Possível correspondência, abra Detalhes e verifique o NIF da compra no Portal do Contribuinte. A sugestão não conta como conferida.'],
             ],
             'checklist' => ['Confirmei o NIF e as datas.', 'Consultei todas as páginas e revi os duplicados.', 'Comparei as compras do mesmo período.'],
             'tip' => 'Os dados colados ficam no navegador. Limpar dados, mudar o período ou sair da página apaga a comparação.',

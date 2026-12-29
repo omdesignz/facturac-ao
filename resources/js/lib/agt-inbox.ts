@@ -74,11 +74,20 @@ export function mergeListing(
 function identity(row: DocumentRow) {
     return row.supplier + '|' + row.number;
 }
-function group(rows: DocumentRow[]) {
+function receiptKey(row: DocumentRow) {
+    return JSON.stringify([
+        row.number,
+        row.type,
+        row.date,
+        row.gross,
+        row.currency,
+    ]);
+}
+function group(rows: DocumentRow[], keyOf = identity) {
     const groups = new Map<string, DocumentRow[]>();
 
     for (const row of rows) {
-        const id = identity(row);
+        const id = keyOf(row);
         const matches = groups.get(id) ?? [];
         matches.push(row);
         groups.set(id, matches);
@@ -93,6 +102,9 @@ export function compare(
 ) {
     const fromAgt = group(list.rows);
     const fromBooks = group(local ?? []);
+    const needsReview =
+        direction === 'RECEBIDAS' && list.rows.some((row) => !row.supplier);
+    const candidates = group(needsReview ? (local ?? []) : [], receiptKey);
     const complete =
         !list.more &&
         !list.error &&
@@ -143,9 +155,25 @@ export function compare(
             }
 
             let label = 'Confere';
+            const possible =
+                needsReview &&
+                external.length === 1 &&
+                agt?.summary &&
+                !agt.supplier &&
+                agt.gross != null
+                    ? candidates.get(receiptKey(agt))
+                    : undefined;
+            const candidate =
+                possible?.length === 1 &&
+                !fromAgt.has(identity(possible[0])) &&
+                fromBooks.get(identity(possible[0]))?.length === 1
+                    ? possible[0]
+                    : undefined;
 
             if (external.some((record) => record.summary)) {
-                label = 'Dados parciais';
+                label = candidate
+                    ? 'Possível correspondência'
+                    : 'Dados parciais';
             } else if (external.length > 1 || internal.length > 1) {
                 label = 'Duplicado';
             } else if (local === null) {
@@ -168,6 +196,7 @@ export function compare(
                 agt,
                 label,
                 differences,
+                candidate,
                 external,
                 internal,
             };

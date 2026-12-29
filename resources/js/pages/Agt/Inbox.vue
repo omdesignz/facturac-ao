@@ -334,9 +334,15 @@ onBeforeUnmount(() => {
                         class="text-sm"
                     >
                         A AGT devolveu dados parciais. O traço indica um campo
-                        em falta. Confira estes documentos no Portal do
-                        Contribuinte. Sem o NIF do fornecedor, a lista não
-                        permite identificar compras em falta.
+                        em falta. Confira estes documentos no
+                        <a
+                            class="font-semibold underline"
+                            href="https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consulta"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >Portal do Contribuinte</a
+                        >. Sem o NIF do fornecedor, a lista não permite
+                        identificar compras em falta.
                     </p>
                     <p v-if="issued && !book" role="alert">
                         Há mais de 5 000 documentos locais. Reduza o período
@@ -449,6 +455,9 @@ onBeforeUnmount(() => {
                                 </option>
                                 <option>Duplicado</option>
                                 <option>Dados parciais</option>
+                                <option v-if="!issued">
+                                    Possível correspondência
+                                </option>
                                 <option value="pending">
                                     Por confirmar pelo comprador
                                 </option>
@@ -563,6 +572,13 @@ onBeforeUnmount(() => {
                                         {{ money(row.tax, row.currency) }}
                                         · </template
                                     >Total {{ money(row.gross, row.currency) }}
+                                </p>
+                                <p v-if="item.candidate">
+                                    O número, o tipo, a data, o total e a moeda
+                                    coincidem com uma compra. Confira o NIF
+                                    {{ item.candidate.supplier }} da sua lista
+                                    com o emitente no Portal do Contribuinte.
+                                    Esta sugestão não conta como conferida.
                                 </p>
                                 <p v-if="item.agt?.references?.length">
                                     Notas associadas ·

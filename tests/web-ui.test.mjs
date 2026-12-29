@@ -1260,6 +1260,48 @@ test('both inbox directions reconcile integer amounts, distinct suppliers, missi
         )[0].label,
         'Dados parciais',
     );
+    const unknown = { ...summary, gross: a.gross };
+    const receipt = { ...partial, rows: [unknown] };
+    const suggestion = compare(receipt, records, 'RECEBIDAS')[0];
+    assert.equal(suggestion.label, 'Possível correspondência');
+    assert.equal(suggestion.candidate.supplier, a.supplier);
+    assert.equal(suggestion.row.supplier, '');
+    assert.equal(suggestion.book, undefined);
+
+    for (const entries of [
+        [a, b],
+        [a, a],
+        [a, { ...a, gross: a.gross + 1 }],
+        [records[1]],
+        [{ ...a, date: '2026-12-02' }],
+        [{ ...a, currency: 'EUR' }],
+        [{ ...a, type: 'FR' }],
+        [{ ...a, number: 'FT EXEM/2' }],
+        null,
+    ]) {
+        assert.equal(
+            compare(receipt, entries, 'RECEBIDAS')[0].label,
+            'Dados parciais',
+        );
+    }
+
+    assert.equal(compare(receipt, records, 'EMITIDAS')[0].candidate, undefined);
+    assert.equal(
+        compare(
+            { ...receipt, rows: [unknown, unknown], total: 2 },
+            records,
+            'RECEBIDAS',
+        )[0].candidate,
+        undefined,
+    );
+    assert.equal(
+        compare(
+            { ...receipt, rows: [unknown, a], total: 2 },
+            records,
+            'RECEBIDAS',
+        ).find((r) => !r.row.supplier).candidate,
+        undefined,
+    );
     assert.equal(compare(list, [a, a], 'EMITIDAS')[0].label, 'Duplicado');
     assert.equal(compare(list, [], 'EMITIDAS')[0].label, 'Só na AGT');
     assert.deepEqual(
