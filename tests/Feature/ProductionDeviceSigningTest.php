@@ -993,3 +993,24 @@ test('inbox accepts explicit zero counts and rejects ambiguous success bodies wi
         }
     }
 });
+
+test('inbox reads wrapped list results and distinguishes upstream faults from explicit zeroes', function (): void {
+    $item = inboxEntry('5000000002');
+    $sequence = Http::sequence()->push(['listarFacturasResponse' => ['return' => ['documentListResult' => ['documentResultCount' => '0']]]])
+        ->push(['DocumentListResult' => ['DocumentResultCount' => 1, 'DocumentResultList' => [$item]]])
+        ->push(['fault' => ['code' => 'E08', 'message' => 'private-body']])
+        ->push(['data' => ['errorList' => [['errorCode' => 'E39']], 'documentResultCount' => 0]])
+        ->push(['result' => ['documentResultCount' => 0, 'documentResultList' => [$item]]])
+        ->push(['response' => ['unexpected-secret-field' => 'private-body']]);
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-12-01', 'end' => '2026-12-28', 'page' => 0];
+    foreach ([0, 1, 'E08', 'E39', 'L05', 'L04'] as $expected) {
+        $answer = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()->assertDontSee('private-body')->assertDontSee('unexpected-secret-field');
+        if (is_int($expected)) {
+            $answer->assertJsonPath('inbox.lists.RECEBIDAS.total', $expected);
+        } else {
+            expect($answer->json('inbox.lists.RECEBIDAS.error'))->toContain($expected);
+        }
+    }
+});

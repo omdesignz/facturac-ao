@@ -120,11 +120,11 @@ final readonly class InvoiceInbox
             return ['error' => 'A AGT não devolveu uma lista JSON válida (L01).'];
         }
         $payload = $response->json();
-        $list = $payload['documentListResult'] ?? $payload;
-        if (! is_array($list)) {
-            return ['error' => 'Formato de lista inesperado (L02).'];
-        }
-        foreach ([$payload, $list] as $entry) {
+        $list = $payload;
+        $count = null;
+        $rows = null;
+        for ($level = 0; $level < 6; $level++) {
+            $entry = $list;
             if (! in_array($entry['resultCode'] ?? 0, [0, 1, '0', '1'], true)
                 || isset($entry['errorCode']) || ! in_array($entry['errorList'] ?? [], [[], ['']], true) || ! empty($entry['errorEntry'])
                 || ! empty($entry['requestErrorList']) || ! empty($entry['errors'])) {
@@ -135,22 +135,52 @@ final readonly class InvoiceInbox
                 || ($entry['queryStartDate'] ?? $review['start']) !== $review['start'] || ($entry['queryEndDate'] ?? $review['end']) !== $review['end']) {
                 return ['error' => 'A empresa, o período, o tipo ou a página não correspondem à consulta (L03).'];
             }
+            if (! empty($entry['fault']) || ! empty($entry['Fault']) || ! empty($entry['error']) || ! empty($entry['Error']) || ($entry['success'] ?? true) === false) {
+                return ['error' => 'O serviço de listagem da AGT sinalizou um erro.'.$this->errorCode($entry).' (L08 · '.$this->shape($entry).').'];
+            }
+            foreach ($entry as $key => $field) {
+                if (! is_string($key)) {
+                    continue;
+                }
+                $name = strtolower(str_replace('_', '', $key));
+                if (in_array($name, ['documentresultcount', 'documentsresultcount', 'documentcount', 'totaldocuments', 'totalrecords', 'totalelements', 'totalfacturas', 'invoiceresultcount'], true)) {
+                    if ((! is_int($field) && ! is_string($field)) || ! preg_match('/^\d{1,8}$/D', (string) $field) || ($count !== null && $count !== (int) $field)) {
+                        return ['error' => 'A contagem devolvida pela AGT não é válida (L04 · '.$this->shape($payload).').'];
+                    }
+                    $count = (int) $field;
+                }
+            }
+            $child = null;
+            foreach ($entry as $key => $field) {
+                if (! is_string($key) || ! is_array($field)) {
+                    continue;
+                }
+                $name = strtolower(str_replace('_', '', $key));
+                if (array_is_list($field) && in_array($name, ['documentresultlist', 'documentlistresult', 'documentsresultlist', 'documentlist', 'documents', 'invoiceresultlist', 'content', 'facturas', 'listafacturas'], true)) {
+                    if ($rows !== null) {
+                        return ['error' => 'A AGT devolveu listas ambíguas (L05).'];
+                    }
+                    $rows = $field;
+                } elseif (! array_is_list($field) && in_array($name, ['documentlistresult', 'documentresultlist', 'listarfacturasresponse', 'listarfacturas', 'listarfacturasresult', 'response', 'result', 'return', 'data', 'output', 'documentlist', 'invoicelistresult', 'documentresult', 'resultado', 'payload'], true)) {
+                    if ($child !== null) {
+                        return ['error' => 'A AGT devolveu mais de uma resposta (L02).'];
+                    }
+                    $child = $field;
+                }
+            }
+            if ($child === null) {
+                break;
+            }
+            $list = $child;
         }
-        $count = $list['documentResultCount'] ?? $payload['documentResultCount'] ?? null;
-        $rows = $list['documentResultList'] ?? null;
-        if (isset($payload['documentListResult']) && array_is_list($list)) {
-            $rows = $list;
+        if ($count === null) {
+            return ['error' => 'A AGT não indicou uma contagem válida (L04 · '.$this->shape($payload).').'];
         }
-        if ((! is_int($count) && ! is_string($count)) || ! preg_match('/^\d{1,8}$/D', (string) $count)
-            || ! in_array($payload['documentResultCount'] ?? $count, [$count, (string) $count, (int) $count], true)) {
-            return ['error' => 'A AGT não indicou uma contagem válida (L04 · '.$this->shape($list).').'];
-        }
-        $count = (int) $count;
-        if ($count === 0 && $rows === null && empty($payload['documentResultList']) && empty($list['documents']) && empty($list['content'])) {
+        if ($count === 0 && $rows === null && empty($list['documentResultList'])) {
             $rows = [];
         }
-        if (! is_array($rows) || ! array_is_list($rows) || count($rows) > self::SIZE || count($rows) > $count || ($count > 0 && $rows === [])) {
-            return ['error' => 'Lista incompleta para a contagem indicada (L05 · '.$this->shape($list).').'];
+        if (! is_array($rows) || count($rows) > self::SIZE || count($rows) > $count || ($count > 0 && $rows === [])) {
+            return ['error' => 'Lista incompleta para a contagem indicada (L05 · '.$this->shape($payload).').'];
         }
         $result = [];
         foreach ($rows as $item) {
@@ -169,29 +199,35 @@ final readonly class InvoiceInbox
         return ['rows' => $result, 'total' => $count, 'more' => ($review['page'] * self::SIZE + count($rows)) < $count];
     }
 
-    /** Fixed protocol labels only. No raw fields, customer identifiers or document values. */
-    private function shape(mixed $value): string
+    /** Show protocol structure only. Never copy values, free text, identifiers or raw error descriptions. */
+    private function shape(mixed $value, int $depth = 0): string
     {
         if (! is_array($value)) {
-            return 'valor';
+            return get_debug_type($value);
         }
         if (array_is_list($value)) {
-            return 'lista';
+            return $value === [] ? '[]' : '['.($depth < 3 ? $this->shape($value[0], $depth + 1) : '…').']';
         }
-        $labels = ['documentResultCount' => 'total', 'documentResultList' => 'registos', 'documentListResult' => 'lista', 'documentInfo' => 'dados', 'documentNo' => 'número',
-            'supplierTaxRegistrationNumber' => 'emitente', 'documentType' => 'tipo', 'documentDate' => 'data', 'documentTotals' => 'valores', 'customerAcceptance' => 'comprador',
-            'documentStatus' => 'estado', 'totalElements' => 'elementos', 'content' => 'conteúdo', 'documents' => 'documentos', 'page' => 'página', 'size' => 'tamanho', 'resultCode' => 'resultado',
-            'errorList' => 'erros', 'documentCount' => 'quantidade', 'documentList' => 'documentList', 'totalPages' => 'páginas', 'totalRecords' => 'totalRecords',
-            'documentResult' => 'documentResult', 'data' => 'data', 'result' => 'result', 'invoiceList' => 'invoiceList', 'numberOfEntries' => 'entradas', 'message' => 'mensagem'];
+        $parts = [];
+        foreach (array_slice($value, 0, 18, true) as $key => $item) {
+            $label = is_string($key) && preg_match('/^[a-zA-Z_]{1,48}$/D', $key)
+                && preg_match('/doc|result|fact|total|list|detail|request|error|erro|code|codig|page|size|pagin|supplier|tax|invoice|status|estado|regist|mensag|message|warning|response|respost|return|data|content|fault|success|count|number|record|quantity|quant|object|body|output|item|entry|accept|refer|payment|gross|net|description|descri|^id$|^type$|^value$|^info$|^detail$|^payload$/i', $key) ? $key : '?';
+            $parts[] = $label.':'.($depth < 3 ? $this->shape($item, $depth + 1) : get_debug_type($item));
+        }
 
-        return implode(', ', array_intersect_key($labels, $value)) ?: 'outro formato';
+        return substr(implode(', ', $parts), 0, 440);
     }
 
     private function errorCode(mixed $payload): string
     {
-        $code = data_get($payload, 'errorList.0.errorCode') ?? data_get($payload, 'errorCode');
+        foreach (['errorList.0.errorCode', 'errorList.errorCode', 'errorCode', 'error.code', 'fault.code', 'code', 'requestErrorList.0.errorCode'] as $path) {
+            $code = data_get($payload, $path);
+            if (is_string($code) && preg_match('/^E[0-9]{1,5}$/D', $code)) {
+                return ' Código '.$code.'.';
+            }
+        }
 
-        return is_string($code) && preg_match('/^E[0-9]{1,5}$/D', $code) ? ' Código '.$code.'.' : '';
+        return '';
     }
 
     /** @param array<string,mixed> $review
