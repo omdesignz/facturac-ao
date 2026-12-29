@@ -21,6 +21,7 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { inbox } from '@/routes/agt';
 import { index, refresh } from '@/routes/agt/submissions';
 import type { SelectOption } from '@/types/select';
 
@@ -221,6 +222,20 @@ function abbreviate(value: string | null): string {
         <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
             <TitleBar section="Fiscal" title="Monitor AGT">
                 <template #actions>
+                    <AppButton
+                        v-if="
+                            page.props.auth.workspaces.some(
+                                (w) =>
+                                    w.current &&
+                                    (w.role === 'owner' ||
+                                        w.role === 'administrator'),
+                            )
+                        "
+                        :href="inbox.url()"
+                        size="sm"
+                        ><Inbox class="size-4" aria-hidden="true" />Caixa
+                        AGT</AppButton
+                    >
                     <Form
                         v-if="permissions.refresh"
                         v-bind="refresh.form()"

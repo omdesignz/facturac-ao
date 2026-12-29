@@ -722,3 +722,56 @@ test('an additional FT review unlocks the saved key only after device approval a
         }
     }
 });
+
+test('inbox signs only a reviewed AGT list page and never an invoice or acceptance', async () => {
+    const fields = {
+        queryEndDate: '2026-12-28',
+        queryStartDate: '2026-12-01',
+        requestedPage: 0,
+        taxRegistrationNumber: company.nif,
+    };
+    const encode = (data) =>
+        input.split('.')[0] +
+        '.' +
+        Buffer.from(JSON.stringify(data)).toString('base64url');
+    const review = {
+        purpose: 'inbox',
+        nonce,
+        nif: company.nif,
+        proof_input: 'facturac.ao/agt/inbox/v1:' + nonce + ':' + 'a'.repeat(64),
+        signing_input: encode(fields),
+        start: fields.queryStartDate,
+        end: fields.queryEndDate,
+        direction: 'BOTH',
+        page: 0,
+    };
+    const result = await signDeviceApproval(review, privateText);
+    assert.ok(
+        verify(
+            'sha256',
+            Buffer.from(review.signing_input),
+            publicText,
+            Buffer.from(result.signature, 'base64'),
+        ),
+    );
+    assert.deepEqual(Object.keys(result).sort(), [
+        'nonce',
+        'proof',
+        'signature',
+    ]);
+
+    for (const change of [
+        { nif: '5000000000' },
+        { page: 1 },
+        { start: '2026-12-02' },
+        { end: '2026-12-20' },
+        { direction: 'ACCEPT' },
+        { signing_input: encode({ ...fields, customerAcceptance: 'V' }) },
+        { signing_input: input },
+        { purpose: 'issue' },
+    ]) {
+        await assert.rejects(
+            signDeviceApproval({ ...review, ...change }, privateText),
+        );
+    }
+});

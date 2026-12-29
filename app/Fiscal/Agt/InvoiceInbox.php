@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Fiscal\Agt;
+
+use App\AgtEnvironment;
+use App\Fiscal\Agt\Signing\DeviceSignature;
+use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
+use App\Fiscal\Agt\Support\CanonicalJson;
+use App\Fiscal\Calculation\FiscalCalculator;
+use App\Fiscal\StrictCommandJson;
+use App\FiscalDocumentStatus;
+use App\Models\AgtConnection;
+use App\Models\FiscalDocument;
+use App\Models\LegalEntity;
+use Carbon\CarbonImmutable;
+use DomainException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+final readonly class InvoiceInbox
+{
+    private const SIZE = 10;
+
+    public function __construct(private DeviceProducer $producer, private DeviceSignature $device, private OpenSslJwsSigner $signer, private CanonicalJson $json, private FiscalCalculator $calculator) {}
+
+    public function connection(LegalEntity $company): AgtConnection
+    {
+        abort_unless(DeviceProducer::enabled(), 403);
+        $connection = $company->agtConnections()->where('workspace_id', $company->workspace_id)
+            ->where('environment', AgtEnvironment::Production)->whereNotNull('device_signing')->where('schema_version', '2.0')->sole();
+        $this->producer->assertBound($connection, $company);
+
+        return $connection;
+    }
+
+    /** @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public function review(LegalEntity $company, AgtConnection $connection, array $data): array
+    {
+        if (CarbonImmutable::parse($data['start'], 'Africa/Luanda')->addDays(30)->toDateString() < $data['end']) {
+            throw ValidationException::withMessages(['approval' => 'Escolha até 31 dias de cada vez.']);
+        }
+        $review = ['purpose' => 'inbox', 'company' => $company->legal_name, 'nif' => $company->tax_identification_number,
+            'direction' => $data['direction'], 'start' => $data['start'], 'end' => $data['end'], 'page' => (int) $data['page'],
+            'fingerprint' => $connection->taxpayer_key_fingerprint, 'connection' => $connection->public_id];
+
+        return [...$review, 'signing_input' => $this->signer->signingInput($this->scope($review))];
+    }
+
+    /** AGT names the signed index requestedPage and the wire parameter page.
+     * @param  array<string,mixed>  $review
+     * @return array<string,int|string>
+     */
+    private function scope(array $review): array
+    {
+        return ['taxRegistrationNumber' => $review['nif'], 'queryStartDate' => $review['start'], 'queryEndDate' => $review['end'], 'requestedPage' => $review['page']];
+    }
+
+    /** @param array<string,mixed> $review
+     * @return array<string,mixed>
+     */
+    public function retrieve(LegalEntity $company, AgtConnection $connection, array $review, #[\SensitiveParameter] string $signature): array
+    {
+        $signed = $this->device->complete($this->scope($review), $connection->device_signing['taxpayer_public'], $signature);
+        $directions = $review['direction'] === 'BOTH' ? ['EMITIDAS', 'RECEBIDAS'] : [$review['direction']];
+        $result = ['start' => $review['start'], 'end' => $review['end'], 'page' => $review['page'], 'lists' => []];
+        foreach ($directions as $direction) {
+            try {
+                $result['lists'][$direction] = $this->fetch($connection, $review, $direction, $signed);
+            } catch (ConnectionException) {
+                $result['lists'][$direction] = ['error' => 'A AGT não respondeu a tempo. Volte a consultar.'];
+            } catch (DomainException|HttpException|\InvalidArgumentException|\JsonException) {
+                $result['lists'][$direction] = ['error' => 'Resposta incompleta ou incompatível com a consulta. Não foi possível comparar.'];
+            }
+        }
+        if (isset($result['lists']['EMITIDAS']['rows'])) {
+            $local = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)
+                ->where('environment', AgtEnvironment::Production)->whereNotNull('document_no')->where('status', '!=', FiscalDocumentStatus::Draft)
+                ->whereDate('document_date', '>=', $review['start'])->whereDate('document_date', '<=', $review['end'])
+                ->orderBy('id')->limit(5001)->get(['document_no', 'document_date', 'document_type', 'currency_code', 'gross_total_minor', 'tax_payable_minor', 'net_total_minor', 'agt_document_status']);
+            $result['local'] = $local->count() > 5000 ? null : $local->map(fn (FiscalDocument $doc): array => [
+                'number' => $doc->document_no, 'date' => $doc->document_date->toDateString(), 'type' => $doc->document_type->value,
+                'currency' => $doc->currency_code, 'gross' => $doc->gross_total_minor, 'tax' => $doc->tax_payable_minor, 'net' => $doc->net_total_minor,
+                'supplier' => $company->tax_identification_number, 'status' => $doc->agt_document_status,
+            ])->all();
+        }
+
+        return $result;
+    }
+
+    /** @param array<string,mixed> $review
+     * @return array<string,mixed>
+     */
+    private function fetch(AgtConnection $connection, array $review, string $direction, #[\SensitiveParameter] string $signed): array
+    {
+        $body = $this->json->encode(['schemaVersion' => '2.0', 'submissionGUID' => (string) Str::uuid(),
+            'submissionTimeStamp' => now('UTC')->format('Y-m-d\TH:i:s\Z'), 'softwareInfo' => $this->producer->software($connection),
+            'taxRegistrationNumber' => $review['nif'], 'queryStartDate' => $review['start'], 'queryEndDate' => $review['end'],
+            'jwsSignature' => $signed, 'tipoListagem' => $direction, 'page' => $review['page'], 'size' => self::SIZE]);
+        $response = Http::withBasicAuth($connection->basic_auth_username, $connection->basic_auth_password)
+            ->withoutRedirecting()->connectTimeout(5)->timeout(14)->acceptJson()->withBody($body, 'application/json')
+            ->post(DeviceProducer::BASE.'/listarFacturas');
+        if (strlen($response->body()) > 1048576) {
+            throw new DomainException;
+        }
+        if (! $response->ok()) {
+            return ['error' => match ($response->status()) {
+                401,403 => 'A AGT recusou o acesso ao serviço de listagem.',
+                429 => 'Aguarde antes de voltar a consultar a AGT.',
+                default => 'A AGT não concluiu a consulta (HTTP '.$response->status().').',
+            }.$this->errorCode($response->json())];
+        }
+        StrictCommandJson::object($response->body(), 20);
+        $payload = $response->json();
+        $list = $payload['documentListResult'] ?? $payload;
+        foreach ([$payload, $list] as $entry) {
+            if (! is_array($entry) || ! in_array($entry['resultCode'] ?? 0, [0, 1, '0', '1'], true)
+                || isset($entry['errorCode']) || ! in_array($entry['errorList'] ?? [], [[], ['']], true) || ! empty($entry['errorEntry'])
+                || ! empty($entry['requestErrorList'])) {
+                return ['error' => 'A AGT devolveu um erro na consulta.'.$this->errorCode($entry)];
+            }
+            if (($entry['taxRegistrationNumber'] ?? $review['nif']) !== $review['nif'] || ($entry['tipoListagem'] ?? $direction) !== $direction
+                || ! in_array($entry['page'] ?? $review['page'], [$review['page'], (string) $review['page']], true)
+                || ($entry['queryStartDate'] ?? $review['start']) !== $review['start'] || ($entry['queryEndDate'] ?? $review['end']) !== $review['end']) {
+                throw new DomainException;
+            }
+        }
+        $count = $list['documentResultCount'] ?? $payload['documentResultCount'] ?? null;
+        $rows = $list['documentResultList'] ?? null;
+        if ((! is_int($count) && ! is_string($count)) || ! in_array($payload['documentResultCount'] ?? $count, [$count, (string) $count, (int) $count], true)
+            || ! is_numeric($count) || ! preg_match('/^\d{1,8}$/D', (string) $count) || ! is_array($rows) || ! array_is_list($rows)
+            || count($rows) > self::SIZE || count($rows) > (int) $count || ((int) $count > 0 && $rows === [])) {
+            throw new DomainException;
+        }
+        $result = [];
+        foreach ($rows as $item) {
+            if (! is_array($item)) {
+                throw new DomainException;
+            }
+            $result[] = $this->row($review, $item, $direction);
+        }
+
+        return ['rows' => $result, 'total' => (int) $count, 'more' => ($review['page'] * self::SIZE + count($rows)) < (int) $count];
+    }
+
+    private function errorCode(mixed $payload): string
+    {
+        $code = data_get($payload, 'errorList.0.errorCode') ?? data_get($payload, 'errorCode');
+
+        return is_string($code) && preg_match('/^E[0-9]{1,5}$/D', $code) ? ' Código '.$code.'.' : '';
+    }
+
+    /** @param array<string,mixed> $review
+     * @param  array<string,mixed>  $entry
+     * @return array<string,mixed>
+     */
+    private function row(array $review, array $entry, string $direction): array
+    {
+        $info = $entry['documentInfo'] ?? null;
+        $supplier = $info['supplierTaxRegistrationNumber'] ?? null;
+        $number = $info['documentNo'] ?? null;
+        $date = $info['documentDate'] ?? null;
+        $type = $info['documentType'] ?? null;
+        $totals = $info['documentTotals'] ?? null;
+        $currency = $totals['currency']['currencyCode'] ?? 'AOA';
+        if (! is_array($info) || ! is_string($supplier) || ! preg_match('/^[A-Za-z0-9]{1,15}$/D', $supplier)
+            || ($direction === 'EMITIDAS' ? $supplier !== $review['nif'] : ($info['customerTaxID'] ?? $review['nif']) !== $review['nif'])
+            || ! is_string($type) || ! preg_match('/^[A-Z]{2}$/D', $type) || ! is_string($number) || ! str_starts_with($number, $type.' ') || mb_strlen($number) > 60
+            || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)) || $date < $review['start'] || $date > $review['end']
+            || ! is_array($totals) || ! is_string($currency) || ! preg_match('/^[A-Z]{3}$/D', $currency)
+            || ! in_array($entry['customerAcceptance'] ?? null, ['N', 'V', 'R'], true) || ! in_array($info['documentStatus'] ?? null, ['N', 'C'], true)) {
+            throw new DomainException;
+        }
+
+        return ['supplier' => $supplier, 'number' => $number, 'date' => $date, 'type' => $type, 'currency' => $currency,
+            'gross' => $this->amount($totals['grossTotal'] ?? null), 'tax' => $this->amount($totals['taxPayable'] ?? null), 'net' => $this->amount($totals['netTotal'] ?? null),
+            'status' => $info['documentStatus'], 'acceptance' => $entry['customerAcceptance'],
+            'payments' => $this->links($entry['paymentList'] ?? []), 'references' => $this->links($entry['referenceList'] ?? [])];
+    }
+
+    private function amount(mixed $amount): int
+    {
+        if (! is_int($amount) && ! is_float($amount) && ! is_string($amount)) {
+            throw new DomainException;
+        }
+        if (is_float($amount) && (! is_finite($amount) || $amount > 9999999999999.99 || round($amount, 2) !== $amount)) {
+            throw new DomainException;
+        }
+        $minor = $this->calculator->parseDecimal(is_float($amount) ? number_format($amount, 2, '.', '') : (string) $amount, 2);
+        if ($minor > 9007199254740991) {
+            throw new DomainException;
+        }
+
+        return $minor;
+    }
+
+    /** @return list<string> */
+    private function links(mixed $links): array
+    {
+        if (! is_array($links) || ! array_is_list($links)) {
+            throw new DomainException;
+        }
+        $result = [];
+        foreach ($links as $link) {
+            $number = is_string($link) ? $link : data_get($link, 'documentNo');
+            if (is_string($number) && mb_strlen($number) <= 60) {
+                $result[] = $number;
+            }
+        }
+
+        return $result;
+    }
+}

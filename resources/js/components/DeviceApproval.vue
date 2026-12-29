@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
+import type { InboxResult } from '@/lib/agt-inbox';
 import { deviceError, savedKey, unlockForReview } from '@/lib/device-key-store';
 import type { SavedKey } from '@/lib/device-key-store';
 import {
@@ -19,6 +20,7 @@ import { show as billing } from '@/routes/billing';
 import { create as createInvoice } from '@/routes/invoices';
 
 interface Result {
+    inbox?: InboxResult;
     document_type?: string;
     issued?: boolean;
     live?: boolean;
@@ -34,6 +36,7 @@ const props = defineProps<{
     context: Record<string, string | number>;
     deviceKey?: CryptoKey | null;
     expectedType?: string;
+    expectedNif?: string;
     embedded?: boolean;
     allowSavedSeries?: boolean;
 }>();
@@ -58,10 +61,17 @@ const context = computed(() =>
 );
 let manual = false;
 let operation: AbortController | undefined;
-const emit = defineEmits<{ complete: []; forget: [] }>();
+const emit = defineEmits<{
+    complete: [];
+    forget: [];
+    inbox: [result: InboxResult];
+}>();
 const title = computed(
     () =>
         ({
+            inbox: context.value.page
+                ? 'Consultar página ' + (Number(context.value.page) + 1)
+                : 'Consultar facturas',
             simulation: 'Simular assinatura',
             series: 'Pedir série ' + (context.value.document_type ?? 'FT'),
             issue: 'Aprovar ' + (props.expectedType ?? 'documento'),
@@ -71,6 +81,7 @@ const title = computed(
 const action = computed(
     () =>
         ({
+            inbox: 'Aprovar consulta',
             simulation: 'Aprovar simulação',
             series: review.value?.resume
                 ? 'Confirmar série existente'
@@ -240,6 +251,12 @@ async function start() {
                     data.document_type !== props.expectedType ||
                     data.draft !== reviewContext.draft ||
                     data.revision !== reviewContext.revision)) ||
+            (data.purpose === 'inbox' &&
+                (data.nif !== props.expectedNif ||
+                    data.start !== reviewContext.start ||
+                    data.end !== reviewContext.end ||
+                    data.page !== reviewContext.page ||
+                    data.direction !== reviewContext.direction)) ||
             (data.purpose === 'series' &&
                 (data.year !== reviewContext.year ||
                     (data.document_type ?? 'FT') !==
@@ -349,6 +366,20 @@ async function confirm() {
             return;
         }
 
+        if (props.purpose === 'inbox') {
+            if (
+                !data?.inbox ||
+                JSON.stringify(reviewContext) !== JSON.stringify(context.value)
+            ) {
+                throw new Error();
+            }
+
+            reset();
+            emit('inbox', data.inbox);
+
+            return;
+        }
+
         if (
             !data ||
             !(data.simulation || data.issued || data.series || data.status)
@@ -431,7 +462,9 @@ defineExpose({ start });
         </label>
         <AppButton
             v-if="!embedded && !seriesBlocked"
-            :variant="purpose === 'series' ? 'ink' : 'outline'"
+            :variant="
+                purpose === 'series' || purpose === 'inbox' ? 'ink' : 'outline'
+            "
             @click="start"
             ><Fingerprint class="size-4" aria-hidden="true" />{{
                 purpose === 'series'
@@ -498,7 +531,27 @@ defineExpose({ start });
                             {{ review.company }}
                         </p>
                         <p>NIF {{ review.nif }}</p>
-                        <template v-if="purpose === 'series'">
+                        <template v-if="purpose === 'inbox'">
+                            <p class="mt-3 font-semibold">
+                                {{
+                                    review.direction === 'BOTH'
+                                        ? 'Facturas emitidas e recebidas'
+                                        : review.direction === 'EMITIDAS'
+                                          ? 'Facturas emitidas'
+                                          : 'Facturas recebidas'
+                                }}
+                            </p>
+                            <p>
+                                {{ review.start }} a {{ review.end }} · Página
+                                {{ (review.page ?? 0) + 1 }}
+                            </p>
+                            <p class="mt-3">
+                                Apenas leitura. A consulta não emite, confirma,
+                                rejeita nem altera documentos. Os resultados
+                                ficam nesta página.
+                            </p>
+                        </template>
+                        <template v-else-if="purpose === 'series'">
                             <p class="mt-3 font-semibold">
                                 {{ review.document_label ?? 'Factura' }} ·
                                 {{ review.document_type ?? 'FT' }} ·

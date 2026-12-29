@@ -26,7 +26,8 @@ test('the guide is available before workspace setup and contains complete linked
             ->component('Help/Guide')
             ->where('selectedChapter', null)
             ->where('progressKey', 'facturac.guide.2026.12.'.$user->id)
-            ->has('guide.chapters', 17)
+            ->has('guide.chapters', 18)
+            ->where('guide.chapters.17.id', 'caixa-agt')
             ->where('guide.chapters.16.id', 'iva')
             ->where('guide.chapters.0.url', route('onboarding'))
         );
@@ -122,7 +123,7 @@ test('the public illustrated guide is available alongside the authenticated manu
         ->and(file_get_contents(public_path(ltrim($url, '/')), false, null, 0, 5))->toBe('%PDF-')
         ->and(view('help.guide-pdf', ['guide' => config('user-guide'), 'logo' => public_path('brand/facturac-ao.svg')])->render())
         ->toContain(e(url($url)), 'Activar MFA', 'Guardar perfil da empresa', 'Rever pedido de série FT',
-            'FT, FR, TV, GF, RG, NC e ND', 'Simular assinatura', 'Aprovar e emitir é definitivo', 'Consultar estado na AGT');
+            'FT, FR, TV, GF, RG, NC e ND', 'Simular assinatura', 'Aprovar e emitir é definitivo', 'Consultar estado na AGT', 'Comparar com as minhas compras', 'Cada página requer aprovação');
 });
 
 test('reading progress is separated between user accounts', function () {

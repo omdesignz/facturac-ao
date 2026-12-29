@@ -7,6 +7,7 @@ use App\Actions\RequestDeviceSeries;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
+use App\Fiscal\Agt\InvoiceInbox;
 use App\Fiscal\Agt\RestAgtGateway;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
 use App\Fiscal\Agt\Signing\DeviceSignature;
@@ -31,7 +32,7 @@ use Illuminate\Validation\ValidationException;
 class DeviceApprovalController extends Controller
 {
     public function __invoke(DeviceApprovalRequest $request, string $purpose, IssueFiscalDocument $issue,
-        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer, TaxpayerLookup $lookup): JsonResponse
+        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer, TaxpayerLookup $lookup, InvoiceInbox $inbox): JsonResponse
     {
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
@@ -44,7 +45,14 @@ class DeviceApprovalController extends Controller
         $approved = $request->routeIs('agt.device.approve');
         $result = null;
         try {
-            if ($purpose === 'issue') {
+            if ($purpose === 'inbox') {
+                $connection = $inbox->connection($company);
+                $review = $inbox->review($company, $connection, $data);
+                if ($approved) {
+                    $challenge->consume($review, $company, $actor, $connection->device_signing['taxpayer_public'], $data);
+                    $result = ['inbox' => $inbox->retrieve($company, $connection, $review, $data['signature'])];
+                }
+            } elseif ($purpose === 'issue') {
                 $document = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();
                 abort_unless($actor->can('issue', $document), 403);
                 $lookup->checkIssuer($company->workspace_id, $company->tax_identification_number, $company->tax_regime?->value, true);

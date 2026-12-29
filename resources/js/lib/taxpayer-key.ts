@@ -337,7 +337,8 @@ export async function keyForStorage(
     }
 }
 
-export type DevicePurpose = 'simulation' | 'series' | 'issue' | 'status';
+export type DevicePurpose =
+    'simulation' | 'series' | 'issue' | 'status' | 'inbox';
 export interface DeviceReview {
     purpose: DevicePurpose;
     passkey?: { credential: string; fingerprint: string; rp: string };
@@ -346,6 +347,10 @@ export interface DeviceReview {
     signing_input: string | null;
     company: string;
     nif: string;
+    direction?: string;
+    start?: string;
+    end?: string;
+    page?: number;
     number?: string;
     date?: string;
     year?: number;
@@ -378,7 +383,9 @@ export function verifySigningInput(review: DeviceReview): void {
         );
 
     if (
-        !['issue', 'simulation', 'status', 'series'].includes(review.purpose) ||
+        !['issue', 'simulation', 'status', 'series', 'inbox'].includes(
+            review.purpose,
+        ) ||
         !/^[a-f0-9]{64}$/.test(review.nonce) ||
         review.proof_input !==
             'facturac.ao/agt/' +
@@ -405,6 +412,35 @@ export function verifySigningInput(review: DeviceReview): void {
 
     const header = segment({ alg: 'RS256', typ: 'JWT' }) + '.';
     const taxpayer = { taxRegistrationNumber: review.nif };
+
+    if (review.purpose === 'inbox') {
+        if (
+            !['BOTH', 'EMITIDAS', 'RECEBIDAS'].includes(
+                review.direction ?? '',
+            ) ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(review.start ?? '') ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(review.end ?? '') ||
+            review.page === undefined ||
+            !Number.isInteger(review.page) ||
+            review.page < 0 ||
+            review.page > 9999 ||
+            (review.direction === 'BOTH' && review.page !== 0) ||
+            review.listing_input !== undefined ||
+            review.signing_input !==
+                header +
+                    segment({
+                        queryEndDate: review.end,
+                        queryStartDate: review.start,
+                        requestedPage: review.page,
+                        ...taxpayer,
+                    })
+        ) {
+            throw invalid();
+        }
+
+        return;
+    }
+
     const code = review.document_type ?? 'FT';
 
     if (

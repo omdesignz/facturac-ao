@@ -6,6 +6,7 @@ use App\AgtEnvironment;
 use App\AgtSubmissionStatus;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\Contracts\AgtGateway;
+use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
 use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
@@ -873,4 +874,98 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
     }
     Http::assertSentCount(33);
     expect(AgtSubmission::count())->toBe(7)->and(count(array_unique($numbers)))->toBe(7);
+});
+
+/** @return array<string,mixed> */
+function inboxEntry(string $supplier): array
+{
+    return ['documentInfo' => ['documentNo' => 'FT SAMPLE/1', 'documentType' => 'FT', 'documentStatus' => 'N', 'supplierTaxRegistrationNumber' => $supplier,
+        'documentDate' => '2026-12-15', 'documentTotals' => ['netTotal' => 100, 'taxPayable' => 14, 'grossTotal' => 114.05], 'unexpected' => 'private-raw'],
+        'paymentList' => [['documentNo' => 'RG SAMPLE/1']], 'referenceList' => ['NC SAMPLE/1'], 'customerAcceptance' => 'N'];
+}
+
+test('an inbox passkey approval signs only the requested read and returns safe production comparisons', function (): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => function (Request $request) {
+        $nif = $request['tipoListagem'] === 'EMITIDAS' ? '5000000001' : '5000000018';
+
+        return Http::response(['documentListResult' => ['documentResultCount' => 1, 'documentResultList' => [inboxEntry($nif)]]]);
+    }]);
+    $series = enableTestFt();
+    [$passkey,$authenticator] = invoicePasskey($this->manager);
+    $this->get(route('agt.inbox'))->assertOk()->assertInertia(fn (Assert $p) => $p->component('Agt/Inbox')->where('connected', true)->where('start', '2026-12-01')->missing('lists'));
+    $company = ['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id, 'establishment_id' => $this->office->id, 'document_date' => '2026-12-15'];
+    FiscalDocument::factory()->issued()->create([...$company, 'environment' => 'production', 'document_no' => 'FT SAMPLE/1', 'gross_total_minor' => 11405]);
+    FiscalDocument::factory()->issued()->create([...$company, 'environment' => 'homologation', 'document_no' => 'FT TESTONLY/1']);
+    FiscalDocument::factory()->issued()->create([...$company, 'environment' => 'production', 'document_no' => 'FT OUTSIDE/1', 'document_date' => '2026-11-15']);
+    FiscalDocument::factory()->issued()->create(['environment' => 'production', 'document_no' => 'FT FOREIGN/1', 'document_date' => '2026-12-15']);
+    $context = ['company' => $this->company->public_id, 'direction' => 'BOTH', 'start' => '2026-12-01', 'end' => '2026-12-28', 'page' => 0, 'passkey_id' => $passkey->credential_id];
+    $review = $this->postJson(route('agt.device.challenge', 'inbox'), $context)->assertOk()->json();
+    $intent = [...$context, 'nonce' => $review['nonce'], 'confirmed' => true, 'proof' => deviceTestSign($review['proof_input']),
+        'signature' => deviceTestSign($review['signing_input']), 'assertion' => invoiceAssertion($authenticator, $review['proof_input'], 'valid')];
+    $url = route('agt.device.approve', 'inbox');
+    $this->postJson($url, $intent)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonPath('inbox.lists.EMITIDAS.rows.0.gross', 11405)->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.supplier', '5000000018')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.payments.0', 'RG SAMPLE/1')->assertJsonPath('inbox.lists.EMITIDAS.rows.0.references.0', 'NC SAMPLE/1')
+        ->assertJsonCount(1, 'inbox.local')->assertJsonPath('inbox.local.0.number', 'FT SAMPLE/1')
+        ->assertDontSee('private-raw')->assertDontSee('sample-password')->assertDontSee('jwsSignature');
+    $this->postJson($url, $intent)->assertUnprocessable();
+    Http::assertSentCount(3);
+    foreach (['EMITIDAS', 'RECEBIDAS'] as $direction) {
+        Http::assertSent(fn (Request $r) => $r->url() === DeviceProducer::BASE.'/listarFacturas' && $r['tipoListagem'] === $direction
+            && $r['taxRegistrationNumber'] === '5000000001' && $r['queryStartDate'] === '2026-12-01' && $r['queryEndDate'] === '2026-12-28'
+            && $r['page'] === 0 && $r['size'] === 10 && ! isset($r['documents']) && str_starts_with($r['jwsSignature'], $review['signing_input'].'.'));
+    }
+    expect($series->fresh()->next_number)->toBe(1)->and(FiscalDocument::count())->toBe(4)->and(AgtSubmission::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+test('inbox approval rejects changes in scope, company, page, period and credentials before contacting AGT', function (): void {
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'EMITIDAS', 'start' => '2026-12-01', 'end' => '2026-12-28', 'page' => 0];
+    $begin = route('agt.device.challenge', 'inbox');
+    foreach ([['company' => 'wrong'], ['direction' => 'write'], ['page' => -1], ['start' => '2026-01-01'], ['end' => '2027-01-01'], ['start' => '2026-12-29'], ['nif' => 'other']] as $invalid) {
+        $this->postJson($begin, [...$context, ...$invalid])->assertUnprocessable();
+    }
+    foreach ([['page' => 1], ['direction' => 'RECEBIDAS'], ['start' => '2026-12-02'], ['signature' => deviceTestSign('unrelated')]] as $changed) {
+        $this->postJson(route('agt.device.approve', 'inbox'), [...deviceIntent('inbox', $context), ...$changed])->assertUnprocessable();
+    }
+    Http::assertSentCount(1);
+});
+
+test('inbox distinguishes empty, incomplete, refused and out-of-scope responses without leaking data', function (): void {
+    $good = inboxEntry('5000000001');
+    $sequence = Http::sequence()->push(['documentResultCount' => 0, 'documentResultList' => []])
+        ->push(['documentResultCount' => 1, 'documentResultList' => [inboxEntry('5000000002')]])
+        ->push(['documentResultCount' => 1, 'documentResultList' => []])
+        ->push(['errorList' => [['errorCode' => 'E39', 'errorDescription' => 'raw-error']]], 422)
+        ->push(['documentResultCount' => 1, 'documentResultList' => [array_replace_recursive($good, ['documentInfo' => ['documentDate' => '2025-01-01']])]])
+        ->push(['documentResultCount' => 1, 'documentResultList' => [array_replace_recursive($good, ['documentInfo' => ['documentTotals' => ['grossTotal' => '9.999']]])]])
+        ->push(['documentResultCount' => 12, 'documentResultList' => [$good]]);
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'EMITIDAS', 'start' => '2026-12-01', 'end' => '2026-12-28', 'page' => 0];
+    foreach (range(0, 6) as $index) {
+        $answer = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()->assertDontSee('raw-error');
+        if ($index === 0) {
+            $answer->assertJsonPath('inbox.lists.EMITIDAS.total', 0);
+        } elseif ($index === 6) {
+            $answer->assertJsonPath('inbox.lists.EMITIDAS.more', true);
+        } else {
+            $answer->assertJsonStructure(['inbox' => ['lists' => ['EMITIDAS' => ['error']]]])->assertJsonMissingPath('inbox.local');
+        }
+    }
+    Http::assertSentCount(8);
+});
+
+test('loss of workspace authority stops the inbox even after reviewing a valid request', function (): void {
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-12-01', 'end' => '2026-12-28', 'page' => 1];
+    $intent = deviceIntent('inbox', $context);
+    $this->manager->workspaceMemberships()->where('workspace_id', $this->tenant->id)->update(['role' => 'viewer']);
+    $this->get(route('agt.inbox'))->assertForbidden();
+    $this->postJson(route('agt.device.approve', 'inbox'), $intent)->assertForbidden();
+    Http::assertSentCount(1);
 });

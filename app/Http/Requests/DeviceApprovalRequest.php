@@ -60,6 +60,12 @@ class DeviceApprovalRequest extends FormRequest
         }
         $id = ['required', 'string', 'ulid'];
         $rules += match ($purpose) {
+            'inbox' => [
+                'direction' => ['required', Rule::in(['BOTH', 'EMITIDAS', 'RECEBIDAS'])],
+                'start' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
+                'end' => ['required', 'date_format:Y-m-d', 'after_or_equal:start', 'before_or_equal:'.now('Africa/Luanda')->toDateString()],
+                'page' => ['required', 'integer', 'min:0', 'max:'.($this->input('direction') === 'BOTH' ? 0 : 9999)],
+            ],
             'issue' => ['draft' => $id, 'series' => $id, 'revision' => ['required', 'integer', 'min:1']],
             'series' => ['document_type' => ['sometimes', 'string', Rule::in(array_column(FiscalDocumentType::issuable(), 'value'))], 'year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
             'simulation' => ['series' => $id, ...($this->has('draft') || $this->has('revision') ? ['draft' => $id, 'revision' => ['required', 'integer', 'min:1']] : [])],

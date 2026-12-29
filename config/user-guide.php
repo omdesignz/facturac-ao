@@ -788,5 +788,23 @@ return [
             'answer' => 'Não. No Simplificado e na Exclusão, o cliente paga 100 000 Kz numa venda comum. No Simplificado, ao receber tudo, a estimativa inicial é 7 000 Kz.',
             'related' => ['empresa', 'artigos', 'documentos'],
         ],
+        [
+            'id' => 'caixa-agt',
+            'category' => 'Controlo e gestão',
+            'title' => 'Caixa AGT · Conferir vendas e compras',
+            'summary' => 'Consulte facturas emitidas e recebidas sem alterar documentos ou confirmar compras.',
+            'route' => 'agt.inbox',
+            'minutes' => 3,
+            'steps' => [
+                ['title' => 'Escolha o período', 'body' => 'O proprietário ou administrador com MFA e ligação de produção abre Caixa AGT. Seleccione até 31 dias e escolha Consultar facturas. Confira o NIF, as datas e as listas antes de aprovar no dispositivo. Cada página requer aprovação.'],
+                ['title' => 'Confira as emitidas', 'body' => 'A Facturac compara o número, o tipo, a data, a moeda, os valores e o estado do documento. Consulte todas as páginas. Só na AGT pode indicar uma venda de outro programa. Abra Detalhes e consulte o Monitor AGT antes de repetir qualquer operação.'],
+                ['title' => 'Confira as recebidas', 'body' => 'Em Comparar com as minhas compras, cole colunas do Excel sem cabeçalho. Use o NIF do fornecedor, número, data, total e moeda. Exemplo fictício para Dezembro de 2026 — 5000000000;FT EXEMPLO/1;2026-12-01;11400,00;AOA. Escolha Comparar compras.'],
+            ],
+            'checklist' => ['Confirmei o NIF e as datas.', 'Consultei todas as páginas e revi os duplicados.', 'Comparei as compras do mesmo período.'],
+            'tip' => 'Os dados colados ficam no navegador. Limpar dados, mudar o período ou sair da página apaga a comparação.',
+            'question' => 'Uma factura por confirmar foi rejeitada pela AGT?',
+            'answer' => 'O estado do comprador é independente da validação fiscal. A consulta não comunica qualquer decisão à AGT.',
+            'related' => ['agt', 'documentos'],
+        ],
     ],
 ];

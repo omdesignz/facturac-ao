@@ -1,0 +1,226 @@
+export type Direction = 'EMITIDAS' | 'RECEBIDAS';
+export type Scope = Direction | 'BOTH';
+export interface DocumentRow {
+    number: string;
+    date: string;
+    supplier: string;
+    type: string;
+    currency: string;
+    gross: number;
+    net?: number;
+    tax?: number;
+    status?: string;
+    payments?: string[];
+    references?: string[];
+    acceptance?: 'N' | 'V' | 'R';
+}
+interface PageData {
+    rows: DocumentRow[];
+    total: number;
+    more: boolean;
+}
+export interface InboxResult {
+    page: number;
+    start: string;
+    end: string;
+    local?: DocumentRow[] | null;
+    lists: Partial<Record<Direction, PageData | { error: string }>>;
+}
+export interface Listing extends PageData {
+    next: number;
+    error?: string;
+}
+export function mergeListing(
+    previous: Listing | undefined,
+    part: PageData | { error: string },
+    page: number,
+): Listing {
+    const first = { rows: [], total: 0, more: false, next: 0 };
+    const current = page === 0 ? first : (previous ?? first);
+
+    if ('error' in part) {
+        return { ...current, error: part.error };
+    }
+
+    const rows = [...current.rows, ...part.rows];
+
+    if (
+        page !== current.next ||
+        (page > 0 && current.total !== part.total) ||
+        rows.length > part.total ||
+        (part.more && part.rows.length !== 10) ||
+        (!part.more && rows.length !== part.total)
+    ) {
+        return {
+            ...current,
+            more: false,
+            error: 'A listagem mudou ou está incompleta. Volte a consultar o período.',
+        };
+    }
+
+    const seen = new Set(current.rows.map(identity));
+
+    if (part.rows.some((row) => seen.has(identity(row)))) {
+        return {
+            ...current,
+            more: false,
+            error: 'A AGT repetiu documentos entre páginas. Reduza o intervalo e consulte novamente.',
+        };
+    }
+
+    return { rows, total: part.total, more: part.more, next: page + 1 };
+}
+function identity(row: DocumentRow) {
+    return row.supplier + '|' + row.number;
+}
+function group(rows: DocumentRow[]) {
+    const groups = new Map<string, DocumentRow[]>();
+
+    for (const row of rows) {
+        const id = identity(row);
+        const matches = groups.get(id) ?? [];
+        matches.push(row);
+        groups.set(id, matches);
+    }
+
+    return groups;
+}
+export function compare(
+    list: Listing,
+    local: DocumentRow[] | null,
+    direction: Direction,
+) {
+    const fromAgt = group(list.rows);
+    const fromBooks = group(local ?? []);
+    const complete =
+        !list.more && !list.error && list.rows.length === list.total;
+    const keys = new Set([
+        ...fromAgt.keys(),
+        ...(complete ? [...fromBooks.keys()] : []),
+    ]);
+
+    return Array.from(keys)
+        .map((key) => {
+            const external = fromAgt.get(key) ?? [];
+            const internal = fromBooks.get(key) ?? [];
+            const agt = external[0];
+            const book = internal[0];
+            const row = agt ?? book;
+            const differences: string[] = [];
+
+            if (agt && book) {
+                if (agt.date !== book.date) {
+                    differences.push('Data');
+                }
+
+                if (agt.type !== book.type) {
+                    differences.push('Tipo');
+                }
+
+                if (agt.currency !== book.currency) {
+                    differences.push('Moeda');
+                }
+
+                if (agt.gross !== book.gross) {
+                    differences.push('Total');
+                }
+
+                if (book.tax !== undefined && agt.tax !== book.tax) {
+                    differences.push('IVA');
+                }
+
+                if (book.net !== undefined && agt.net !== book.net) {
+                    differences.push('Líquido');
+                }
+
+                if (book.status !== undefined && agt.status !== book.status) {
+                    differences.push('Estado do documento');
+                }
+            }
+
+            let label = 'Confere';
+
+            if (external.length > 1 || internal.length > 1) {
+                label = 'Duplicado';
+            } else if (local === null) {
+                label = 'Por comparar';
+            } else if (!agt) {
+                label =
+                    direction === 'EMITIDAS'
+                        ? 'Só na Facturac'
+                        : 'Só nas compras';
+            } else if (!book) {
+                label = 'Só na AGT';
+            } else if (differences.length) {
+                label = 'Divergência';
+            }
+
+            return {
+                key,
+                row,
+                book,
+                agt,
+                label,
+                differences,
+                external,
+                internal,
+            };
+        })
+        .sort(
+            (a, b) =>
+                b.row.date.localeCompare(a.row.date) ||
+                a.row.number.localeCompare(b.row.number),
+        );
+}
+
+/** Spreadsheet paste stays on this device. The invoice key includes the supplier as numbers can repeat across sellers. */
+export function purchases(
+    text: string,
+    start: string,
+    end: string,
+): DocumentRow[] {
+    const lines = text.trim().split(/\r?\n/);
+
+    if (!text.trim() || lines.length > 5000) {
+        throw new Error('Cole entre 1 e 5 000 linhas, sem cabeçalho.');
+    }
+
+    return lines.map((line, i) => {
+        const [supplier, number, date, total, currency = 'AOA', extra] = line
+            .split(/[;\t]/)
+            .map((field) => field.trim());
+        const amount = total?.match(/^(\d{1,13})(?:[,.](\d{1,2}))?$/);
+
+        if (
+            extra !== undefined ||
+            !/^[A-Z0-9]{1,15}$/.test(supplier ?? '') ||
+            !number ||
+            !/^([A-Z]{2}) .{1,53}\/[0-9]+$/.test(number) ||
+            !date ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            date < start ||
+            date > end ||
+            !Number.isFinite(Date.parse(date)) ||
+            new Date(date).toISOString().slice(0, 10) !== date ||
+            !amount ||
+            !/^[A-Z]{3}$/.test(currency)
+        ) {
+            throw new Error(
+                'Linha ' +
+                    (i + 1) +
+                    ' inválida. Confira o NIF, o número, a data no período, o total e a moeda.',
+            );
+        }
+
+        return {
+            supplier,
+            number,
+            date,
+            type: number.slice(0, 2),
+            gross:
+                Number(amount[1]) * 100 +
+                Number((amount[2] ?? '').padEnd(2, '0')),
+            currency,
+        };
+    });
+}

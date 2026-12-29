@@ -840,6 +840,30 @@ test('representatives can find their exact company and get a key from the Portal
     assert.doesNotMatch(dialogGuide, /Aderir à Facturação Electrónica/);
 });
 
+test('the inbox starts empty and offers a read-only approval only on connected workspaces', async () => {
+    const props = {
+        company: 'workspace_1',
+        companyName: 'Fábrica',
+        nif: '5000000001',
+        start: '2026-12-01',
+        today: '2026-12-28',
+        connected: true,
+    };
+    const html = await render('pages/Agt/Inbox', props, '/agt/inbox', 375);
+    assert.match(html, /Caixa AGT/);
+    assert.match(html, /Consultar facturas/);
+    assert.match(html, /Só leitura/);
+    assert.doesNotMatch(html, /Aprovar e emitir|Aprovar e pedir série/);
+    const disconnected = await render(
+        'pages/Agt/Inbox',
+        { ...props, connected: false },
+        '/agt/inbox',
+        375,
+    );
+    assert.doesNotMatch(disconnected, /Consultar facturas/);
+    assert.match(disconnected, /Ligação AGT/);
+});
+
 test('returning verified companies can go straight to an explicit series review', async () => {
     const html = await render(
         'pages/Agt/TaxpayerKeys',
@@ -1184,4 +1208,96 @@ test('customer lookup keeps manual names and skips foreign, generic and partial 
     assert.equal(lookup.name.value, 'Nome preenchido');
     lookup.applyName();
     assert.equal(lookup.name.value, 'Oficina');
+});
+
+test('both inbox directions reconcile integer amounts, distinct suppliers, missing rows and duplicates', async () => {
+    const { mergeListing, compare, purchases } = await server.ssrLoadModule(
+        '/resources/js/lib/agt-inbox.ts',
+    );
+    const a = {
+        number: 'FT EXEM/1',
+        date: '2026-12-01',
+        supplier: '5000000001',
+        type: 'FT',
+        currency: 'AOA',
+        gross: 11405,
+        tax: 1400,
+        net: 10005,
+        status: 'N',
+    };
+    const b = { ...a, supplier: '5000000002' };
+    const list = mergeListing(
+        undefined,
+        { rows: [a, b], total: 2, more: false },
+        0,
+    );
+    const parse = (text) => purchases(text, '2026-12-01', '2026-12-31');
+    const records = parse(
+        '5000000001;FT EXEM/1;2026-12-01;114,05\n5000000002\tFT EXEM/1\t2026-12-01\t115.00\tAOA\n5000000003;FT EXEM/2;2026-12-02;100',
+    );
+    const result = compare(list, records, 'RECEBIDAS');
+    assert.deepEqual(result.map((r) => r.label).sort(), [
+        'Confere',
+        'Divergência',
+        'Só nas compras',
+    ]);
+    assert.deepEqual(
+        result.find((r) => r.row.supplier === b.supplier).differences,
+        ['Total'],
+    );
+    assert.equal(compare(list, null, 'RECEBIDAS')[0].label, 'Por comparar');
+    assert.equal(compare(list, [a, a], 'EMITIDAS')[0].label, 'Duplicado');
+    assert.equal(compare(list, [], 'EMITIDAS')[0].label, 'Só na AGT');
+    assert.deepEqual(
+        compare(
+            list,
+            [
+                {
+                    ...a,
+                    tax: 1401,
+                    net: 10004,
+                    status: 'C',
+                    date: '2026-12-03',
+                    currency: 'EUR',
+                },
+            ],
+            'EMITIDAS',
+        )[0].differences,
+        ['Data', 'Moeda', 'IVA', 'Líquido', 'Estado do documento'],
+    );
+
+    for (const bad of [
+        '',
+        '5000000001;FT EXEM/1;2026-11-30;114,05',
+        '5000000001;FT EXEM/1;2026-12-01;114.059',
+        '5000000001;FT EXEM/1;2026-12-01;1.234,56',
+    ]) {
+        assert.throws(() => parse(bad));
+    }
+
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+        ...a,
+        number: 'FT EXEM/' + (i + 1),
+    }));
+    const first = mergeListing(undefined, { rows, total: 11, more: true }, 0);
+    const missing = { ...a, number: 'FT EXEM/12' };
+    assert.equal(compare(first, [missing], 'EMITIDAS').length, 10);
+
+    for (const invalid of [
+        { rows: [a], total: 11, more: false },
+        { error: 'indisponível' },
+        { rows: [b], total: 12, more: false },
+    ]) {
+        const part = mergeListing(first, invalid, 1);
+        assert.ok(part.error);
+        assert.equal(compare(part, [missing], 'EMITIDAS').length, 10);
+    }
+
+    const full = mergeListing(first, { rows: [b], total: 11, more: false }, 1);
+    assert.equal(
+        compare(full, [missing], 'EMITIDAS').find(
+            (r) => r.row.number === missing.number,
+        ).label,
+        'Só na Facturac',
+    );
 });

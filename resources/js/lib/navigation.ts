@@ -14,6 +14,7 @@ import {
     FileUp,
     FileSpreadsheet,
     HandCoins,
+    Inbox,
     Landmark,
     Layers,
     LayoutDashboard,
@@ -34,6 +35,7 @@ import {
 import { computed } from 'vue';
 import type { Component, ComputedRef } from 'vue';
 import { dashboard, onboarding } from '@/routes';
+import { inbox } from '@/routes/agt';
 import { show as agtConnection } from '@/routes/agt/connection';
 import { index as agtSubmissions } from '@/routes/agt/submissions';
 import { index as analyticsIndex } from '@/routes/analytics';
@@ -201,6 +203,12 @@ const baseGroups: NavigationGroup[] = [
                 href: agtSubmissions.url(),
                 match: '/agt/submissions',
                 icon: FileClock,
+            },
+            {
+                name: 'Caixa AGT',
+                href: inbox.url(),
+                match: '/agt/inbox',
+                icon: Inbox,
             },
             {
                 name: 'Ligação AGT',
@@ -436,9 +444,24 @@ export function useNavigation(): {
                       ...baseGroups.slice(analyticsAt + 1),
                   ];
 
+        const role = page.props.auth.workspaces.find((w) => w.current)?.role;
+        const allowed =
+            role === 'owner' || role === 'administrator'
+                ? visible
+                : visible.map((group) =>
+                      group.key === 'agt'
+                          ? {
+                                ...group,
+                                items: group.items.filter(
+                                    (item) => item.match !== '/agt/inbox',
+                                ),
+                            }
+                          : group,
+                  );
+
         return page.props.auth.user?.is_support_staff === true
-            ? [...visible, internalGroup]
-            : visible;
+            ? [...allowed, internalGroup]
+            : allowed;
     });
 
     return {

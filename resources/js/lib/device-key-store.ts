@@ -353,7 +353,9 @@ export async function unlockForReview(
         entry.scope !== scope(owner) ||
         entry.credential !== option.credential ||
         entry.fingerprint !== option.fingerprint ||
-        !['simulation', 'issue', 'status', 'series'].includes(review.purpose)
+        !['simulation', 'issue', 'status', 'series', 'inbox'].includes(
+            review.purpose,
+        )
     ) {
         throw new DeviceKeyError(
             'A chave guardada não corresponde à autorização actual. Volte a configurar este dispositivo.',

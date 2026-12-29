@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AgtConnectionCheckController;
 use App\Http\Controllers\AgtConnectionController;
+use App\Http\Controllers\AgtInboxController;
 use App\Http\Controllers\AgtSeriesRequestController;
 use App\Http\Controllers\AgtSeriesSyncController;
 use App\Http\Controllers\AgtSubmissionController;
@@ -501,8 +502,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 Route::post('/', [TaxpayerKeyController::class, 'store'])->middleware('throttle:5,1,agt-key-proof')->name('store');
             });
         Route::middleware(['mfa', 'cache.headers:private;no_store'])->prefix('agt/device')->name('agt.device.')->group(function (): void {
-            Route::post('/{purpose}/challenge', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status'])->middleware('throttle:15,1,device-challenge')->name('challenge');
-            Route::post('/{purpose}/approve', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status'])->middleware('throttle:10,1,device-approval')->name('approve');
+            Route::post('/{purpose}/challenge', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status', 'inbox'])->middleware('throttle:15,1,device-challenge')->name('challenge');
+            Route::post('/{purpose}/approve', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status', 'inbox'])->middleware('throttle:10,1,device-approval')->name('approve');
         });
         Route::get('/agt/connection', [AgtConnectionController::class, 'show'])
             ->middleware('cache.headers:private;no_store')
@@ -525,6 +526,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->middleware(['mfa', 'password.confirm', 'throttle:1,1'])
                 ->name('agt.series.store');
         });
+        Route::get('/agt/inbox', AgtInboxController::class)->middleware(['mfa', 'cache.headers:private;no_store'])->name('agt.inbox');
         Route::get('/agt/submissions', [AgtSubmissionController::class, 'index'])
             ->middleware('cache.headers:private;no_store')
             ->name('agt.submissions.index');
