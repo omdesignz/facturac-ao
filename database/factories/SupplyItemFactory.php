@@ -14,7 +14,7 @@ class SupplyItemFactory extends Factory
     {
         return [
             'legal_entity_id' => LegalEntity::factory()->configured(),
-            'workspace_id' => fn (array $a): int => LegalEntity::query()->findOrFail($a['legal_entity_id'])->workspace_id,
+            'workspace_id' => fn (array $a): int => LegalEntity::query()->whereKey($a['legal_entity_id'])->firstOrFail()->workspace_id,
             'name' => fake()->unique()->bothify('Artigo ???-####'), 'unit' => 'UN', 'type' => CatalogueItemType::Product,
             'identity' => fn (array $a): string => SupplyItem::identity($a['name'], $a['unit'], $a['type'] instanceof CatalogueItemType ? $a['type'] : CatalogueItemType::from($a['type'])),
         ];

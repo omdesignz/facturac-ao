@@ -150,6 +150,21 @@ test('one code unlocks only the appointed client, production documents and valid
     Http::assertNothingSent();
 });
 
+test('portal requests in the shared queue stay within the company and selected customer', function (): void {
+    $mine = PortalGrant::factory()->for($this->customer)->create();
+    $second = PortalGrant::factory()->for(Customer::factory()->for($this->company)->create())->create();
+    $item = PortalSubmission::factory()->create(['portal_grant_id' => $mine->id]);
+    PortalSubmission::factory()->create(['portal_grant_id' => $second->id]);
+    $foreign = PortalSubmission::factory()->create();
+
+    $this->get(route('portal-management.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('pending', 2)->has('submissions.data', 2));
+    $this->get(route('portal-management.show', $this->customer))->assertInertia(fn (Assert $page) => $page
+        ->where('pending', 1)->has('submissions.data', 1)->where('submissions.data.0.id', $item->public_id));
+    $this->putJson(route('portal-management.review', $foreign->public_id), $this->scope)->assertNotFound();
+    expect($foreign->refresh()->reviewed_at)->toBeNull();
+});
+
 test('only active managers can issue or revoke and a later grant invalidates the first session', function (): void {
     $old = ($this->issue)();
     $id = ($this->unlock)($old);

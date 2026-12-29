@@ -88,6 +88,13 @@ test('month end isolates production, applies credit notes and dated settlements,
     Http::assertNothingSent();
 });
 
+test('a different company closing the same month never changes this review', function (): void {
+    $original = ($this->snapshot)()['summary'];
+    $other = MonthlyReview::factory()->create(['month' => $this->month['month'], 'completed_at' => now(), 'checks' => MonthEndReport::MANUAL]);
+    expect($other->workspace_id)->not->toBe($this->company->workspace_id)
+        ->and(($this->snapshot)()['summary'])->toBe($original);
+});
+
 test('review checkpoints are deliberate, refuse stale versions and reopen after the ledger changes', function (): void {
     $summary = ($this->snapshot)()['summary'];
     $input = $this->month + ['revision' => 0, 'fingerprint' => $summary['fingerprint'], 'checks' => ['issued'], 'complete' => false];

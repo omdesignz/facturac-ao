@@ -14,7 +14,7 @@ class PortalGrantFactory extends Factory
 {
     public function definition(): array
     {
-        $customer = fn (array $attrs): Customer => Customer::query()->findOrFail($attrs['customer_id']);
+        $customer = fn (array $attrs): Customer => Customer::query()->whereKey($attrs['customer_id'])->firstOrFail();
 
         return [
             'customer_id' => Customer::factory(),

@@ -13,7 +13,7 @@ class MonthlyReviewFactory extends Factory
     {
         return [
             'legal_entity_id' => LegalEntity::factory()->configured(),
-            'workspace_id' => fn (array $attrs): int => LegalEntity::query()->findOrFail($attrs['legal_entity_id'])->workspace_id,
+            'workspace_id' => fn (array $attrs): int => LegalEntity::query()->whereKey($attrs['legal_entity_id'])->firstOrFail()->workspace_id,
             'month' => now('Africa/Luanda')->format('Y-m'), 'checks' => [], 'fingerprint' => str_repeat('0', 64),
         ];
     }

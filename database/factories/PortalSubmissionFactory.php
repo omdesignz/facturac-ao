@@ -12,7 +12,7 @@ class PortalSubmissionFactory extends Factory
 {
     public function definition(): array
     {
-        $grant = fn (array $attrs): PortalGrant => PortalGrant::query()->findOrFail($attrs['portal_grant_id']);
+        $grant = fn (array $attrs): PortalGrant => PortalGrant::query()->whereKey($attrs['portal_grant_id'])->firstOrFail();
 
         return [
             'portal_grant_id' => PortalGrant::factory(),
