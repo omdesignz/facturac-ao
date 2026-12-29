@@ -1,6 +1,7 @@
 <?php
 
 use App\DataImportType;
+use App\FiscalDocumentType;
 use App\LegalDocumentType;
 use App\Models\LegalDocument;
 use App\Models\SubscriptionPackage;
@@ -14,7 +15,10 @@ use Inertia\Testing\AssertableInertia as Assert;
 test('a visitor without an account gets the landing page', function () {
     $this->get('/')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Landing'));
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Landing')
+            ->where('setupGuideUrl', config('user-guide.quick_start'))
+        );
 });
 
 test('the landing page asks a first-time visitor about cookie choices', function () {
@@ -35,21 +39,36 @@ test('the landing page asks a first-time visitor about cookie choices', function
 test('the landing page proves itself with the real product and accessible motion', function () {
     $landing = (string) file_get_contents(resource_path('js/pages/Landing.vue'));
     $wordmark = (string) file_get_contents(resource_path('js/components/BrandWordmark.vue'));
-    $css = (string) file_get_contents(resource_path('css/app.css'));
+    $showcase = (string) file_get_contents(resource_path('js/components/LandingShowcase.vue'));
 
     expect($landing)
         ->toContain("import BrandWordmark from '@/components/BrandWordmark.vue';")
         ->toContain('aria-label="Escolher um momento do negócio"')
-        ->toContain('Imagens da aplicação com dados de demonstração.')
-        ->and($css)->toContain('.hero-sun')
-        ->toMatch('/prefers-reduced-motion: no-preference\) \{\s+\.hero-sun/')
+        ->toContain('<LandingShowcase')
+        ->toContain(':href="setupGuideUrl"')
+        ->and($showcase)->toContain('Imagens da aplicação com dados de demonstração.')
+        ->toContain('aria-label="Escolher ecrã da aplicação"')
+        ->toContain(':aria-pressed="selected === index"')
+        ->toContain('class="viewer dialog-panel"')
+        ->toContain('prefers-reduced-motion: no-preference')
         ->and($wordmark)
         ->toContain('role="img"')
         ->toContain('@media (prefers-reduced-motion: reduce)');
 });
 
+test('the public inventory covers the fiscal types available to issue', function () {
+    $landing = (string) file_get_contents(resource_path('js/pages/Landing.vue'));
+    $inventory = str($landing)->after('const included:')->before("group: 'Gestão'");
+
+    foreach (FiscalDocumentType::issuable() as $type) {
+        expect((string) $inventory)->toMatch('/\b'.$type->value.'\b/');
+    }
+});
+
 test('every product image exists, is described, and keeps its size reserved', function () {
     $landing = (string) file_get_contents(resource_path('js/pages/Landing.vue'));
+
+    $landing .= file_get_contents(resource_path('js/components/LandingShowcase.vue'));
 
     preg_match_all('#/images/landing/[a-z0-9-]+\.webp#', $landing, $sources);
 
@@ -63,7 +82,18 @@ test('every product image exists, is described, and keeps its size reserved', fu
     preg_match_all('/<img\b[^>]*>/s', $landing, $images);
 
     foreach ($images[0] as $image) {
-        expect($image)->toContain('width=')->toContain('height=')->toMatch('/alt="[^"]{10,}"/');
+        expect($image)->toContain('width=')->toContain('height=');
+
+        if (str_contains($image, ':alt="view.alt"')) {
+            preg_match_all("/alt: '([^']+)'/", $landing, $descriptions);
+            expect($descriptions[1])->toHaveCount(3);
+
+            foreach ($descriptions[1] as $description) {
+                expect(mb_strlen($description))->toBeGreaterThan(10);
+            }
+        } else {
+            expect($image)->toMatch('/alt="[^"]{10,}"/');
+        }
     }
 });
 
@@ -378,10 +408,14 @@ test('every call to open an account says the same thing', function () {
 test('the homepage opens on a situation and answers each one beside its own line', function () {
     $page = file_get_contents(resource_path('js/pages/Landing.vue'));
 
-    // The first thing read is a moment in a shop; the certificate follows in
-    // the next sentence instead of being the headline every competitor uses.
+    // The headline names the customer's work. The certificate and its source
+    // are available separately from the product demonstration.
     expect($page)
-        ->toContain('A factura sai antes de o cliente sair')
+        ->toContain('Facture e saiba')
+        ->toContain('quem lhe deve')
+        ->toContain('Folha Tributária da AGT')
+        ->not->toContain('daysUntilMandatory')
+        ->not->toContain('Continua a facturar.')
         ->toContain('Software de facturação certificado pela AGT')
         ->not->toContain('Facture com software certificado pela AGT');
 
@@ -392,7 +426,7 @@ test('the homepage opens on a situation and answers each one beside its own line
         ->toContain(':id="`momento-detalhe-${index}`"')
         ->not->toContain('role="tablist"');
 
-    // The deadline is named once at the top and argued just before the prices.
+    // Make the AGT source reachable from the first screen before showing prices.
     expect($page)->toContain('href="#prazo"');
     expect(strpos($page, 'id="momentos"'))->toBeLessThan(strpos($page, 'id="prazo"'));
     expect(strpos($page, 'id="prazo"'))->toBeLessThan(strpos($page, 'id="precos"'));

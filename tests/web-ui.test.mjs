@@ -271,6 +271,136 @@ test('AGT keeps an identifiable state link in the phone header', async () => {
     assert.doesNotMatch(empty, /href=/);
 });
 
+test('landing pricing offers only published periods, names the limit and handles an empty catalogue', async () => {
+    const pricing = (html) => {
+        const section = html.match(
+            /<section\b[^>]*id="precos"[^>]*>([\s\S]+?)<\/section>/,
+        );
+        assert.ok(section);
+
+        return section[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    };
+    const base = {
+        auth: { user: null, workspaces: [] },
+        currentWorkspace: null,
+        plans: [],
+        contact: { company: null, support_email: null },
+        setupGuideUrl: '/guia-primeiros-passos.pdf',
+        provinceCount: 21,
+        trialDays: 0,
+    };
+    const empty = await render(
+        'pages/Landing',
+        { ...base, packages: [] },
+        '/',
+        390,
+    );
+    assert.ok(empty.includes('href="/guia-primeiros-passos.pdf"'));
+    assert.match(empty, /Prepare rascunhos/);
+    assert.doesNotMatch(
+        empty,
+        /Escolha um pacote|dias grátis|Passa a produção|Opções para este pacote/,
+    );
+
+    const starter = {
+        name: 'Base',
+        trial_days: 0,
+        summary: null,
+        features: ['Registo de clientes'],
+        monthly_document_limit: 1,
+        is_featured: false,
+        prices: [
+            {
+                amount: '2 750',
+                currency: 'AOA',
+                interval: 'monthly',
+                months: 1,
+                interval_label: 'Mensal',
+                period_label: 'por mês',
+                monthly_equivalent: '2 750',
+                saving_percentage: null,
+            },
+        ],
+    };
+    const advanced = {
+        ...starter,
+        name: 'Completo',
+        is_featured: true,
+        monthly_document_limit: null,
+        features: [...starter.features, 'Relatórios'],
+        prices: [
+            {
+                amount: '62 400',
+                currency: 'AOA',
+                interval: 'annual',
+                months: 12,
+                interval_label: 'Anual',
+                period_label: 'por ano',
+                monthly_equivalent: '5 200',
+                saving_percentage: null,
+            },
+        ],
+    };
+    const offer = { ...base, packages: [starter, advanced], trialDays: 1 };
+    const initial = pricing(await render('pages/Landing', offer, '/', 1280));
+    assert.match(initial, /durante 1 dia sem cartão/);
+    assert.match(initial, /1 documento fiscal por mês/);
+    assert.match(initial, /Documentos fiscais ilimitados/);
+    assert.match(initial, /2 750/);
+    assert.match(initial, /Ver preço anual/);
+    assert.doesNotMatch(initial, /62 400|5 200|undefined/);
+    const annual = pricing(
+        await render('pages/Landing', offer, '/', 390, (state) =>
+            state.choosePeriod('annual'),
+        ),
+    );
+    assert.match(annual, /62 400/);
+    assert.match(annual, /5 200/);
+    assert.match(annual, /Ver preço mensal/);
+    assert.doesNotMatch(annual, /2 750|undefined/);
+});
+
+test('landing previews switch the description and both image sizes together', async () => {
+    const screens = [
+        ['Hoje', 'today', 'iphone-today', 'quanto facturou'],
+        [
+            'Documentos',
+            'documents',
+            'documents-compact',
+            'número e veja a resposta da AGT',
+        ],
+        [
+            'Despesas',
+            'expenses',
+            'expenses-compact',
+            'mesmo NIF identifica o fornecedor',
+        ],
+    ];
+
+    for (const [step, expected] of [
+        [0, 0],
+        [1, 1],
+        [-1, 2],
+        [3, 0],
+    ]) {
+        const [title, image, phone, description] = screens[expected];
+        const html = await render(
+            'components/LandingShowcase',
+            {},
+            '/',
+            390,
+            (setup) => setup.move(step),
+        );
+
+        assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
+        assert.ok(html.includes('aria-label="Ampliar o ecrã ' + title + '"'));
+        assert.ok(html.includes('/images/landing/' + image + '-1440.webp'));
+        assert.ok(html.includes('/images/landing/' + image + '-2880.webp'));
+        assert.ok(html.includes('/images/landing/' + phone + '.webp'));
+        assert.ok(html.includes(description));
+    }
+});
+
 test('large document counts remain exact while the decorative plot is bounded', async () => {
     const html = await render('components/dashboard/DocumentBalanceOverview', {
         summary: {

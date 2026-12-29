@@ -10,7 +10,7 @@
 
         <meta property="og:type" content="website">
         <meta property="og:title" content="facturac.ao · Facturação electrónica para Angola">
-        <meta property="og:description" content="Software certificado pela AGT (FE/419/AGT/2026). Passe facturas, recibos e notas, comunicadas à AGT, com SAF-T e contas correntes.">
+        <meta property="og:description" content="Software certificado pela AGT (FE/419/AGT/2026). Emita facturas electrónicas em Angola, confira cobranças e importe despesas da Caixa AGT.">
         <meta name="twitter:card" content="summary_large_image">
         <meta property="og:site_name" content="{{ config('app.name') }}">
         <meta property="og:locale" content="pt_AO">

@@ -2,18 +2,25 @@
 import { Head, Link } from '@inertiajs/vue3';
 import {
     ArrowRight,
+    ArrowUpRight,
+    BookOpen,
+    BadgeCheck,
+    Plus,
+    Minus,
     Check,
     ChevronDown,
     Menu,
     RotateCcw,
     X,
 } from '@lucide/vue';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useMediaQuery } from '@vueuse/core';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import PeriodSwitch from '@/components/billing/PeriodSwitch.vue';
 import BrandWordmark from '@/components/BrandWordmark.vue';
 import CookieConsent from '@/components/CookieConsent.vue';
 import DevicePhone from '@/components/DevicePhone.vue';
 import LandingDevelopers from '@/components/LandingDevelopers.vue';
+import LandingShowcase from '@/components/LandingShowcase.vue';
 import {
     initialPeriod,
     monthlyDocumentLabel,
@@ -54,11 +61,17 @@ const props = defineProps<{
         }[];
     }[];
     trialDays: number;
+    setupGuideUrl?: string;
     provinceCount: number;
     contact: { support_email: string | null; company: string | null };
 }>();
 
 const menuOpen = ref(false);
+const compactMenu = useMediaQuery('(max-width: 62rem)');
+
+watch(compactMenu, () => {
+    menuOpen.value = false;
+});
 
 const integrationPackages = computed(() => [
     ...new Set(
@@ -99,7 +112,9 @@ function choosePeriod(value: string): void {
 
     const option = periods.value.find((candidate) => candidate.value === value);
 
-    periodAnnouncement.value = option ? `Preços: ${option.label}.` : '';
+    periodAnnouncement.value = option
+        ? `Preços para o período ${option.label}.`
+        : '';
 }
 
 /**
@@ -124,6 +139,7 @@ const packageCards = computed(() =>
                 offer.prices.find(
                     (candidate) => candidate.interval === activePeriod.value,
                 ) ?? null,
+            fallbackPrice: offer.prices[0],
             otherPeriods: offer.prices
                 .map((candidate) => candidate.interval_label.toLowerCase())
                 .join(', '),
@@ -177,7 +193,7 @@ const pricingTerms: { term: string; value: string }[] = [
     },
 ];
 const menuButton = ref<HTMLButtonElement | null>(null);
-const selectedMomentIndex = ref(0);
+const selectedMomentIndex = ref<number | null>(0);
 const closingWordmark = ref<InstanceType<typeof BrandWordmark> | null>(null);
 
 /**
@@ -196,7 +212,7 @@ onMounted(() => window.addEventListener('keydown', closeOnEscape));
 onUnmounted(() => window.removeEventListener('keydown', closeOnEscape));
 
 const sections = [
-    { href: '#momentos', label: 'Como funciona' },
+    { href: '#dia', label: 'Produto' },
     { href: '#mudar', label: 'Mudar de programa' },
     { href: '#precos', label: 'Preços' },
     { href: '#perguntas', label: 'Perguntas' },
@@ -208,36 +224,32 @@ const sections = [
  */
 const footerSections = [
     sections[0]!,
+    { href: '#momentos', label: 'Como funciona' },
+    { href: '#comecar', label: 'Primeiros passos' },
     { href: '#balcao', label: 'Ponto de venda' },
     { href: '#integracoes', label: 'API & SDK' },
     ...sections.slice(1),
 ];
 
-/**
- * The day e-invoicing stops being optional for everyone else.
- *
- * Large taxpayers and suppliers to the State have issued electronically since
- * January 2026; from this date the Regime Geral and the Regime Simplificado
- * follow. Counted rather than written down so the page never goes stale.
- */
-const MANDATORY_FOR_ALL = new Date(2027, 0, 1);
+const firstSteps = [
+    {
+        title: 'Crie e proteja a conta',
+        detail: 'Confirme o seu email e active a autenticação de dois factores.',
+    },
+    {
+        title: 'Identifique a empresa',
+        detail: 'Introduza o NIF. Confira os dados devolvidos pela AGT, o regime de IVA e o estabelecimento.',
+    },
+    {
+        title: 'Ligue-se à AGT',
+        detail: 'O representante verifica a chave e aprova o pedido de série para o tipo de documento e o ano pretendidos.',
+    },
+    {
+        title: 'Prepare a primeira factura',
+        detail: 'Escolha o cliente e os artigos. Pode simular a assinatura sem emitir a factura nem gastar um número da série.',
+    },
+];
 
-const daysUntilMandatory = computed(() => {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    return Math.ceil(
-        (MANDATORY_FOR_ALL.getTime() - today.getTime()) / 86_400_000,
-    );
-});
-
-/**
- * The page's argument, written as moments rather than as features.
- *
- * Someone deciding whether to pay for invoicing software is remembering the
- * last time something went wrong. Each of these is a situation an Angolan
- * business actually has; the answer is what happens here instead.
- */
 const moments: {
     tag: string;
     situation: string;
@@ -302,17 +314,18 @@ const moments: {
         },
     },
     {
-        tag: 'Rede',
-        situation: 'A internet foi-se abaixo a meio da manhã.',
-        answer: 'Continua a facturar. Os documentos seguem para a AGT quando a ligação voltar.',
+        tag: 'AGT',
+        situation: 'Recebeu uma factura de um fornecedor.',
+        answer: 'Na Caixa AGT, seleccione a factura e confirme a categoria da despesa. O NIF permite reutilizar o fornecedor e a mesma factura só entra uma vez.',
         proof: {
-            eyebrow: 'Por comunicar à AGT',
-            title: '3 documentos',
-            status: 'À espera de ligação',
-            tone: 'neutral',
+            eyebrow: 'Despesa importada',
+            title: 'Oficina do Atlântico',
+            status: 'Registada',
+            tone: 'valid',
             rows: [
-                { label: 'Assinados e guardados', value: '3', numeric: true },
-                { label: 'Próxima tentativa', value: 'Automática' },
+                { label: 'Documento', value: 'FR OA/892' },
+                { label: 'Categoria', value: 'Serviços' },
+                { label: 'Total', value: '104 310,00 Kz', numeric: true },
             ],
         },
     },
@@ -366,18 +379,6 @@ function moveMoment(event: KeyboardEvent, index: number): void {
     document.getElementById(`momento-${next}`)?.focus();
 }
 
-function proofToneClasses(tone: 'valid' | 'pending' | 'neutral'): string {
-    if (tone === 'valid') {
-        return 'bg-lime-300 text-lime-950 dark:bg-lime-300/90';
-    }
-
-    if (tone === 'pending') {
-        return 'bg-accent-400 text-brand-950';
-    }
-
-    return 'bg-zinc-200/80 text-zinc-700 dark:bg-white/10 dark:text-zinc-300';
-}
-
 /**
  * The promises made to a one-person business, in its own terms.
  *
@@ -396,6 +397,7 @@ const atTheCounter: string[] = [
     'Numerário com troco calculado, Multicaixa ou transferência.',
     'O stock desce sozinho a cada venda.',
     'Abre e fecha a caixa com a contagem do dinheiro.',
+    'O talão sai em impressoras térmicas de 80 mm.',
 ];
 
 /**
@@ -410,8 +412,8 @@ const openingAnAccount: { term: string; value: string }[] = [
         value: 'Abre a conta e configura a empresa sem dar dados de pagamento.',
     },
     {
-        term: 'Ambiente de testes',
-        value: 'Faça testes sem consumir numeração. Passa a produção quando decidir.',
+        term: 'Antes de emitir',
+        value: 'Prepare rascunhos e reveja os totais sem usar um número da série.',
     },
     {
         term: 'Exportação dos dados',
@@ -423,15 +425,15 @@ const openingAnAccount: { term: string; value: string }[] = [
 const obligations: { term: string; value: string }[] = [
     {
         term: 'Comunicação à AGT',
-        value: 'Cada documento é assinado e submetido, e a resposta fica guardada.',
+        value: 'Acompanhe a submissão e consulte a resposta da AGT por documento.',
     },
     {
-        term: 'Conservação legal',
-        value: 'Os documentos ficam guardados durante o prazo legal.',
+        term: 'Arquivo',
+        value: 'Consulte os documentos já emitidos mesmo depois do fim da assinatura.',
     },
     {
         term: 'Exportação dos dados',
-        value: 'Exporte tudo em ficheiros abertos, quando quiser.',
+        value: 'Leve os relatórios para Excel e partilhe-os com o contabilista.',
     },
 ];
 
@@ -441,10 +443,12 @@ const included: { group: string; items: string[] }[] = [
         group: 'Documentos',
         items: [
             'Facturas (FT) e facturas-recibo (FR)',
+            'Facturas genéricas (GF)',
+            'Talões de venda (TV)',
             'Recibos (RG) que liquidam várias facturas',
             'Notas de crédito e de débito (NC, ND)',
             'Orçamentos que se convertem em factura',
-            'Facturação periódica automática',
+            'Avenças com preparação de rascunhos',
             'PDF com QR, assinatura e o seu logótipo',
             'Envio dos documentos por email ao cliente',
         ],
@@ -458,6 +462,7 @@ const included: { group: string; items: string[] }[] = [
             'Artigos, inventário e movimentos de stock',
             'Vários estabelecimentos, cada um com a sua série',
             'Extractos, dívidas e análise de vendas',
+            'Despesas e fornecedores a partir da Caixa AGT',
         ],
     },
 ];
@@ -488,96 +493,84 @@ const switchingSteps: { title: string; detail: string }[] = [
     },
 ];
 
-const questions: { question: string; answer: string }[] = [
+const questions = [
     {
-        question: 'O que muda a 1 de janeiro de 2027?',
-        answer: 'As empresas do Regime Geral e do Regime Simplificado do IVA passam a ter de emitir factura electrónica, assinada e comunicada à AGT. Os grandes contribuintes e quem factura ao Estado já o fazem desde janeiro de 2026.',
+        question: 'Posso experimentar antes de emitir uma factura?',
+        answer: 'Sim. Pode importar clientes e artigos, preparar um rascunho e rever os totais. Com a ligação à AGT configurada, pode ainda simular a assinatura. A simulação não usa um número da série nem envia uma factura.',
     },
     {
-        question: 'Preciso de contabilista para começar?',
-        answer: 'Não. Cria a conta e preenche o NIF e os dados da empresa. O IVA, as retenções e a comunicação à AGT são tratados pela aplicação.',
+        question: 'O que preciso de ter à mão para começar?',
+        answer: 'O NIF, os dados da empresa e do estabelecimento, acesso ao email e um dispositivo para proteger a conta. O representante vai precisar da chave do contribuinte do Portal do Contribuinte para verificar a ligação e pedir uma série.',
     },
     {
-        question: 'E se a internet falhar?',
-        answer: 'Continua a facturar. Os documentos ficam assinados e seguem para a AGT quando a ligação voltar.',
+        question: 'Posso usar a chave guardada no telemóvel?',
+        answer: 'Nos dispositivos compatíveis, pode guardar a chave cifrada no navegador. Ao aprovar uma operação, confirme com o método de desbloqueio do dispositivo. Também pode introduzir a chave em cada aprovação.',
     },
     {
-        question: 'Enganei-me numa factura já emitida. E agora?',
-        answer: 'Emite uma nota de crédito ligada à factura original, com o motivo. Uma factura emitida não se apaga, por lei.',
+        question: 'E se já tiver emitido facturas noutro programa?',
+        answer: 'Conserve o arquivo do programa anterior. Na Facturac, peça a série à AGT para o ano, o estabelecimento e o tipo de documento que vai usar. A importação traz clientes e artigos.',
     },
     {
-        question: 'Como se escreve o vosso nome?',
-        answer: 'Tire o til e a cedilha a "facturação" e ponha um ponto antes do "ao": facturac.ao.',
+        question: 'O que acontece se esgotar os documentos do mês?',
+        answer: 'Pode continuar a guardar rascunhos. Se houver pacotes extra disponíveis, um administrador pode comprá-los em «Plano e cobrança». Os documentos extra expiram no fim do mês em que o pagamento é confirmado, à hora de Luanda.',
+    },
+    {
+        question: 'O que faço se perder a ligação?',
+        answer: 'Quando a ligação voltar, consulte Documentos e o Monitor AGT antes de repetir qualquer operação. Confirme se a factura já recebeu um número e se a AGT respondeu.',
+    },
+    {
+        question: 'Posso corrigir uma factura já emitida?',
+        answer: 'O documento original permanece no registo. Para corrigir um valor facturado a mais, prepare uma nota de crédito ligada à factura, indique o motivo e confira os valores antes de aprovar.',
     },
 ];
 </script>
-
 <template>
-    <Head>
-        <title>facturac.ao: facturação electrónica certificada pela AGT</title>
-        <meta
-            name="description"
-            content="Software de facturação certificado pela AGT: facturas, recibos, ponto de venda e contas correntes. A factura electrónica é obrigatória a 1 de janeiro de 2027."
-        />
-    </Head>
-
-    <div
-        class="min-h-screen bg-white text-brand-950 dark:bg-zinc-950 dark:text-zinc-100"
-    >
+    <div class="landing">
+        <Head>
+            <title>Facturação electrónica em Angola</title>
+            <meta
+                name="description"
+                content="Software de facturação certificado pela AGT. Emita facturas electrónicas em Angola, confira cobranças e importe despesas da Caixa AGT. Conheça os planos em kwanzas."
+            />
+        </Head>
         <a
             href="#conteudo"
-            class="sr-only rounded-xl bg-brand-950 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-[60]"
+            class="sr-only focus-ring focus:not-sr-only focus:absolute focus:z-[70] focus:bg-[var(--surface-page)] focus:p-4"
+            >Saltar para o conteúdo</a
         >
-            Saltar para o conteúdo
-        </a>
-
-        <!-- ------------------------------------------------------------ nav -->
-        <header
-            class="sticky top-0 z-50 border-b border-zinc-900/5 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/85"
-        >
-            <nav
-                class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5 sm:gap-6 sm:px-8"
-                aria-label="Principal"
-            >
+        <header class="masthead">
+            <nav aria-label="Principal" class="wrap">
                 <a
                     href="#topo"
-                    class="shrink-0 rounded-lg text-brand-950 focus-ring dark:text-white"
+                    class="brand focus-ring"
+                    aria-label="Facturac, início"
+                    @click="menuOpen = false"
                 >
-                    <BrandWordmark
-                        class="h-4 w-auto min-[360px]:h-5 sm:h-[1.4rem]"
-                    />
+                    <BrandWordmark class="w-full" />
                 </a>
-
-                <div
-                    class="hidden items-center gap-1 text-sm font-medium text-brand-600 lg:flex dark:text-zinc-300"
-                >
+                <div class="wide-links">
                     <a
                         v-for="section in sections"
                         :key="section.href"
                         :href="section.href"
-                        class="rounded-full px-3 py-2 focus-ring transition hover:bg-brand-50 hover:text-brand-950 dark:hover:bg-white/5 dark:hover:text-white"
+                        class="focus-ring"
                         >{{ section.label }}</a
                     >
                 </div>
-
-                <div class="flex items-center gap-2">
-                    <Link
-                        :href="login.url()"
-                        class="hidden rounded-full px-3.5 py-2 text-sm font-semibold text-brand-800 focus-ring transition hover:bg-brand-50 sm:inline-flex dark:text-zinc-200 dark:hover:bg-white/5"
+                <div class="header-actions">
+                    <Link :href="login.url()" class="sign-in focus-ring"
+                        >Entrar</Link
                     >
-                        Entrar
-                    </Link>
-                    <Link
-                        :href="register.url()"
-                        class="inline-flex h-10 items-center rounded-full bg-accent-400 px-3.5 text-sm font-semibold whitespace-nowrap text-brand-950 shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)] focus-ring transition hover:bg-accent-300 sm:px-4"
-                    >
-                        <span class="sm:hidden">Abrir conta</span>
-                        <span class="hidden sm:inline">Abrir conta grátis</span>
+                    <Link :href="register.url()" class="primary focus-ring">
+                        Abrir conta grátis<ArrowRight
+                            class="size-4"
+                            aria-hidden="true"
+                        />
                     </Link>
                     <button
                         ref="menuButton"
                         type="button"
-                        class="grid size-10 place-items-center rounded-full text-brand-800 focus-ring transition hover:bg-brand-50 lg:hidden dark:text-zinc-200 dark:hover:bg-white/5 pointer-coarse:size-11"
+                        class="menu-switch focus-ring"
                         :aria-expanded="menuOpen"
                         aria-controls="menu-movel"
                         @click="menuOpen = !menuOpen"
@@ -593,426 +586,282 @@ const questions: { question: string; answer: string }[] = [
                     </button>
                 </div>
             </nav>
-
-            <Transition
-                enter-active-class="transition duration-150 ease-out motion-reduce:transition-none"
-                enter-from-class="-translate-y-1 opacity-0"
+            <nav
+                id="menu-movel"
+                aria-label="Navegação móvel"
+                class="small-links wrap"
+                v-show="menuOpen"
             >
-                <div
-                    v-if="menuOpen"
-                    id="menu-movel"
-                    class="border-t border-zinc-900/5 px-5 pb-4 lg:hidden dark:border-white/10"
-                >
-                    <a
-                        v-for="section in sections"
-                        :key="section.href"
-                        :href="section.href"
-                        class="block rounded-lg py-3 text-sm font-medium text-brand-700 focus-ring dark:text-zinc-300"
-                        @click="menuOpen = false"
-                        >{{ section.label }}</a
-                    >
-                    <Link
-                        :href="login.url()"
-                        class="block rounded-lg py-3 text-sm font-medium text-brand-700 focus-ring sm:hidden dark:text-zinc-300"
-                        >Entrar</Link
-                    >
-                </div>
-            </Transition>
+                <a
+                    v-for="section in sections"
+                    :key="section.href"
+                    :href="section.href"
+                    class="focus-ring"
+                    @click="menuOpen = false"
+                    >{{ section.label
+                    }}<ArrowRight class="size-4" aria-hidden="true"
+                /></a>
+                <Link :href="register.url()" class="focus-ring"
+                    >Abrir conta grátis<ArrowRight
+                        class="size-4"
+                        aria-hidden="true"
+                /></Link>
+            </nav>
         </header>
+        <main id="conteudo" tabindex="-1">
+            <section id="topo" class="wrap introduction">
+                <div class="opening">
+                    <a href="#prazo" class="certified focus-ring">
+                        <BadgeCheck
+                            aria-hidden="true"
+                            :stroke-width="1.7"
+                            class="size-[1.125rem] shrink-0"
+                        />
+                        Software de facturação certificado pela AGT
+                    </a>
+                    <h1>Facture e saiba<br />quem lhe deve<span>.</span></h1>
+                    <p class="lead">
+                        Emita facturas electrónicas em Angola, acompanhe os
+                        pagamentos e importe despesas da AGT. No computador ou
+                        no telemóvel.
+                    </p>
+                    <div class="actions">
+                        <Link :href="register.url()" class="primary focus-ring"
+                            >Abrir conta grátis<ArrowRight
+                                aria-hidden="true"
+                                class="size-4"
+                        /></Link>
+                        <a href="#precos" class="secondary focus-ring"
+                            >Ver preços</a
+                        >
+                    </div>
+                    <p class="fineprint">
+                        <template v-if="trialDays > 0"
+                            >{{
+                                trialDays === 1
+                                    ? '1 dia grátis'
+                                    : trialDays + ' dias grátis'
+                            }}, sem cartão.</template
+                        >
+                        <template v-else
+                            >Sem cartão para abrir a conta.</template
+                        >
+                    </p>
+                </div>
+                <picture class="bay">
+                    <img
+                        width="1320"
+                        height="880"
+                        src="/images/landing/luanda-1320.webp"
+                        srcset="
+                            /images/landing/luanda-720.webp   720w,
+                            /images/landing/luanda-1320.webp 1320w
+                        "
+                        sizes="(max-width: 760px) 96vw, (max-width: 1280px) 52vw, 680px"
+                        alt="Ilustração da Marginal de Luanda vista da baía, com o sol por trás dos edifícios."
+                        fetchpriority="high"
+                    />
+                </picture>
+            </section>
 
-        <main id="conteudo" tabindex="-1" class="focus:outline-hidden">
-            <!-- ---------------------------------------------------------- hero -->
-            <section id="topo" class="overflow-clip">
-                <div
-                    class="mx-auto max-w-6xl px-5 pt-12 text-center sm:px-8 lg:pt-14"
-                >
-                    <h1
-                        class="font-display text-[length:clamp(2.75rem,1.45rem+6vw,6rem)] leading-[1.04] font-bold tracking-[-0.018em] text-balance [font-variant-ligatures:none]"
+            <LandingShowcase class="wrap" />
+
+            <section id="comecar" class="wrap block-section split">
+                <div>
+                    <p class="eyeline">Primeiros passos</p>
+                    <h2>Da conta à primeira factura.</h2>
+                    <p class="description">
+                        Veja o que precisa de preparar antes de emitir. A última
+                        palavra é sempre do representante que aprova a
+                        assinatura.
+                    </p>
+                    <a
+                        v-if="setupGuideUrl"
+                        :href="setupGuideUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-action focus-ring"
                     >
-                        A factura sai antes de o cliente sair<span
-                            class="brand-dot"
+                        <BookOpen class="size-4" aria-hidden="true" />Guia
+                        ilustrado (PDF)<ArrowUpRight
+                            class="size-4"
                             aria-hidden="true"
                         />
-                    </h1>
-                    <p
-                        class="mx-auto mt-6 max-w-2xl text-lg/7 text-pretty text-brand-600 sm:text-xl/8 dark:text-zinc-400"
+                    </a>
+                </div>
+                <ol class="steps" role="list">
+                    <li v-for="(step, index) in firstSteps" :key="step.title">
+                        <span aria-hidden="true">{{ index + 1 }}</span>
+                        <div>
+                            <h3>{{ step.title }}</h3>
+                            <p>{{ step.detail }}</p>
+                        </div>
+                    </li>
+                </ol>
+            </section>
+
+            <section id="momentos" class="wrap block-section ruled">
+                <p class="eyeline">No dia a dia</p>
+                <h2>Como funciona na prática?</h2>
+                <div
+                    class="situations"
+                    role="group"
+                    aria-label="Escolher um momento do negócio"
+                >
+                    <template
+                        v-for="(moment, index) in moments"
+                        :key="moment.tag"
                     >
-                        Software de facturação certificado pela AGT, no
-                        telemóvel ou no computador. Cada documento sai assinado
-                        e é comunicado à AGT.
-                    </p>
-                    <div class="mt-8 flex flex-wrap justify-center gap-3">
+                        <h3>
+                            <button
+                                :id="`momento-${index}`"
+                                class="focus-ring"
+                                type="button"
+                                :aria-expanded="selectedMomentIndex === index"
+                                :aria-controls="`momento-detalhe-${index}`"
+                                @click="
+                                    selectedMomentIndex =
+                                        selectedMomentIndex === index
+                                            ? null
+                                            : index
+                                "
+                                @keydown="moveMoment($event, index)"
+                            >
+                                {{ moment.situation }}
+                                <component
+                                    :is="
+                                        index === selectedMomentIndex
+                                            ? Minus
+                                            : Plus
+                                    "
+                                    class="size-4 shrink-0"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        </h3>
+                        <div
+                            v-show="selectedMomentIndex === index"
+                            :id="`momento-detalhe-${index}`"
+                            role="region"
+                            :aria-labelledby="`momento-${index}`"
+                            class="example"
+                            :style="{ gridRowEnd: 'span ' + moments.length }"
+                        >
+                            <p>{{ moment.answer }}</p>
+                            <div class="example-document">
+                                <p class="example-label">
+                                    {{ moment.proof.eyebrow }}
+                                    <span>Exemplo</span>
+                                </p>
+                                <h4>{{ moment.proof.title }}</h4>
+                                <dl>
+                                    <div
+                                        v-for="row in moment.proof.rows"
+                                        :key="row.label"
+                                    >
+                                        <dt>{{ row.label }}</dt>
+                                        <dd
+                                            :class="{
+                                                'tabular-nums': row.numeric,
+                                            }"
+                                        >
+                                            {{ row.value }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <p
+                                    class="example-status"
+                                    :data-tone="moment.proof.tone"
+                                >
+                                    {{ moment.proof.status }}
+                                </p>
+                            </div>
+                            <p v-if="moment.proof.note" class="fineprint">
+                                {{ moment.proof.note }}
+                            </p>
+                        </div>
+                    </template>
+                    <div
+                        v-if="selectedMomentIndex === null"
+                        class="example-empty"
+                        :style="{ gridRowEnd: 'span ' + moments.length }"
+                    >
+                        Escolha uma situação para ver um exemplo.
+                    </div>
+                </div>
+            </section>
+
+            <section id="pequenos" class="band">
+                <div class="wrap split">
+                    <div>
+                        <p class="eyeline">No telemóvel</p>
+                        <h2>O que tem a receber, onde estiver.</h2>
+                        <p class="description">
+                            Abra a conta do cliente e reveja o valor em atraso.
+                            Se quiser enviar um lembrete, pode ler e editar a
+                            mensagem antes de confirmar.
+                        </p>
+                        <ul class="ticks" role="list">
+                            <li
+                                v-for="promise in forSmallBusiness"
+                                :key="promise"
+                            >
+                                <Check aria-hidden="true" class="size-4" />{{
+                                    promise
+                                }}
+                            </li>
+                        </ul>
                         <Link
                             :href="register.url()"
-                            class="inline-flex h-13 items-center rounded-full bg-brand-950 px-7 text-base font-semibold text-white focus-ring transition hover:bg-brand-800 dark:bg-white dark:text-brand-950 dark:hover:bg-zinc-200"
-                        >
-                            Abrir conta grátis
-                        </Link>
-                        <a
-                            href="#precos"
-                            class="inline-flex h-13 items-center rounded-full px-7 text-base font-semibold text-brand-950 ring-1 ring-zinc-900/15 focus-ring transition ring-inset hover:bg-brand-50 dark:text-white dark:ring-white/20 dark:hover:bg-white/5"
-                        >
-                            Ver preços
-                        </a>
+                            class="text-action focus-ring"
+                            >Abrir conta grátis<ArrowRight
+                                class="size-4"
+                                aria-hidden="true"
+                        /></Link>
                     </div>
-                    <p class="mt-4 text-sm text-brand-500 dark:text-zinc-400">
-                        {{ trialDays }} dias grátis, sem cartão.
-                    </p>
-                    <p v-if="daysUntilMandatory > 0" class="mt-2 text-sm">
-                        <a
-                            href="#prazo"
-                            class="rounded text-brand-600 underline decoration-accent-400 decoration-2 underline-offset-4 focus-ring transition hover:text-brand-950 dark:text-zinc-300 dark:hover:text-white"
-                            >{{
-                                daysUntilMandatory === 1
-                                    ? 'Falta 1 dia'
-                                    : `Faltam ${daysUntilMandatory} dias`
-                            }}
-                            para a factura electrónica ser obrigatória</a
-                        >
-                    </p>
-                </div>
-
-                <!--
-                    The dot from the wordmark, rising behind the real product.
-                    The one bold thing on the page: everything below stays quiet.
-                -->
-                <div class="relative mt-14">
-                    <div class="hero-sun" aria-hidden="true" />
-                    <div class="relative mx-auto max-w-6xl px-5 pt-12 sm:px-8">
-                        <div
-                            class="hero-window hidden aspect-[16/8.6] overflow-hidden rounded-t-2xl bg-white shadow-[0_0_0_1px_rgb(23_23_22/0.12),0_40px_80px_-30px_rgb(92_54_0/0.55)] sm:block"
-                        >
-                            <picture>
-                                <source
-                                    media="(min-width: 40rem)"
-                                    srcset="
-                                        /images/landing/documents-1440.webp 1440w,
-                                        /images/landing/documents-2880.webp 2880w
-                                    "
-                                    sizes="(min-width: 72rem) 68rem, 100vw"
-                                />
-                                <img
-                                    src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
-                                    width="1440"
-                                    height="900"
-                                    fetchpriority="high"
-                                    class="block h-auto w-full"
-                                    alt="O ecrã Documentos da aplicação: a lista de facturas validadas e, ao lado, os detalhes de uma factura com o seu estado na AGT."
-                                />
-                            </picture>
-                        </div>
-                        <div
-                            class="hero-phone mx-auto w-64 pb-10 sm:absolute sm:right-[4%] sm:bottom-6 sm:w-[21%] sm:pb-0"
-                        >
+                    <div class="phones">
+                        <div>
                             <DevicePhone
                                 kind="iphone"
                                 src="/images/landing/iphone-today.webp"
                                 :width="786"
                                 :height="1554"
-                                time="18:54"
-                                loading="eager"
-                                fetchpriority="high"
-                                alt="O ecrã Hoje num iPhone, com o total facturado no dia, o valor por receber e a barra de navegação da aplicação."
+                                time="14:36"
+                                alt="Ecrã Hoje no iPhone com a facturação do dia e os valores por receber."
+                            />
+                        </div>
+                        <div>
+                            <DevicePhone
+                                kind="android"
+                                src="/images/landing/android-debts.webp"
+                                :width="824"
+                                :height="1720"
+                                time="14:36"
+                                alt="Dívidas dos clientes e respectivos prazos no Android."
                             />
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- ------------------------------------------------- certification -->
-            <section
-                id="certificacao"
-                class="mx-auto flex max-w-6xl flex-col gap-3 px-5 pt-10 text-sm text-brand-600 sm:px-8 lg:flex-row lg:items-baseline lg:justify-between dark:text-zinc-400"
-            >
-                <h2 class="font-semibold text-brand-950 dark:text-white">
-                    Certificado da AGT n.º
-                    <span class="numeric">{{ certification.number }}</span
-                    >, para a versão {{ certification.version }}.
-                </h2>
-                <p>Imagens da aplicação com dados de demonstração.</p>
-            </section>
-
-            <!-- ------------------------------------------------------- moments -->
-            <!--
-                The page's argument, on the brand's black. Each situation is a
-                line of display type that ends on the dot; the one that is open
-                shows what happens here instead. On a phone the answer opens
-                under its own line, so nothing changes off screen.
-            -->
-            <section
-                id="momentos"
-                class="mt-16 bg-brand-950 text-white lg:mt-20 dark:bg-zinc-900"
-            >
-                <div class="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
-                    <h2
-                        class="max-w-2xl font-display text-section font-bold text-balance"
-                    >
-                        O que fazer em cada situação
-                    </h2>
-
-                    <div
-                        role="group"
-                        aria-label="Escolher um momento do negócio"
-                        class="mt-12 grid border-b border-white/10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-x-16 lg:border-b-0"
-                    >
-                        <template
-                            v-for="(moment, index) in moments"
-                            :key="moment.tag"
-                        >
-                            <h3
-                                class="border-t border-white/10 lg:col-start-1"
-                                :class="{
-                                    'lg:border-b': index === moments.length - 1,
-                                }"
-                            >
-                                <button
-                                    :id="`momento-${index}`"
-                                    type="button"
-                                    :aria-expanded="
-                                        index === selectedMomentIndex
-                                    "
-                                    :aria-controls="`momento-detalhe-${index}`"
-                                    class="flex w-full items-baseline gap-4 py-5 text-start font-display text-xl/snug tracking-[-0.02em] focus-ring-inverted transition-colors sm:text-2xl/snug lg:py-6 lg:text-[1.75rem]/[1.2]"
-                                    :class="
-                                        index === selectedMomentIndex
-                                            ? 'text-white'
-                                            : 'text-zinc-400 hover:text-white'
-                                    "
-                                    @click="selectedMomentIndex = index"
-                                    @keydown="moveMoment($event, index)"
-                                >
-                                    <span
-                                        class="size-2.5 shrink-0 rounded-full transition-colors"
-                                        :class="
-                                            index === selectedMomentIndex
-                                                ? 'bg-accent-400'
-                                                : 'bg-white/15'
-                                        "
-                                        aria-hidden="true"
-                                    />
-                                    <span class="text-pretty">{{
-                                        moment.situation
-                                    }}</span>
-                                </button>
-                            </h3>
-                            <div
-                                v-show="index === selectedMomentIndex"
-                                :id="`momento-detalhe-${index}`"
-                                role="region"
-                                :aria-labelledby="`momento-${index}`"
-                                class="pb-8 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:self-start lg:pb-0"
-                                :style="{
-                                    gridRowEnd: `span ${moments.length}`,
-                                }"
-                            >
-                                <p
-                                    class="text-lg/8 text-pretty text-zinc-200 lg:text-xl/8"
-                                >
-                                    {{ moment.answer }}
-                                </p>
-                                <div
-                                    class="mt-6 rounded-2xl bg-white p-5 text-brand-950 sm:p-6 dark:bg-zinc-950 dark:text-zinc-100 dark:ring-1 dark:ring-white/10"
-                                >
-                                    <div
-                                        class="flex items-center justify-between gap-3"
-                                    >
-                                        <span
-                                            class="text-sm text-brand-500 dark:text-zinc-400"
-                                            >{{ moment.proof.eyebrow }}</span
-                                        >
-                                        <span
-                                            class="rounded-full px-2.5 py-1 text-xs font-semibold"
-                                            :class="
-                                                proofToneClasses(
-                                                    moment.proof.tone,
-                                                )
-                                            "
-                                            >{{ moment.proof.status }}</span
-                                        >
-                                    </div>
-                                    <p class="mt-2 text-lg font-semibold">
-                                        {{ moment.proof.title }}
-                                    </p>
-                                    <dl class="mt-3">
-                                        <div
-                                            v-for="row in moment.proof.rows"
-                                            :key="row.label"
-                                            class="flex justify-between gap-4 border-t border-zinc-900/10 py-2.5 text-sm dark:border-white/10"
-                                        >
-                                            <dt
-                                                class="text-brand-500 dark:text-zinc-400"
-                                            >
-                                                {{ row.label }}
-                                            </dt>
-                                            <dd
-                                                class="text-right font-medium"
-                                                :class="{
-                                                    numeric: row.numeric,
-                                                }"
-                                            >
-                                                {{ row.value }}
-                                            </dd>
-                                        </div>
-                                    </dl>
-                                </div>
-                                <p
-                                    v-if="moment.proof.note"
-                                    class="mt-4 text-sm text-zinc-400"
-                                >
-                                    {{ moment.proof.note }}
-                                </p>
-                            </div>
-                        </template>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ---------------------------------------------------------- today -->
-            <section
-                id="dia"
-                class="mx-auto max-w-6xl px-5 pt-(--space-section) sm:px-8"
-            >
-                <div class="grid gap-4 lg:grid-cols-2 lg:gap-14">
-                    <h2
-                        class="font-display text-section font-bold text-balance"
-                    >
-                        O dia do seu negócio num só ecrã
-                    </h2>
-                    <p
-                        class="text-lg/8 text-pretty text-brand-600 dark:text-zinc-400"
-                    >
-                        Quanto facturou hoje, quem lhe deve e há quanto tempo. O
-                        lembrete ao cliente já vem escrito, e só sai quando o
-                        confirmar.
-                    </p>
-                </div>
-                <div
-                    class="mt-10 overflow-hidden rounded-2xl bg-white shadow-[0_0_0_1px_rgb(23_23_22/0.1),0_30px_60px_-34px_rgb(23_23_22/0.35)]"
-                >
-                    <img
-                        src="/images/landing/today-1440.webp"
-                        srcset="
-                            /images/landing/today-1440.webp 1440w,
-                            /images/landing/today-2880.webp 2880w
-                        "
-                        sizes="(min-width: 72rem) 68rem, 100vw"
-                        width="1440"
-                        height="900"
-                        loading="lazy"
-                        decoding="async"
-                        class="block h-auto w-full"
-                        alt="O ecrã Hoje da aplicação: total facturado no dia, valor por receber e um lembrete de pagamento pronto a enviar."
-                    />
-                </div>
-            </section>
-
-            <!-- ------------------------------------------------ small business -->
-            <section id="pequenos" class="pt-(--space-section)">
-                <div class="overflow-clip bg-[#f5f5f7] dark:bg-white/[0.05]">
-                    <div
-                        class="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-14 sm:px-8 lg:grid-cols-2 lg:gap-14 lg:pt-20"
-                    >
-                        <div class="lg:pb-20">
-                            <h2
-                                class="font-display text-section font-bold text-balance"
-                            >
-                                Comece pelo telemóvel que já tem
-                            </h2>
-                            <p
-                                class="mt-4 text-lg/8 text-pretty text-brand-600 dark:text-zinc-400"
-                            >
-                                Passe facturas, veja o que tem por receber e
-                                lembre os clientes, sem instalar nada e sem
-                                contabilista.
-                            </p>
-                            <ul
-                                class="mt-6 grid gap-2 text-base text-brand-800 dark:text-zinc-200"
-                            >
-                                <li
-                                    v-for="promise in forSmallBusiness"
-                                    :key="promise"
-                                    class="flex gap-3"
-                                >
-                                    <span
-                                        class="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-accent-400"
-                                        aria-hidden="true"
-                                    />
-                                    {{ promise }}
-                                </li>
-                            </ul>
-                        </div>
-                        <div
-                            class="flex items-end justify-center gap-4 pb-14 sm:gap-8 lg:pb-20"
-                        >
-                            <div class="w-[47%] max-w-64">
-                                <DevicePhone
-                                    kind="iphone"
-                                    src="/images/landing/iphone-today.webp"
-                                    :width="786"
-                                    :height="1554"
-                                    time="18:54"
-                                    alt="O ecrã Hoje num iPhone, com o total facturado no dia e o valor por receber."
-                                />
-                            </div>
-                            <div class="w-[47%] max-w-[15.5rem]">
-                                <DevicePhone
-                                    kind="android"
-                                    src="/images/landing/android-debts.webp"
-                                    :width="824"
-                                    :height="1720"
-                                    time="18:54"
-                                    alt="O ecrã Dívidas num telemóvel Android, com o total por receber e os clientes em atraso."
-                                />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
             <!-- ------------------------------------------------------- counter -->
-            <section
-                id="balcao"
-                class="mx-auto max-w-6xl px-5 pt-(--space-section) sm:px-8"
-            >
-                <div class="grid gap-6 lg:grid-cols-2 lg:gap-14">
-                    <div>
-                        <h2
-                            class="font-display text-section font-bold text-balance"
-                        >
-                            Ao balcão, é tocar e cobrar
-                        </h2>
-                        <p
-                            class="mbs-4 text-lg/8 text-pretty text-brand-600 dark:text-zinc-400"
-                        >
-                            Cada venda sai como factura-recibo, assinada e
-                            comunicada à AGT.
-                        </p>
-                    </div>
-                    <div>
-                        <ul
-                            class="grid gap-2 text-base text-brand-800 dark:text-zinc-200"
-                        >
-                            <li
-                                v-for="promise in atTheCounter"
-                                :key="promise"
-                                class="flex gap-3"
-                            >
-                                <span
-                                    class="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-accent-400"
-                                    aria-hidden="true"
-                                />
-                                {{ promise }}
-                            </li>
-                        </ul>
-                        <p
-                            class="mbs-3 text-sm text-brand-500 dark:text-zinc-400"
-                        >
-                            O talão sai em impressoras térmicas de 80 mm.
-                        </p>
-                    </div>
+            <section id="balcao" class="wrap block-section counter">
+                <div>
+                    <p class="eyeline">Ponto de venda</p>
+                    <h2>Ao balcão, é tocar e cobrar.</h2>
+                    <ul class="ticks" role="list">
+                        <li v-for="promise in atTheCounter" :key="promise">
+                            <Check aria-hidden="true" class="size-4" />{{
+                                promise
+                            }}
+                        </li>
+                    </ul>
                 </div>
-                <div
-                    class="mt-10 aspect-[1440/790] overflow-hidden rounded-2xl bg-white shadow-[0_0_0_1px_rgb(23_23_22/0.1),0_30px_60px_-34px_rgb(23_23_22/0.35)]"
+                <a
+                    href="/images/landing/till-2880.webp"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="focus-ring"
                 >
                     <img
                         src="/images/landing/till-1440.webp"
@@ -1020,318 +869,142 @@ const questions: { question: string; answer: string }[] = [
                             /images/landing/till-1440.webp 1440w,
                             /images/landing/till-2880.webp 2880w
                         "
-                        sizes="(min-width: 72rem) 68rem, 100vw"
-                        width="1440"
-                        height="900"
+                        sizes="(max-width: 900px) 94vw, 720px"
+                        alt="O ponto de venda da aplicação com três artigos na venda e o total a cobrar."
                         loading="lazy"
                         decoding="async"
-                        class="block h-auto w-full"
-                        alt="O ponto de venda da aplicação: os artigos à esquerda e a venda em curso à direita, com o total e o botão para cobrar."
+                        width="1440"
+                        height="900"
+                    />
+                    <span
+                        >Ampliar exemplo
+                        <ArrowUpRight aria-hidden="true" class="size-4"
+                    /></span>
+                </a>
+            </section>
+
+            <section id="mudar" class="wrap block-section split ruled">
+                <div>
+                    <p class="eyeline">Mudar de programa</p>
+                    <h2>Clientes e artigos mudam consigo.</h2>
+                    <p class="description">
+                        Traga os dados que usa todos os dias em Excel ou CSV.
+                        Guarde o arquivo de facturas do programa anterior.
+                    </p>
+                    <Link :href="register.url()" class="text-action focus-ring"
+                        >Abrir conta grátis<ArrowRight
+                            class="size-4"
+                            aria-hidden="true"
+                    /></Link>
+                </div>
+                <ol class="steps" role="list">
+                    <li
+                        v-for="(step, index) in switchingSteps"
+                        :key="step.title"
+                    >
+                        <span aria-hidden="true">{{ index + 1 }}</span>
+                        <div>
+                            <h3>{{ step.title }}</h3>
+                            <p>{{ step.detail }}</p>
+                        </div>
+                    </li>
+                </ol>
+            </section>
+
+            <section id="prazo" class="wrap trust ruled">
+                <div id="certificacao">
+                    <BadgeCheck
+                        class="size-6 shrink-0"
+                        :stroke-width="1.6"
+                        aria-hidden="true"
+                    />
+                    <div>
+                        <h2>Certificação da AGT</h2>
+                        <p>
+                            {{ certification.number }} · Versão
+                            {{ certification.version }}
+                        </p>
+                    </div>
+                </div>
+                <div>
+                    <p>
+                        A AGT indica 1 de Janeiro de 2027 para a extensão da
+                        factura electrónica aos restantes contribuintes dos
+                        regimes Geral e Simplificado do IVA.
+                    </p>
+                    <a
+                        href="https://www.ucm.minfin.gov.ao/cs/groups/public/documents/document/aw43/mjq2/~edisp/minfin7246724.pdf#page=30"
+                        class="text-action focus-ring"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >Consultar a Folha Tributária da AGT (PDF)<ArrowUpRight
+                            class="size-4"
+                            aria-hidden="true"
+                    /></a>
+                </div>
+            </section>
+            <section class="wrap block-section ruled" id="precos">
+                <div class="price-heading">
+                    <div>
+                        <h2>Preços</h2>
+                        <p class="description">
+                            <template v-if="trialDays > 0"
+                                >Experimente durante
+                                {{
+                                    trialDays === 1
+                                        ? '1 dia'
+                                        : trialDays + ' dias'
+                                }}
+                                sem cartão.</template
+                            >
+                            <template v-else>Abra a conta sem cartão.</template>
+                            <template v-if="packages.length || plans.length">
+                                Escolha um pacote à medida da empresa.
+                            </template>
+                        </p>
+                    </div>
+                    <PeriodSwitch
+                        v-if="packages.length > 0 && periods.length > 1"
+                        :model-value="activePeriod"
+                        :options="periods"
+                        label="Período de pagamento"
+                        compact
+                        @update:model-value="choosePeriod"
                     />
                 </div>
-            </section>
 
-            <!-- ----------------------------------------------------- switching -->
-            <section id="mudar" class="px-5 pt-(--space-section) sm:px-8">
-                <div
-                    class="mx-auto max-w-6xl rounded-[2rem] bg-accent-400 p-8 text-brand-950 [--wordmark-dot:var(--color-brand-950)] sm:p-12 lg:p-16"
-                >
-                    <div class="flex flex-wrap items-end justify-between gap-6">
-                        <h2
-                            class="font-display text-[length:clamp(2.75rem,0.5rem+11vw,6.5rem)] leading-[0.9] font-bold tracking-[-0.03em] whitespace-nowrap"
-                        >
-                            <span aria-hidden="true"
-                                >migrac<span class="brand-dot" />ao</span
-                            ><span class="sr-only">Migração</span>
-                        </h2>
-                        <p class="max-w-sm text-lg/7 text-accent-950">
-                            Clientes e artigos mudam consigo, a partir de Excel
-                            ou CSV.
-                        </p>
-                    </div>
-                    <ol class="mt-10 grid gap-4 md:grid-cols-3">
-                        <li
-                            v-for="(step, index) in switchingSteps"
-                            :key="step.title"
-                            class="grid content-start gap-2 rounded-2xl bg-white/55 p-5"
-                        >
-                            <span
-                                class="text-sm font-semibold text-accent-900"
-                                >{{ index + 1 }}</span
-                            >
-                            <span class="text-lg font-semibold">{{
-                                step.title
-                            }}</span>
-                            <span class="text-[0.95rem]/6 text-accent-950">{{
-                                step.detail
-                            }}</span>
-                        </li>
-                    </ol>
-                    <Link
-                        :href="register.url()"
-                        class="mt-8 inline-flex h-13 items-center gap-2 rounded-full bg-brand-950 px-6 text-base font-semibold text-white focus-ring transition hover:bg-brand-800"
-                    >
-                        Abrir conta grátis
-                    </Link>
-                </div>
-            </section>
-
-            <!-- ------------------------------------------------------ included -->
-            <section
-                id="incluido"
-                class="mx-auto max-w-6xl px-5 pt-(--space-section) sm:px-8"
-            >
-                <h2
-                    class="max-w-3xl font-display text-section font-bold text-balance"
-                >
-                    O que vem incluído
-                </h2>
-                <div class="mt-12 grid gap-10 lg:grid-cols-3">
-                    <div v-for="group in included" :key="group.group">
-                        <h3
-                            class="border-b border-brand-950 pb-3 font-semibold dark:border-white"
-                        >
-                            {{ group.group }}
-                        </h3>
-                        <ul>
-                            <li
-                                v-for="item in group.items"
-                                :key="item"
-                                class="border-b border-zinc-900/10 py-3 dark:border-white/10"
-                            >
-                                {{ item }}
-                            </li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h3
-                            class="border-b border-brand-950 pb-3 font-semibold dark:border-white"
-                        >
-                            Fiscal
-                        </h3>
-                        <dl>
-                            <div
-                                v-for="row in obligations"
-                                :key="row.term"
-                                class="border-b border-zinc-900/10 py-3 dark:border-white/10"
-                            >
-                                <dt>{{ row.term }}</dt>
-                                <dd
-                                    class="mt-0.5 text-sm text-brand-500 dark:text-zinc-400"
-                                >
-                                    {{ row.value }}
-                                </dd>
-                            </div>
-                        </dl>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ------------------------------------------------------ deadline -->
-            <section id="prazo" class="px-5 pt-(--space-section) sm:px-8">
-                <div
-                    class="mx-auto grid max-w-6xl items-end gap-10 rounded-[2rem] bg-brand-950 p-8 text-white sm:p-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:p-16 dark:bg-zinc-900 dark:ring-1 dark:ring-white/10"
-                >
-                    <div>
-                        <h2
-                            class="font-display text-stamp font-bold whitespace-nowrap"
-                        >
-                            <span aria-hidden="true"
-                                >atenc<span class="brand-dot" />ao</span
-                            ><span class="sr-only">Atenção</span>
-                        </h2>
-                        <p
-                            v-if="daysUntilMandatory > 0"
-                            class="mt-6 flex items-baseline gap-3"
-                        >
-                            <span
-                                class="font-display numeric text-6xl font-bold tracking-[-0.03em] sm:text-7xl"
-                                >{{ daysUntilMandatory }}</span
-                            >
-                            <span class="text-zinc-400"
-                                >{{
-                                    daysUntilMandatory === 1 ? 'dia' : 'dias'
-                                }}
-                                até 1 de janeiro de 2027</span
-                            >
-                        </p>
-                    </div>
-                    <div>
-                        <p class="max-w-md text-lg/8 text-zinc-400">
-                            <template v-if="daysUntilMandatory > 0">
-                                <strong class="font-semibold text-white"
-                                    >A partir de 1 de janeiro de 2027,</strong
-                                >
-                                a factura electrónica é obrigatória para todas
-                                as empresas do Regime Geral e do Regime
-                                Simplificado.
-                            </template>
-                            <template v-else>
-                                <strong class="font-semibold text-white"
-                                    >Desde 1 de janeiro de 2027,</strong
-                                >
-                                a factura electrónica é obrigatória para todas
-                                as empresas do Regime Geral e do Regime
-                                Simplificado.
-                            </template>
-                        </p>
-                        <div class="mt-7 flex flex-wrap gap-3">
-                            <Link
-                                :href="register.url()"
-                                class="inline-flex h-11 items-center rounded-full bg-accent-400 px-5 text-sm font-semibold text-brand-950 focus-ring-inverted transition hover:bg-accent-300"
-                                >Abrir conta grátis</Link
-                            >
-                            <a
-                                href="#perguntas"
-                                class="inline-flex h-11 items-center rounded-full px-5 text-sm font-semibold text-white ring-1 ring-white/20 focus-ring-inverted transition ring-inset hover:bg-white/5"
-                                >O que muda</a
-                            >
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <LandingDevelopers
-                :support-email="contact.support_email"
-                :integration-packages="integrationPackages"
-            />
-
-            <!-- --------------------------------------------------------- plans -->
-            <section
-                id="precos"
-                class="mx-auto max-w-6xl px-5 pt-(--space-section) sm:px-8"
-            >
-                <div
-                    class="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between"
-                >
-                    <div class="max-w-2xl">
-                        <h2
-                            class="font-display text-section font-bold text-balance"
-                        >
-                            Preços
-                        </h2>
-                        <p
-                            class="mt-4 text-lg text-pretty text-brand-600 dark:text-zinc-400"
-                        >
-                            Experimente tudo durante {{ trialDays }} dias, sem
-                            cartão. Depois, escolha um pacote.
-                        </p>
-                    </div>
-                    <div
-                        v-if="packages.length > 0 && periods.length > 1"
-                        class="lg:shrink-0"
-                    >
-                        <PeriodSwitch
-                            :model-value="activePeriod"
-                            :options="periods"
-                            label="Período de pagamento"
-                            @update:model-value="choosePeriod"
-                        />
-                    </div>
-                </div>
-
-                <!--
-                    The terms that hold for every package, said once here
-                    instead of once per card.
-                -->
-                <dl
-                    v-if="packages.length > 0 || plans.length > 0"
-                    class="mt-10 grid gap-x-8 gap-y-5 border-y border-zinc-900/10 py-6 sm:grid-cols-3 dark:border-white/10"
-                >
-                    <div
-                        v-for="term in pricingTerms"
-                        :key="term.term"
-                        class="flex min-w-0 gap-3"
-                    >
-                        <Check
-                            class="mt-0.5 size-4 shrink-0 text-accent-500"
-                            aria-hidden="true"
-                        />
-                        <div class="min-w-0">
-                            <dt class="text-[0.95rem] font-semibold">
-                                {{ term.term }}
-                            </dt>
-                            <dd
-                                class="mt-0.5 text-sm text-pretty text-brand-600 dark:text-zinc-400"
-                            >
-                                {{ term.value }}
-                            </dd>
-                        </div>
-                    </div>
-                </dl>
-
-                <!--
-                    Rendered from the plans table. With none published the page
-                    says what is true about opening an account instead, rather
-                    than showing a price nobody agreed to charge.
-                -->
                 <template v-if="packages.length > 0">
                     <p class="sr-only" role="status" aria-live="polite">
                         {{ periodAnnouncement }}
                     </p>
-
-                    <!--
-                        Each card is a subgrid of the same five rows (name,
-                        price, action, what it includes, trial), so the prices,
-                        buttons and lists line up across the row whatever their
-                        length. Switching the period moves nothing.
-                    -->
-                    <div class="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    <div class="packages">
                         <article
                             v-for="(card, index) in packageCards"
                             :key="card.offer.name"
+                            :data-featured="!!card.offer.is_featured"
                             :aria-labelledby="`pacote-${index}`"
-                            :class="[
-                                card.offer.is_featured
-                                    ? 'bg-brand-950 text-white shadow-[0_24px_48px_-24px_rgb(23_23_22/0.45)] dark:bg-white dark:text-brand-950'
-                                    : 'bg-brand-50 dark:bg-white/5',
-                                'row-span-5 grid min-w-0 grid-rows-subgrid gap-0 rounded-3xl p-7 sm:p-8',
-                            ]"
                         >
                             <header>
-                                <div
-                                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
-                                >
-                                    <h3
-                                        :id="`pacote-${index}`"
-                                        class="font-display text-2xl tracking-[-0.02em] [overflow-wrap:anywhere]"
-                                    >
+                                <div class="package-name">
+                                    <h3 :id="`pacote-${index}`">
                                         {{ card.offer.name }}
                                     </h3>
-                                    <p
-                                        v-if="card.offer.is_featured"
-                                        class="rounded-full bg-accent-400 px-2.5 py-0.5 text-xs font-semibold text-brand-950"
+                                    <span v-if="card.offer.is_featured"
+                                        >Recomendado</span
                                     >
-                                        Recomendado
-                                    </p>
                                 </div>
                                 <p
                                     v-if="card.offer.summary"
-                                    :class="[
-                                        card.offer.is_featured
-                                            ? 'text-white/70 dark:text-brand-600'
-                                            : 'text-brand-600 dark:text-zinc-400',
-                                        'mt-2 text-[0.95rem] text-pretty',
-                                    ]"
+                                    class="package-summary"
                                 >
                                     {{ card.offer.summary }}
                                 </p>
                             </header>
-
-                            <div class="mt-7">
+                            <div>
                                 <template v-if="card.price">
-                                    <p class="flex items-baseline gap-2">
+                                    <p class="price">
+                                        <strong>{{ card.price.amount }}</strong>
                                         <span
-                                            class="font-display numeric text-[2.75rem] leading-none tracking-[-0.03em] [overflow-wrap:anywhere]"
-                                            >{{ card.price.amount }}</span
-                                        >
-                                        <span
-                                            :class="[
-                                                card.offer.is_featured
-                                                    ? 'text-white/70 dark:text-brand-500'
-                                                    : 'text-brand-500 dark:text-zinc-400',
-                                                'text-sm font-medium',
-                                            ]"
                                             >{{
                                                 currencyLabel(
                                                     card.price.currency,
@@ -1341,178 +1014,136 @@ const questions: { question: string; answer: string }[] = [
                                         >
                                     </p>
                                     <p
-                                        :class="[
-                                            card.offer.is_featured
-                                                ? 'text-white/70 dark:text-brand-600'
-                                                : 'text-brand-600 dark:text-zinc-400',
-                                            'mt-2.5 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 numeric text-sm',
-                                        ]"
+                                        class="savings"
+                                        v-if="card.price.months > 1"
                                     >
-                                        <template v-if="card.price.months > 1">
-                                            <!-- prettier-ignore -->
-                                            <span>≈ {{ card.price.monthly_equivalent }} {{ currencyLabel(card.price.currency) }} por mês</span>
-                                            <span
-                                                v-if="
-                                                    card.price
-                                                        .saving_percentage !==
-                                                    null
-                                                "
-                                                :class="[
-                                                    card.offer.is_featured
-                                                        ? 'bg-accent-400 text-brand-950'
-                                                        : 'bg-accent-100 text-accent-950 dark:bg-accent-400/15 dark:text-accent-300',
-                                                    'rounded-full px-2 py-0.5 text-xs font-semibold',
-                                                ]"
-                                                >Poupa
-                                                {{
-                                                    card.price
-                                                        .saving_percentage
-                                                }}%</span
-                                            >
-                                        </template>
+                                        ≈ {{ card.price.monthly_equivalent }}
+                                        {{ currencyLabel(card.price.currency) }}
+                                        por mês
+                                        <span
+                                            v-if="
+                                                card.price.saving_percentage !==
+                                                null
+                                            "
+                                            >Poupa
+                                            {{
+                                                card.price.saving_percentage
+                                            }}%</span
+                                        >
                                     </p>
                                 </template>
                                 <template v-else>
-                                    <p class="text-base font-medium">
-                                        Não disponível neste período
+                                    <p class="unavailable">
+                                        Indisponível neste período
                                     </p>
-                                    <p
-                                        :class="[
-                                            card.offer.is_featured
-                                                ? 'text-white/70 dark:text-brand-600'
-                                                : 'text-brand-600 dark:text-zinc-400',
-                                            'mt-1.5 text-sm',
-                                        ]"
-                                    >
-                                        Disponível: {{ card.otherPeriods }}.
+                                    <p v-if="card.otherPeriods" class="savings">
+                                        Opções para este pacote ·
+                                        {{ card.otherPeriods }}
                                     </p>
                                 </template>
-                                <p class="mt-3 numeric text-sm font-semibold">
-                                    {{
-                                        monthlyDocumentLabel(
-                                            card.offer.monthly_document_limit,
-                                        )
+                            </div>
+                            <p class="limit">
+                                {{
+                                    monthlyDocumentLabel(
+                                        card.offer.monthly_document_limit,
+                                    )
+                                }}
+                            </p>
+                            <Link
+                                v-if="card.price"
+                                :href="register.url()"
+                                :class="
+                                    card.offer.is_featured
+                                        ? 'primary'
+                                        : 'secondary'
+                                "
+                                class="focus-ring"
+                            >
+                                Abrir conta grátis<span class="sr-only">
+                                    para o pacote {{ card.offer.name }}</span
+                                >
+                                <ArrowRight
+                                    v-if="card.offer.is_featured"
+                                    class="size-4"
+                                    aria-hidden="true"
+                                />
+                            </Link>
+                            <button
+                                v-else-if="card.fallbackPrice"
+                                type="button"
+                                class="secondary focus-ring"
+                                @click="
+                                    choosePeriod(
+                                        card.fallbackPrice?.interval ??
+                                            activePeriod,
+                                    )
+                                "
+                            >
+                                Ver preço
+                                {{
+                                    card.fallbackPrice.interval_label.toLowerCase()
+                                }}
+                            </button>
+                            <span v-else></span>
+                            <div class="features">
+                                <p v-if="card.buildsOn">
+                                    Tudo do {{ card.buildsOn
+                                    }}{{
+                                        card.features.length ? ' e ainda' : ''
                                     }}
                                 </p>
-                            </div>
-
-                            <div class="mt-6">
-                                <Link
-                                    v-if="card.offer.is_featured"
-                                    :href="register.url()"
-                                    class="flex h-12 items-center justify-center gap-2 rounded-full bg-accent-400 px-5 text-sm font-semibold text-brand-950 shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)] focus-ring transition hover:bg-accent-300"
-                                >
-                                    Abrir conta grátis<span class="sr-only">
-                                        com o pacote {{ card.offer.name }}</span
-                                    >
-                                    <ArrowRight
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />
-                                </Link>
-                                <Link
-                                    v-else
-                                    :href="register.url()"
-                                    class="flex h-12 items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-brand-950 ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:bg-transparent dark:text-white dark:ring-white/20 dark:hover:ring-white/50"
-                                >
-                                    Abrir conta grátis<span class="sr-only">
-                                        com o pacote {{ card.offer.name }}</span
-                                    >
-                                </Link>
-                            </div>
-
-                            <div
-                                :class="[
-                                    card.offer.is_featured
-                                        ? 'border-white/15 dark:border-zinc-900/10'
-                                        : 'border-zinc-900/10 dark:border-white/10',
-                                    'mt-7 border-t pt-6',
-                                ]"
-                            >
-                                <p
-                                    v-if="card.buildsOn"
-                                    class="text-sm font-semibold"
-                                >
-                                    Tudo do {{ card.buildsOn }}, e ainda:
-                                </p>
-                                <p
-                                    v-else-if="card.features.length > 0"
-                                    class="text-sm font-semibold"
-                                >
-                                    Inclui:
+                                <p v-else-if="card.features.length">
+                                    Incluído no pacote
                                 </p>
                                 <ul
-                                    v-if="card.features.length > 0"
-                                    :class="[
-                                        card.offer.is_featured
-                                            ? 'text-white/85 dark:text-brand-700'
-                                            : 'text-brand-700 dark:text-zinc-300',
-                                        'mt-3 grid content-start gap-2.5 text-[0.95rem]',
-                                    ]"
+                                    v-if="card.features.length"
+                                    class="ticks"
+                                    role="list"
                                 >
                                     <li
                                         v-for="feature in card.features"
                                         :key="feature"
-                                        class="flex gap-3"
                                     >
                                         <Check
-                                            :class="[
-                                                card.offer.is_featured
-                                                    ? 'text-accent-400 dark:text-accent-600'
-                                                    : 'text-accent-500',
-                                                'mt-0.5 size-4 shrink-0',
-                                            ]"
+                                            class="size-4"
                                             aria-hidden="true"
-                                        />
-                                        <span
-                                            class="min-w-0 [overflow-wrap:anywhere]"
-                                            >{{ feature }}</span
-                                        >
+                                        />{{ feature }}
                                     </li>
                                 </ul>
                             </div>
-
-                            <p
-                                :class="[
-                                    card.offer.is_featured
-                                        ? 'text-white/60 dark:text-brand-500'
-                                        : 'text-brand-500 dark:text-zinc-500',
-                                    'mt-6 self-end text-sm',
-                                ]"
-                            >
-                                <template v-if="card.offer.trial_days > 0">
+                            <p class="fineprint">
+                                <template
+                                    v-if="
+                                        card.offer.trial_days > 0 &&
+                                        card.offer.trial_days !== trialDays
+                                    "
+                                >
                                     {{
                                         card.offer.trial_days === 1
                                             ? '1 dia de experiência, sem cartão.'
-                                            : `${card.offer.trial_days} dias de experiência, sem cartão.`
+                                            : card.offer.trial_days +
+                                              ' dias de experiência, sem cartão.'
                                     }}
                                 </template>
                             </p>
                         </article>
                     </div>
-
-                    <!--
-                        Every feature any package sells, in the order they are
-                        first offered, ticked per package. Closed by default:
-                        the cards answer most visitors; this is for the one
-                        comparing line by line.
-                    -->
-                    <details v-if="showComparison" class="group mt-10">
-                        <summary
-                            class="mx-auto flex w-fit cursor-pointer list-none items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ring-1 ring-zinc-900/15 focus-ring transition hover:ring-zinc-900/40 dark:ring-white/20 dark:hover:ring-white/50 [&::-webkit-details-marker]:hidden"
-                        >
+                    <details v-if="showComparison" class="group compare">
+                        <summary class="focus-ring">
                             <span class="group-open:hidden"
                                 >Comparar os pacotes linha a linha</span
                             >
                             <span class="hidden group-open:inline"
                                 >Esconder a comparação</span
                             >
-                            <ChevronDown
-                                class="size-4 transition group-open:rotate-180 motion-reduce:transition-none"
-                                aria-hidden="true"
-                            />
+                            <ChevronDown class="size-4" aria-hidden="true" />
                         </summary>
-                        <div class="relative mt-8 overflow-x-auto">
+                        <div
+                            class="relative mt-6 overflow-x-auto"
+                            tabindex="0"
+                            role="region"
+                            aria-label="Comparar pacotes"
+                        >
                             <table class="w-full min-w-[36rem] text-left">
                                 <caption class="sr-only">
                                     O que cada pacote inclui
@@ -1618,249 +1249,1188 @@ const questions: { question: string; answer: string }[] = [
                         </div>
                     </details>
                 </template>
-
-                <div
-                    v-else-if="plans.length > 0"
-                    class="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3"
-                >
-                    <article
-                        v-for="plan in plans"
-                        :key="plan.name"
-                        class="flex flex-col rounded-3xl bg-brand-50 p-7 dark:bg-white/5"
-                    >
-                        <div class="flex items-center justify-between gap-3">
-                            <h3 class="font-semibold">{{ plan.name }}</h3>
-                            <span
-                                v-if="plan.trial_days > 0"
-                                class="rounded-full bg-lime-300 px-2.5 py-1 text-xs font-semibold text-lime-950"
-                                >{{ plan.trial_days }} dias grátis</span
-                            >
-                        </div>
-                        <p class="mt-5 flex items-baseline gap-2">
-                            <span
-                                class="font-display numeric text-[2.6rem] leading-none tracking-[-0.03em]"
-                                >{{ plan.amount }}</span
-                            >
-                            <span
-                                class="text-sm font-medium text-brand-400 dark:text-zinc-500"
-                                >{{ plan.currency }} / {{ plan.interval }}</span
+                <div v-else-if="plans.length > 0" class="packages simple">
+                    <article v-for="plan in plans" :key="plan.name">
+                        <header>
+                            <h3>{{ plan.name }}</h3>
+                            <p v-if="plan.summary" class="package-summary">
+                                {{ plan.summary }}
+                            </p>
+                        </header>
+                        <p class="price">
+                            <strong>{{ plan.amount }}</strong
+                            ><span
+                                >{{ currencyLabel(plan.currency) }} /
+                                {{ plan.interval }}</span
                             >
                         </p>
-                        <p class="mt-3 numeric text-sm font-semibold">
+                        <p class="limit">
                             {{
                                 monthlyDocumentLabel(
                                     plan.monthly_document_limit,
                                 )
                             }}
                         </p>
-                        <p
-                            v-if="plan.summary"
-                            class="mt-3 text-[0.95rem] text-brand-600 dark:text-zinc-400"
+                        <Link
+                            :href="register.url()"
+                            class="secondary focus-ring"
+                            >Abrir conta grátis<span class="sr-only">
+                                para o plano {{ plan.name }}</span
+                            ></Link
                         >
-                            {{ plan.summary }}
-                        </p>
-                        <ul
-                            v-if="plan.features.length > 0"
-                            class="mt-5 grid gap-2 text-[0.95rem] text-brand-700 dark:text-zinc-300"
-                        >
-                            <li
-                                v-for="feature in plan.features"
-                                :key="feature"
-                                class="flex gap-3"
-                            >
-                                <span
-                                    class="mt-2.5 size-1.5 shrink-0 rounded-full bg-accent-400"
-                                    aria-hidden="true"
-                                />
-                                {{ feature }}
+                        <ul class="ticks" role="list">
+                            <li v-for="feature in plan.features" :key="feature">
+                                <Check class="size-4" aria-hidden="true" />{{
+                                    feature
+                                }}
                             </li>
                         </ul>
-                        <div class="mt-auto pt-7">
-                            <Link
-                                :href="register.url()"
-                                class="flex h-11 items-center justify-center rounded-full bg-brand-950 px-5 text-sm font-semibold text-white focus-ring transition hover:bg-brand-800 dark:bg-white dark:text-brand-950 dark:hover:bg-zinc-200"
-                            >
-                                Escolher {{ plan.name }}
-                            </Link>
-                        </div>
+                        <p class="fineprint" v-if="plan.trial_days > 0">
+                            {{
+                                plan.trial_days === 1
+                                    ? '1 dia grátis'
+                                    : plan.trial_days + ' dias grátis'
+                            }}
+                        </p>
                     </article>
                 </div>
-
-                <dl v-else class="mt-12 grid gap-4 md:grid-cols-3">
+                <dl v-else class="conditions">
                     <div
                         v-for="assurance in openingAnAccount"
                         :key="assurance.term"
-                        class="rounded-3xl bg-brand-50 p-7 dark:bg-white/5"
                     >
-                        <dt class="font-display text-2xl tracking-[-0.02em]">
-                            {{ assurance.term
-                            }}<span class="brand-dot" aria-hidden="true" />
-                        </dt>
-                        <dd
-                            class="mt-2 text-[0.95rem] text-brand-600 dark:text-zinc-400"
-                        >
-                            {{ assurance.value }}
-                        </dd>
+                        <dt>{{ assurance.term }}</dt>
+                        <dd>{{ assurance.value }}</dd>
                     </div>
                 </dl>
+                <dl v-if="packages.length || plans.length" class="conditions">
+                    <div v-for="term in pricingTerms" :key="term.term">
+                        <dt>{{ term.term }}</dt>
+                        <dd>{{ term.value }}</dd>
+                    </div>
+                </dl>
+                <details class="inventory" id="incluido">
+                    <summary class="focus-ring">
+                        Documentos e funcionalidades disponíveis<ChevronDown
+                            class="size-4"
+                            aria-hidden="true"
+                        />
+                    </summary>
+                    <div class="inventory-grid">
+                        <div v-for="group in included" :key="group.group">
+                            <h3>{{ group.group }}</h3>
+                            <ul role="list">
+                                <li v-for="item in group.items" :key="item">
+                                    {{ item }}
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h3>Fiscal</h3>
+                            <dl>
+                                <div v-for="row in obligations" :key="row.term">
+                                    <dt>{{ row.term }}</dt>
+                                    <dd>{{ row.value }}</dd>
+                                </div>
+                            </dl>
+                        </div>
+                    </div>
+                </details>
             </section>
-
-            <!-- ----------------------------------------------------- questions -->
-            <section
-                id="perguntas"
-                class="mx-auto grid max-w-6xl gap-10 px-5 pt-(--space-section) sm:px-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16"
-            >
-                <h2 class="font-display text-section font-bold text-balance">
-                    Perguntas frequentes
-                </h2>
-                <div
-                    class="faq border-t border-zinc-900/10 dark:border-white/10"
-                >
+            <LandingDevelopers
+                :support-email="contact.support_email"
+                :integration-packages="integrationPackages"
+                class="integration wrap block-section ruled"
+            />
+            <section id="perguntas" class="wrap block-section split ruled">
+                <div>
+                    <h2>Perguntas frequentes</h2>
+                    <a
+                        v-if="contact.support_email"
+                        :href="'mailto:' + contact.support_email"
+                        class="text-action focus-ring"
+                        >{{ contact.support_email
+                        }}<ArrowUpRight class="size-4" aria-hidden="true"
+                    /></a>
+                </div>
+                <div class="faq-list">
                     <details
                         v-for="(item, index) in questions"
                         :key="item.question"
-                        class="group border-b border-zinc-900/10 dark:border-white/10"
                         :open="index === 0"
                     >
-                        <summary
-                            class="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-semibold focus-ring [&::-webkit-details-marker]:hidden"
-                        >
-                            {{ item.question }}
-                            <span
-                                class="size-2.5 shrink-0 rotate-45 border-r-2 border-b-2 border-brand-400 transition group-open:-rotate-135 motion-reduce:transition-none"
-                                aria-hidden="true"
-                            />
+                        <summary class="focus-ring">
+                            {{ item.question
+                            }}<ChevronDown class="size-4" aria-hidden="true" />
                         </summary>
-                        <p
-                            class="max-w-2xl pb-6 text-brand-600 dark:text-zinc-400"
-                        >
-                            {{ item.answer }}
-                        </p>
+                        <p>{{ item.answer }}</p>
                     </details>
                 </div>
             </section>
-
-            <!-- --------------------------------------------------------- close -->
-            <section
-                class="mx-auto flex max-w-6xl flex-col items-center px-5 pt-28 pb-20 text-center sm:px-8 lg:pt-40"
-            >
-                <BrandWordmark
-                    ref="closingWordmark"
-                    animated
-                    title="facturação transforma-se em facturac.ao"
-                    class="h-auto w-full max-w-2xl text-brand-950 dark:text-white"
-                />
-                <p
-                    class="mt-8 font-display text-xl tracking-[-0.02em] sm:text-2xl"
-                >
-                    Tire o til. Tire a cedilha. Ponha um ponto.
-                    <span class="text-brand-500 dark:text-zinc-400"
-                        >É só isso.</span
+            <section class="wrap finale ruled">
+                <div>
+                    <h2>Prepare a sua primeira factura.</h2>
+                    <Link :href="register.url()" class="primary focus-ring"
+                        >Abrir conta grátis<ArrowRight
+                            aria-hidden="true"
+                            class="size-4"
+                    /></Link>
+                </div>
+                <div class="closing-logo">
+                    <BrandWordmark
+                        ref="closingWordmark"
+                        animated
+                        title="facturação transforma-se em facturac.ao"
+                        class="w-full"
+                    />
+                    <button
+                        type="button"
+                        class="focus-ring"
+                        @click="closingWordmark?.replay()"
                     >
-                </p>
-                <Link
-                    :href="register.url()"
-                    class="mt-8 inline-flex h-13 items-center rounded-full bg-accent-400 px-7 text-base font-semibold text-brand-950 shadow-[inset_0_-1px_0_rgb(0_0_0/0.1)] focus-ring transition hover:bg-accent-300"
-                >
-                    Abrir conta grátis
-                </Link>
-                <button
-                    type="button"
-                    class="mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-brand-500 focus-ring transition hover:text-brand-950 dark:text-zinc-400 dark:hover:text-white"
-                    @click="closingWordmark?.replay()"
-                >
-                    <RotateCcw class="size-3.5" aria-hidden="true" />
-                    Ver outra vez
-                </button>
+                        <RotateCcw class="size-3.5" aria-hidden="true" />Ver
+                        outra vez
+                    </button>
+                </div>
             </section>
         </main>
-
-        <footer
-            class="mx-auto max-w-6xl border-t border-zinc-900/10 px-5 py-12 sm:px-8 dark:border-white/10"
-        >
-            <div
-                class="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]"
-            >
-                <div>
-                    <BrandWordmark
-                        class="h-7 w-auto text-brand-950 dark:text-white"
-                    />
-                    <p
-                        class="mt-4 font-display text-lg tracking-[-0.02em] text-brand-600 dark:text-zinc-400"
-                    >
-                        Emitida<span class="brand-dot" aria-hidden="true" />
-                        Validada<span class="brand-dot" aria-hidden="true" />
-                        Paga<span class="brand-dot" aria-hidden="true" />
-                    </p>
-                    <p
-                        v-if="contact.company"
-                        class="mt-4 text-sm text-brand-400 dark:text-zinc-500"
-                    >
-                        {{ contact.company }}
-                    </p>
-                    <p class="mt-1 text-sm text-brand-400 dark:text-zinc-500">
-                        Certificado da AGT n.º {{ certification.number }}
-                    </p>
-                </div>
-                <nav aria-label="Produto">
-                    <p
-                        class="text-sm font-semibold text-brand-950 dark:text-white"
-                    >
-                        Produto
-                    </p>
-                    <ul class="mt-3 grid gap-2 text-[0.95rem]">
-                        <li
-                            v-for="section in footerSections"
-                            :key="section.href"
-                        >
-                            <a
-                                :href="section.href"
-                                class="rounded text-brand-600 focus-ring transition hover:text-brand-950 dark:text-zinc-400 dark:hover:text-white"
-                                >{{ section.label }}</a
-                            >
-                        </li>
-                    </ul>
-                </nav>
-                <nav aria-label="Legal">
-                    <p
-                        class="text-sm font-semibold text-brand-950 dark:text-white"
-                    >
-                        Legal
-                    </p>
-                    <ul class="mt-3 grid gap-2 text-[0.95rem]">
-                        <li>
-                            <Link
-                                :href="legalShow.url('termos')"
-                                class="rounded text-brand-600 focus-ring transition hover:text-brand-950 dark:text-zinc-400 dark:hover:text-white"
-                                >Termos</Link
-                            >
-                        </li>
-                        <li>
-                            <Link
-                                :href="legalShow.url('privacidade')"
-                                class="rounded text-brand-600 focus-ring transition hover:text-brand-950 dark:text-zinc-400 dark:hover:text-white"
-                                >Privacidade</Link
-                            >
-                        </li>
-                        <li>
-                            <Link
-                                :href="legalShow.url('cookies')"
-                                class="rounded text-brand-600 focus-ring transition hover:text-brand-950 dark:text-zinc-400 dark:hover:text-white"
-                                >Cookies</Link
-                            >
-                        </li>
-                        <li v-if="contact.support_email">
-                            <a
-                                :href="`mailto:${contact.support_email}`"
-                                class="rounded text-brand-600 focus-ring transition hover:text-brand-950 dark:text-zinc-400 dark:hover:text-white"
-                                >{{ contact.support_email }}</a
-                            >
-                        </li>
-                    </ul>
-                </nav>
+        <footer class="wrap ruled">
+            <div>
+                <a
+                    href="#topo"
+                    class="brand focus-ring"
+                    aria-label="Facturac, voltar ao início"
+                    ><BrandWordmark class="w-full"
+                /></a>
+                <p v-if="contact.company">{{ contact.company }}</p>
+                <p>Certificado da AGT n.º {{ certification.number }}</p>
             </div>
+            <nav aria-label="Produto">
+                <p>Produto</p>
+                <a
+                    v-for="section in footerSections"
+                    :key="section.href"
+                    :href="section.href"
+                    class="focus-ring"
+                    >{{ section.label }}</a
+                >
+            </nav>
+            <nav aria-label="Legal">
+                <p>Legal</p>
+                <Link :href="legalShow.url('termos')" class="focus-ring"
+                    >Termos</Link
+                >
+                <Link :href="legalShow.url('privacidade')" class="focus-ring"
+                    >Privacidade</Link
+                >
+                <Link :href="legalShow.url('cookies')" class="focus-ring"
+                    >Cookies</Link
+                >
+                <a
+                    v-if="contact.support_email"
+                    :href="'mailto:' + contact.support_email"
+                    class="focus-ring"
+                    >{{ contact.support_email }}</a
+                >
+            </nav>
         </footer>
-
         <CookieConsent />
     </div>
 </template>
+<style scoped>
+.landing {
+    --rhythm: clamp(4rem, 7.2vw, 7.25rem);
+    --landing-inset: clamp(1.25rem, 5vw, 5rem);
+    --paragraph: var(--ui-ink-2);
+    --muted: var(--ui-ink-3);
+    --line: var(--ui-hairline);
+    background-color: var(--surface-page);
+    color: var(--ui-ink);
+    font-size: 1rem;
+    line-height: 1.55;
+    letter-spacing: -0.013em;
+    min-block-size: 100dvh;
+    overflow: clip;
+}
+.landing .wrap {
+    inline-size: min(calc(100% - 2 * var(--landing-inset)), 75rem);
+    margin-inline: auto;
+    max-inline-size: none;
+}
+:where(section, figure, details, main, div)[id] {
+    scroll-margin-block-start: 5.5rem;
+}
+.landing .block-section {
+    padding-block: var(--rhythm);
+}
+.ruled {
+    border-block-start: 1px solid var(--line);
+}
+.brand {
+    display: inline-flex;
+    inline-size: 9.25rem;
+    flex: none;
+    align-items: center;
+}
+.masthead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 40;
+    color: var(--ui-ink);
+    background: var(--surface-page);
+    border-block-end: 1px solid var(--line);
+}
+.masthead nav:first-child,
+.header-actions,
+.wide-links,
+.actions,
+.primary,
+.secondary,
+.text-action,
+.certified,
+.menu-switch {
+    display: flex;
+    align-items: center;
+}
+.masthead nav:first-child {
+    min-block-size: 4.5rem;
+    justify-content: space-between;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    font-weight: 500;
+}
+.header-actions {
+    gap: 1.375rem;
+}
+.wide-links {
+    gap: clamp(1.125rem, 2.4vw, 2.25rem);
+    color: var(--paragraph);
+}
+.sign-in,
+.wide-links a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+}
+.menu-switch,
+.small-links {
+    display: none;
+}
+.primary,
+.secondary {
+    justify-content: center;
+    width: fit-content;
+    min-block-size: 2.875rem;
+    gap: 0.75rem;
+    padding: 0.6875rem 1.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    font-weight: 550;
+    letter-spacing: -0.015em;
+    border-radius: 0.5rem;
+    transition:
+        background-color 0.15s,
+        border-color 0.15s;
+}
+.primary {
+    background: var(--ui-ink);
+    color: var(--surface-page);
+    box-shadow: 0 1px 2px rgb(15 22 38/0.1);
+}
+.secondary {
+    color: var(--ui-ink);
+    border: 1px solid var(--ui-line-strong);
+}
+.masthead .primary {
+    min-block-size: 2.375rem;
+    padding: 0.5rem 0.875rem;
+    gap: 0.625rem;
+    font-size: 0.875rem;
+    border-radius: 0.4375rem;
+}
+.primary svg,
+.text-action svg:last-child {
+    flex: none;
+    transition: translate 0.16s ease-out;
+}
+.text-action,
+.certified {
+    display: inline-flex;
+    width: fit-content;
+    min-block-size: 2.75rem;
+    gap: 0.5rem;
+    font-weight: 550;
+    line-height: 1.35;
+    font-size: 0.9375rem;
+}
+.text-action {
+    margin-block-start: 1.25rem;
+}
+.introduction {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    gap: 2%;
+    align-items: center;
+    padding-block: clamp(3rem, 5.75vw, 6.25rem) clamp(2.5rem, 5.5vw, 5.5rem);
+}
+.certified {
+    min-block-size: 1.5rem;
+    font-size: 0.84375rem;
+    font-weight: 500;
+    letter-spacing: -0.004em;
+    color: var(--paragraph);
+}
+.certified svg {
+    color: var(--ui-ink);
+}
+h1 {
+    margin-block-start: 1.25rem;
+    font-size: clamp(2.625rem, 5.1vw, 4.375rem);
+    line-height: 1.03;
+    font-weight: 590;
+    letter-spacing: -0.062em;
+    text-wrap: balance;
+}
+h1 span {
+    color: var(--color-accent-400);
+}
+.lead {
+    max-inline-size: 28.5rem;
+    margin-block-start: 1.5rem;
+    color: var(--paragraph);
+    font-size: clamp(1rem, 1.34vw, 1.1875rem);
+    line-height: 1.56;
+    text-wrap: pretty;
+}
+.bay {
+    display: block;
+    inline-size: 110%;
+    mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 13%,
+        #000 97%,
+        transparent
+    );
+    margin-block-start: -7%;
+    margin-inline-start: -4%;
+    pointer-events: none;
+    user-select: none;
+    mix-blend-mode: multiply;
+}
+.bay img {
+    display: block;
+    inline-size: 100%;
+    mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 3%,
+        #000 97%,
+        transparent
+    );
+}
+:global(.dark .landing .bay) {
+    mix-blend-mode: screen;
+    filter: invert(1) hue-rotate(180deg);
+}
+.actions {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-block-start: 1.875rem;
+}
+.fineprint {
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    color: var(--muted);
+}
+.opening .fineprint {
+    margin-block-start: 0.8125rem;
+}
+.split,
+.trust,
+.finale {
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    gap: clamp(2rem, 7vw, 7.5rem);
+}
+h2,
+.integration :deep(h2) {
+    font-family: var(--font-sans);
+    font-size: clamp(2rem, 3.55vw, 3rem);
+    line-height: 1.1;
+    letter-spacing: -0.05em;
+    font-weight: 570;
+    text-wrap: balance;
+}
+.eyeline {
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    margin-block-end: 1.125rem;
+}
+h3,
+h4 {
+    font-weight: 550;
+    letter-spacing: -0.025em;
+}
+.description {
+    margin-block-start: 1.125rem;
+    max-inline-size: 40ch;
+    font-size: 1.0625rem;
+    color: var(--paragraph);
+    line-height: 1.65;
+}
+.steps li {
+    display: flex;
+    align-items: baseline;
+    gap: clamp(1.25rem, 3.2vw, 3rem);
+    padding-block: 1.375rem;
+}
+.steps li:first-child {
+    padding-block-start: 0;
+}
+.steps li:last-child {
+    padding-block-end: 0;
+}
+.steps li + li {
+    border-block-start: 1px solid var(--line);
+}
+.steps li > span {
+    font-size: 0.875rem;
+    font-weight: 450;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.steps li > span::before {
+    content: '0';
+}
+.steps h3 {
+    font-size: 1.125rem;
+}
+.steps p {
+    margin-block-start: 0.25rem;
+    color: var(--paragraph);
+    max-inline-size: 58ch;
+    line-height: 1.6;
+}
+.situations {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    column-gap: clamp(2rem, 6vw, 6rem);
+    margin-block-start: 3rem;
+}
+.situations h3 {
+    grid-column: 1;
+    display: grid;
+    min-inline-size: 0;
+}
+.situations h3 + h3,
+.situations h3:not(:first-child) {
+    border-block-start: 1px solid var(--line);
+}
+.situations button,
+.landing summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding-block: 1.25rem;
+    text-align: start;
+    line-height: 1.45;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+}
+.situations button {
+    inline-size: 100%;
+    font-size: clamp(1rem, 1.4vw, 1.1875rem);
+    color: var(--muted);
+}
+.situations button[aria-expanded='true'] {
+    color: var(--ui-ink);
+}
+.situations button svg {
+    margin-inline-end: 0.25rem;
+}
+.situations button[aria-expanded='true'] svg {
+    stroke-width: 2.25;
+}
+.example,
+.example-empty {
+    grid-column: 2;
+    grid-row-start: 1;
+    background: var(--ui-head);
+    border-radius: 0.75rem;
+    padding: clamp(1.25rem, 3.6vw, 3rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.5rem;
+    min-inline-size: 0;
+}
+.example > p:first-child {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    max-inline-size: 42ch;
+}
+.example-document {
+    background-color: var(--surface-raised);
+    padding: 1.5rem;
+    border-radius: 0.375rem;
+    box-shadow:
+        0 0 0 1px var(--line),
+        0 12px 30px -15px rgb(25 32 48/0.19);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+.example-label,
+.example-document dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+}
+.example-label {
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+.example-document h4 {
+    font-size: 1.125rem;
+    margin-block: 0.125rem 1rem;
+}
+.example-document dl > div {
+    padding-block: 0.5rem;
+    border-block-start: 1px solid var(--line);
+}
+.example-document dt {
+    color: var(--paragraph);
+}
+.example-document dd {
+    font-weight: 500;
+    text-align: end;
+}
+.example-status {
+    font-weight: 550;
+    margin-block-start: 0.75rem;
+}
+.example-status[data-tone='valid'] {
+    color: var(--ui-positive);
+}
+.example-status[data-tone='pending'] {
+    color: var(--ui-gold-ink);
+}
+.band {
+    background-color: var(--ui-head);
+    padding-block: calc(var(--rhythm) * 0.8);
+}
+.band .split,
+.counter,
+.finale {
+    align-items: center;
+}
+.ticks {
+    margin-block-start: 1.5rem;
+    display: grid;
+    gap: 0.625rem;
+}
+.ticks li {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    color: var(--paragraph);
+    line-height: 1.5;
+}
+.ticks li svg {
+    flex: none;
+    margin-block-start: 0.25em;
+    stroke-width: 1.75;
+    color: var(--ui-ink);
+}
+.phones {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(0.875rem, 2.75vw, 2.5rem);
+}
+.phones > div {
+    width: 46%;
+    max-inline-size: 13.5rem;
+}
+.phones > div:last-child {
+    max-inline-size: 13rem;
+    transform: translateY(4%);
+}
+.counter {
+    display: grid;
+    grid-template-columns: minmax(0, 0.68fr) minmax(0, 1.32fr);
+    gap: clamp(2rem, 5vw, 5.5rem);
+}
+.counter > a {
+    display: block;
+    min-inline-size: 0;
+}
+.counter img {
+    border-radius: 0.5rem;
+    box-shadow:
+        0 0 0 1px var(--line),
+        0 12px 40px -24px rgb(25 32 48/0.26);
+}
+.counter a span {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    margin-block-start: 1rem;
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+.trust {
+    padding-block: 2.75rem;
+}
+.trust h2 {
+    font-size: 1.125rem;
+    line-height: 1.4;
+    font-weight: 550;
+    letter-spacing: -0.02em;
+}
+.trust > div:first-child {
+    display: flex;
+    gap: 0.875rem;
+}
+.trust p {
+    font-size: 0.9375rem;
+    color: var(--paragraph);
+}
+.trust h2 + p {
+    margin-block-start: 0.375rem;
+}
+.trust .text-action {
+    font-size: 0.875rem;
+    margin-block-start: 0.25rem;
+}
+
+.price-heading,
+.package-name,
+.price,
+.savings,
+.conditions,
+.inventory-grid {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1.75rem;
+}
+.price-heading .description {
+    max-inline-size: 50ch;
+}
+.packages {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    margin-block-start: 2.5rem;
+    gap: 0 2.5rem;
+}
+.packages article {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 6;
+    align-items: start;
+    gap: 1.25rem;
+    min-inline-size: 0;
+    border-block-start: 1px solid var(--ui-line-strong);
+    padding-block: 1.5rem;
+    overflow-wrap: anywhere;
+}
+.packages [data-featured='true'] {
+    border-block-start-color: var(--ui-ink);
+    box-shadow: inset 0 1px var(--ui-ink);
+}
+.package-name {
+    gap: 0.5rem;
+}
+.packages h3 {
+    font-size: 1.3125rem;
+    font-weight: 600;
+}
+.package-name span {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.5;
+}
+.package-name span::before {
+    content: '';
+    display: block;
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    background-color: var(--color-accent-400);
+    border-radius: 50%;
+}
+.package-summary {
+    margin-block-start: 0.375rem;
+    font-size: 0.9375rem;
+    color: var(--paragraph);
+    max-inline-size: 40ch;
+}
+.price,
+.savings {
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 0 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--paragraph);
+}
+.price strong {
+    font-size: clamp(2rem, 2.7vw, 2.5rem);
+    color: var(--ui-ink);
+    font-weight: 550;
+    letter-spacing: -0.05em;
+    line-height: 1.15;
+}
+.savings {
+    margin-block-start: 0.5rem;
+    font-size: 0.8125rem;
+}
+.savings span {
+    color: var(--ui-positive);
+    font-weight: 500;
+}
+.limit,
+.unavailable {
+    font-size: 0.9375rem;
+    font-weight: 540;
+}
+.packages .primary,
+.packages .secondary {
+    inline-size: 100%;
+    min-block-size: 2.625rem;
+    font-size: 0.875rem;
+}
+.packages .ticks {
+    margin-block-start: 0.625rem;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+}
+.features > p {
+    font-size: 0.875rem;
+    font-weight: 550;
+}
+.conditions,
+.inventory-grid {
+    align-items: start;
+    gap: clamp(1.5rem, 3vw, 2.5rem);
+}
+.conditions {
+    padding-block: 2rem;
+    color: var(--ui-ink);
+    border-block-start: 1px solid var(--line);
+}
+.conditions > div,
+.inventory-grid > div {
+    flex: 1 1 14rem;
+}
+.conditions dt,
+.inventory-grid h3 {
+    font-size: 0.9375rem;
+    font-weight: 550;
+}
+.conditions dd,
+.inventory-grid dd,
+.inventory-grid li {
+    color: var(--paragraph);
+    font-size: 0.875rem;
+    line-height: 1.58;
+    margin-block-start: 0.375rem;
+}
+.inventory-grid {
+    padding-block-end: 1.75rem;
+}
+.inventory-grid dt {
+    font-size: 0.875rem;
+    font-weight: 500;
+    margin-block-start: 0.5rem;
+}
+.landing summary {
+    cursor: pointer;
+    list-style: none;
+}
+.landing summary::-webkit-details-marker {
+    display: none;
+}
+.landing summary svg {
+    flex: none;
+    transition: rotate 0.15s;
+}
+.landing details[open] > summary svg {
+    rotate: 180deg;
+}
+.compare {
+    padding-block-end: 2.5rem;
+}
+.compare summary {
+    justify-content: center;
+    inline-size: fit-content;
+    margin-inline: auto;
+    min-block-size: 2.75rem;
+    font-size: 0.9375rem;
+    padding-block: 0.5rem;
+}
+.compare table {
+    line-height: 1.6;
+}
+.inventory,
+.faq-list details + details {
+    border-block-start: 1px solid var(--line);
+}
+.inventory summary {
+    font-size: 0.9375rem;
+}
+.landing .integration {
+    padding-inline: 0;
+}
+.integration :deep(h2) {
+    font-size: clamp(2rem, 2.9vw, 2.625rem);
+}
+.faq-list summary {
+    font-weight: 500;
+}
+.faq-list p {
+    line-height: 1.65;
+    color: var(--paragraph);
+    padding-block-end: 1.5rem;
+    max-inline-size: 64ch;
+}
+.faq-list details:first-child summary {
+    padding-block-start: 0;
+}
+.finale {
+    padding-block: var(--rhythm);
+    grid-template-columns: 1fr 0.95fr;
+}
+.finale .primary {
+    margin-block-start: 1.75rem;
+}
+.closing-logo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.closing-logo button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 2.75rem;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    margin-block-start: 1rem;
+}
+footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2.25rem;
+    color: var(--muted);
+    padding-block: 3.5rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+footer nav {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+}
+footer .brand {
+    color: var(--ui-ink);
+    margin-block-end: 1.25rem;
+}
+footer nav p {
+    color: var(--ui-ink);
+    font-weight: 550;
+    margin-block-end: 0.625rem;
+}
+footer nav a {
+    padding-block: 0.3125rem;
+    color: var(--paragraph);
+}
+footer > div p + p {
+    margin-block-start: 0.25rem;
+}
+@media (hover: hover) {
+    .primary:hover {
+        background: color-mix(in oklch, var(--ui-ink) 88%, var(--surface-page));
+    }
+    .secondary:hover {
+        background-color: var(--ui-head);
+        border-color: var(--ui-ink-3);
+    }
+    .primary:hover svg,
+    .text-action:hover svg:last-child {
+        translate: 2px;
+    }
+    .text-action:hover,
+    .certified:hover,
+    .sign-in:hover,
+    .wide-links a:hover,
+    footer nav a:hover,
+    .counter a:hover span {
+        color: var(--ui-ink);
+        text-decoration: underline;
+        text-underline-offset: 0.25em;
+    }
+    .situations button:hover {
+        color: var(--ui-ink);
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .example-document {
+        animation: appear 0.18s ease-out;
+    }
+}
+@keyframes appear {
+    from {
+        opacity: 0.55;
+        translate: 0 0.25rem;
+    }
+}
+@media (max-width: 62rem) {
+    .masthead nav:first-child {
+        min-block-size: 4rem;
+    }
+    .wide-links {
+        display: none;
+    }
+    .menu-switch {
+        display: grid;
+        place-items: center;
+        inline-size: 2.75rem;
+        block-size: 2.75rem;
+        margin-inline-end: -0.625rem;
+    }
+    .header-actions {
+        gap: 1rem;
+    }
+    .small-links {
+        display: flex;
+        flex-direction: column;
+        padding-block-end: 1rem;
+    }
+    .small-links a {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-block: 0.875rem;
+        border-block-start: 1px solid var(--line);
+    }
+    .certified {
+        font-size: 0.8125rem;
+    }
+    .introduction {
+        grid-template-columns: 1fr 0.98fr;
+    }
+    .opening .primary,
+    .opening .secondary {
+        font-size: 0.875rem;
+        padding-inline: 0.875rem;
+    }
+    .split,
+    .counter {
+        gap: 2.5rem;
+    }
+    .counter {
+        grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr);
+    }
+    .packages {
+        gap: 0 1.5rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    }
+    .package-summary {
+        font-size: 0.875rem;
+    }
+    .price-heading {
+        align-items: flex-start;
+    }
+    .trust {
+        gap: 2rem;
+    }
+}
+@media (width < 48rem) {
+    .introduction,
+    .split,
+    .counter,
+    .trust,
+    .finale,
+    .situations {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .introduction {
+        padding-block: 3rem 2rem;
+        row-gap: 1.75rem;
+    }
+    .bay {
+        inline-size: 100%;
+        max-inline-size: 31rem;
+        margin-inline: auto;
+        margin-block-start: -2rem;
+    }
+    h1 {
+        font-size: clamp(2.375rem, 9.85vw, 4rem);
+        line-height: 1.045;
+        letter-spacing: -0.054em;
+        margin-block-start: 0.875rem;
+    }
+    .opening .lead {
+        margin-block-start: 1.125rem;
+        line-height: 1.55;
+        max-inline-size: 45ch;
+    }
+    .description {
+        font-size: 1rem;
+        max-inline-size: 48ch;
+    }
+    .actions {
+        margin-block-start: 1.5rem;
+        gap: 0.625rem;
+    }
+    .actions a {
+        min-block-size: 2.75rem;
+    }
+    .split,
+    .counter {
+        gap: 2rem;
+    }
+    .steps li {
+        gap: 1.25rem;
+        padding-block: 1rem;
+    }
+    .steps p,
+    .ticks li,
+    .example > p:first-child,
+    .faq-list p {
+        font-size: 0.9375rem;
+    }
+    .steps h3 {
+        font-size: 1.0625rem;
+    }
+    .situations {
+        margin-block-start: 1.5rem;
+    }
+    .example,
+    .example-empty {
+        grid-column: 1;
+        grid-row: auto !important;
+    }
+    .example-empty {
+        display: none;
+    }
+    .example {
+        gap: 1rem;
+        margin-block-end: 1.25rem;
+        padding: 1rem;
+    }
+    .example-document {
+        padding: 1rem;
+    }
+    .example-document dl > div {
+        font-size: 0.8125rem;
+    }
+    .situations h3:not(:first-child) {
+        border-block-start: unset;
+    }
+    .situations button {
+        border-block-end: 1px solid var(--line);
+        padding-block: 1.125rem;
+    }
+    .situations button[aria-expanded='true'] {
+        border-color: transparent;
+    }
+    .phones {
+        margin-block: 0.75rem 1rem;
+    }
+    .price-heading {
+        gap: 1.5rem;
+    }
+    .conditions {
+        gap: 1.25rem;
+    }
+    .trust {
+        row-gap: 1.25rem;
+    }
+    .packages {
+        grid-template-columns: 1fr;
+    }
+    .packages article {
+        gap: 1rem;
+        padding-block: 1.75rem;
+    }
+    .packages .fineprint:empty {
+        display: none;
+    }
+    .faq-list summary {
+        font-size: 1rem;
+    }
+    .finale {
+        gap: 3rem;
+    }
+    .closing-logo {
+        margin-block-start: 1rem;
+        max-inline-size: 24rem;
+    }
+    footer {
+        grid-template-columns: 1fr 1fr;
+        gap: 1.625rem;
+        padding-block: 2.5rem;
+    }
+    footer > div {
+        grid-column: 1/-1;
+    }
+    footer nav a {
+        padding-block: 0.625rem;
+    }
+}
+@media (max-width: 37.5rem) {
+    .brand {
+        inline-size: 7.625rem;
+    }
+    .masthead .primary {
+        display: none;
+    }
+    .masthead .sign-in {
+        font-size: 0.875rem;
+        padding-inline: 0.625rem;
+    }
+    .masthead nav:first-child {
+        min-block-size: 3.75rem;
+    }
+    .header-actions {
+        gap: 0.5rem;
+    }
+    .certified {
+        font-size: 0.78125rem;
+    }
+    .introduction {
+        padding-block-start: 2.375rem;
+    }
+}
+@media (max-width: 22rem) {
+    .brand {
+        inline-size: 6.875rem;
+    }
+
+    .certified {
+        font-size: 0.75rem;
+    }
+    .actions {
+        gap: 0.5rem;
+    }
+    .opening .primary,
+    .opening .secondary {
+        padding-inline: 0.75rem;
+        gap: 0.5rem;
+    }
+    .introduction {
+        padding-block-start: 1.75rem;
+    }
+}
+</style>

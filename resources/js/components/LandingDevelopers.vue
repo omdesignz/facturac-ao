@@ -162,7 +162,7 @@ const tokenClass = {
 
             <!-- The code, in a window of its own. -->
             <div
-                class="min-w-0 overflow-hidden rounded-2xl bg-brand-950 text-zinc-100 shadow-[0_30px_60px_-34px_rgb(23_23_22/0.55)] dark:bg-zinc-900 dark:ring-1 dark:ring-white/10"
+                class="@container min-w-0 overflow-hidden rounded-xl bg-brand-950 text-zinc-100 shadow-[0_30px_60px_-34px_rgb(23_23_22/0.55)] dark:bg-zinc-900 dark:ring-1 dark:ring-white/10"
             >
                 <div
                     class="flex items-center gap-2 border-b border-white/10 px-2 py-2 sm:px-3"
@@ -170,7 +170,7 @@ const tokenClass = {
                     <div
                         role="tablist"
                         aria-label="Exemplos de integração"
-                        class="flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto"
+                        class="grid min-w-0 flex-1 grid-cols-2 gap-1 @min-[34rem]:flex"
                     >
                         <button
                             v-for="(tab, index) in tabs"
@@ -183,7 +183,7 @@ const tokenClass = {
                             :aria-controls="`sdk-panel-${tab.id}`"
                             :tabindex="selected === tab.id ? 0 : -1"
                             :class="[
-                                'shrink-0 rounded-lg px-2.5 py-1.5 text-[0.8125rem] font-medium whitespace-nowrap focus-ring-inverted transition-colors sm:px-3',
+                                'min-h-10 rounded-md px-1.5 py-1.5 text-[0.8125rem] font-medium text-balance focus-ring-inverted transition-colors @min-[34rem]:min-h-8 @min-[34rem]:px-2.5 pointer-coarse:min-h-11',
                                 selected === tab.id
                                     ? 'bg-white/10 text-white'
                                     : 'text-zinc-400 hover:text-white',
@@ -196,7 +196,7 @@ const tokenClass = {
                     </div>
                     <button
                         type="button"
-                        class="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-zinc-300 focus-ring-inverted transition-colors hover:bg-white/10 hover:text-white"
+                        class="flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-zinc-300 focus-ring-inverted transition-colors hover:bg-white/10 hover:text-white @min-[34rem]:min-h-8 pointer-coarse:min-h-11"
                         :aria-label="
                             selected === 'sandbox'
                                 ? 'Copiar comandos'
@@ -210,7 +210,7 @@ const tokenClass = {
                             aria-hidden="true"
                         />
                         <Copy v-else class="size-3.5" aria-hidden="true" />
-                        <span class="max-sm:sr-only">{{
+                        <span class="sr-only @min-[34rem]:not-sr-only">{{
                             copied === selected ? 'Copiado' : 'Copiar'
                         }}</span>
                     </button>
@@ -303,7 +303,8 @@ const tokenClass = {
                     class="mt-3 flex min-w-0 items-center gap-2 rounded-xl bg-brand-950/[0.04] py-1.5 ps-4 pe-1.5 dark:bg-white/[0.06]"
                 >
                     <code
-                        class="min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto font-mono text-[0.8125rem] whitespace-nowrap"
+                        tabindex="0"
+                        class="min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto font-mono text-[0.8125rem] whitespace-nowrap focus-ring"
                         ><span
                             class="text-brand-400 select-none dark:text-zinc-500"
                             >$ </span
@@ -360,7 +361,7 @@ const tokenClass = {
                 </p>
             </div>
         </div>
-        <p class="mt-4 text-sm text-brand-500 dark:text-zinc-500">
+        <p class="mt-4 text-sm text-brand-500 dark:text-zinc-400">
             O SDK suporta emissão fiscal com activação no servidor e
             configuração fiscal válida. A resposta de emissão não confirma a
             aceitação pela AGT. Pagamentos autónomos, cancelamentos e webhooks
