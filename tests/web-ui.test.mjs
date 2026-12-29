@@ -7014,3 +7014,30 @@ test('only an unavailable AGT detail can show the previous period summary', asyn
         assert.equal(approval.detailFormat.value, '');
     }
 });
+
+test('the representative sees the exact AGT number when the listing separates the document type', async () => {
+    const html = await render(
+        'components/DeviceReviewSummary',
+        {
+            review: {
+                purpose: 'detail',
+                issuer: '5000000018',
+                company: 'Fábrica',
+                nif: '5000000001',
+                number: 'GF GFTEST/008',
+                direction: 'RECEBIDAS',
+                listing: { documentNo: 'GFTEST/008' },
+                listingDigest: 'private-digest',
+            },
+        },
+        '/agt/inbox',
+        375,
+    );
+    const screen = html.slice(
+        html.lastIndexOf('</script>') + '</script>'.length,
+    );
+    assert.match(screen, /GF GFTEST\/008/);
+    assert.match(screen, /Referência na AGT/);
+    assert.equal(screen.match(/GFTEST\/008/g)?.length, 2);
+    assert.doesNotMatch(screen, /private-digest/);
+});

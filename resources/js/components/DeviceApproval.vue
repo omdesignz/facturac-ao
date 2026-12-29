@@ -2,6 +2,7 @@
 import { router, useHttp, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
+    ArrowUpRight,
     CheckCircle2,
     ChevronDown,
     Clock3,
@@ -52,6 +53,7 @@ const props = defineProps<{
     deviceKey?: CryptoKey | null;
     expectedType?: string;
     expectedNif?: string;
+    expectedReference?: string;
     embedded?: boolean;
     allowSavedSeries?: boolean;
 }>();
@@ -116,7 +118,8 @@ const visible = ref(false),
     passwordNeeded = ref(false),
     error = ref('');
 const detailFormat = ref('');
-const detailUnavailable = ref(false);
+const detailReason = ref<'unavailable' | 'not_found'>();
+const detailUnavailable = computed(() => Boolean(detailReason.value));
 const keyField = ref<HTMLInputElement | null>(null),
     password = ref<HTMLInputElement | null>(null);
 const review = ref<DeviceReview | null>(null),
@@ -150,7 +153,7 @@ function reset() {
     result.value = null;
     error.value = '';
     detailFormat.value = '';
-    detailUnavailable.value = false;
+    detailReason.value = undefined;
     passwordNeeded.value = false;
 }
 function close() {
@@ -170,8 +173,12 @@ function close() {
     }
 }
 function onError(errors: Record<string, unknown>) {
-    detailUnavailable.value =
-        props.purpose === 'detail' && errors.detail === 'unavailable';
+    detailReason.value =
+        props.purpose === 'detail' &&
+        (errors.detail === 'unavailable' ||
+            (errors.detail === 'not_found' && reviewContext.listing_token))
+            ? errors.detail
+            : undefined;
     detailFormat.value =
         props.purpose === 'detail' && typeof errors.format === 'string'
             ? errors.format
@@ -228,7 +235,7 @@ async function start() {
     busy.value = true;
     error.value = '';
     detailFormat.value = '';
-    detailUnavailable.value = false;
+    detailReason.value = undefined;
     review.value = null;
     reviewContext = { ...context.value };
     const pw = password.value?.value;
@@ -281,6 +288,10 @@ async function start() {
                 (data.nif !== props.expectedNif ||
                     data.issuer !== reviewContext.issuer ||
                     data.number !== reviewContext.number ||
+                    (data.listing?.documentNo ?? data.number) !==
+                        (props.expectedReference ?? reviewContext.number) ||
+                    (data.listing?.documentNo !== undefined &&
+                        !reviewContext.listing_token) ||
                     data.direction !==
                         (reviewContext.issuer === props.expectedNif
                             ? 'EMITIDAS'
@@ -346,7 +357,7 @@ async function confirm() {
     busy.value = true;
     error.value = '';
     detailFormat.value = '';
-    detailUnavailable.value = false;
+    detailReason.value = undefined;
     let submitted = false;
 
     try {
@@ -461,6 +472,7 @@ async function confirm() {
         }
 
         if (submitted || operation?.signal.aborted) {
+            window.clearTimeout(expiry);
             review.value = null;
         }
 
@@ -782,10 +794,28 @@ defineExpose({ start });
                     class="space-y-4"
                 >
                     <p class="text-sm/6 text-[var(--ui-ink-2)]">
-                        A AGT não devolveu as linhas desta factura. Para
-                        conferir os artigos ou serviços, consulte o original.
+                        <template v-if="detailReason === 'not_found'"
+                            >A factura aparece na lista da AGT, mas o serviço de
+                            detalhe não encontrou o número (E93). Confira as
+                            linhas no original.</template
+                        >
+                        <template v-else
+                            >A AGT não devolveu as linhas desta factura. Para
+                            conferir os artigos ou serviços, consulte o
+                            original.</template
+                        >
                     </p>
                     <slot name="periodSummary" />
+                    <a
+                        href="https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consulta"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        referrerpolicy="no-referrer"
+                        class="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
+                    >
+                        Abrir o Portal do Contribuinte
+                        <ArrowUpRight class="size-4" aria-hidden="true" />
+                    </a>
                 </div>
                 <p
                     v-else-if="error"

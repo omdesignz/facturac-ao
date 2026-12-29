@@ -806,6 +806,40 @@ test('only the exact reviewed lookup can be signed as an AGT detail request', as
         ),
     );
 
+    const listed = {
+        ...review,
+        listingDigest: 'a'.repeat(64),
+        listing: { documentNo: 'DEMO/3' },
+        signing_input: encode({ ...fields, documentNo: 'DEMO/3' }),
+    };
+    const exact = await signDeviceApproval(listed, privateText);
+    assert.ok(
+        verify(
+            'sha256',
+            Buffer.from(listed.signing_input),
+            publicText,
+            Buffer.from(exact.signature, 'base64'),
+        ),
+    );
+
+    for (const change of [
+        { listingDigest: undefined },
+        { listing: undefined },
+        {
+            listing: { documentNo: 'DEMO/4' },
+            signing_input: encode({ ...fields, documentNo: 'DEMO/4' }),
+        },
+        {
+            listing: { documentNo: 'DEMO/03' },
+            signing_input: encode({ ...fields, documentNo: 'DEMO/03' }),
+        },
+        { signing_input: review.signing_input },
+    ]) {
+        await assert.rejects(
+            signDeviceApproval({ ...listed, ...change }, privateText),
+        );
+    }
+
     for (const change of [
         { number: 'FT DEMO/4' },
         { direction: 'EMITIDAS' },

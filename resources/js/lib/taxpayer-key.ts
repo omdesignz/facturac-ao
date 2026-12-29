@@ -353,6 +353,8 @@ export interface DeviceReview {
     end?: string;
     page?: number;
     number?: string;
+    listing?: { documentNo?: string };
+    listingDigest?: string;
     date?: string;
     year?: number;
     document_type?: string;
@@ -420,7 +422,13 @@ export function verifySigningInput(review: DeviceReview): void {
     const taxpayer = { taxRegistrationNumber: review.nif };
 
     if (review.purpose === 'detail') {
+        const original = review.listing?.documentNo ?? review.number;
+
         if (
+            (original !== review.number &&
+                (review.direction !== 'RECEBIDAS' ||
+                    !/^[a-f0-9]{64}$/.test(review.listingDigest ?? '') ||
+                    original !== review.number?.slice(3))) ||
             !/^(?:\d{10}|\d{9}[A-Z]{2}\d{3})$/.test(review.issuer ?? '') ||
             !/^[A-Z]{2} [A-Z0-9._-]+\/\d{1,30}$/.test(review.number ?? '') ||
             (review.number?.length ?? 0) > 60 ||
@@ -428,7 +436,7 @@ export function verifySigningInput(review: DeviceReview): void {
                 (review.issuer === review.nif ? 'EMITIDAS' : 'RECEBIDAS') ||
             review.listing_input !== undefined ||
             review.signing_input !==
-                header + segment({ documentNo: review.number, ...taxpayer })
+                header + segment({ documentNo: original, ...taxpayer })
         ) {
             throw invalid();
         }

@@ -57,6 +57,18 @@ const note =
                         </dt>
                         <dd class="font-semibold">{{ review.number }}</dd>
                     </div>
+                    <div
+                        v-if="
+                            review.listing?.documentNo &&
+                            review.listing.documentNo !== review.number
+                        "
+                        :class="row"
+                    >
+                        <dt :class="label">Referência na AGT</dt>
+                        <dd class="font-medium">
+                            {{ review.listing.documentNo }}
+                        </dd>
+                    </div>
                     <div :class="row">
                         <dt :class="label">NIF do emitente</dt>
                         <dd class="font-medium">{{ review.issuer }}</dd>

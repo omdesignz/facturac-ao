@@ -277,6 +277,7 @@ defineExpose({ open, clear, reset });
                 purpose="detail"
                 embedded
                 :expected-nif="nif"
+                :expected-reference="listing?.number"
                 :context="{
                     company,
                     ...identity,

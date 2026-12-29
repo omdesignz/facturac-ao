@@ -22,7 +22,7 @@ final class InvoiceListingProof
         return Crypt::encryptString(json_encode([
             'scope' => $this->scope($company, $actor), 'expires' => now()->getTimestamp() + 1200,
             'issuer' => $row['supplier'], 'number' => $number,
-            'facts' => Arr::only($row, ['date', 'currency', 'net', 'tax', 'gross', 'status', 'acceptance', 'validation']),
+            'facts' => ['documentNo' => $row['number'], ...Arr::only($row, ['date', 'currency', 'net', 'tax', 'gross', 'status', 'acceptance', 'validation'])],
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -41,6 +41,11 @@ final class InvoiceListingProof
         if (($data['scope'] ?? null) !== $this->scope($company, $actor)
             || $data['expires'] <= now()->getTimestamp() || $data['issuer'] !== $request['issuer'] || $data['number'] !== $request['number']) {
             throw ValidationException::withMessages(['approval' => 'A consulta anterior expirou ou mudou. Volte a consultar em Por período.']);
+        }
+
+        $raw = $data['facts']['documentNo'] ?? $request['number'];
+        if (! in_array($raw, [$request['number'], substr($request['number'], 3)], true)) {
+            throw ValidationException::withMessages(['approval' => 'A referência da factura mudou. Volte a consultar em Por período.']);
         }
 
         return $data['facts'];

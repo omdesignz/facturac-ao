@@ -1567,3 +1567,41 @@ test('empty AGT replies keep period data separate and cannot fabricate a fresh d
     expect($series->fresh()->next_number)->toBe(1);
     Queue::assertNothingPushed();
 });
+
+test('only an authenticated AGT listing may supply an unprefixed consultation number and E93 never causes retries or imports', function (): void {
+    Queue::fake();
+    $entry = [...detailResponse()['statusFEResult']['documents'][0], 'documentType' => 'GF', 'documentNo' => 'GFTEST/008'];
+    $listing = ['statusResult' => ['documentResultCount' => 1, 'resultEntryList' => [['documentEntryResult' => $entry]]]];
+    $error = ['errorList' => [['idError' => 'E93', 'descriptionError' => 'private-error']]];
+    $sequence = Http::sequence()->push($error, 400)->push($error)
+        ->push(['document' => $entry])->push(['document' => [...$entry, 'documentType' => null]])->push(['document' => [...$entry, 'documentType' => 'FT']]);
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => Http::response($listing), '*/consultarFactura' => $sequence]);
+    $series = enableTestFt();
+    $query = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
+    $row = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $query))->assertOk()->json('inbox.lists.RECEBIDAS.rows.0');
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'GF GFTEST/008', 'listing_token' => $row['listingToken']];
+    $challenge = route('agt.device.challenge', 'detail');
+    $review = $this->postJson($challenge, $context)->assertOk()->assertJsonPath('number', 'GF GFTEST/008')->assertJsonPath('listing.documentNo', 'GFTEST/008')->json();
+    expect($review['signing_input'])->toEqual(app(OpenSslJwsSigner::class)->signingInput(['documentNo' => 'GFTEST/008', 'taxRegistrationNumber' => '5000000001']));
+    $this->postJson($challenge, [...$context, 'number' => 'FT GFTEST/008'])->assertJsonValidationErrors('approval');
+    $this->postJson($challenge, [...$context, 'number' => 'GF GFTEST/8'])->assertJsonValidationErrors('approval');
+    $this->postJson($challenge, [...$context, 'documentNo' => 'GFTEST/999'])->assertUnprocessable();
+    $this->postJson($challenge, [...$context, 'number' => 'GFTEST/008'])->assertUnprocessable();
+    $fetch = fn () => $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context));
+    for ($i = 0; $i < 2; $i++) {
+        $fetch()->assertJsonValidationErrors('approval')->assertSee('E93')->assertJsonPath('errors.detail.0', 'not_found')
+            ->assertJsonMissingPath('detail')->assertDontSee('private-error');
+        Http::assertSentCount(3 + $i);
+    }
+    $fetch()->assertOk()->assertJsonPath('detail.row.number', 'GFTEST/008')->assertJsonPath('detail.row.type', 'GF')->assertJsonPath('detail.row.gross', 11400);
+    $fetch()->assertJsonValidationErrors('approval')->assertJsonMissingPath('detail');
+    $fetch()->assertJsonValidationErrors('approval')->assertJsonMissingPath('detail');
+    Http::assertSentCount(7);
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/consultarFactura')
+        && ($request['documentNo'] !== 'GFTEST/008' || $request['invoiceNo'] !== 'GFTEST/008' || $request['taxRegistrationNumber'] !== '5000000001' || ! str_starts_with($request['jwsSignature'], $review['signing_input'].'.')));
+    foreach (['fiscal_documents', 'expenses', 'suppliers', 'agt_submissions', 'agt_inbox_records'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+    expect($series->fresh()->next_number)->toBe(1);
+    Queue::assertNothingPushed();
+});

@@ -48,7 +48,7 @@ final readonly class InvoiceDetail
      */
     private function scope(array $review): array
     {
-        return ['documentNo' => $review['number'], 'taxRegistrationNumber' => $review['nif']];
+        return ['documentNo' => $review['listing']['documentNo'] ?? $review['number'], 'taxRegistrationNumber' => $review['nif']];
     }
 
     /** @param array<string,mixed> $review
@@ -152,11 +152,14 @@ final readonly class InvoiceDetail
             $code = data_get($payload, $path);
             if (is_string($code) && preg_match('/\AE[0-9]{1,5}\z/', $code)) {
                 $message = match ($code) {
-                    'E93' => 'Documento desconhecido na AGT. Confira o número e o NIF do emitente.',
+                    'E93' => 'A consulta de detalhe da AGT não encontrou este número. Confira a referência no original.',
                     'E94' => 'A AGT não associou este documento à empresa.',
                     default => $message,
                 };
                 $message .= ' Código '.$code.'.';
+                if ($code === 'E93') {
+                    throw ValidationException::withMessages(['approval' => $message, 'detail' => 'not_found']);
+                }
                 break;
             }
         }
@@ -306,7 +309,9 @@ final readonly class InvoiceDetail
             if (! $encoded && ! $nested && $number === null) {
                 $number = $outerNumber;
             }
+            $bare = ($review['listing']['documentNo'] ?? $review['number']) !== $review['number'];
             if (! in_array($number, $allowed, true) || ($outerNumber !== null && ! in_array($outerNumber, $allowed, true))
+                || ($bare && $number !== $review['number'] && ($info['documentType'] ?? null) !== $type)
                 || ($this->consistent($sources, ['documentType']) ?? $type) !== $type
                 || ($listed && ($info['documentType'] ?? null) !== $type)) {
                 $this->formatError('O número devolvido pela AGT não corresponde ao documento pedido. (D04)', $payload);
