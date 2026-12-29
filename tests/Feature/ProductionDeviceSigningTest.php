@@ -1228,3 +1228,161 @@ test('the inbox keeps receipts when names are unavailable and never looks up an 
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.5.supplier', '5000000026')->assertDontSee('supplierName');
     expect($lookedUp)->toEqualCanonicalizing(['5000000021', '5000000022', '5000000023', '5000000024', '5000000025', '5000000026']);
 });
+
+/** @return array<string,mixed> */
+function detailResponse(): array
+{
+    return ['taxRegistrationNumber' => '5000000001', 'statusFEResult' => [
+        'documentNo' => 'FT DEMO/1', 'validationStatus' => 'V', 'customerAcceptance' => 'N',
+        'documents' => [[...inboxProductionEntry('5000000018', '5000000001')['documentEntryResult'],
+            'companyName' => 'Empresa', 'jwsDocumentSignature' => 'private-raw',
+            'lines' => [['productCode' => 'S01', 'productDescription' => 'Serviço de manutenção', 'quantity' => '2.5', 'unitPrice' => 40,
+                'unitOfMeasure' => 'un', 'creditAmount' => 100, 'taxes' => [['taxType' => 'IVA', 'taxCode' => 'NOR', 'taxPercentage' => 14, 'taxContribution' => '14.00']]]],
+        ]], 'referenceList' => [['documentNo' => 'NC TESTE/4']], 'paymentList' => ['RG REC/3'],
+    ]];
+}
+
+test('device approved detail uses only consultarFactura and never reserves, imports, accepts or issues', function (): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => Http::response(detailResponse())]);
+    $series = enableTestFt();
+    [$passkey,$authenticator] = invoicePasskey($this->manager);
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1', 'passkey_id' => $passkey->credential_id];
+    $review = $this->postJson(route('agt.device.challenge', 'detail'), $context)->assertOk()->assertJsonPath('direction', 'RECEBIDAS')
+        ->assertJsonPath('issuer', '5000000018')->assertJsonPath('nif', '5000000001')->json();
+    expect($review['signing_input'])->toEqual(app(OpenSslJwsSigner::class)->signingInput(['documentNo' => 'FT DEMO/1', 'taxRegistrationNumber' => '5000000001']));
+    Http::assertSentCount(1);
+    $intent = [...$context, 'nonce' => $review['nonce'], 'confirmed' => true, 'proof' => deviceTestSign($review['proof_input']),
+        'signature' => deviceTestSign($review['signing_input']), 'assertion' => invoiceAssertion($authenticator, $review['proof_input'], 'valid')];
+    $url = route('agt.device.approve', 'detail');
+    $response = $this->postJson($url, $intent)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonPath('detail.direction', 'RECEBIDAS')->assertJsonPath('detail.row.lines.0.net', 10000)
+        ->assertJsonPath('detail.row.lines.0.taxes.0.amount', 1400)->assertJsonPath('detail.row.lines.0.quantity', '2.5')
+        ->assertJsonPath('detail.row.gross', 11400)->assertJsonPath('detail.row.supplier', '5000000018')
+        ->assertJsonPath('detail.row.references.0', 'NC TESTE/4')->assertJsonPath('detail.row.payments.0', 'RG REC/3')
+        ->assertJsonPath('detail.row.expense.state', 'ready')->assertJsonPath('detail.row.history.revision', 0)
+        ->assertDontSee('private-raw')->assertDontSee('sample-password')->assertDontSee('jwsSignature');
+    $this->postJson($url, $intent)->assertJsonValidationErrors('approval');
+    Http::assertSent(function (Request $request) use ($review): bool {
+        if ($request->url() !== DeviceProducer::BASE.'/consultarFactura') {
+            return false;
+        }
+        expect($request->method())->toBe('POST')->and($request['documentNo'])->toBe('FT DEMO/1')
+            ->and($request['taxRegistrationNumber'])->toBe('5000000001')
+            ->and($request['jwsSignature'])->toStartWith($review['signing_input'].'.')
+            ->and($request->data())->not->toHaveKeys(['action', 'deductAllVAT', 'documents', 'taxpayer_public', 'issuer']);
+
+        return true;
+    });
+    Http::assertSentCount(2);
+    $this->assertDatabaseCount('agt_inbox_records', 0);
+    $this->assertDatabaseCount('expenses', 0);
+    $this->assertDatabaseCount('suppliers', 0);
+    expect(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0)->and($series->fresh()->next_number)->toBe(1);
+    Queue::assertNothingPushed();
+});
+
+test('the detail approval cannot be repurposed or have its issuer or number edited', function (): void {
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1'];
+    foreach ([['issuer' => '5000000045'], ['number' => 'FT DEMO/2'], ['signature' => deviceTestSign('other')], ['confirmed' => false]] as $mutation) {
+        $intent = deviceIntent('detail', $context);
+        $this->postJson(route('agt.device.approve', 'detail'), [...$intent, ...$mutation])->assertUnprocessable();
+    }
+    foreach ([['number' => 'FT DEMO/000'], ['number' => 'FT http://elsewhere.test/1'], ['issuer' => '9999999999'], ['action' => 'C'], ['draft' => 'no'], ['issuer' => ['invalid']]] as $mutation) {
+        $this->postJson(route('agt.device.challenge', 'detail'), [...$context, ...$mutation])->assertUnprocessable();
+    }
+    $this->postJson(route('agt.device.approve', 'issue'), deviceIntent('detail', $context))->assertUnprocessable();
+    Http::assertSentCount(1);
+});
+
+test('invoice detail never reveals unrelated, ambiguous or incomplete identities', function (): void {
+    $payload = detailResponse();
+    $conflict = $payload['statusFEResult']['documents'][0];
+    $sequence = Http::sequence();
+    foreach ([['taxRegistrationNumber' => '5000000020'], ['customerTaxId' => '5000000099'], ['customerTaxID' => '5000000099'],
+        ['documentNo' => 'FT FORA/4'], ['customerTaxId' => null], ['documentType' => 'RG'], ['supplierTaxRegistrationNumber' => '5000000020']] as $mutation) {
+        $sequence->push(array_replace_recursive($payload, ['statusFEResult' => ['documents' => [$mutation]]]));
+    }
+    $sequence->push(array_replace_recursive($payload, ['statusFEResult' => ['documents' => [$conflict, $conflict]]]));
+    $sequence->push(['errorList' => [['idError' => 'E93', 'descriptionError' => 'private-raw']]], 400);
+    $sequence->push('{"statusFEResult":{},"statusFEResult":{}}');
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1'];
+    foreach (range(1, 10) as $i) {
+        $response = $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context))->assertJsonValidationErrors('approval')
+            ->assertJsonMissingPath('detail')->assertDontSee('private-raw')->assertDontSee('5000000020')->assertDontSee('5000000099');
+        if ($i === 9) {
+            $response->assertSee('E93');
+        }
+    }
+    Http::assertSentCount(11);
+});
+
+test('a later cancellation, correction or rejection is kept read-only and an external sale cannot become a purchase', function (): void {
+    $payload = detailResponse();
+    $cancellation = $payload;
+    $cancellation['statusFEResult']['documents'][] = [...$payload['statusFEResult']['documents'][0], 'documentStatus' => 'A'];
+    $correction = array_replace_recursive($payload, ['statusFEResult' => ['documents' => [['documentStatus' => 'C', 'rejectedDocumentNo' => 'FT DEMO/0']]]]);
+    $rejected = array_replace_recursive($payload, ['statusFEResult' => ['customerAcceptance' => 'R']]);
+    $sale = array_replace_recursive($payload, ['statusFEResult' => ['documents' => [['taxRegistrationNumber' => '5000000001', 'customerTaxId' => '5000000018']]]]);
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => Http::sequence()->push($cancellation)->push($correction)->push($rejected)->push($sale)]);
+    enableTestFt();
+    foreach (['A', 'C', 'N', 'N'] as $i => $status) {
+        $context = ['company' => $this->company->public_id, 'issuer' => $i === 3 ? '5000000001' : '5000000018', 'number' => 'FT DEMO/1'];
+        $response = $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context))->assertOk()
+            ->assertJsonPath('detail.row.status', $status)->assertJsonMissingPath('detail.row.expense.token');
+        if ($i === 3) {
+            $response->assertJsonPath('detail.direction', 'EMITIDAS')->assertJsonMissingPath('detail.row.expense');
+        } else {
+            $response->assertJsonPath('detail.row.expense.state', 'unavailable');
+        }
+    }
+    $this->assertDatabaseCount('expenses', 0);
+    Http::assertSentCount(5);
+});
+
+test('detail respects outer cancellation and treats absent links as unknown while rejecting ambiguous details', function (): void {
+    $payload = detailResponse();
+    $entry = $payload['statusFEResult']['documents'][0];
+    $valid = ['statusResult' => ['document' => ['documentInfo' => $entry]]];
+    $sequence = Http::sequence()
+        ->push(['cancelled' => true, ...$payload])
+        ->push($valid)
+        ->push(['documentStatus' => 'A', ...$payload]);
+    $invalid = [
+        ['statusResult' => ['documentInfo' => ['privateSupplierName' => 'private-raw', ...$entry, 'taxRegistrationNumber' => null]], 'taxRegistrationNumber' => '5000000001'],
+        ['cancelled' => 'false', ...$valid],
+        ['validationStatus' => 'R', ...$valid],
+        ['documentStatus' => 'C', ...$valid],
+        ['statusResult' => ['documents' => [$entry], 'document' => $entry]],
+        ['errorList' => [['idError' => 'E94', 'descriptionError' => 'private-error']], ...$payload],
+        ['statusResult' => ['documentInfo' => [...$entry, 'referenceList' => [['documentNo' => 'private-note']]], 'referenceList' => ['NC DEMO/2']]],
+        ['statusResult' => ['document' => [...$entry, 'lines' => [['productCode' => 'private-code', 'quantity' => []]]]]],
+        ['statusResult' => ['document' => [...$entry, 'grossTotal' => '11.005']]],
+    ];
+    foreach ($invalid as $bad) {
+        $sequence->push($bad);
+    }
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1'];
+    $fetch = fn () => $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context));
+    $fetch()->assertOk()->assertJsonPath('detail.row.status', 'A')->assertJsonMissingPath('detail.row.expense.token');
+    $fetch()->assertOk()->assertJsonPath('detail.row.status', 'N')->assertJsonMissingPath('detail.row.references')->assertJsonMissingPath('detail.row.payments');
+    $fetch()->assertOk()->assertJsonPath('detail.row.status', 'A')->assertJsonMissingPath('detail.row.expense.token');
+    $this->travel(61)->seconds();
+    foreach ($invalid as $i => $bad) {
+        $error = $fetch()->assertJsonValidationErrors('approval')->assertJsonMissingPath('detail')
+            ->assertDontSee('private-')->assertDontSee('privateSupplierName')->assertDontSee('5000000018')->assertDontSee('5000000001');
+        if ($i === 0) {
+            $error->assertSee('D03')->assertSee('documentInfo');
+        }
+    }
+    Http::assertSentCount(count($invalid) + 4);
+    foreach (['fiscal_documents', 'expenses', 'suppliers', 'agt_submissions', 'agt_inbox_records'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+});

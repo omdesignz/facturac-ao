@@ -158,9 +158,13 @@ test('the public illustrated guide is available alongside the authenticated manu
             ->has('guide.chapters.1.screenshots', 2)
             ->has('guide.chapters.2.screenshots', 6)
             ->has('guide.chapters.6.screenshots', 2)
-            ->has('guide.chapters.18.screenshots', 4)
-            ->where('guide.chapters.18.screenshots.2.title', 'Rever as facturas antes de importar')
-            ->where('guide.chapters.18.screenshots.3.title', 'Consultar as compras de um fornecedor'));
+            ->has('guide.chapters.18.screenshots', 8)
+            ->where('guide.chapters.18.screenshots.1.src', '/brand/guide-inbox-expanded.png')
+            ->where('guide.chapters.18.screenshots.2.mobile.src', '/brand/guide-phone-inbox-qr.png')
+            ->where('guide.chapters.18.screenshots.3.src', '/brand/guide-inbox-detail.png')
+            ->where('guide.chapters.18.screenshots.4.mobile.src', '/brand/guide-phone-inbox-history.png')
+            ->where('guide.chapters.18.screenshots.6.title', 'Rever as facturas antes de importar')
+            ->where('guide.chapters.18.screenshots.7.title', 'Consultar as compras de um fornecedor'));
 
     foreach (collect(config('user-guide.chapters'))->pluck('screenshots')->filter()->flatten(1) as $screenshot) {
         expect($screenshot['alt'])->not->toBeEmpty()
@@ -179,6 +183,7 @@ test('the public illustrated guide is available alongside the authenticated manu
         ->and(view('help.guide-pdf', ['guide' => config('user-guide'), 'logo' => public_path('brand/facturac-ao.svg')])->render())
         ->toContain(e(url($url)), 'Activar MFA', 'Guardar perfil da empresa', 'Rever pedido de série FT',
             'FT, FR, TV, GF, RG, NC e ND', 'Simular assinatura', 'Aprovar e emitir é definitivo', 'Consultar estado na AGT', 'Comparar com Excel', 'Cada página requer aprovação',
+            'A imagem fica no dispositivo', 'Consultar detalhe', 'Alterações e notas', 'Guardar nova versão', 'não aceita nem rejeita a factura',
             'Em Colunas e folhas', 'No telemóvel, use as setas ou escolha Tabela.', 'Descarregar Excel');
 });
 

@@ -31,7 +31,39 @@ export type ExpenseState =
           supplierLabel?: string | null;
       };
 
+export interface HistoryState {
+    revision: number;
+    checked: string | null;
+    changes: string[];
+    token?: string;
+}
+export interface DetailLine {
+    description: string | null;
+    code: string | null;
+    quantity: string | null;
+    unit: string | null;
+    price: string | null;
+    net: number | null;
+    reference: string | null;
+    taxes: {
+        type: string | null;
+        code: string | null;
+        rate: string | null;
+        exemption: string | null;
+        amount: number | null;
+    }[];
+}
+export interface DetailResult {
+    direction: Direction;
+    row: DocumentRow;
+}
 export interface DocumentRow {
+    history?: HistoryState;
+    corrects?: string;
+    buyer?: string | null;
+    buyerName?: string | null;
+    validation?: 'V' | 'P' | null;
+    lines?: DetailLine[];
     expense?: ExpenseState;
     /** Canonical number from the approved purchase review. Never trusted on submit. */
     expenseKey?: string;
@@ -113,7 +145,7 @@ function identity(row: DocumentRow) {
     return row.supplier + '|' + row.number;
 }
 /** An AGT row and a pasted line may use different padding for the same number. */
-function purchaseIdentity(row: DocumentRow): string {
+export function purchaseIdentity(row: DocumentRow): string {
     if (row.expenseKey) {
         return pageIdentity(row);
     }
@@ -315,4 +347,42 @@ export function purchases(
             currency,
         };
     });
+}
+
+export function correctionReasons(row?: DocumentRow) {
+    if (!row) {
+        return [];
+    }
+
+    const reasons = [];
+
+    if (row.status === 'A') {
+        reasons.push('Anulado');
+    }
+
+    if (row.status === 'C' || row.corrects) {
+        reasons.push(row.corrects ? 'Corrige ' + row.corrects : 'Correcção');
+    }
+
+    if (row.type === 'NC') {
+        reasons.push('Nota de crédito');
+    }
+
+    if (row.type === 'ND') {
+        reasons.push('Nota de débito');
+    }
+
+    if (row.references?.length) {
+        reasons.push(
+            row.references.length === 1
+                ? '1 nota associada'
+                : row.references.length + ' notas associadas',
+        );
+    }
+
+    if (row.history?.changes.length) {
+        reasons.push('Alterações desde a última consulta guardada');
+    }
+
+    return reasons;
 }

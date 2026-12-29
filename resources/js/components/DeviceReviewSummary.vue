@@ -45,7 +45,24 @@ const note =
             </div>
 
             <dl class="space-y-2.5 p-4 tabular-nums">
-                <template v-if="review.purpose === 'inbox'">
+                <template v-if="review.purpose === 'detail'">
+                    <div :class="row">
+                        <dt :class="label">
+                            Documento
+                            {{
+                                review.direction === 'EMITIDAS'
+                                    ? 'emitido'
+                                    : 'recebido'
+                            }}
+                        </dt>
+                        <dd class="font-semibold">{{ review.number }}</dd>
+                    </div>
+                    <div :class="row">
+                        <dt :class="label">NIF do emitente</dt>
+                        <dd class="font-medium">{{ review.issuer }}</dd>
+                    </div>
+                </template>
+                <template v-else-if="review.purpose === 'inbox'">
                     <div :class="row">
                         <dt :class="label">Facturas</dt>
                         <dd class="font-semibold">
@@ -195,9 +212,10 @@ const note =
         </div>
         <div v-else :class="note">
             <Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <p v-if="review.purpose === 'inbox'">
+            <p v-if="review.purpose === 'inbox' || review.purpose === 'detail'">
                 A consulta não emite, confirma, rejeita nem altera documentos.
-                Os resultados ficam nesta página.
+                Guardar um resumo ou importar uma despesa é uma escolha
+                separada.
                 <template v-if="review.direction !== 'EMITIDAS'">
                     Nas recebidas, a Facturac consulta os NIF dos fornecedores
                     na AGT para mostrar os nomes registados.</template

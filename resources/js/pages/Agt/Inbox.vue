@@ -13,7 +13,14 @@ import {
     ReceiptText,
     ShieldCheck,
 } from '@lucide/vue';
-import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
+import {
+    computed,
+    ref,
+    watch,
+    nextTick,
+    onMounted,
+    onBeforeUnmount,
+} from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
@@ -21,16 +28,26 @@ import ExpenseReview from '@/components/ExpenseReview.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
 import InboxDocument from '@/components/InboxDocument.vue';
+import InboxHistory from '@/components/InboxHistory.vue';
 import InboxIllustration from '@/components/InboxIllustration.vue';
+import InboxLookup from '@/components/InboxLookup.vue';
 import PeriodShortcuts from '@/components/PeriodShortcuts.vue';
 import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import SelectionTray from '@/components/SelectionTray.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { compare, mergeListing, purchases } from '@/lib/agt-inbox';
+import {
+    compare,
+    mergeListing,
+    purchases,
+    purchaseIdentity,
+    correctionReasons,
+} from '@/lib/agt-inbox';
 import type {
     Direction,
+    DetailResult,
+    HistoryState,
     Scope,
     DocumentRow,
     ReviewedExpense,
@@ -59,6 +76,73 @@ const props = defineProps<{
     start: string;
     today: string;
 }>();
+type InboxMode = 'period' | 'detail' | 'history';
+const mode = ref<InboxMode>('period');
+const lookup = ref<InstanceType<typeof InboxLookup>>();
+const views = computed<{ value: InboxMode; label: string }[]>(() => [
+    { value: 'period', label: 'Por período' },
+    ...(props.connected
+        ? [{ value: 'detail' as const, label: 'QR ou número' }]
+        : []),
+    { value: 'history', label: 'Histórico' },
+]);
+function changeMode(value: InboxMode) {
+    if (mode.value === value) {
+        return;
+    }
+
+    clearReceipt();
+    mode.value = value;
+}
+async function inspect(row: DocumentRow) {
+    changeMode('detail');
+    await nextTick();
+    await lookup.value?.open(row);
+}
+function rowMatches(row: DocumentRow, from: DocumentRow) {
+    return purchaseIdentity(row) === purchaseIdentity(from);
+}
+function refreshDetail({ direction, row }: DetailResult) {
+    const target = lists.value[direction]?.rows.filter((candidate) =>
+        rowMatches(candidate, row),
+    );
+
+    if (target?.length === 1) {
+        const previous = target[0];
+
+        if (direction === 'RECEBIDAS') {
+            selected.value = selected.value.filter(
+                (key) => key !== purchaseIdentity(previous),
+            );
+        }
+
+        previous.expense = row.expense;
+        previous.history = row.history;
+        previous.status = row.status;
+        previous.acceptance = row.acceptance;
+        previous.corrects = row.corrects;
+        previous.references = row.references ?? previous.references;
+        previous.payments = row.payments ?? previous.payments;
+
+        if (previous.date === row.date) {
+            Object.assign(previous, row, { number: previous.number });
+        } else {
+            previous.expense = undefined;
+            previous.summary = true;
+        }
+    }
+}
+function saved(row: DocumentRow, state: HistoryState) {
+    row.history = state;
+
+    for (const key of directions) {
+        for (const candidate of lists.value[key]?.rows ?? []) {
+            if (rowMatches(candidate, row)) {
+                candidate.history = state;
+            }
+        }
+    }
+}
 const start = ref(props.start);
 const end = ref(props.today);
 const direction = ref<Scope>(props.receivedOnly ? 'RECEBIDAS' : 'BOTH');
@@ -117,6 +201,13 @@ function clearReceipt() {
 const receiptNotice = ref<HTMLElement | null>(null);
 const queryHeading = ref<HTMLElement | null>(null);
 function reopenQuery() {
+    if (mode.value === 'detail') {
+        toReview.value = [];
+        lookup.value?.reset();
+
+        return;
+    }
+
     selected.value = [];
     toReview.value = [];
     changingQuery.value = true;
@@ -144,6 +235,7 @@ const filterOptions = computed(() => [
           ]
         : []),
     { label: 'A rever', value: 'review' },
+    { label: 'Alterações e notas', value: 'corrections' },
     ...(book.value
         ? [
               'Confere',
@@ -191,6 +283,10 @@ function expenseStatus({ agt, external }: Match) {
 }
 
 function needsReview(match: Match) {
+    if (correctionReasons(match.agt).length || match.agt?.acceptance === 'R') {
+        return true;
+    }
+
     if (issued.value || book.value) {
         return match.label !== 'Confere';
     }
@@ -254,6 +350,8 @@ const visible = computed(() =>
             filter.value === 'all' ||
             filter.value === expenseStatus(match) ||
             (filter.value === 'review' && needsReview(match)) ||
+            (filter.value === 'corrections' &&
+                correctionReasons(match.agt).length > 0) ||
             filter.value === label ||
             (filter.value === 'pending' && row.acceptance === 'N') ||
             (filter.value === 'rejected' && row.acceptance === 'R');
@@ -374,6 +472,12 @@ function importedExpenses(result: ReviewedExpense[]) {
             id,
             supplierLabel: supplier?.name ?? row.expense?.supplierLabel,
         };
+
+        for (const candidate of lists.value.RECEBIDAS?.rows ?? []) {
+            if (rowMatches(candidate, row)) {
+                candidate.expense = row.expense;
+            }
+        }
     });
     newSuppliers.value = Array.from(registered, ([id, label]) => ({
         id,
@@ -432,6 +536,8 @@ function toggleAll() {
     selected.value = [...chosen];
 }
 function clearResults() {
+    mode.value = 'period';
+    lookup.value?.clear();
     changingQuery.value = false;
     comparingPurchases.value = false;
     mobileFilters.value = false;
@@ -520,7 +626,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-    <AppLayout :selecting="checked.length > 0">
+    <AppLayout :selecting="mode === 'period' && checked.length > 0">
         <Head title="Caixa AGT" />
         <TitleBar register section="Compras" title="Caixa AGT">
             <template #actions>
@@ -536,585 +642,654 @@ onBeforeUnmount(() => {
                 /></AppButton>
             </template>
         </TitleBar>
+        <div class="px-4 sm:px-6 lg:px-8">
+            <FilterTabs
+                label="Vistas da Caixa AGT"
+                :model-value="mode"
+                :options="views"
+                @update:model-value="changeMode"
+                class="border-b border-[var(--ui-hairline)]"
+            />
+        </div>
         <div class="space-y-3.5 px-4 pb-14 sm:space-y-5 sm:px-6 lg:px-8">
-            <section
-                v-if="listing && !changingQuery"
-                class="flex flex-wrap items-center gap-2 border-y border-[var(--ui-hairline)] py-3.5 sm:gap-4 sm:py-4"
-            >
-                <div class="flex min-w-0 flex-1 items-center gap-3">
-                    <span
-                        class="hidden shrink-0 text-[var(--ui-ink-3)] sm:block"
-                    >
-                        <CalendarDays class="size-5" aria-hidden="true" />
-                    </span>
-                    <div class="min-w-0">
-                        <h2 class="text-sm font-semibold">
-                            {{ displayDate(start)
-                            }}<template v-if="end !== start">
-                                – {{ displayDate(end) }}</template
+            <InboxLookup
+                v-if="mode === 'detail' && connected"
+                ref="lookup"
+                class="mt-5"
+                :company="company"
+                :company-name="companyName"
+                :nif="nif"
+                :outcome="outcome"
+                @reset="clearReceipt"
+                @review="review([$event])"
+                @received="refreshDetail"
+                @saved="saved"
+            />
+            <InboxHistory
+                v-else-if="mode === 'history'"
+                class="mt-5"
+                :company="company"
+                :today="today"
+                :connected="connected"
+                @lookup="inspect"
+            />
+            <template v-else>
+                <section
+                    v-if="listing && !changingQuery"
+                    class="flex flex-wrap items-center gap-2 border-b border-[var(--ui-hairline)] py-3.5 sm:gap-4 sm:py-4"
+                >
+                    <div class="flex min-w-0 flex-1 items-center gap-3">
+                        <span
+                            class="hidden shrink-0 text-[var(--ui-ink-3)] sm:block"
+                        >
+                            <CalendarDays class="size-5" aria-hidden="true" />
+                        </span>
+                        <div class="min-w-0">
+                            <h2 class="text-sm font-semibold">
+                                {{ displayDate(start)
+                                }}<template v-if="end !== start">
+                                    – {{ displayDate(end) }}</template
+                                >
+                            </h2>
+                            <p
+                                class="mt-1 truncate text-[0.8125rem] text-[var(--ui-ink-3)]"
                             >
-                        </h2>
-                        <p
-                            class="mt-1 truncate text-[0.8125rem] text-[var(--ui-ink-3)]"
-                        >
-                            <span class="max-md:hidden"
-                                >{{ companyName }} · </span
-                            >NIF {{ nif }} · Produção
-                        </p>
-                    </div>
-                </div>
-                <div class="flex items-center gap-1.5">
-                    <AppButton
-                        size="sm"
-                        class="max-sm:size-10 max-sm:px-0 pointer-coarse:size-11 sm:pointer-coarse:w-auto sm:pointer-coarse:px-3"
-                        aria-label="Alterar consulta"
-                        title="Alterar consulta"
-                        @click="changingQuery = true"
-                    >
-                        <SlidersHorizontal
-                            class="size-4"
-                            aria-hidden="true"
-                        /><span class="max-sm:sr-only">Alterar consulta</span>
-                    </AppButton>
-                    <AppButton
-                        size="sm"
-                        class="max-sm:size-10 max-sm:px-0 pointer-coarse:size-11 sm:pointer-coarse:w-auto sm:pointer-coarse:px-3"
-                        variant="quiet"
-                        aria-label="Limpar dados"
-                        title="Limpar dados"
-                        @click="clearResults"
-                    >
-                        <X class="size-4 sm:hidden" aria-hidden="true" /><span
-                            class="max-sm:sr-only"
-                            >Limpar dados</span
-                        >
-                    </AppButton>
-                </div>
-            </section>
-            <section
-                v-show="!listing || changingQuery"
-                class="space-y-5 border-y border-[var(--ui-hairline)] py-5 sm:py-6"
-            >
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2
-                            ref="queryHeading"
-                            tabindex="-1"
-                            class="font-semibold"
-                        >
-                            {{ companyName }}
-                        </h2>
-                        <p class="text-sm text-[var(--ui-ink-2)]">
-                            NIF {{ nif }} · Produção
-                        </p>
-                    </div>
-                    <span
-                        class="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--ui-positive)]"
-                        ><ShieldCheck class="size-4" aria-hidden="true" />Só
-                        leitura</span
-                    >
-                </div>
-                <template v-if="connected">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <PeriodShortcuts
-                            :today="today"
-                            :start="start"
-                            :end="end"
-                            @select="setPeriod"
-                        />
-                        <AppButton
-                            v-if="listing"
-                            variant="quiet"
-                            size="sm"
-                            class="sm:ms-auto"
-                            @click="changingQuery = false"
-                            >Voltar aos resultados</AppButton
-                        >
-                    </div>
-                    <div
-                        class="grid items-end gap-4 sm:grid-cols-2 min-[83rem]:grid-cols-[1.4fr_1fr_1fr_auto]"
-                    >
-                        <FormField label="Facturas" for="list-scope">
-                            <SelectInput
-                                id="list-scope"
-                                v-model="direction"
-                                :options="directionOptions"
-                            />
-                        </FormField>
-                        <FormField for="start" label="De">
-                            <DateInput
-                                id="start"
-                                :model-value="start"
-                                :clearable="false"
-                                min-date="2000-01-01"
-                                :max-date="today"
-                                @update:model-value="start = $event ?? ''"
-                            />
-                        </FormField>
-                        <FormField for="end" label="Até">
-                            <DateInput
-                                id="end"
-                                :model-value="end"
-                                :clearable="false"
-                                :min-date="start || '2000-01-01'"
-                                :max-date="today"
-                                @update:model-value="end = $event ?? ''"
-                            />
-                        </FormField>
-                        <DeviceApproval
-                            v-if="periodOk"
-                            :key="company + start + end + direction"
-                            purpose="inbox"
-                            :expected-nif="nif"
-                            :context="{
-                                company,
-                                direction,
-                                start,
-                                end,
-                                page: 0,
-                            }"
-                            @inbox="receive"
-                        />
-                    </div>
-                    <p
-                        v-if="!periodOk"
-                        role="alert"
-                        class="text-sm text-red-700 dark:text-red-300"
-                    >
-                        Seleccione até 31 dias consecutivos, sem ultrapassar a
-                        data de hoje.
-                    </p>
-                    <p
-                        v-else
-                        class="text-[0.8125rem] leading-5 text-[var(--ui-ink-3)]"
-                    >
-                        Até 31 dias por consulta. Aprove cada página no
-                        dispositivo. Ao sair, só ficam guardadas as despesas que
-                        importar.
-                    </p>
-                </template>
-                <template v-else
-                    ><p>
-                        Verifique a ligação de produção e a chave do
-                        representante antes de consultar as facturas.
-                    </p>
-                    <AppButton :href="connection.url()"
-                        >Ligação AGT</AppButton
-                    ></template
-                >
-            </section>
-            <div
-                v-if="!listing && connected"
-                class="mx-auto max-w-md py-5 text-center sm:py-12"
-            >
-                <InboxIllustration class="mx-auto mb-4 w-40" />
-                <h2 class="text-lg font-semibold">
-                    Confira as facturas da empresa
-                </h2>
-                <p class="mt-2 text-sm/6 text-[var(--ui-ink-2)]">
-                    Compare as vendas com os seus registos ou importe facturas
-                    recebidas como despesas. A consulta não altera documentos
-                    nem confirma compras na AGT.
-                </p>
-            </div>
-            <template v-if="listing">
-                <div
-                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
-                    :class="{
-                        'border-b border-[var(--ui-hairline)]': tabs.length > 1,
-                    }"
-                >
-                    <h2
-                        v-if="tabs.length === 1"
-                        class="text-[0.9375rem] font-semibold tracking-[-0.02em]"
-                    >
-                        {{
-                            issued ? 'Facturas emitidas' : 'Facturas recebidas'
-                        }}
-                    </h2>
-                    <FilterTabs
-                        v-else
-                        v-model="active"
-                        label="Facturas consultadas"
-                        :options="tabs"
-                    />
-                    <AppButton
-                        v-if="
-                            !issued && (!listing.error || listing.rows.length)
-                        "
-                        variant="quiet"
-                        size="sm"
-                        class="max-sm:-me-2"
-                        :aria-expanded="comparingPurchases"
-                        aria-controls="compare-purchases"
-                        @click="comparingPurchases = !comparingPurchases"
-                    >
-                        <FileSpreadsheet class="size-4" aria-hidden="true" />
-                        {{
-                            imported
-                                ? 'Compras comparadas · ' + imported.length
-                                : 'Comparar com Excel'
-                        }}
-                    </AppButton>
-                </div>
-                <p
-                    v-if="listing.error"
-                    role="alert"
-                    class="rounded-lg bg-[var(--ui-well)] p-4 text-sm"
-                >
-                    {{ listing.error }} A comparação não está concluída.
-                </p>
-                <template v-if="!listing.error || listing.rows.length">
-                    <div
-                        aria-live="polite"
-                        role="group"
-                        aria-label="Resumo da consulta"
-                        class="inbox-totals"
-                    >
-                        <button
-                            v-for="stat in stats"
-                            :key="stat.label"
-                            type="button"
-                            :disabled="!stat.filter"
-                            :aria-pressed="
-                                stat.filter ? filter === stat.filter : undefined
-                            "
-                            class="focus-ring"
-                            @click="
-                                stat.filter &&
-                                (filter =
-                                    stat.filter === filter
-                                        ? 'all'
-                                        : stat.filter)
-                            "
-                        >
-                            <span>{{ stat.label }}</span>
-                            <strong>{{ stat.count }}</strong>
-                        </button>
-                    </div>
-                    <p
-                        v-if="listing.more"
-                        class="text-sm text-[var(--ui-ink-2)]"
-                    >
-                        {{ listing.rows.length }} de
-                        {{ listing.total }} documentos consultados. Os
-                        indicadores mostram os resultados disponíveis.
-                    </p>
-                    <p
-                        v-if="listing.rows.some((row) => row.summary)"
-                        role="status"
-                        class="text-sm"
-                    >
-                        A AGT devolveu dados parciais. O traço indica um campo
-                        em falta. Confira estes documentos no
-                        <a
-                            class="font-semibold underline"
-                            href="https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consulta"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            >Portal do Contribuinte</a
-                        >. Sem o NIF do fornecedor, a lista não permite
-                        identificar compras em falta.
-                    </p>
-                    <p v-if="issued && !book" role="alert">
-                        Há mais de 5 000 documentos locais. Reduza o período
-                        para comparar.
-                    </p>
-                    <section
-                        v-if="!issued && comparingPurchases"
-                        id="compare-purchases"
-                        class="rounded-xl bg-[var(--ui-head)] p-5"
-                    >
-                        <h3 class="text-sm font-semibold">
-                            Comparar com uma lista do Excel
-                        </h3>
-                        <div class="mt-3 space-y-3 text-sm/6">
-                            <p>
-                                Copie do Excel até 5 000 linhas do mesmo
-                                período, sem cabeçalho. Separe as colunas por
-                                tabulações ou ponto e vírgula. Use o NIF do
-                                fornecedor, número completo, data, total sem
-                                separador de milhares e moeda (por defeito AOA).
-                                Estes dados ficam no navegador.
+                                <span class="max-md:hidden"
+                                    >{{ companyName }} · </span
+                                >NIF {{ nif }} · Produção
                             </p>
-                            <label class="block font-medium"
-                                >Registo de compras<textarea
-                                    v-model="pasted"
-                                    autocomplete="off"
-                                    spellcheck="false"
-                                    :placeholder="
-                                        '5000000000;FT EXEMPLO/1;' +
-                                        start +
-                                        ';11400,00;AOA'
-                                    "
-                                    class="mt-2 block form-input w-full"
-                                    rows="3"
-                                    maxlength="700000"
-                                />
-                            </label>
-                            <p v-if="warning" role="alert">{{ warning }}</p>
-                            <div class="flex flex-wrap gap-2">
-                                <AppButton
-                                    variant="ink"
-                                    @click="comparePurchases"
-                                    >Comparar compras</AppButton
-                                ><AppButton
-                                    @click="
-                                        imported = null;
-                                        pasted = '';
-                                        warning = '';
-                                        filter = 'all';
-                                    "
-                                    >Limpar compras</AppButton
-                                >
-                            </div>
                         </div>
-                    </section>
-                    <div
-                        v-if="listing.more"
-                        class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--ui-well)] p-4 text-sm"
-                    >
-                        <p>
-                            Comparação parcial. Consulte as restantes páginas
-                            antes de identificar ausências na AGT.
-                        </p>
-                        <DeviceApproval
-                            :key="active + listing.next"
-                            purpose="inbox"
-                            :expected-nif="nif"
-                            :context="{
-                                company,
-                                direction: active,
-                                start,
-                                end,
-                                page: listing.next,
-                            }"
-                            @inbox="receive"
-                        />
                     </div>
-                    <div
-                        v-if="outcome"
-                        ref="receiptNotice"
-                        tabindex="-1"
-                        role="status"
-                        class="flex scroll-mt-6 items-center gap-2.5 rounded-xl bg-[var(--ui-positive-wash)] px-4 py-2.5 text-sm font-medium text-[var(--ui-positive)] focus-ring max-sm:flex-wrap"
-                    >
-                        <div
-                            class="flex min-w-0 flex-1 items-start gap-2 max-sm:basis-full"
-                        >
-                            <CircleCheck
-                                class="mt-0.5 size-4 shrink-0"
-                                aria-hidden="true"
-                            />
-                            <div class="min-w-0">
-                                <p>{{ outcome }}</p>
-                                <p
-                                    v-if="newSuppliers.length"
-                                    class="mt-1 text-[0.8125rem] font-normal text-[var(--ui-ink-2)]"
-                                >
-                                    <template v-if="newSuppliers.length === 1">
-                                        Novo fornecedor ·
-                                        <Link
-                                            class="rounded font-semibold wrap-anywhere text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
-                                            :href="
-                                                expenses.url({
-                                                    query: {
-                                                        supplier:
-                                                            newSuppliers[0].id,
-                                                    },
-                                                })
-                                            "
-                                            >{{ newSuppliers[0].label }}</Link
-                                        >
-                                    </template>
-                                    <Link
-                                        v-else
-                                        class="rounded font-semibold text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
-                                        :href="suppliers.url()"
-                                        >{{ newSuppliers.length }} novos
-                                        fornecedores</Link
-                                    >
-                                </p>
-                            </div>
-                        </div>
+                    <div class="flex items-center gap-1.5">
                         <AppButton
-                            variant="quiet"
                             size="sm"
-                            class="ms-auto"
-                            :href="receiptUrl"
-                            >{{
-                                receiptIds.length === 1
-                                    ? 'Ver despesa'
-                                    : 'Ver ' + receiptIds.length + ' despesas'
-                            }}
-                            <ArrowUpRight class="size-4" aria-hidden="true"
-                        /></AppButton>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <SearchField
-                            v-model="search"
-                            :placeholder="
-                                issued ? 'Documento ou NIF' : 'Nome, NIF ou n.º'
-                            "
-                            :label="'Pesquisar por ' + searchLabel"
-                            class="max-md:flex-1 max-md:basis-40"
-                        />
-                        <AppButton
-                            class="relative size-10 px-0 sm:hidden pointer-coarse:size-11"
-                            aria-label="Filtros"
-                            :aria-expanded="mobileFilters"
-                            aria-controls="results-filter"
-                            @click="mobileFilters = !mobileFilters"
+                            class="max-sm:size-10 max-sm:px-0 pointer-coarse:size-11 sm:pointer-coarse:w-auto sm:pointer-coarse:px-3"
+                            aria-label="Alterar consulta"
+                            title="Alterar consulta"
+                            @click="changingQuery = true"
                         >
-                            <ListFilter class="size-4" aria-hidden="true" />
-                            <span
-                                v-if="filter !== 'all'"
-                                class="absolute end-1 top-1 size-2 rounded-full bg-accent-400"
+                            <SlidersHorizontal
+                                class="size-4"
                                 aria-hidden="true"
-                            />
+                            /><span class="max-sm:sr-only"
+                                >Alterar consulta</span
+                            >
                         </AppButton>
-                        <SelectInput
-                            id="results-filter"
+                        <AppButton
                             size="sm"
-                            :class="{ 'max-sm:hidden': !mobileFilters }"
-                            v-model="filter"
-                            :options="filterOptions"
-                            class="w-full min-w-0 sm:w-56"
-                            aria-label="Filtrar resultados"
-                        />
-                        <div
-                            class="flex flex-wrap items-center gap-2 empty:hidden md:ms-auto"
+                            class="max-sm:size-10 max-sm:px-0 pointer-coarse:size-11 sm:pointer-coarse:w-auto sm:pointer-coarse:px-3"
+                            variant="quiet"
+                            aria-label="Limpar dados"
+                            title="Limpar dados"
+                            @click="clearResults"
                         >
-                            <AppButton
-                                v-if="
-                                    selectable.length > 1 ||
-                                    (selectable.length && checked.length)
-                                "
-                                :disabled="!capacity"
-                                size="sm"
-                                variant="quiet"
-                                class="max-sm:size-10 max-sm:px-0 max-sm:shadow-[var(--ui-control-shadow)] max-sm:pointer-coarse:size-11"
-                                :title="selectionLabel"
-                                :aria-label="selectionLabel"
-                                :aria-pressed="allSelected"
-                                @click="toggleAll"
-                            >
-                                <ListChecks class="size-4" aria-hidden="true" />
-                                <span class="max-sm:hidden">{{
-                                    selectionLabel
-                                }}</span>
-                            </AppButton>
-                        </div>
+                            <X
+                                class="size-4 sm:hidden"
+                                aria-hidden="true"
+                            /><span class="max-sm:sr-only">Limpar dados</span>
+                        </AppButton>
                     </div>
+                </section>
+                <section
+                    v-show="!listing || changingQuery"
+                    class="space-y-5 border-b border-[var(--ui-hairline)] py-5 sm:py-6"
+                >
                     <div
-                        class="@container divide-y divide-[var(--ui-hairline)] border-b border-[var(--ui-hairline)] max-sm:border-t"
+                        class="flex flex-wrap items-center justify-between gap-3"
                     >
-                        <div
-                            v-if="visible.length"
-                            class="hidden grid-cols-[minmax(0,1.35fr)_minmax(0,0.82fr)_minmax(7rem,0.76fr)_8.75rem_2rem] items-center gap-4 px-2 py-2.5 text-[0.78125rem] font-medium text-[var(--ui-ink-3)] @3xl:grid"
-                        >
-                            <span
-                                :class="{ 'ps-[1.875rem]': selectable.length }"
-                                >{{ issued ? 'Documento' : 'Fornecedor' }}</span
+                        <div>
+                            <h2
+                                ref="queryHeading"
+                                tabindex="-1"
+                                class="font-semibold"
                             >
-                            <span>{{
-                                issued ? 'Confirmação' : 'Documento'
-                            }}</span>
-                            <span class="text-end">Total</span>
-                            <span class="text-end">{{
-                                issued ? 'Comparação' : 'Despesa'
-                            }}</span>
+                                {{ companyName }}
+                            </h2>
+                            <p class="text-sm text-[var(--ui-ink-2)]">
+                                NIF {{ nif }} · Produção
+                            </p>
+                        </div>
+                        <span
+                            class="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--ui-positive)]"
+                            ><ShieldCheck class="size-4" aria-hidden="true" />Só
+                            leitura</span
+                        >
+                    </div>
+                    <template v-if="connected">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <PeriodShortcuts
+                                :today="today"
+                                :start="start"
+                                :end="end"
+                                @select="setPeriod"
+                            />
+                            <AppButton
+                                v-if="listing"
+                                variant="quiet"
+                                size="sm"
+                                class="sm:ms-auto"
+                                @click="changingQuery = false"
+                                >Voltar aos resultados</AppButton
+                            >
+                        </div>
+                        <div
+                            class="grid items-end gap-4 sm:grid-cols-2 min-[83rem]:grid-cols-[1.4fr_1fr_1fr_auto]"
+                        >
+                            <FormField label="Facturas" for="list-scope">
+                                <SelectInput
+                                    id="list-scope"
+                                    v-model="direction"
+                                    :options="directionOptions"
+                                />
+                            </FormField>
+                            <FormField for="start" label="De">
+                                <DateInput
+                                    id="start"
+                                    :model-value="start"
+                                    :clearable="false"
+                                    min-date="2000-01-01"
+                                    :max-date="today"
+                                    @update:model-value="start = $event ?? ''"
+                                />
+                            </FormField>
+                            <FormField for="end" label="Até">
+                                <DateInput
+                                    id="end"
+                                    :model-value="end"
+                                    :clearable="false"
+                                    :min-date="start || '2000-01-01'"
+                                    :max-date="today"
+                                    @update:model-value="end = $event ?? ''"
+                                />
+                            </FormField>
+                            <DeviceApproval
+                                v-if="periodOk"
+                                :key="company + start + end + direction"
+                                purpose="inbox"
+                                :expected-nif="nif"
+                                :context="{
+                                    company,
+                                    direction,
+                                    start,
+                                    end,
+                                    page: 0,
+                                }"
+                                @inbox="receive"
+                            />
                         </div>
                         <p
-                            v-if="!visible.length"
-                            class="py-9 text-center text-sm text-[var(--ui-ink-2)]"
+                            v-if="!periodOk"
+                            role="alert"
+                            class="text-sm text-red-700 dark:text-red-300"
+                        >
+                            Seleccione até 31 dias consecutivos, sem ultrapassar
+                            a data de hoje.
+                        </p>
+                        <p
+                            v-else
+                            class="text-[0.8125rem] leading-5 text-[var(--ui-ink-3)]"
+                        >
+                            Até 31 dias por consulta. Aprove cada página no
+                            dispositivo. Só ficam guardados os resumos e as
+                            despesas que escolher.
+                        </p>
+                    </template>
+                    <template v-else
+                        ><p>
+                            Verifique a ligação de produção e a chave do
+                            representante antes de consultar as facturas.
+                        </p>
+                        <AppButton :href="connection.url()"
+                            >Ligação AGT</AppButton
+                        ></template
+                    >
+                </section>
+                <div
+                    v-if="!listing && connected"
+                    class="mx-auto max-w-md py-5 text-center sm:py-12"
+                >
+                    <InboxIllustration class="mx-auto mb-4 w-40" />
+                    <h2 class="text-lg font-semibold">
+                        Confira as facturas da empresa
+                    </h2>
+                    <p class="mt-2 text-sm/6 text-[var(--ui-ink-2)]">
+                        Compare as vendas com os seus registos ou importe
+                        facturas recebidas como despesas. A consulta não altera
+                        documentos nem confirma compras na AGT.
+                    </p>
+                </div>
+                <template v-if="listing">
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                        :class="{
+                            'border-b border-[var(--ui-hairline)]':
+                                tabs.length > 1,
+                        }"
+                    >
+                        <h2
+                            v-if="tabs.length === 1"
+                            class="text-[0.9375rem] font-semibold tracking-[-0.02em]"
                         >
                             {{
-                                matches.length
-                                    ? 'Nenhum resultado para este filtro.'
-                                    : 'Sem documentos no período consultado.'
+                                issued
+                                    ? 'Facturas emitidas'
+                                    : 'Facturas recebidas'
                             }}
-                        </p>
-                        <InboxDocument
-                            v-for="item in visible"
-                            :key="active + '|' + item.key"
-                            v-model:selected="selected"
-                            :item="item"
-                            :issued="issued"
-                            :comparing="!!book"
-                            :can-select="!!selectable.length"
-                            :limit-reached="checked.length >= 10"
-                            :failed="!!listing.error"
-                            @review="review([$event])"
+                        </h2>
+                        <FilterTabs
+                            v-else
+                            v-model="active"
+                            label="Facturas consultadas"
+                            :options="tabs"
                         />
-                    </div>
-                    <p class="text-xs/5 text-[var(--ui-ink-2)]">
-                        A comparação verifica os dados disponíveis no período
-                        seleccionado. O estado do comprador é independente da
-                        validação fiscal. Para acompanhar uma submissão, use o
-                        Monitor AGT.
-                    </p>
-                    <SelectionTray
-                        v-if="checked.length"
-                        label="Despesas seleccionadas"
-                        clear-label="Limpar selecção"
-                        @clear="selected = []"
-                    >
-                        <template #summary>
-                            <button
-                                v-if="hiddenRows.length"
-                                type="button"
-                                class="block rounded text-start text-xs font-medium text-[var(--ui-gold-ink)] underline underline-offset-2 focus-ring"
-                                title="Mostrar todas as facturas"
-                                @click="showAllReceipts"
-                            >
-                                {{ hiddenRows.length }} fora do filtro<span
-                                    class="sr-only"
-                                    >. Mostrar todas as facturas</span
-                                >
-                            </button>
-                            <span
-                                v-else-if="checked.length === 10"
-                                class="block text-xs font-medium text-[var(--ui-ink-2)]"
-                                >Limite de 10</span
-                            >
-                            <span
-                                v-else
-                                class="block text-left text-xs text-[var(--ui-ink-3)]"
-                                >{{ checked.length }}
-                                {{
-                                    checked.length === 1
-                                        ? 'factura'
-                                        : 'facturas'
-                                }}<span class="max-sm:sr-only">{{
-                                    checked.length === 1
-                                        ? ' seleccionada'
-                                        : ' seleccionadas'
-                                }}</span></span
-                            >
-                            <span
-                                class="block text-sm font-semibold tracking-[-0.015em] wrap-anywhere tabular-nums"
-                                >{{ selectedAmount }}</span
-                            >
-                        </template>
                         <AppButton
-                            variant="ink"
-                            class="shrink-0 max-sm:px-3!"
-                            :aria-label="'Rever selecção · ' + checked.length"
-                            @click="review(checked)"
+                            v-if="
+                                !issued &&
+                                (!listing.error || listing.rows.length)
+                            "
+                            variant="quiet"
+                            size="sm"
+                            class="max-sm:-me-2"
+                            :aria-expanded="comparingPurchases"
+                            aria-controls="compare-purchases"
+                            @click="comparingPurchases = !comparingPurchases"
                         >
-                            <ArrowDownToLine
-                                class="size-4 max-[399px]:hidden"
+                            <FileSpreadsheet
+                                class="size-4"
                                 aria-hidden="true"
                             />
-                            <span
-                                >Rever<span class="max-sm:sr-only">
-                                    selecção</span
-                                >
-                                · {{ checked.length }}</span
-                            >
+                            {{
+                                imported
+                                    ? 'Compras comparadas · ' + imported.length
+                                    : 'Comparar com Excel'
+                            }}
                         </AppButton>
-                    </SelectionTray>
+                    </div>
+                    <p
+                        v-if="listing.error"
+                        role="alert"
+                        class="rounded-lg bg-[var(--ui-well)] p-4 text-sm"
+                    >
+                        {{ listing.error }} A comparação não está concluída.
+                    </p>
+                    <template v-if="!listing.error || listing.rows.length">
+                        <div
+                            aria-live="polite"
+                            role="group"
+                            aria-label="Resumo da consulta"
+                            class="inbox-totals"
+                        >
+                            <button
+                                v-for="stat in stats"
+                                :key="stat.label"
+                                type="button"
+                                :disabled="!stat.filter"
+                                :aria-pressed="
+                                    stat.filter
+                                        ? filter === stat.filter
+                                        : undefined
+                                "
+                                class="focus-ring"
+                                @click="
+                                    stat.filter &&
+                                    (filter =
+                                        stat.filter === filter
+                                            ? 'all'
+                                            : stat.filter)
+                                "
+                            >
+                                <span>{{ stat.label }}</span>
+                                <strong>{{ stat.count }}</strong>
+                            </button>
+                        </div>
+                        <p
+                            v-if="listing.more"
+                            class="text-sm text-[var(--ui-ink-2)]"
+                        >
+                            {{ listing.rows.length }} de
+                            {{ listing.total }} documentos consultados. Os
+                            indicadores mostram os resultados disponíveis.
+                        </p>
+                        <p
+                            v-if="listing.rows.some((row) => row.summary)"
+                            role="status"
+                            class="text-sm"
+                        >
+                            A AGT devolveu dados parciais. O traço indica um
+                            campo em falta. Confira estes documentos no
+                            <a
+                                class="font-semibold underline"
+                                href="https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consulta"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >Portal do Contribuinte</a
+                            >. Sem o NIF do fornecedor, a lista não permite
+                            identificar compras em falta.
+                        </p>
+                        <p v-if="issued && !book" role="alert">
+                            Há mais de 5 000 documentos locais. Reduza o período
+                            para comparar.
+                        </p>
+                        <section
+                            v-if="!issued && comparingPurchases"
+                            id="compare-purchases"
+                            class="rounded-xl bg-[var(--ui-head)] p-5"
+                        >
+                            <h3 class="text-sm font-semibold">
+                                Comparar com uma lista do Excel
+                            </h3>
+                            <div class="mt-3 space-y-3 text-sm/6">
+                                <p>
+                                    Copie do Excel até 5 000 linhas do mesmo
+                                    período, sem cabeçalho. Separe as colunas
+                                    por tabulações ou ponto e vírgula. Use o NIF
+                                    do fornecedor, número completo, data, total
+                                    sem separador de milhares e moeda (por
+                                    defeito AOA). Estes dados ficam no
+                                    navegador.
+                                </p>
+                                <label class="block font-medium"
+                                    >Registo de compras<textarea
+                                        v-model="pasted"
+                                        autocomplete="off"
+                                        spellcheck="false"
+                                        :placeholder="
+                                            '5000000000;FT EXEMPLO/1;' +
+                                            start +
+                                            ';11400,00;AOA'
+                                        "
+                                        class="mt-2 block form-input w-full"
+                                        rows="3"
+                                        maxlength="700000"
+                                    />
+                                </label>
+                                <p v-if="warning" role="alert">{{ warning }}</p>
+                                <div class="flex flex-wrap gap-2">
+                                    <AppButton
+                                        variant="ink"
+                                        @click="comparePurchases"
+                                        >Comparar compras</AppButton
+                                    ><AppButton
+                                        @click="
+                                            imported = null;
+                                            pasted = '';
+                                            warning = '';
+                                            filter = 'all';
+                                        "
+                                        >Limpar compras</AppButton
+                                    >
+                                </div>
+                            </div>
+                        </section>
+                        <div
+                            v-if="listing.more"
+                            class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--ui-well)] p-4 text-sm"
+                        >
+                            <p>
+                                Comparação parcial. Consulte as restantes
+                                páginas antes de identificar ausências na AGT.
+                            </p>
+                            <DeviceApproval
+                                :key="active + listing.next"
+                                purpose="inbox"
+                                :expected-nif="nif"
+                                :context="{
+                                    company,
+                                    direction: active,
+                                    start,
+                                    end,
+                                    page: listing.next,
+                                }"
+                                @inbox="receive"
+                            />
+                        </div>
+                        <div
+                            v-if="outcome"
+                            ref="receiptNotice"
+                            tabindex="-1"
+                            role="status"
+                            class="flex scroll-mt-6 items-center gap-2.5 rounded-xl bg-[var(--ui-positive-wash)] px-4 py-2.5 text-sm font-medium text-[var(--ui-positive)] focus-ring max-sm:flex-wrap"
+                        >
+                            <div
+                                class="flex min-w-0 flex-1 items-start gap-2 max-sm:basis-full"
+                            >
+                                <CircleCheck
+                                    class="mt-0.5 size-4 shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <div class="min-w-0">
+                                    <p>{{ outcome }}</p>
+                                    <p
+                                        v-if="newSuppliers.length"
+                                        class="mt-1 text-[0.8125rem] font-normal text-[var(--ui-ink-2)]"
+                                    >
+                                        <template
+                                            v-if="newSuppliers.length === 1"
+                                        >
+                                            Novo fornecedor ·
+                                            <Link
+                                                class="rounded font-semibold wrap-anywhere text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
+                                                :href="
+                                                    expenses.url({
+                                                        query: {
+                                                            supplier:
+                                                                newSuppliers[0]
+                                                                    .id,
+                                                        },
+                                                    })
+                                                "
+                                                >{{
+                                                    newSuppliers[0].label
+                                                }}</Link
+                                            >
+                                        </template>
+                                        <Link
+                                            v-else
+                                            class="rounded font-semibold text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
+                                            :href="suppliers.url()"
+                                            >{{ newSuppliers.length }} novos
+                                            fornecedores</Link
+                                        >
+                                    </p>
+                                </div>
+                            </div>
+                            <AppButton
+                                variant="quiet"
+                                size="sm"
+                                class="ms-auto"
+                                :href="receiptUrl"
+                                >{{
+                                    receiptIds.length === 1
+                                        ? 'Ver despesa'
+                                        : 'Ver ' +
+                                          receiptIds.length +
+                                          ' despesas'
+                                }}
+                                <ArrowUpRight class="size-4" aria-hidden="true"
+                            /></AppButton>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <SearchField
+                                v-model="search"
+                                :placeholder="
+                                    issued
+                                        ? 'Documento ou NIF'
+                                        : 'Nome, NIF ou n.º'
+                                "
+                                :label="'Pesquisar por ' + searchLabel"
+                                class="max-md:flex-1 max-md:basis-40"
+                            />
+                            <AppButton
+                                class="relative size-10 px-0 sm:hidden pointer-coarse:size-11"
+                                aria-label="Filtros"
+                                :aria-expanded="mobileFilters"
+                                aria-controls="results-filter"
+                                @click="mobileFilters = !mobileFilters"
+                            >
+                                <ListFilter class="size-4" aria-hidden="true" />
+                                <span
+                                    v-if="filter !== 'all'"
+                                    class="absolute end-1 top-1 size-2 rounded-full bg-accent-400"
+                                    aria-hidden="true"
+                                />
+                            </AppButton>
+                            <SelectInput
+                                id="results-filter"
+                                size="sm"
+                                :class="{ 'max-sm:hidden': !mobileFilters }"
+                                v-model="filter"
+                                :options="filterOptions"
+                                class="w-full min-w-0 sm:w-56"
+                                aria-label="Filtrar resultados"
+                            />
+                            <div
+                                class="flex flex-wrap items-center gap-2 empty:hidden md:ms-auto"
+                            >
+                                <AppButton
+                                    v-if="
+                                        selectable.length > 1 ||
+                                        (selectable.length && checked.length)
+                                    "
+                                    :disabled="!capacity"
+                                    size="sm"
+                                    variant="quiet"
+                                    class="max-sm:size-10 max-sm:px-0 max-sm:shadow-[var(--ui-control-shadow)] max-sm:pointer-coarse:size-11"
+                                    :title="selectionLabel"
+                                    :aria-label="selectionLabel"
+                                    :aria-pressed="allSelected"
+                                    @click="toggleAll"
+                                >
+                                    <ListChecks
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="max-sm:hidden">{{
+                                        selectionLabel
+                                    }}</span>
+                                </AppButton>
+                            </div>
+                        </div>
+                        <div
+                            class="@container divide-y divide-[var(--ui-hairline)] border-b border-[var(--ui-hairline)] max-sm:border-t"
+                        >
+                            <div
+                                v-if="visible.length"
+                                class="hidden grid-cols-[minmax(0,1.35fr)_minmax(0,0.82fr)_minmax(7rem,0.76fr)_8.75rem_2rem] items-center gap-4 px-2 py-2.5 text-[0.78125rem] font-medium text-[var(--ui-ink-3)] @3xl:grid"
+                            >
+                                <span
+                                    :class="{
+                                        'ps-[1.875rem]': selectable.length,
+                                    }"
+                                    >{{
+                                        issued ? 'Documento' : 'Fornecedor'
+                                    }}</span
+                                >
+                                <span>{{
+                                    issued ? 'Confirmação' : 'Documento'
+                                }}</span>
+                                <span class="text-end">Total</span>
+                                <span class="text-end">{{
+                                    issued ? 'Comparação' : 'Despesa'
+                                }}</span>
+                            </div>
+                            <p
+                                v-if="!visible.length"
+                                class="py-9 text-center text-sm text-[var(--ui-ink-2)]"
+                            >
+                                {{
+                                    matches.length
+                                        ? 'Nenhum resultado para este filtro.'
+                                        : 'Sem documentos no período consultado.'
+                                }}
+                            </p>
+                            <InboxDocument
+                                v-for="item in visible"
+                                :key="active + '|' + item.key"
+                                v-model:selected="selected"
+                                :item="item"
+                                :company="company"
+                                @lookup="inspect"
+                                @saved="saved"
+                                :issued="issued"
+                                :comparing="!!book"
+                                :can-select="!!selectable.length"
+                                :limit-reached="checked.length >= 10"
+                                :failed="!!listing.error"
+                                :outcome="outcome"
+                                @reset="clearReceipt"
+                                @review="review([$event])"
+                            />
+                        </div>
+                        <p class="text-xs/5 text-[var(--ui-ink-2)]">
+                            A comparação verifica os dados disponíveis no
+                            período seleccionado. O estado do comprador é
+                            independente da validação fiscal. Para acompanhar
+                            uma submissão, use o Monitor AGT.
+                        </p>
+                        <SelectionTray
+                            v-if="checked.length"
+                            label="Despesas seleccionadas"
+                            clear-label="Limpar selecção"
+                            @clear="selected = []"
+                        >
+                            <template #summary>
+                                <button
+                                    v-if="hiddenRows.length"
+                                    type="button"
+                                    class="block rounded text-start text-xs font-medium text-[var(--ui-gold-ink)] underline underline-offset-2 focus-ring"
+                                    title="Mostrar todas as facturas"
+                                    @click="showAllReceipts"
+                                >
+                                    {{ hiddenRows.length }} fora do filtro<span
+                                        class="sr-only"
+                                        >. Mostrar todas as facturas</span
+                                    >
+                                </button>
+                                <span
+                                    v-else-if="checked.length === 10"
+                                    class="block text-xs font-medium text-[var(--ui-ink-2)]"
+                                    >Limite de 10</span
+                                >
+                                <span
+                                    v-else
+                                    class="block text-left text-xs text-[var(--ui-ink-3)]"
+                                    >{{ checked.length }}
+                                    {{
+                                        checked.length === 1
+                                            ? 'factura'
+                                            : 'facturas'
+                                    }}<span class="max-sm:sr-only">{{
+                                        checked.length === 1
+                                            ? ' seleccionada'
+                                            : ' seleccionadas'
+                                    }}</span></span
+                                >
+                                <span
+                                    class="block text-sm font-semibold tracking-[-0.015em] wrap-anywhere tabular-nums"
+                                    >{{ selectedAmount }}</span
+                                >
+                            </template>
+                            <AppButton
+                                variant="ink"
+                                class="shrink-0 max-sm:px-3!"
+                                :aria-label="
+                                    'Rever selecção · ' + checked.length
+                                "
+                                @click="review(checked)"
+                            >
+                                <ArrowDownToLine
+                                    class="size-4 max-[399px]:hidden"
+                                    aria-hidden="true"
+                                />
+                                <span
+                                    >Rever<span class="max-sm:sr-only">
+                                        selecção</span
+                                    >
+                                    · {{ checked.length }}</span
+                                >
+                            </AppButton>
+                        </SelectionTray>
+                    </template>
                 </template>
             </template>
         </div>

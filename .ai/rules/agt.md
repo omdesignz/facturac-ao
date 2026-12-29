@@ -13,3 +13,6 @@ Mobile company/setup reads the shared CompanySetupProgress even before a legal e
 
 ## Read the supplier from the invoice, never the query envelope
 In listarFacturas the envelope taxRegistrationNumber is the querying company. For flat documentEntryResult rows only use taxRegistrationNumber as the received issuer when customerTaxId / customerTaxID matches the workspace company. Reject conflicting identities before any name lookup. Resolve names only from approved received rows with an exact directory NIF match, never from pasted purchases.
+
+## Separate Caixa AGT consultations from writes
+A single-document read needs a fresh detail approval bound to the exact company, issuer and document number. Verify the AGT response against both parties before returning any lines or looking up the supplier. QR images and pasted ledgers never authorize writes. Only an explicit save may retain an encrypted, versioned summary. Keep history separate from issuance, purchase imports and fiscal totals.

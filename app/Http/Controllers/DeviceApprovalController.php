@@ -8,6 +8,8 @@ use App\Actions\RequestDeviceSeries;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
+use App\Fiscal\Agt\InboxHistory;
+use App\Fiscal\Agt\InvoiceDetail;
 use App\Fiscal\Agt\InvoiceInbox;
 use App\Fiscal\Agt\RestAgtGateway;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
@@ -33,7 +35,7 @@ use Illuminate\Validation\ValidationException;
 class DeviceApprovalController extends Controller
 {
     public function __invoke(DeviceApprovalRequest $request, string $purpose, IssueFiscalDocument $issue,
-        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer, TaxpayerLookup $lookup, InvoiceInbox $inbox, ImportReceivedInvoices $imports): JsonResponse
+        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer, TaxpayerLookup $lookup, InvoiceInbox $inbox, ImportReceivedInvoices $imports, InvoiceDetail $details, InboxHistory $history): JsonResponse
     {
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
@@ -46,13 +48,16 @@ class DeviceApprovalController extends Controller
         $approved = $request->routeIs('agt.device.approve');
         $result = null;
         try {
-            if ($purpose === 'inbox') {
+            if ($purpose === 'inbox' || $purpose === 'detail') {
                 $connection = $inbox->connection($company);
-                $review = $inbox->review($company, $connection, $data);
+                $review = $purpose === 'detail' ? $details->review($company, $connection, $data) : $inbox->review($company, $connection, $data);
                 if ($approved) {
                     $challenge->consume($review, $company, $actor, $connection->device_signing['taxpayer_public'], $data);
-                    $retrieved = $inbox->retrieve($company, $connection, $review, $data['signature']);
-                    $result = ['inbox' => $imports->prepare($company, $actor, $retrieved)];
+                    $retrieved = $purpose === 'detail' ? $details->retrieve($connection, $review, $data['signature']) : $inbox->retrieve($company, $connection, $review, $data['signature']);
+                    $prepared = $imports->prepare($company, $actor, $history->prepare($company, $actor, $retrieved));
+                    $result = $purpose === 'detail'
+                        ? ['detail' => ['direction' => $review['direction'], 'row' => $prepared['lists'][$review['direction']]['rows'][0]]]
+                        : ['inbox' => $prepared];
                 }
             } elseif ($purpose === 'issue') {
                 $document = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();

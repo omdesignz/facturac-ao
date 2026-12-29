@@ -19,7 +19,7 @@ import AppButton from '@/components/AppButton.vue';
 import DeviceReviewSummary from '@/components/DeviceReviewSummary.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
-import type { InboxResult } from '@/lib/agt-inbox';
+import type { InboxResult, DetailResult } from '@/lib/agt-inbox';
 import { deviceError, savedKey, unlockForReview } from '@/lib/device-key-store';
 import type { SavedKey } from '@/lib/device-key-store';
 import {
@@ -35,6 +35,7 @@ import { create as createInvoice } from '@/routes/invoices';
 
 interface Result {
     inbox?: InboxResult;
+    detail?: DetailResult;
     document_type?: string;
     issued?: boolean;
     live?: boolean;
@@ -79,10 +80,12 @@ const emit = defineEmits<{
     complete: [];
     forget: [];
     inbox: [result: InboxResult];
+    detail: [result: DetailResult];
 }>();
 const title = computed(
     () =>
         ({
+            detail: 'Consultar documento',
             inbox: context.value.page
                 ? 'Consultar página ' + (Number(context.value.page) + 1)
                 : 'Consultar facturas',
@@ -95,6 +98,7 @@ const title = computed(
 const action = computed(
     () =>
         ({
+            detail: 'Aprovar consulta',
             inbox: 'Aprovar consulta',
             simulation: 'Aprovar simulação',
             series: review.value?.resume
@@ -110,6 +114,7 @@ const visible = ref(false),
     busy = ref(false),
     passwordNeeded = ref(false),
     error = ref('');
+const detailFormat = ref('');
 const keyField = ref<HTMLInputElement | null>(null),
     password = ref<HTMLInputElement | null>(null);
 const review = ref<DeviceReview | null>(null),
@@ -142,6 +147,7 @@ function reset() {
     review.value = null;
     result.value = null;
     error.value = '';
+    detailFormat.value = '';
     passwordNeeded.value = false;
 }
 function close() {
@@ -161,6 +167,10 @@ function close() {
     }
 }
 function onError(errors: Record<string, unknown>) {
+    detailFormat.value =
+        props.purpose === 'detail' && typeof errors.format === 'string'
+            ? errors.format
+            : '';
     passwordNeeded.value = 'password' in errors;
     error.value = passwordNeeded.value
         ? 'Confirme a sua palavra-passe da Facturac.'
@@ -212,6 +222,7 @@ async function start() {
     visible.value = true;
     busy.value = true;
     error.value = '';
+    detailFormat.value = '';
     review.value = null;
     reviewContext = { ...context.value };
     const pw = password.value?.value;
@@ -260,6 +271,14 @@ async function start() {
                     data.document_type !== props.expectedType ||
                     data.draft !== reviewContext.draft ||
                     data.revision !== reviewContext.revision)) ||
+            (data.purpose === 'detail' &&
+                (data.nif !== props.expectedNif ||
+                    data.issuer !== reviewContext.issuer ||
+                    data.number !== reviewContext.number ||
+                    data.direction !==
+                        (reviewContext.issuer === props.expectedNif
+                            ? 'EMITIDAS'
+                            : 'RECEBIDAS'))) ||
             (data.purpose === 'inbox' &&
                 (data.nif !== props.expectedNif ||
                     data.start !== reviewContext.start ||
@@ -320,6 +339,7 @@ async function confirm() {
     const current = attempt;
     busy.value = true;
     error.value = '';
+    detailFormat.value = '';
     let submitted = false;
 
     try {
@@ -372,6 +392,25 @@ async function confirm() {
             .submit(approve(props.purpose), { onError, onHttpException });
 
         if (current !== attempt) {
+            return;
+        }
+
+        if (props.purpose === 'detail') {
+            if (
+                !data?.detail ||
+                data.detail.direction !== snapshot.direction ||
+                data.detail.row.supplier !== snapshot.issuer ||
+                ![snapshot.number, snapshot.number?.slice(3)].includes(
+                    data.detail.row.number,
+                ) ||
+                JSON.stringify(reviewContext) !== JSON.stringify(context.value)
+            ) {
+                throw new Error();
+            }
+
+            reset();
+            emit('detail', data.detail);
+
             return;
         }
 
@@ -472,7 +511,11 @@ defineExpose({ start });
         <AppButton
             v-if="!embedded && !seriesBlocked"
             :variant="
-                purpose === 'series' || purpose === 'inbox' ? 'ink' : 'outline'
+                purpose === 'series' ||
+                purpose === 'inbox' ||
+                purpose === 'detail'
+                    ? 'ink'
+                    : 'outline'
             "
             @click="start"
             ><Fingerprint class="size-4" aria-hidden="true" />{{
@@ -506,7 +549,11 @@ defineExpose({ start });
                         Simulação · Sem valor fiscal
                     </template>
                     <template
-                        v-else-if="purpose === 'inbox' || purpose === 'status'"
+                        v-else-if="
+                            purpose === 'inbox' ||
+                            purpose === 'detail' ||
+                            purpose === 'status'
+                        "
                     >
                         <Eye class="size-4 shrink-0" aria-hidden="true" />
                         AGT · Produção · Só leitura
@@ -733,6 +780,15 @@ defineExpose({ start });
                     />
                     {{ error }}
                 </p>
+                <details
+                    v-if="error && detailFormat"
+                    class="text-xs/5 text-[var(--ui-ink-2)]"
+                >
+                    <summary class="cursor-pointer font-medium focus-ring">
+                        Formato da resposta AGT
+                    </summary>
+                    <p class="mt-2 wrap-anywhere">{{ detailFormat }}</p>
+                </details>
                 <div
                     v-if="!result"
                     class="flex flex-col-reverse gap-2.5 border-t border-[var(--ui-line)] pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"

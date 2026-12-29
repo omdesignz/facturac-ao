@@ -89,6 +89,8 @@ test('only eligible received records carry an expense token', function (array $c
     'missing tax' => [['tax' => null]],
     'partial' => [['summary' => true]],
     'not normal' => [['status' => 'C']],
+    'annulled' => [['status' => 'A']],
+    'correction' => [['corrects' => 'FT ABC/1']],
     'rejected' => [['acceptance' => 'R']],
     'settlement' => [['type' => 'RG', 'number' => 'RG ABC/2']],
     'credit' => [['type' => 'NC', 'number' => 'NC ABC/2']],

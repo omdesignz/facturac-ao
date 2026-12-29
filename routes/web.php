@@ -46,6 +46,7 @@ use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\HostedPaymentResumeController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\InboxHistoryController;
 use App\Http\Controllers\IntegrationContractController;
 use App\Http\Controllers\IntegrationSettingsController;
 use App\Http\Controllers\IssuingVerificationController;
@@ -537,8 +538,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 Route::post('/', [TaxpayerKeyController::class, 'store'])->middleware('throttle:5,1,agt-key-proof')->name('store');
             });
         Route::middleware(['mfa', 'cache.headers:private;no_store'])->prefix('agt/device')->name('agt.device.')->group(function (): void {
-            Route::post('/{purpose}/challenge', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status', 'inbox'])->middleware('throttle:15,1,device-challenge')->name('challenge');
-            Route::post('/{purpose}/approve', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status', 'inbox'])->middleware('throttle:10,1,device-approval')->name('approve');
+            Route::post('/{purpose}/challenge', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status', 'inbox', 'detail'])->middleware('throttle:15,1,device-challenge')->name('challenge');
+            Route::post('/{purpose}/approve', DeviceApprovalController::class)->whereIn('purpose', ['issue', 'simulation', 'series', 'status', 'inbox', 'detail'])->middleware('throttle:10,1,device-approval')->name('approve');
         });
         Route::get('/agt/connection', [AgtConnectionController::class, 'show'])
             ->middleware('cache.headers:private;no_store')
@@ -566,6 +567,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/despesas/importar', 'store')->middleware(['mfa', 'throttle:30,1'])->name('expenses.store');
             Route::put('/despesas/{expense}', 'update')->whereUlid('expense')->middleware('throttle:60,1')->name('expenses.update');
             Route::get('/fornecedores', 'suppliers')->name('suppliers.index');
+        });
+        Route::middleware(['mfa', 'cache.headers:private;no_store'])->prefix('agt/inbox/history')->name('agt.history.')->group(function (): void {
+            Route::post('/search', [InboxHistoryController::class, 'search'])->middleware('throttle:60,1,agt-history-search')->name('search');
+            Route::post('/', [InboxHistoryController::class, 'store'])->middleware('throttle:30,1,agt-history-save')->name('store');
         });
         Route::get('/agt/inbox', AgtInboxController::class)->middleware(['mfa', 'cache.headers:private;no_store'])->name('agt.inbox');
         Route::get('/agt/submissions', [AgtSubmissionController::class, 'index'])

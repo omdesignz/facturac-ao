@@ -11,8 +11,10 @@ import {
 import { computed, ref, useId } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
+import InboxSave from '@/components/InboxSave.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
-import type { compare, DocumentRow } from '@/lib/agt-inbox';
+import { correctionReasons } from '@/lib/agt-inbox';
+import type { compare, DocumentRow, HistoryState } from '@/lib/agt-inbox';
 import { displayDate } from '@/lib/dates';
 import { displayMoney, purchaseReference } from '@/lib/purchases';
 import { index as expenses } from '@/routes/expenses';
@@ -24,9 +26,15 @@ const props = defineProps<{
     canSelect: boolean;
     limitReached: boolean;
     failed: boolean;
+    company?: string;
 }>();
 const selected = defineModel<string[]>('selected', { required: true });
-const emit = defineEmits<{ review: [row: DocumentRow] }>();
+const emit = defineEmits<{
+    review: [row: DocumentRow];
+    lookup: [row: DocumentRow];
+    saved: [row: DocumentRow, state: HistoryState];
+}>();
+const reasons = computed(() => correctionReasons(props.item.agt));
 const expanded = ref(false);
 const detailsId = useId();
 const acceptance = { N: 'Por confirmar', V: 'Confirmada', R: 'Rejeitada' };
@@ -280,6 +288,12 @@ const labels = computed(() => {
             </button>
         </div>
         <p
+            v-if="reasons.length"
+            class="px-1 pb-3 text-[0.8125rem] font-medium wrap-anywhere text-[var(--ui-warning)] @3xl:px-2"
+        >
+            {{ reasons.join(' · ') }}
+        </p>
+        <p
             v-if="expense && 'reason' in expense"
             class="px-4 pb-4 text-[0.8125rem] text-[var(--ui-warning)] @3xl:px-2"
         >
@@ -308,9 +322,11 @@ const labels = computed(() => {
                     <strong>{{
                         row.status === 'C'
                             ? 'Correcção'
-                            : row.status === 'N'
-                              ? 'Normal'
-                              : 'Estado não disponível'
+                            : row.status === 'A'
+                              ? 'Anulado'
+                              : row.status === 'N'
+                                ? 'Normal'
+                                : 'Estado não disponível'
                     }}</strong>
                 </div>
                 <div>
@@ -368,6 +384,30 @@ const labels = computed(() => {
                 Pode ser uma venda de outro programa. Confirme a origem antes de
                 tomar qualquer medida.
             </p>
+            <template
+                v-if="
+                    item.agt && !failed && item.external.length === 1 && company
+                "
+            >
+                <p
+                    v-if="item.agt.history?.changes.length"
+                    class="text-[var(--ui-warning)]"
+                >
+                    Mudou · {{ item.agt.history.changes.join(' · ') }}
+                </p>
+                <div class="flex flex-wrap items-center gap-2 pt-1.5">
+                    <AppButton size="sm" @click="emit('lookup', item.agt)"
+                        ><FileText class="size-4" aria-hidden="true" />Consultar
+                        detalhe</AppButton
+                    >
+                    <InboxSave
+                        v-if="item.agt.history"
+                        :company="company"
+                        :history="item.agt.history"
+                        @saved="emit('saved', item.row, $event)"
+                    />
+                </div>
+            </template>
             <p v-if="!item.agt">
                 Confira o período e o estado do pedido antes de repetir qualquer
                 operação.

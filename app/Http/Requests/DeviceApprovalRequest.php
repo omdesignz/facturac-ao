@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Fiscal\Agt\InboxDocument;
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\Fiscal\StrictCommandJson;
 use App\FiscalDocumentType;
 use App\Models\LegalEntity;
@@ -60,6 +62,10 @@ class DeviceApprovalRequest extends FormRequest
         }
         $id = ['required', 'string', 'ulid'];
         $rules += match ($purpose) {
+            'detail' => [
+                'issuer' => ['required', 'string', 'regex:'.TaxpayerLookup::FORMAT, Rule::notIn(['0000000000', '9999999999'])],
+                'number' => ['required', 'string', 'max:60', 'regex:'.InboxDocument::NUMBER],
+            ],
             'inbox' => [
                 'direction' => ['required', Rule::in(['BOTH', 'EMITIDAS', 'RECEBIDAS'])],
                 'start' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
@@ -70,6 +76,7 @@ class DeviceApprovalRequest extends FormRequest
             'series' => ['document_type' => ['sometimes', 'string', Rule::in(array_column(FiscalDocumentType::issuable(), 'value'))], 'year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
             'simulation' => ['series' => $id, ...($this->has('draft') || $this->has('revision') ? ['draft' => $id, 'revision' => ['required', 'integer', 'min:1']] : [])],
             'status' => ['submission' => $id],
+            default => abort(404),
         };
         if ($approval) {
             $signature = ['required', 'string', 'max:1400', 'regex:/\A[A-Za-z0-9+\/]+={0,2}\z/'];

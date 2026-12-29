@@ -338,7 +338,7 @@ export async function keyForStorage(
 }
 
 export type DevicePurpose =
-    'simulation' | 'series' | 'issue' | 'status' | 'inbox';
+    'simulation' | 'series' | 'issue' | 'status' | 'inbox' | 'detail';
 export interface DeviceReview {
     purpose: DevicePurpose;
     passkey?: { credential: string; fingerprint: string; rp: string };
@@ -348,6 +348,7 @@ export interface DeviceReview {
     company: string;
     nif: string;
     direction?: string;
+    issuer?: string;
     start?: string;
     end?: string;
     page?: number;
@@ -383,9 +384,14 @@ export function verifySigningInput(review: DeviceReview): void {
         );
 
     if (
-        !['issue', 'simulation', 'status', 'series', 'inbox'].includes(
-            review.purpose,
-        ) ||
+        ![
+            'issue',
+            'simulation',
+            'status',
+            'series',
+            'inbox',
+            'detail',
+        ].includes(review.purpose) ||
         !/^[a-f0-9]{64}$/.test(review.nonce) ||
         review.proof_input !==
             'facturac.ao/agt/' +
@@ -412,6 +418,23 @@ export function verifySigningInput(review: DeviceReview): void {
 
     const header = segment({ alg: 'RS256', typ: 'JWT' }) + '.';
     const taxpayer = { taxRegistrationNumber: review.nif };
+
+    if (review.purpose === 'detail') {
+        if (
+            !/^(?:\d{10}|\d{9}[A-Z]{2}\d{3})$/.test(review.issuer ?? '') ||
+            !/^[A-Z]{2} [A-Z0-9._-]+\/\d{1,30}$/.test(review.number ?? '') ||
+            (review.number?.length ?? 0) > 60 ||
+            review.direction !==
+                (review.issuer === review.nif ? 'EMITIDAS' : 'RECEBIDAS') ||
+            review.listing_input !== undefined ||
+            review.signing_input !==
+                header + segment({ documentNo: review.number, ...taxpayer })
+        ) {
+            throw invalid();
+        }
+
+        return;
+    }
 
     if (review.purpose === 'inbox') {
         if (

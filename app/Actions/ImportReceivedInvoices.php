@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\ExpenseCategory;
+use App\Fiscal\Agt\InboxDocument;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
 use App\Fiscal\Agt\TaxpayerLookup;
 use App\FiscalDocumentType;
@@ -122,7 +123,7 @@ final class ImportReceivedInvoices
         if (($row['summary'] ?? true) || ! isset($row['gross'], $row['net'], $row['tax']) || $this->key($row) === '') {
             return 'A AGT não devolveu todos os dados necessários.';
         }
-        if (($row['status'] ?? null) !== 'N') {
+        if (($row['status'] ?? null) !== 'N' || ! empty($row['corrects'])) {
             return 'Só pode importar documentos em estado normal.';
         }
         if (! is_int($row['gross']) || ! is_int($row['net']) || ! is_int($row['tax']) || $row['net'] < 0 || $row['tax'] < 0
@@ -139,13 +140,7 @@ final class ImportReceivedInvoices
      */
     private function key(array $row): string
     {
-        $number = strtoupper(trim($row['number']));
-        $series = preg_replace('/^'.$row['type'].'\s+/', '', $number);
-        if (! preg_match('~^([A-Z0-9._-]+)\s*/\s*0*([1-9][0-9]*)$~D', (string) $series, $parts)) {
-            return '';
-        }
-
-        return $row['type'].' '.$parts[1].'/'.$parts[2];
+        return InboxDocument::key($row['number'], $row['type']);
     }
 
     /** @return array<string,mixed> */

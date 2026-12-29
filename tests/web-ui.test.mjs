@@ -4516,9 +4516,13 @@ test('customer lookup keeps manual names and skips foreign, generic and partial 
 });
 
 test('both inbox directions reconcile integer amounts, distinct suppliers, missing rows and duplicates', async () => {
-    const { mergeListing, compare, purchases } = await server.ssrLoadModule(
-        '/resources/js/lib/agt-inbox.ts',
-    );
+    const {
+        mergeListing,
+        compare,
+        purchases,
+        purchaseIdentity,
+        correctionReasons,
+    } = await server.ssrLoadModule('/resources/js/lib/agt-inbox.ts');
     const a = {
         number: 'FT EXEM/1',
         date: '2026-12-01',
@@ -4531,6 +4535,27 @@ test('both inbox directions reconcile integer amounts, distinct suppliers, missi
         status: 'N',
     };
     const b = { ...a, supplier: '5000000002' };
+    assert.equal(
+        purchaseIdentity(a),
+        purchaseIdentity({ ...a, number: 'EXEM/0001' }),
+    );
+    assert.notEqual(purchaseIdentity(a), purchaseIdentity(b));
+    assert.deepEqual(correctionReasons({ ...a, corrects: 'FT ABC/1' }), [
+        'Corrige FT ABC/1',
+    ]);
+    assert.deepEqual(
+        correctionReasons({
+            ...a,
+            status: 'A',
+            history: { revision: 1, changes: ['Estado'] },
+            references: ['NC PED/2'],
+        }),
+        [
+            'Anulado',
+            '1 nota associada',
+            'Alterações desde a última consulta guardada',
+        ],
+    );
     const list = mergeListing(
         undefined,
         { rows: [a, b], total: 2, more: false },
@@ -6853,4 +6878,109 @@ test('each document review states the consequences and preserves amounts, refere
             }
         }
     }
+});
+
+test('the AGT inbox separates period, local QR and history access from real signing and shows correction alerts', async () => {
+    const props = {
+        company: 'demo',
+        nif: '5000000001',
+        companyName: 'Fábrica',
+        connected: true,
+        today: '2026-12-29',
+        start: '2026-12-01',
+    };
+    const home = await render('pages/Agt/Inbox', props, '/agt/inbox', 375);
+    assert.match(home, /QR ou número/);
+    assert.match(home, /Histórico/);
+    const lookup = await render(
+        'components/InboxLookup',
+        props,
+        '/agt/inbox',
+        375,
+    );
+
+    for (const text of [
+        'Abrir câmara',
+        'Ler imagem',
+        'NIF do emitente',
+        'Número completo',
+        'Consultar documento',
+    ]) {
+        assert.ok(lookup.includes(text));
+    }
+
+    assert.doesNotMatch(
+        lookup,
+        /Aprovar e emitir|Aprovar e pedir série|video |Aprovar consulta/,
+    );
+    const row = {
+        ...purchaseRow(3),
+        references: ['NC TESTE/123'],
+        history: {
+            revision: 1,
+            changes: ['Notas associadas'],
+            token: 'private-token',
+        },
+    };
+    const { html, inbox } = await previewReceipts([row]);
+    assert.match(html, /Consultar detalhe/);
+    assert.match(html, /Guardar nova versão/);
+    assert.match(html, /Alterações desde a última consulta guardada/);
+    assert.doesNotMatch(html, /private-token/);
+    inbox.filter.value = 'corrections';
+    assert.equal(inbox.visible.value.length, 1);
+    assert.equal(
+        inbox.stats.value.find((stat) => stat.filter === 'review').count,
+        1,
+    );
+});
+
+test('fresh AGT detail deselects the canonical receipt without changing a different supplier or issuing', async () => {
+    const row = purchaseRow(1);
+    const other = { ...row, supplier: '5000000017' };
+    const { inbox } = await previewReceipts([row, other], 2, 2);
+    assert.equal(inbox.selected.value.length, 2);
+    inbox.refreshDetail({
+        direction: 'RECEBIDAS',
+        row: {
+            ...row,
+            number: 'PORTO/0001',
+            status: 'A',
+            expense: { state: 'unavailable', reason: 'Anulada' },
+        },
+    });
+    assert.equal(inbox.checked.value.length, 1);
+    assert.equal(inbox.checked.value[0].supplier, other.supplier);
+    assert.equal(inbox.lists.value.RECEBIDAS.rows[0].number, 'FT PORTO/1');
+    assert.equal(inbox.lists.value.RECEBIDAS.rows[0].status, 'A');
+    assert.equal(inbox.lists.value.RECEBIDAS.rows[0].expense.token, undefined);
+});
+
+test('the detail approval summary distinguishes the issuer from the signed-in taxpayer', async () => {
+    const html = await render(
+        'components/DeviceReviewSummary',
+        {
+            review: {
+                purpose: 'detail',
+                issuer: '5000000018',
+                company: 'Fábrica',
+                nif: '5000000001',
+                number: 'FT TESTE/5',
+                direction: 'RECEBIDAS',
+            },
+        },
+        '/agt/inbox',
+        375,
+    );
+
+    for (const text of [
+        '5000000018',
+        '5000000001',
+        'FT TESTE/5',
+        'não emite, confirma, rejeita nem altera documentos',
+    ]) {
+        assert.ok(html.includes(text));
+    }
+
+    assert.doesNotMatch(html, /emissão é definitiva/);
 });

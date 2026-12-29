@@ -8,7 +8,7 @@ use JsonException;
 final class CanonicalJson
 {
     /**
-     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>|list<mixed>  $payload
      *
      * @throws JsonException
      */

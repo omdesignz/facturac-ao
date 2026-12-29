@@ -6,7 +6,6 @@ use App\AgtEnvironment;
 use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
 use App\Fiscal\Agt\Support\CanonicalJson;
-use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\StrictCommandJson;
 use App\FiscalDocumentStatus;
 use App\Models\AgtConnection;
@@ -24,7 +23,7 @@ final readonly class InvoiceInbox
 {
     private const SIZE = 10;
 
-    public function __construct(private DeviceProducer $producer, private DeviceSignature $device, private OpenSslJwsSigner $signer, private CanonicalJson $json, private FiscalCalculator $calculator, private TaxpayerLookup $lookup) {}
+    public function __construct(private DeviceProducer $producer, private DeviceSignature $device, private OpenSslJwsSigner $signer, private CanonicalJson $json, private InboxDocument $documents, private TaxpayerLookup $lookup) {}
 
     public function connection(LegalEntity $company): AgtConnection
     {
@@ -211,7 +210,7 @@ final readonly class InvoiceInbox
                 return ['error' => 'A AGT devolveu um registo ilegível (L06).'];
             }
             try {
-                $result[] = $this->row($review, $item, $direction);
+                $result[] = $this->documents->row($review, $item, $direction);
             } catch (DomainException|\InvalidArgumentException) {
                 $info = $item['documentEntryResult'] ?? $item['documentInfo'] ?? $item;
 
@@ -251,148 +250,5 @@ final readonly class InvoiceInbox
         }
 
         return '';
-    }
-
-    /** @param array<string,mixed> $review
-     * @param  array<string,mixed>  $entry
-     * @return array<string,mixed>
-     */
-    private function row(array $review, array $entry, string $direction): array
-    {
-        $production = array_key_exists('documentEntryResult', $entry);
-        $rejected = in_array('R', [$entry['customerAcceptance'] ?? null, $entry['documentConfirmStatus'] ?? null], true);
-        $document = $entry;
-        if ($production) {
-            $document = $entry['documentEntryResult'];
-            if (is_array($document) && array_is_list($document) && count($document) === 1) {
-                $document = $document[0];
-            }
-            if (! is_array($document) || array_is_list($document) || isset($entry['documentInfo'])) {
-                throw new DomainException;
-            }
-            $entry = $document + $entry;
-        }
-        $info = $document['documentInfo'] ?? $document;
-        if (! is_array($info)) {
-            throw new DomainException;
-        }
-        $supplier = $this->supplier($document, $production, $direction, $review['nif']);
-        $number = $info['documentNo'] ?? null;
-        $date = $info['documentDate'] ?? null;
-        $type = $info['documentType'] ?? null;
-        $totals = $info['documentTotals'] ?? ($production ? $info : null);
-        $currency = $totals['currency']['currencyCode'] ?? $totals['currencyCode'] ?? 'AOA';
-        $status = $info['documentStatus'] ?? null;
-        $acceptance = $entry['customerAcceptance'] ?? $info['customerAcceptance'] ?? null;
-        if ($rejected || in_array('R', [
-            $entry['documentConfirmStatus'] ?? null, $info['documentConfirmStatus'] ?? null,
-            $entry['customerAcceptance'] ?? null, $info['customerAcceptance'] ?? null,
-        ], true)) {
-            $acceptance = 'R';
-        }
-        if ($production && $acceptance === '') {
-            $acceptance = null;
-        }
-        $summary = $production && ($supplier === '' || ! isset($totals['grossTotal'], $totals['netTotal'], $totals['taxPayable']) || ! in_array($status, ['N', 'C'], true));
-        if (! is_string($type) || ! preg_match('/^[A-Z]{2}$/D', $type) || ! is_string($number) || (! str_starts_with($number, $type.' ') && ! ($production && preg_match('/^[A-Za-z0-9._-]+\/[0-9]+$/D', $number))) || mb_strlen($number) > 60
-            || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)) || $date < $review['start'] || $date > $review['end']
-            || ! is_array($totals) || ! is_string($currency) || ! preg_match('/^[A-Z]{3}$/D', $currency)
-            || ! in_array($acceptance, [null, 'N', 'V', 'R'], true) || (! $summary && ! in_array($status, ['N', 'C'], true))) {
-            throw new DomainException;
-        }
-
-        if ((! $summary && ! isset($totals['netTotal'], $totals['grossTotal'], $totals['taxPayable']))
-            || ($summary && ! isset($totals['netTotal']) && ! isset($totals['grossTotal']))) {
-            throw new DomainException;
-        }
-
-        return [
-            'summary' => $summary, 'supplier' => $supplier, 'number' => $number, 'date' => $date, 'type' => $type, 'currency' => $currency,
-            'gross' => isset($totals['grossTotal']) ? $this->amount($totals['grossTotal']) : null,
-            'tax' => isset($totals['taxPayable']) ? $this->amount($totals['taxPayable']) : null,
-            'net' => isset($totals['netTotal']) ? $this->amount($totals['netTotal']) : null,
-            'status' => in_array($status, ['N', 'C'], true) ? $status : null, 'acceptance' => $acceptance,
-            'payments' => $this->links($entry['paymentList'] ?? []), 'references' => $this->links($entry['referenceList'] ?? [])];
-    }
-
-    /**
-     * Only the production document entry uses taxRegistrationNumber for the issuer.
-     * The same field on the search envelope identifies the querying company.
-     *
-     * @param  array<string,mixed>  $document
-     */
-    private function supplier(array $document, bool $production, string $direction, string $nif): string
-    {
-        $received = $direction === 'RECEBIDAS';
-        $sources = isset($document['documentInfo']) ? [$document, $document['documentInfo']] : [$document];
-        $buyer = false;
-        $candidates = [];
-        foreach ($sources as $source) {
-            foreach (['customerTaxId', 'customerTaxID'] as $field) {
-                if ($received && isset($source[$field])) {
-                    if ($source[$field] !== $nif) {
-                        throw new DomainException;
-                    }
-                    $buyer = true;
-                }
-            }
-            $candidates[] = $source['supplierTaxRegistrationNumber'] ?? '';
-            $candidates[] = $source['issuerTaxRegistrationNumber'] ?? '';
-        }
-        if ($production && (! $received || $buyer)) {
-            $candidates[] = $document['taxRegistrationNumber'] ?? '';
-        }
-
-        $supplier = '';
-        foreach ($candidates as $value) {
-            if ($value === '') {
-                continue;
-            }
-            if (! is_string($value) || ! preg_match('/^[A-Za-z0-9]{1,15}$/D', $value) || ($supplier !== '' && $supplier !== $value)) {
-                throw new DomainException;
-            }
-            $supplier = $value;
-        }
-        if ((! $received && $supplier !== $nif) || (! $production && $supplier === '')) {
-            throw new DomainException;
-        }
-
-        return $supplier;
-    }
-
-    private function amount(mixed $amount): int
-    {
-        if (! is_int($amount) && ! is_float($amount) && ! is_string($amount)) {
-            throw new DomainException;
-        }
-        if (is_float($amount) && (! is_finite($amount) || $amount > 9999999999999.99 || round($amount, 2) !== $amount)) {
-            throw new DomainException;
-        }
-        $minor = $this->calculator->parseDecimal(is_float($amount) ? number_format($amount, 2, '.', '') : (string) $amount, 2);
-        if ($minor > 9007199254740991) {
-            throw new DomainException;
-        }
-
-        return $minor;
-    }
-
-    /** @return list<string> */
-    private function links(mixed $links): array
-    {
-        if ($links === ['']) {
-            return [];
-        }
-        if (! is_array($links) || ! array_is_list($links)) {
-            throw new DomainException;
-        }
-        $result = [];
-        foreach ($links as $link) {
-            $number = is_string($link) ? $link : data_get($link, 'documentNo');
-            if (is_string($number) && mb_strlen($number) <= 60) {
-                $result[] = $number;
-            }
-        }
-
-        return $result;
     }
 }

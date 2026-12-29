@@ -775,3 +775,48 @@ test('inbox signs only a reviewed AGT list page and never an invoice or acceptan
         );
     }
 });
+
+test('only the exact reviewed lookup can be signed as an AGT detail request', async () => {
+    const fields = {
+        documentNo: 'FT DEMO/3',
+        taxRegistrationNumber: company.nif,
+    };
+    const encode = (data) =>
+        input.split('.')[0] +
+        '.' +
+        Buffer.from(JSON.stringify(data)).toString('base64url');
+    const review = {
+        purpose: 'detail',
+        issuer: '5000000018',
+        direction: 'RECEBIDAS',
+        nif: company.nif,
+        number: fields.documentNo,
+        nonce,
+        proof_input:
+            'facturac.ao/agt/detail/v1:' + nonce + ':' + 'c'.repeat(64),
+        signing_input: encode(fields),
+    };
+    const signed = await signDeviceApproval(review, privateText);
+    assert.ok(
+        verify(
+            'sha256',
+            Buffer.from(review.signing_input),
+            publicText,
+            Buffer.from(signed.signature, 'base64'),
+        ),
+    );
+
+    for (const change of [
+        { number: 'FT DEMO/4' },
+        { direction: 'EMITIDAS' },
+        { issuer: company.nif },
+        { signing_input: encode({ ...fields, action: 'C' }) },
+        { listing_input: input },
+        { purpose: 'issue' },
+        { purpose: 'inbox' },
+    ]) {
+        await assert.rejects(
+            signDeviceApproval({ ...review, ...change }, privateText),
+        );
+    }
+});
