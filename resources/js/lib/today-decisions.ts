@@ -24,7 +24,15 @@ export interface DecisionInput {
         | null
         | undefined;
     lowStock:
-        { name: string; quantity: number; unit: string } | null | undefined;
+        | {
+              name: string;
+              quantity: string | number;
+              unit: string;
+              establishment?: string;
+              suppliers?: number;
+          }
+        | null
+        | undefined;
 }
 
 export interface Decision {
@@ -45,7 +53,12 @@ export interface Decision {
 
 export function decisionsFor(
     input: DecisionInput,
-    hrefs: { fiscal: string; documents: string; stock: string },
+    hrefs: {
+        fiscal: string;
+        documents: string;
+        stock: string;
+        suppliers?: string;
+    },
 ): Decision[] {
     const decisions: Decision[] = [];
     const { focus, collections, lowStock } = input;
@@ -103,11 +116,24 @@ export function decisionsFor(
             key: 'stock',
             kicker: 'Stock',
             headline: `${lowStock.name}: restam ${lowStock.quantity} ${lowStock.unit}.`,
-            detail: null,
-            action: 'Ver stock',
+            detail:
+                [
+                    lowStock.establishment,
+                    lowStock.suppliers
+                        ? lowStock.suppliers +
+                          (lowStock.suppliers === 1
+                              ? ' fornecedor anterior'
+                              : ' fornecedores anteriores')
+                        : null,
+                ]
+                    .filter(Boolean)
+                    .join(' · ') || null,
+            action: hrefs.suppliers ? 'Comparar preços' : 'Ver stock',
             kind: 'link',
-            href: hrefs.stock,
-            secondary: { label: 'Mais tarde' },
+            href: hrefs.suppliers ?? hrefs.stock,
+            secondary: hrefs.suppliers
+                ? { label: 'Ver stock', href: hrefs.stock }
+                : { label: 'Mais tarde' },
         });
     }
 

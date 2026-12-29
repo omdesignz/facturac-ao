@@ -408,7 +408,7 @@ test('the daily billing for the last sixty days arrives after first paint, issue
 test('the dashboard names the one item that has run furthest below its reorder level', function () {
     $fixture = dashboardFixture();
 
-    foreach ([['Rolo térmico 80 mm', 3, 20], ['Arroz agulha 1 kg', 12, 40], ['Saco kraft', 90, 20]] as [$name, $quantity, $reorder]) {
+    foreach ([['Rolo térmico 80 mm', 3, 20], ['Arroz agulha 1 kg', 12, 40], ['Tinta azul', 1, 2], ['Saco kraft', 90, 20]] as [$name, $quantity, $reorder]) {
         $item = CatalogueItem::factory()->tracked($reorder)->create([
             'workspace_id' => $fixture['legalEntity']->workspace_id,
             'legal_entity_id' => $fixture['legalEntity']->id,

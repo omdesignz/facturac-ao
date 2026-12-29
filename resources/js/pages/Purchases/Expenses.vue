@@ -47,6 +47,7 @@ import { inbox } from '@/routes/agt';
 import { index, update } from '@/routes/expenses';
 import { show as account, statement } from '@/routes/payables';
 import { index as suppliers } from '@/routes/suppliers';
+import { items as purchaseItems, index as prices } from '@/routes/supply';
 import type { Register } from '@/types/register';
 
 interface Filters {
@@ -206,13 +207,17 @@ function balanceLabel(expense: Expense) {
             : '')
     );
 }
-async function openAccount() {
+async function openAccount(items = false) {
     if (!selected.value || !(await canLeaveDetails())) {
         return;
     }
 
     detailsOpen.value = false;
-    router.get(account.url(selected.value.id));
+    router.get(
+        items
+            ? purchaseItems.url(selected.value.id)
+            : account.url(selected.value.id),
+    );
 }
 function selectCategory(value: string) {
     category.value = value;
@@ -342,6 +347,11 @@ onMounted(() => {
                         ><X class="size-4" aria-hidden="true"
                     /></AppButton>
                 </div>
+                <AppButton
+                    v-if="supplier"
+                    :href="prices.url({ query: { supplier: supplier.id } })"
+                    >Preços de compra</AppButton
+                >
                 <AppButton
                     v-if="supplier"
                     external
@@ -749,7 +759,7 @@ onMounted(() => {
                 <button
                     type="button"
                     class="flex w-full items-center gap-3 rounded-lg border border-[var(--ui-line)] p-3 text-start focus-ring hover:bg-[var(--ui-wash)]"
-                    @click="openAccount"
+                    @click="openAccount(false)"
                 >
                     <span class="min-w-0 flex-1"
                         ><span class="block text-sm font-semibold"
@@ -760,6 +770,21 @@ onMounted(() => {
                             >{{ balanceLabel(selected) }}</span
                         ></span
                     ><ChevronRight class="size-4 shrink-0" aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    class="flex w-full items-center gap-3 rounded-lg border border-[var(--ui-line)] p-3 text-start focus-ring hover:bg-[var(--ui-wash)]"
+                    @click="openAccount(true)"
+                >
+                    <span class="min-w-0 flex-1"
+                        ><span class="block text-sm font-semibold"
+                            >Artigos da despesa</span
+                        ><span class="mt-1 block text-xs text-[var(--ui-ink-2)]"
+                            >Associar artigos, comparar preços e dar entrada no
+                            stock</span
+                        ></span
+                    >
+                    <ChevronRight class="size-4 shrink-0" aria-hidden="true" />
                 </button>
                 <FormField
                     label="Categoria"

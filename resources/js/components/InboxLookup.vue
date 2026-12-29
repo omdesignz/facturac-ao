@@ -12,6 +12,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
 import FormField from '@/components/FormField.vue';
+import InboxItems from '@/components/InboxItems.vue';
 import InboxLines from '@/components/InboxLines.vue';
 import InboxSave from '@/components/InboxSave.vue';
 import InboxScanner from '@/components/InboxScanner.vue';
@@ -522,6 +523,11 @@ defineExpose({ open, clear, reset });
                             : 'Ver despesa'
                     }}<ArrowUpRight class="size-4"
                 /></AppButton>
+                <InboxItems
+                    v-if="received && row.expense?.state === 'imported'"
+                    :row="row"
+                    :company="company"
+                />
                 <InboxSave
                     v-if="row.history"
                     :company="company"
@@ -530,8 +536,8 @@ defineExpose({ open, clear, reset });
                 />
             </div>
             <p class="mt-3 text-[0.8125rem]/5 text-[var(--ui-ink-2)]">
-                Guardar mantém apenas o resumo para comparação. A consulta não
-                altera documentos nem confirma compras na AGT.
+                O histórico guarda apenas o resumo para comparação. A consulta
+                não altera documentos nem confirma compras na AGT.
             </p>
         </template>
     </section>

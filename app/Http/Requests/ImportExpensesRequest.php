@@ -24,8 +24,9 @@ class ImportExpensesRequest extends FormRequest
         return [
             'confirmed' => ['required', 'accepted'],
             'items' => ['required', 'array', 'list', 'min:1', 'max:10'],
-            'items.*' => ['required', 'array:token,category'],
+            'items.*' => ['required', 'array:token,category,lines'],
             'items.*.token' => ['required', 'string', 'distinct:strict', 'max:6000'],
+            'items.*.lines' => ['sometimes', 'required', 'string', 'distinct:strict', 'max:48000'],
             'items.*.category' => ['required', 'string', Rule::enum(ExpenseCategory::class)],
         ];
     }

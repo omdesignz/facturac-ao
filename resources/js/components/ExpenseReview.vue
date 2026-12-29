@@ -41,6 +41,27 @@ const emit = defineEmits<{
 }>();
 const request = useHttp<Record<string, never>, Result>({});
 const chosen = ref<string[]>([]);
+const includeLines = ref(false);
+const lineCount = computed(() =>
+    props.rows.reduce(
+        (total, row) => total + (row.itemSuggestions?.count ?? 0),
+        0,
+    ),
+);
+const canIncludeLines = computed(
+    () =>
+        lineCount.value > 0 &&
+        props.rows.reduce(
+            (bytes, row) =>
+                bytes +
+                (row.expense?.state === 'ready'
+                    ? row.expense.token.length
+                    : 0) +
+                (row.itemSuggestions?.token.length ?? 0) +
+                128,
+            64,
+        ) <= 65536,
+);
 const error = ref('');
 const requestFreshResults = ref(false);
 const errorMessage = ref<HTMLElement | null>(null);
@@ -145,6 +166,7 @@ watch(
             previous?.map((row, i) => [row, chosen.value[i]]),
         );
         chosen.value = rows.map((row) => assigned.get(row) ?? 'uncategorised');
+        includeLines.value = false;
         requestFreshResults.value = false;
         error.value = '';
     },
@@ -170,6 +192,7 @@ function close() {
 }
 async function confirm() {
     const snapshot = props.rows;
+    const saveLines = canIncludeLines.value && includeLines.value;
 
     if (
         request.processing ||
@@ -190,6 +213,9 @@ async function confirm() {
                     token:
                         row.expense?.state === 'ready' ? row.expense.token : '',
                     category: chosen.value[index],
+                    ...(saveLines && row.itemSuggestions
+                        ? { lines: row.itemSuggestions.token }
+                        : {}),
                 })),
             }))
             .submit(store(), {
@@ -218,7 +244,14 @@ async function confirm() {
             throw new Error();
         }
 
-        emit('imported', result.expenses);
+        emit(
+            'imported',
+            result.expenses.map((expense, index) =>
+                saveLines && snapshot[index].itemSuggestions
+                    ? { ...expense, linesSaved: true }
+                    : expense,
+            ),
+        );
     } catch {
         if (!error.value) {
             error.value =
@@ -447,6 +480,37 @@ async function confirm() {
                     </p>
                 </div>
             </div>
+            <label
+                v-if="canIncludeLines"
+                class="flex cursor-pointer items-start gap-3 text-sm"
+            >
+                <input
+                    v-model="includeLines"
+                    type="checkbox"
+                    class="form-checkbox mt-0.5 shrink-0"
+                    :disabled="request.processing"
+                />
+                <span>
+                    <strong class="font-semibold">{{
+                        lineCount === 1
+                            ? 'Guardar 1 linha para rever'
+                            : 'Guardar ' + lineCount + ' linhas para rever'
+                    }}</strong>
+                    <span
+                        class="mt-1 block text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                        >Guarda as descrições, quantidades e valores disponíveis
+                        na despesa. Escolha depois os artigos a comparar. O
+                        stock não muda.</span
+                    >
+                </span>
+            </label>
+            <p
+                v-else-if="lineCount"
+                class="text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+            >
+                Há demasiadas linhas para guardar em conjunto. Depois de
+                importar, abra os detalhes de cada factura para as guardar.
+            </p>
             <div
                 class="flex items-start gap-2.5 rounded-xl bg-[var(--ui-head)] p-3.5 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
             >

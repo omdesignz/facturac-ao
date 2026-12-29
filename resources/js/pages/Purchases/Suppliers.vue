@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ChevronRight, Inbox, ReceiptText, Search, Store } from '@lucide/vue';
+import {
+    ChartNoAxesColumn,
+    ChevronRight,
+    Inbox,
+    ReceiptText,
+    Search,
+    Store,
+} from '@lucide/vue';
 import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
@@ -18,11 +25,13 @@ import { useRegisterSearch } from '@/lib/use-register-search';
 import { inbox } from '@/routes/agt';
 import { index as expenses } from '@/routes/expenses';
 import { index } from '@/routes/suppliers';
+import { index as prices } from '@/routes/supply';
 import type { Register } from '@/types/register';
 
 interface SupplierRow extends Supplier {
     count: number;
     lastDate: string | null;
+    items?: number;
     totals: {
         currency: string;
         gross: string;
@@ -74,6 +83,12 @@ useRegisterSearch(term, searchSuppliers);
                     >
                 </template>
                 <template #actions>
+                    <AppButton :href="prices.url()" class="max-md:grow"
+                        ><ChartNoAxesColumn
+                            class="size-4"
+                            aria-hidden="true"
+                        />Preços de compra</AppButton
+                    >
                     <AppButton :href="expenses.url()" class="max-md:grow"
                         ><ReceiptText class="size-4" aria-hidden="true" />Ver
                         despesas</AppButton
@@ -157,6 +172,7 @@ useRegisterSearch(term, searchSuppliers);
                             <th>Fornecedor</th>
                             <th>NIF</th>
                             <th class="text-end">Despesas</th>
+                            <th class="text-end">Artigos</th>
                             <th>Última factura</th>
                             <th class="text-end">Total importado</th>
                             <th class="w-10">
@@ -185,6 +201,28 @@ useRegisterSearch(term, searchSuppliers);
                             </td>
                             <td class="text-end tabular-nums">
                                 {{ supplier.count }}
+                            </td>
+                            <td class="text-end tabular-nums">
+                                <Link
+                                    v-if="supplier.items"
+                                    :href="
+                                        prices.url({
+                                            query: { supplier: supplier.id },
+                                        })
+                                    "
+                                    class="inline-flex items-center gap-1.5 rounded font-medium focus-ring hover:underline"
+                                    :aria-label="
+                                        'Ver artigos de ' +
+                                        (supplier.name || supplier.nif)
+                                    "
+                                    >{{ supplier.items }}
+                                    <ChevronRight
+                                        class="size-3.5"
+                                        aria-hidden="true"
+                                /></Link>
+                                <span v-else class="text-[var(--ui-ink-3)]"
+                                    >—</span
+                                >
                             </td>
                             <td class="text-[var(--ui-ink-2)]">
                                 {{
@@ -231,64 +269,89 @@ useRegisterSearch(term, searchSuppliers);
                         </tr>
                     </DataTable>
                     <div class="divide-y divide-[var(--ui-line)] xl:hidden">
-                        <Link
+                        <div
                             v-for="supplier in suppliers.data"
                             :key="supplier.id"
-                            data-nav-row
-                            :href="purchases(supplier)"
-                            class="flex items-center gap-3 p-4 text-sm focus-ring hover:bg-[var(--ui-wash)]"
                         >
-                            <EntityAvatar :name="supplier.name" />
-                            <div class="min-w-0 flex-1">
-                                <p class="font-semibold wrap-anywhere">
-                                    {{ supplier.name || 'Nome indisponível' }}
-                                </p>
-                                <p class="mt-1 text-xs text-[var(--ui-ink-3)]">
-                                    NIF {{ supplier.nif }} ·
-                                    {{ supplier.count }}
-                                    {{
-                                        supplier.count === 1
-                                            ? 'despesa'
-                                            : 'despesas'
-                                    }}
-                                </p>
-                                <div
-                                    class="mt-2 flex flex-wrap gap-x-3 font-semibold tabular-nums"
-                                >
-                                    <span
-                                        v-for="total in supplier.totals"
-                                        :key="total.currency"
-                                        >{{
-                                            displayMoney(
-                                                total.gross,
-                                                total.currency,
-                                            )
-                                        }}<span
-                                            v-if="
-                                                total.open && total.open !== '0'
-                                            "
-                                            class="mt-1 block text-xs font-medium text-[var(--ui-ink-2)]"
+                            <Link
+                                data-nav-row
+                                :href="purchases(supplier)"
+                                class="flex items-center gap-3 p-4 text-sm focus-ring hover:bg-[var(--ui-wash)]"
+                            >
+                                <EntityAvatar :name="supplier.name" />
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-semibold wrap-anywhere">
+                                        {{
+                                            supplier.name || 'Nome indisponível'
+                                        }}
+                                    </p>
+                                    <p
+                                        class="mt-1 text-xs text-[var(--ui-ink-3)]"
+                                    >
+                                        NIF {{ supplier.nif }} ·
+                                        {{ supplier.count }}
+                                        {{
+                                            supplier.count === 1
+                                                ? 'despesa'
+                                                : 'despesas'
+                                        }}
+                                    </p>
+                                    <div
+                                        class="mt-2 flex flex-wrap gap-x-3 font-semibold tabular-nums"
+                                    >
+                                        <span
+                                            v-for="total in supplier.totals"
+                                            :key="total.currency"
                                             >{{
                                                 displayMoney(
-                                                    total.open,
+                                                    total.gross,
                                                     total.currency,
                                                 )
-                                            }}
-                                            em aberto</span
-                                        ><span
-                                            v-if="total.unchecked"
-                                            class="mt-1 block text-xs font-normal text-[var(--ui-ink-3)]"
-                                            >{{ total.unchecked }} por
-                                            conferir</span
-                                        ></span
-                                    >
+                                            }}<span
+                                                v-if="
+                                                    total.open &&
+                                                    total.open !== '0'
+                                                "
+                                                class="mt-1 block text-xs font-medium text-[var(--ui-ink-2)]"
+                                                >{{
+                                                    displayMoney(
+                                                        total.open,
+                                                        total.currency,
+                                                    )
+                                                }}
+                                                em aberto</span
+                                            ><span
+                                                v-if="total.unchecked"
+                                                class="mt-1 block text-xs font-normal text-[var(--ui-ink-3)]"
+                                                >{{ total.unchecked }} por
+                                                conferir</span
+                                            ></span
+                                        >
+                                    </div>
                                 </div>
-                            </div>
-                            <ChevronRight
-                                class="size-4 shrink-0 text-[var(--ui-ink-3)]"
-                                aria-hidden="true"
-                            />
-                        </Link>
+                                <ChevronRight
+                                    class="size-4 shrink-0 text-[var(--ui-ink-3)]"
+                                    aria-hidden="true"
+                                />
+                            </Link>
+                            <Link
+                                v-if="supplier.items"
+                                :href="
+                                    prices.url({
+                                        query: { supplier: supplier.id },
+                                    })
+                                "
+                                class="ms-14 -mt-2 mb-2 inline-flex min-h-9 items-center gap-1.5 rounded px-1 text-[0.8125rem] font-medium focus-ring hover:underline"
+                                >{{ supplier.items }}
+                                {{
+                                    supplier.items === 1 ? 'artigo' : 'artigos'
+                                }}
+                                · Ver preços
+                                <ChevronRight
+                                    class="size-3.5"
+                                    aria-hidden="true"
+                            /></Link>
+                        </div>
                     </div>
                 </div>
                 <RegisterFooter :page="suppliers" />

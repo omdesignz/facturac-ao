@@ -32,6 +32,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { axisAmount } from '@/lib/chart-axis';
 import { useCanPrepareDocuments } from '@/lib/navigation';
 import { relativeTime } from '@/lib/relative-time';
+import { quantity } from '@/lib/supply';
 import { decisionsFor } from '@/lib/today-decisions';
 import { dashboard } from '@/routes';
 import { inbox } from '@/routes/agt';
@@ -41,6 +42,7 @@ import { index as documentsIndex } from '@/routes/documents';
 import { index as importIndex } from '@/routes/imports';
 import { create as invoiceCreate } from '@/routes/invoices';
 import { index as stockIndex } from '@/routes/stock';
+import { show as supply } from '@/routes/supply';
 
 interface CompanyReadiness {
     configured: boolean;
@@ -113,7 +115,16 @@ const props = defineProps<{
     upcomingPayables?: PayableSummary | null;
     /** Viewers may read the ledger, but reminders are not theirs to prepare. */
     canRemindCustomers: boolean;
-    lowStock?: { name: string; quantity: number; unit: string } | null;
+    lowStock?: {
+        name: string;
+        quantity: number;
+        unit: string;
+        scale?: number;
+        supply?: string | null;
+        suppliers?: number;
+        place?: string;
+        establishment?: string;
+    } | null;
 }>();
 
 /** The customer whose reminder is being read before it goes out. */
@@ -130,12 +141,28 @@ const decisions = computed(() =>
     decisionsFor(
         {
             ...props,
+            lowStock: props.lowStock
+                ? {
+                      ...props.lowStock,
+                      quantity: quantity(
+                          props.lowStock.quantity,
+                          props.lowStock.scale ?? 0,
+                      ),
+                  }
+                : null,
             collections: props.canRemindCustomers ? props.collections : null,
         },
         {
             fiscal: agtSubmissions.url(),
             documents: documentsIndex.url({ query: { status: 'attention' } }),
-            stock: stockIndex.url({ query: { low: '1' } }),
+            stock: stockIndex.url({
+                query: { low: '1', establishment: props.lowStock?.place },
+            }),
+            suppliers: props.lowStock?.supply
+                ? supply.url(props.lowStock.supply, {
+                      query: { place: props.lowStock.place },
+                  })
+                : undefined,
         },
     ),
 );

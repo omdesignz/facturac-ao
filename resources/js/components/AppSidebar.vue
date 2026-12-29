@@ -82,7 +82,13 @@ const pinned = [
     {
         key: 'purchases',
         label: 'Compras',
-        places: ['/agt/inbox', '/despesas', '/fornecedores', '/reconciliacao'],
+        places: [
+            '/agt/inbox',
+            '/despesas',
+            '/fornecedores',
+            '/compras/precos',
+            '/reconciliacao',
+        ],
     },
     {
         key: 'fiscal',

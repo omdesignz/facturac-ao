@@ -178,3 +178,25 @@ test('the cards match the shared contract with the phone app', () => {
         assert.deepEqual(cards, expected, name);
     }
 });
+
+test('low stock links to the correct supplier history and keeps a separate way to view the balance', () => {
+    const [card] = decisionsFor(
+        {
+            focus: null,
+            collections: null,
+            lowStock: {
+                name: 'Cabo',
+                quantity: '9,5',
+                unit: 'M',
+                establishment: 'Loja Sul',
+                suppliers: 2,
+            },
+        },
+        { ...hrefs, suppliers: '/compras/precos/item?place=loja' },
+    );
+    assert.equal(card.headline, 'Cabo: restam 9,5 M.');
+    assert.equal(card.detail, 'Loja Sul · 2 fornecedores anteriores');
+    assert.equal(card.action, 'Comparar preços');
+    assert.equal(card.href, '/compras/precos/item?place=loja');
+    assert.deepEqual(card.secondary, { label: 'Ver stock', href: hrefs.stock });
+});

@@ -31,7 +31,7 @@ final class EnsureSubscriptionFeature
         // Historical records, downloads, SAF-T, cancellation and shift closure remain accessible.
         return match (true) {
             $request->routeIs('pos.show', 'pos.sessions.store', 'pos.sales.store', 'pos.registers.store', 'pos.registers.update') => SubscriptionFeature::Pos,
-            $request->routeIs('stock.movements.store') => SubscriptionFeature::Inventory,
+            $request->routeIs('stock.movements.store', 'supply.receive') => SubscriptionFeature::Inventory,
             $request->routeIs('recurring.store', 'recurring.update', 'recurring.run') => SubscriptionFeature::Recurring,
             $request->routeIs('transport-documents.create', 'transport-documents.store', 'transport-documents.update', 'transport-documents.issue') => SubscriptionFeature::Transport,
             $request->routeIs('transaction-reports.preview', 'transaction-reports.download', 'mobile.v1.analytics.preview', 'mobile.v1.analytics.download') => SubscriptionFeature::Reports,

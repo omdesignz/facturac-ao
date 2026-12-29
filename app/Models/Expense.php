@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable $document_date
  * @property ExpenseCategory $category
  * @property CarbonImmutable|null $due_on
+ * @property int $items_revision
+ * @property list<array<string,mixed>>|null $item_suggestions
  * @property int $paid_minor
  * @property int|null $reminder_days
  */
@@ -24,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'workspace_id', 'legal_entity_id', 'supplier_id', 'imported_by', 'document_no', 'document_key', 'document_type',
     'document_date', 'currency_code', 'net_total_minor', 'tax_payable_minor', 'gross_total_minor', 'category', 'note',
 ])]
-#[Hidden(['note'])]
+#[Hidden(['note', 'item_suggestions'])]
 class Expense extends Model
 {
     /** @use HasFactory<ExpenseFactory> */
@@ -65,6 +67,12 @@ class Expense extends Model
         return $this->hasMany(ExpenseAttachment::class);
     }
 
+    /** @return HasMany<ExpenseItem, $this> */
+    public function items(): HasMany
+    {
+        return $this->hasMany(ExpenseItem::class);
+    }
+
     public function outstandingMinor(): ?int
     {
         return $this->due_on === null && $this->paid_minor === 0 ? null : $this->gross_total_minor - $this->paid_minor;
@@ -78,6 +86,7 @@ class Expense extends Model
             'gross_total_minor' => 'integer', 'net_total_minor' => 'integer', 'tax_payable_minor' => 'integer',
             'note' => 'encrypted', 'due_on' => 'immutable_date', 'reminder_days' => 'integer',
             'paid_minor' => 'integer', 'payable_revision' => 'integer',
+            'items_revision' => 'integer', 'item_suggestions' => 'encrypted:array',
         ];
     }
 }

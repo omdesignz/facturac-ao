@@ -13,6 +13,7 @@ use App\Models\Workspace;
 use App\Notifications\StockRanLow;
 use App\StockMovementType;
 use App\SubscriptionFeature;
+use Brick\Math\BigInteger;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -273,9 +274,8 @@ class RecordStockMovement
             return $incomingCost;
         }
 
-        return intdiv(
-            ($existing * $currentAverage) + ($incomingUnits * $incomingCost),
-            $totalUnits,
-        );
+        return BigInteger::of($existing)->multipliedBy($currentAverage)
+            ->plus(BigInteger::of($incomingUnits)->multipliedBy($incomingCost))
+            ->quotient($totalUnits)->toInt();
     }
 }

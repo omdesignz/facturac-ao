@@ -98,6 +98,10 @@ class PurchaseController extends Controller
             ->when($sort === 'count', fn ($query) => $query->orderByDesc('expenses_count'))
             ->when($sort === 'recent', fn ($query) => $query->orderByDesc('expenses_max_document_date'))
             ->orderByRaw('CASE WHEN name IS NULL THEN 1 ELSE 0 END')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
+        $itemCounts = DB::table('expense_items as l')->join('expenses as e', 'e.id', '=', 'l.expense_id')
+            ->where('l.workspace_id', $company->workspace_id)->where('l.legal_entity_id', $company->id)
+            ->whereIn('e.supplier_id', $suppliers->getCollection()->pluck('id'))
+            ->selectRaw('e.supplier_id, COUNT(DISTINCT l.supply_item_id) as items')->groupBy('e.supplier_id')->pluck('items', 'supplier_id');
         $amounts = $company->expenses()->where('workspace_id', $company->workspace_id)
             ->whereIn('supplier_id', $suppliers->getCollection()->pluck('id'))
             ->toBase()->selectRaw('supplier_id, currency_code, SUM(gross_total_minor) AS gross, SUM('.PayablesQuery::OPEN.') AS outstanding, SUM(CASE WHEN due_on IS NULL AND paid_minor = 0 THEN 1 ELSE 0 END) AS unchecked')
@@ -111,7 +115,7 @@ class PurchaseController extends Controller
             'sort' => $sort,
             'suppliers' => $suppliers->through(fn (Supplier $supplier): array => [
                 ...$this->supplier($supplier),
-                'count' => (int) $supplier->expenses_count,
+                'count' => (int) $supplier->expenses_count, 'items' => (int) $itemCounts->get($supplier->id, 0),
                 'lastDate' => $supplier->expenses_max_document_date ? substr((string) $supplier->expenses_max_document_date, 0, 10) : null,
                 'totals' => $amounts->get($supplier->id, collect())->map(fn (object $sum): array => [
                     'currency' => $sum->currency_code, 'gross' => (string) $sum->gross, 'open' => (string) $sum->outstanding, 'unchecked' => (int) $sum->unchecked,

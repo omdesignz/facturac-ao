@@ -5,6 +5,7 @@ import {
     Building2,
     CalendarCheck2,
     CalendarSync,
+    ChartNoAxesColumn,
     ChartLine,
     ClipboardList,
     CreditCard,
@@ -61,6 +62,7 @@ import { index as saftIndex } from '@/routes/saft';
 import { account as accountSettings, security } from '@/routes/settings';
 import { index as stockIndex } from '@/routes/stock';
 import { index as suppliersIndex } from '@/routes/suppliers';
+import { index as purchasePrices } from '@/routes/supply';
 import { index as supportIndex } from '@/routes/support';
 import { show as supportAgt } from '@/routes/support/agt';
 import { index as supportComplaints } from '@/routes/support/complaints';
@@ -227,6 +229,13 @@ const baseGroups: NavigationGroup[] = [
                 href: suppliersIndex.url(),
                 match: '/fornecedores',
                 icon: Store,
+                prefetch: false,
+            },
+            {
+                name: 'Preços de compra',
+                href: purchasePrices.url(),
+                match: '/compras/precos',
+                icon: ChartNoAxesColumn,
                 prefetch: false,
             },
             {

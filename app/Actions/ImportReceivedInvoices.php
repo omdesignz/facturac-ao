@@ -21,6 +21,8 @@ use JsonException;
 
 final class ImportReceivedInvoices
 {
+    public function __construct(private readonly PurchaseSuggestions $suggestions) {}
+
     /** Only approved AGT results enter here. A lookup never creates purchase records.
      *
      * @param  array<string,mixed>  $inbox
@@ -40,7 +42,7 @@ final class ImportReceivedInvoices
         $suppliers = $this->suppliers($company)->whereIn('tax_identification_number', $nifs)
             ->with(['expenses' => fn ($query) => $query->select([
                 'supplier_id', 'document_key', 'public_id', 'document_date', 'currency_code', 'gross_total_minor', 'tax_payable_minor', 'net_total_minor',
-            ])->whereIn('document_key', $keys)])
+            ])->selectRaw('case when item_suggestions is null then 0 else 1 end as has_suggestions')->whereIn('document_key', $keys)])
             ->get()->keyBy('tax_identification_number');
 
         foreach ($rows as $i => $row) {
@@ -50,6 +52,11 @@ final class ImportReceivedInvoices
                 $row['expenseKey'] = $keys[$i];
             }
             $row['expense'] = $this->preview($company, $actor, $row, $supplier, $counts[$nifs[$i].'|'.$keys[$i]] > 1);
+            if (in_array($row['expense']['state'], ['ready', 'imported'], true)
+                && ! ($row['expense']['linesSaved'] ?? false)
+                && ($hints = $this->suggestions->issue($company, $actor, $row)) !== null) {
+                $row['itemSuggestions'] = $hints;
+            }
             if (! isset($row['supplierName']) && $supplier?->name !== null) {
                 $row['expense']['supplierLabel'] = $supplier->name;
             }
@@ -86,7 +93,7 @@ final class ImportReceivedInvoices
 
         if ($existing instanceof Expense) {
             return $this->matches($existing, $row)
-                ? ['state' => 'imported', 'id' => $existing->public_id]
+                ? ['state' => 'imported', 'id' => $existing->public_id, ...($existing->getAttribute('has_suggestions') ? ['linesSaved' => true] : [])]
                 : ['state' => 'conflict', 'id' => $existing->public_id, 'reason' => 'Este número já existe com outra data ou valores. Reveja a despesa.'];
         }
 
@@ -177,7 +184,7 @@ final class ImportReceivedInvoices
     }
 
     /**
-     * @param  list<array{token:string,category:string}>  $items
+     * @param  list<array{token:string,category:string,lines?:string}>  $items
      * @return list<array{id:string,created:bool,supplier:array{id:string,name:?string,created:bool,recentCategory:?string}}>
      */
     public function execute(LegalEntity $company, User $actor, #[\SensitiveParameter] array $items): array
@@ -207,6 +214,9 @@ final class ImportReceivedInvoices
                 );
                 if (! $this->matches($expense, $row)) {
                     throw ValidationException::withMessages(['items' => 'Uma despesa com a mesma referência tem dados diferentes. Nada foi alterado. Consulte novamente a Caixa AGT.']);
+                }
+                if (isset($item['lines'])) {
+                    $this->suggestions->attach($locked, $actor, $expense->public_id, $item['lines']);
                 }
                 if ($expense->wasRecentlyCreated) {
                     activity()->performedOn($expense)->causedBy($actor)->event('expense.imported')

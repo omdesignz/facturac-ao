@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Brick\Math\BigInteger;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -58,10 +59,8 @@ class StockLevel extends Model
             return 0;
         }
 
-        return intdiv(
-            $this->quantity_units * $this->average_cost_micros,
-            10 ** $this->quantity_scale * 1_000_000,
-        );
+        return BigInteger::of($this->quantity_units)->multipliedBy($this->average_cost_micros)
+            ->quotient(10 ** $this->quantity_scale * 1_000_000)->toInt();
     }
 
     public function isBelowReorderLevel(): bool

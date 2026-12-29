@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     ArrowDownRight,
     ArrowLeftRight,
@@ -30,9 +30,12 @@ import { useRegisterSearch } from '@/lib/use-register-search';
 import { index as catalogue } from '@/routes/catalogue';
 import { index as stockIndex } from '@/routes/stock';
 import { store as storeMovement } from '@/routes/stock/movements';
+import { index as compareStock, show as compareItem } from '@/routes/supply';
 import type { SelectOption } from '@/types/select';
 
 interface StockLevelRow {
+    supply?: string | null;
+    suppliers?: number;
     id: number;
     item_public_id: string;
     code: string;
@@ -87,6 +90,7 @@ const props = defineProps<{
     movementTypes: MovementType[];
     movements: MovementRow[];
     canManage: boolean;
+    canCompare?: boolean;
 }>();
 
 const search = ref(props.filters.search);
@@ -231,6 +235,19 @@ function isInbound(quantity: string): boolean {
                     description="Consulte as quantidades e o valor dos artigos por estabelecimento."
                 >
                     <template #actions>
+                        <AppButton
+                            v-if="canCompare"
+                            :href="
+                                compareStock.url({
+                                    query: {
+                                        filter: 'low',
+                                        place:
+                                            filters.establishment || undefined,
+                                    },
+                                })
+                            "
+                            >Ver reposições</AppButton
+                        >
                         <AppButton
                             variant="gold"
                             v-if="canManage && trackedItems.length > 0"
@@ -387,6 +404,29 @@ function isInbound(quantity: string): boolean {
                                     >
                                         {{ level.code }}
                                     </p>
+                                    <Link
+                                        v-if="canCompare && level.supply"
+                                        :href="
+                                            compareItem.url(level.supply, {
+                                                query: {
+                                                    place: level.establishment_public_id,
+                                                },
+                                            })
+                                        "
+                                        class="mt-1 inline-flex min-h-7 items-center gap-1 text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:underline"
+                                    >
+                                        {{ level.suppliers }}
+                                        {{
+                                            level.suppliers === 1
+                                                ? 'fornecedor'
+                                                : 'fornecedores'
+                                        }}
+                                        · Comparar preços
+                                        <ArrowUpRight
+                                            class="size-3.5"
+                                            aria-hidden="true"
+                                        />
+                                    </Link>
                                 </td>
                                 <td class="text-zinc-600 dark:text-zinc-400">
                                     {{ level.establishment }}

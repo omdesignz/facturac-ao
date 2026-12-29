@@ -3,6 +3,7 @@ import { purchaseReference } from '@/lib/purchases';
 export type Direction = 'EMITIDAS' | 'RECEBIDAS';
 export type Scope = Direction | 'BOTH';
 export interface ReviewedExpense {
+    linesSaved?: boolean;
     id: string;
     created: boolean;
     supplier?: {
@@ -22,7 +23,12 @@ export type ExpenseState =
           supplierLabel: string | null;
           recentCategory?: string | null;
       }
-    | { state: 'imported'; id: string; supplierLabel?: string | null }
+    | {
+          state: 'imported';
+          id: string;
+          linesSaved?: boolean;
+          supplierLabel?: string | null;
+      }
     | { state: 'unavailable'; reason: string; supplierLabel?: string | null }
     | {
           state: 'conflict';
@@ -66,6 +72,7 @@ export interface DocumentRow {
     validation?: 'V' | 'P' | null;
     lines?: DetailLine[];
     expense?: ExpenseState;
+    itemSuggestions?: { token: string; count: number };
     /** Canonical number from the approved purchase review. Never trusted on submit. */
     expenseKey?: string;
     number: string;

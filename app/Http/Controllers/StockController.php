@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\RecordStockMovement;
+use App\Analytics\SupplyHistory;
 use App\Exceptions\BillingActionRefused;
 use App\Http\Requests\StoreStockMovementRequest;
 use App\Models\CatalogueItem;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
+use stdClass;
 
 /**
  * Inventário: what is on hand, what it is worth, and how it got that way.
@@ -27,7 +29,7 @@ class StockController extends Controller
 {
     public function __construct(private RecordStockMovement $recordStockMovement) {}
 
-    public function index(Request $request): Response|RedirectResponse
+    public function index(Request $request, SupplyHistory $history): Response|RedirectResponse
     {
         $legalEntity = $this->legalEntity($request);
 
@@ -62,9 +64,13 @@ class StockController extends Controller
             ->sortBy(fn (StockLevel $level): string => $level->catalogueItem->name)
             ->values();
 
+        $sources = $history->sources($legalEntity, array_values($levels->pluck('catalogue_item_id')->unique()->all()));
+        Inertia::encryptHistory();
+
         return Inertia::render('Stock/Index', [
+            'canCompare' => Gate::allows('viewPurchases', $legalEntity),
             'levels' => array_values($levels
-                ->map(fn (StockLevel $level): array => $this->presentLevel($level))
+                ->map(fn (StockLevel $level): array => $this->presentLevel($level, $sources->get($level->catalogue_item_id)))
                 ->all()),
             'summary' => [
                 'tracked_items' => CatalogueItem::query()
@@ -192,12 +198,12 @@ class StockController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function presentLevel(StockLevel $level): array
+    private function presentLevel(StockLevel $level, ?stdClass $source): array
     {
         $item = $level->catalogueItem;
 
         return [
-            'id' => $level->id,
+            'id' => $level->id, 'supply' => $source?->public_id, 'suppliers' => (int) ($source->suppliers ?? 0),
             'item_public_id' => $item->public_id,
             'code' => $item->code,
             'name' => $item->name,

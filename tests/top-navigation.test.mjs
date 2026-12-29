@@ -80,13 +80,14 @@ test('purchase navigation groups the approved inbox and both registers without d
             items: [
                 item('Despesas', '/despesas'),
                 item('Fornecedores', '/fornecedores'),
+                item('Preços de compra', '/compras/precos'),
                 item('Caixa AGT', '/agt/inbox'),
             ],
         },
     ]);
     assert.deepEqual(
         places.find((d) => d.key === 'purchases').items.map((i) => i.name),
-        ['Caixa AGT', 'Despesas', 'Fornecedores'],
+        ['Caixa AGT', 'Despesas', 'Fornecedores', 'Preços de compra'],
     );
     assert.equal(
         places.flatMap((d) => d.items).filter((i) => i.match === '/agt/inbox')

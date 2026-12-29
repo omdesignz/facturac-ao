@@ -84,6 +84,7 @@ use App\Http\Controllers\SocialAuthenticationController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SubscriptionCouponController;
 use App\Http\Controllers\SubscriptionPackageController;
+use App\Http\Controllers\SupplyController;
 use App\Http\Controllers\SupportComplaintController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TaxpayerAssociationController;
@@ -613,6 +614,19 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::delete('/customers/{customer}/portal/{grant}', 'revoke')->whereUlid(['customer', 'grant'])->middleware('throttle:20,1,portal-revoke')->name('revoke');
             Route::put('/clientes/portal/{submission}/conferir', 'review')->whereUlid('submission')->middleware('throttle:60,1,portal-review')->name('review');
             Route::get('/clientes/portal/{submission}/comprovativo', 'download')->whereUlid('submission')->middleware('throttle:30,1,portal-proof')->name('download');
+        });
+        Route::middleware(['mfa', 'cache.headers:private;no_store'])->controller(SupplyController::class)->name('supply.')->group(function (): void {
+            Route::get('/compras/precos', 'index')->name('index');
+            Route::get('/compras/precos/opcoes', 'options')->middleware('throttle:120,1,supply-options')->name('options');
+            Route::get('/compras/precos/{supply}', 'show')->whereUlid('supply')->name('show');
+            Route::put('/compras/precos/{supply}/catalogo', 'link')->whereUlid('supply')->middleware('throttle:30,1,supply')->name('link');
+            Route::prefix('despesas/{expense}/artigos')->whereUlid('expense')->group(function (): void {
+                Route::get('/', 'items')->name('items');
+                Route::post('/sugestoes', 'suggest')->middleware('throttle:30,1,supply')->name('suggest');
+                Route::post('/', 'record')->middleware('throttle:60,1,supply')->name('record');
+                Route::post('/{line}/entrada', 'receive')->whereUlid('line')->middleware('throttle:30,1,stock-entry')->name('receive');
+                Route::delete('/{line}', 'remove')->whereUlid('line')->middleware('throttle:60,1,supply')->name('remove');
+            });
         });
         Route::middleware('cache.headers:private;no_store')->controller(PurchaseController::class)->group(function (): void {
             Route::get('/despesas', 'expenses')->name('expenses.index');

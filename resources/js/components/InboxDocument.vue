@@ -12,6 +12,7 @@ import { computed, ref, useId } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import InboxDecision from '@/components/InboxDecision.vue';
+import InboxItems from '@/components/InboxItems.vue';
 import InboxLines from '@/components/InboxLines.vue';
 import InboxSave from '@/components/InboxSave.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -412,6 +413,11 @@ const labels = computed(() => {
                         ><FileText class="size-4" aria-hidden="true" />Consultar
                         detalhe</AppButton
                     >
+                    <InboxItems
+                        v-if="!issued && expense?.state === 'imported'"
+                        :row="item.agt"
+                        :company="company"
+                    />
                     <InboxDecision
                         v-if="!issued"
                         :company="company"

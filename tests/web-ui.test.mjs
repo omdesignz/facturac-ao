@@ -7014,7 +7014,18 @@ test('the AGT inbox separates period, local QR and history access from real sign
 test('fresh AGT detail deselects the canonical receipt without changing a different supplier or issuing', async () => {
     const row = purchaseRow(1);
     const other = { ...row, supplier: '5000000017' };
-    const { inbox } = await previewReceipts([row, other], 2, 2);
+    const { inbox } = await previewReceipts(
+        [
+            {
+                ...row,
+                lines: [{ description: 'Produto', taxes: [] }],
+                itemSuggestions: { token: 'old', count: 1 },
+            },
+            other,
+        ],
+        2,
+        2,
+    );
     assert.equal(inbox.selected.value.length, 2);
     inbox.refreshDetail({
         direction: 'RECEBIDAS',
@@ -7030,6 +7041,11 @@ test('fresh AGT detail deselects the canonical receipt without changing a differ
     assert.equal(inbox.lists.value.RECEBIDAS.rows[0].number, 'FT PORTO/1');
     assert.equal(inbox.lists.value.RECEBIDAS.rows[0].status, 'A');
     assert.equal(inbox.lists.value.RECEBIDAS.rows[0].expense.token, undefined);
+    assert.equal(
+        inbox.lists.value.RECEBIDAS.rows[0].itemSuggestions,
+        undefined,
+    );
+    assert.equal(inbox.lists.value.RECEBIDAS.rows[0].lines, undefined);
 });
 
 test('the detail approval summary distinguishes the issuer from the signed-in taxpayer', async () => {
@@ -7535,4 +7551,321 @@ test('only the portal entry consumes the private fragment and it can be read onc
     assert.equal(takePortalLink(), '');
     capturePortalLink({ pathname: '/portal', hash: '#invalid' }, history);
     assert.equal(takePortalLink(), '');
+});
+
+test('supplier costs retain precision, compare like currencies, and round packages only after subtracting available stock', async () => {
+    const {
+        compareSources,
+        toPurchase,
+        quantity,
+        variation,
+        price,
+        baseQuantity,
+        toMilli,
+    } = await server.ssrLoadModule('/resources/js/lib/supply.ts');
+    assert.equal(toMilli('2,075'), 2075n);
+    assert.equal(toMilli('0,0001'), null);
+    assert.equal(baseQuantity(1001n, 1500n), null);
+    assert.equal(baseQuantity(2500n, 2000n), 5000n);
+    assert.equal(baseQuantity(100000000000n, 2000n), null);
+    assert.equal(quantity(9500, 3), '9,5');
+    assert.equal(quantity(3, 0), '3');
+    assert.equal(quantity(-1, 3), '−0,001');
+    assert.equal(toPurchase('20', { units: '7000', scale: 3 }), 13000n);
+    assert.equal(toPurchase('20', { units: '225', scale: 1 }), 0n);
+    assert.equal(toPurchase('20', { units: '70001', scale: 4 }), 13000n);
+    assert.equal(toPurchase('2,5'), 2500n);
+    assert.equal(toPurchase(''), null);
+    const one = { net: '1620000', base: '15000' };
+    assert.equal(variation(one, { net: 1800000, base: 15000 }), '−10%');
+    assert.equal(variation(one, { net: 540000, base: 5000 }), 'Sem variação');
+    assert.equal(variation(one, null), null);
+    assert.equal(
+        variation(
+            { net: 99999999999, base: 10000000000 },
+            { net: 99999999998, base: 10000000000 },
+        ),
+        'Subiu menos de 0,1%',
+    );
+    assert.equal(
+        price(
+            { net: '900719925474099100', base: '9007199254740991000' },
+            'AOA',
+        ),
+        '1 Kz',
+    );
+    assert.equal(price({ net: '1', base: '5000' }, 'AOA'), '< 0,01 Kz');
+    const offer = (
+        id,
+        pack,
+        net,
+        base,
+        date = '2026-10-01',
+        currency = 'AOA',
+    ) => ({ id, pack, currency, last: { net, base, date } });
+    const all = [
+        offer('case', 10000, 2000000, 20000),
+        offer('pack', 5000, 1620000, 15000),
+        offer('old', 5000, 450000, 5000, '2026-09-30'),
+        offer('next', 5000, 420000, 5000, '2026-12-30'),
+        offer('foreign', 5000, 3500, 5000, undefined, 'USD'),
+    ];
+    const compared = (need) =>
+        compareSources(all, 'AOA', need, '2026-10-01', '2026-12-29');
+    const result = compared(13000n);
+    assert.equal(result.length, 4);
+    assert.deepEqual(
+        result.map((x) => x.recent),
+        [true, true, false, false],
+    );
+    assert.deepEqual(result[0].budget, {
+        packages: 3n,
+        base: 15000n,
+        total: 1620000n,
+    });
+    assert.equal(result[1].budget.total - result[0].budget.total, 380000n);
+    assert.equal(compared(10000n)[0].source.id, 'case');
+    assert.equal(compared(null)[0].budget, null);
+    assert.equal(
+        compareSources(
+            [offer('hour', 1000, 1200000, 2000)],
+            'AOA',
+            1250n,
+            '2026-10-01',
+            '2026-12-29',
+        )[0].budget.total,
+        750000n,
+    );
+});
+
+test('the purchase index, expense links, and stock planner expose only confirmed history and keep the quote local', async () => {
+    const supplier = {
+        id: 'sup1',
+        name: 'Papelaria Exemplo',
+        nif: '5000000018',
+    };
+    const item = {
+        id: 'a1',
+        type: 'product',
+        name: 'Papel A4',
+        unit: 'RESMA',
+        catalogue: {
+            code: 'PAP',
+            active: true,
+            tracked: true,
+            hasThreshold: true,
+        },
+    };
+    const last = {
+        net: 2000000,
+        base: 20000,
+        currency: 'AOA',
+        expense: 'e1',
+        date: '2026-12-10',
+        supplier: supplier.name,
+    };
+    const places = [{ id: 'p1', name: 'Loja Sul' }];
+    const page = (data) => ({ last_page: 1, data, total: data.length });
+    const list = await render(
+        'pages/Purchases/Prices',
+        {
+            search: '',
+            filter: 'all',
+            place: null,
+            supplier: null,
+            places,
+            rows: page([
+                { ...item, low: 1, suppliers: 2, invoices: 3, last: [last] },
+            ]),
+        },
+        '/compras/precos',
+        390,
+    );
+    assert.match(list, /Papel A4/);
+    assert.match(list, /2 fornecedores/);
+    assert.match(list, /href="\/compras\/precos\/a1"/);
+    const expense = {
+        id: 'e1',
+        number: 'FT EX/12',
+        type: 'FT',
+        date: last.date,
+        net: 2500000,
+        remaining: 500000,
+        currency: 'AOA',
+        supplier,
+        revision: 2,
+    };
+    const line = {
+        id: 'l1',
+        item: 'a1',
+        name: item.name,
+        type: 'product',
+        unit: 'RESMA',
+        source: 'manual',
+        position: 1,
+        quantity: 2000,
+        pack: 10000,
+        net: 2000000,
+        base: 20000,
+        receive: 'c1',
+        received: null,
+        place: null,
+        blocked: null,
+    };
+    const expensePage = await render(
+        'pages/Purchases/Items',
+        {
+            company: 'org',
+            expense,
+            places,
+            options: [],
+            lines: [line],
+            suggestions: [
+                {
+                    position: 2,
+                    description: '<b>Tinteiro</b>',
+                    quantity: 1000,
+                    net: 500000,
+                    unit: 'UN',
+                    code: '',
+                    match: null,
+                },
+            ],
+        },
+        '/despesas/e1/artigos',
+        390,
+    );
+    assert.match(expensePage, /Dar entrada/);
+    assert.match(expensePage, /Rever linha/);
+    assert.match(expensePage, /&lt;b&gt;Tinteiro/);
+    assert.doesNotMatch(expensePage.split('</script>').pop(), /<b>Tinteiro/);
+    let planner;
+    const source = {
+        ...supplier,
+        pack: 10000,
+        currency: 'AOA',
+        net: '2000000',
+        base: '20000',
+        count: 1,
+        last,
+        previous: null,
+    };
+    const result = await render(
+        'pages/Purchases/Compare',
+        {
+            company: 'org',
+            item,
+            place: 'p1',
+            currency: 'AOA',
+            today: '2026-12-29',
+            recentFrom: '2026-10-01',
+            levels: [
+                {
+                    ...places[0],
+                    units: '7000',
+                    threshold: '10000',
+                    scale: 3,
+                    low: true,
+                },
+            ],
+            history: page([]),
+            options: null,
+            offers: [
+                source,
+                {
+                    ...source,
+                    id: 's2',
+                    name: 'Outro exemplo',
+                    last: { ...last, net: 1620000, base: 15000 },
+                    pack: 5000,
+                },
+            ],
+        },
+        '/compras/precos/a1',
+        390,
+        (s) => {
+            planner = s;
+        },
+    );
+    assert.match(result, /Abaixo do mínimo/);
+    assert.match(result, /Menor custo/);
+    assert.equal(planner.gain.value, 380000n);
+    planner.requestQuote(planner.rows.value[0]);
+    assert.match(planner.message.value, /3 embalagens de 5 RESMA/);
+    assert.doesNotMatch(
+        planner.message.value,
+        /Papelaria Exemplo|Kz|Loja Sul|5000000018/,
+    );
+    planner.target.value = '7';
+    assert.equal(planner.needed.value, 0n);
+    assert.equal(planner.best.value, null);
+});
+
+test('saving invoice suggestions is a separate choice and oversize batches never silently include a subset', async () => {
+    const hint = { token: 'opaque-secret', count: 2 };
+    async function open(hints) {
+        const rows = hints.map((itemSuggestions, i) =>
+            purchaseRow(
+                i + 1,
+                {
+                    state: 'ready',
+                    token: 'fake',
+                    supplierLabel: null,
+                    newSupplier: false,
+                },
+                { itemSuggestions },
+            ),
+        );
+        let dialog;
+        await render(
+            'components/ExpenseReview',
+            { rows, categories: receivedInbox.categories },
+            '/agt/inbox',
+            390,
+            (state) => {
+                dialog = state;
+            },
+        );
+
+        return dialog;
+    }
+    const dialog = await open([hint, undefined]);
+    assert.equal(dialog.lineCount.value, 2);
+    assert.equal(dialog.includeLines.value, false);
+    assert.equal(dialog.canIncludeLines.value, true);
+    const large = { count: 160, token: 'a'.repeat(38500) };
+    assert.equal((await open([large, large])).canIncludeLines.value, false);
+    const row = purchaseRow(
+        3,
+        { state: 'imported', id: 'ex1' },
+        { itemSuggestions: hint },
+    );
+    const offer = await render(
+        'components/InboxItems',
+        { company: 'org', row },
+        '/agt/inbox',
+        390,
+    );
+    assert.match(offer, /Guardar linhas para rever/);
+    assert.doesNotMatch(offer.split('</script>').pop(), /opaque-secret/);
+    row.expense.linesSaved = true;
+    const saved = await render(
+        'components/InboxItems',
+        { company: 'org', row },
+        '/agt/inbox',
+        390,
+    );
+    assert.match(saved, /Rever artigos/);
+    assert.doesNotMatch(
+        saved.split('</script>').pop(),
+        /Guardar linhas|opaque-secret/,
+    );
+    row.expense.state = 'conflict';
+    const blocked = await render(
+        'components/InboxItems',
+        { company: 'org', row },
+        '/agt/inbox',
+        390,
+    );
+    assert.doesNotMatch(blocked, /Rever artigos|Guardar linhas/);
 });

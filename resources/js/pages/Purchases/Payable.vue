@@ -6,6 +6,7 @@ import {
     FileText,
     Paperclip,
     Plus,
+    Package,
     Undo2,
     X,
 } from '@lucide/vue';
@@ -34,6 +35,7 @@ import {
     schedule,
     statement,
 } from '@/routes/payables';
+import { items as purchaseItems } from '@/routes/supply';
 
 interface Payment {
     id: string;
@@ -289,6 +291,12 @@ function upload() {
                             class="size-4"
                             aria-hidden="true"
                         />Compras</AppButton
+                    >
+                    <AppButton :href="purchaseItems.url(expense.id)"
+                        ><Package
+                            class="size-4"
+                            aria-hidden="true"
+                        />Artigos</AppButton
                     >
                     <AppButton
                         external

@@ -27,6 +27,7 @@ class DashboardQuery
         private AgingQuery $aging,
         private DocumentSnapshot $snapshot,
         private ReminderHistory $reminders,
+        private SupplyHistory $inventory,
     ) {}
 
     /**
@@ -283,27 +284,35 @@ class DashboardQuery
      * or null when nothing is low. One item, because the page leads with what
      * to do next rather than with a list.
      *
-     * @return array{name: string, quantity: int, unit: string, reorder_level: int}|null
+     * @return array{name:string,quantity:int,scale:int,unit:string,reorder_level:int,supply:?string,suppliers:int,place:string,establishment:string}|null
      */
     public function lowStock(LegalEntity $legalEntity): ?array
     {
         $level = StockLevel::query()
-            ->with('catalogueItem')
-            ->where('legal_entity_id', $legalEntity->id)
-            ->whereHas('catalogueItem', fn (Builder $items) => $items
-                ->where('tracks_stock', true)
-                ->whereNotNull('reorder_level_units'))
-            ->get()
-            ->filter(fn (StockLevel $stock): bool => $stock->isBelowReorderLevel())
-            ->sortBy(fn (StockLevel $stock): float => (float) $stock->quantity_units)
+            ->select('stock_levels.*')->with(['catalogueItem', 'establishment'])
+            ->join('catalogue_items as watched', 'watched.id', '=', 'stock_levels.catalogue_item_id')
+            ->where('stock_levels.legal_entity_id', $legalEntity->id)->where('stock_levels.workspace_id', $legalEntity->workspace_id)
+            ->where('watched.legal_entity_id', $legalEntity->id)->where('watched.workspace_id', $legalEntity->workspace_id)
+            ->whereHas('establishment', fn (Builder $query) => $query->where('is_active', true)
+                ->where('legal_entity_id', $legalEntity->id)->where('workspace_id', $legalEntity->workspace_id))
+            ->where('watched.tracks_stock', true)->where('watched.is_active', true)
+            ->whereColumn('stock_levels.quantity_scale', 'watched.stock_scale')
+            ->whereColumn('stock_levels.quantity_units', '<=', 'watched.reorder_level_units')
+            ->orderByRaw('CASE WHEN stock_levels.quantity_units < 0 THEN 0 WHEN stock_levels.quantity_units = 0 THEN 1 ELSE 2 END')
+            ->orderByRaw('1.0 * stock_levels.quantity_units / NULLIF(watched.reorder_level_units, 0)')
+            ->orderBy('stock_levels.id')
             ->first();
 
         if (! $level instanceof StockLevel) {
             return null;
         }
 
+        $source = $this->inventory->sources($legalEntity, [$level->catalogue_item_id])->get($level->catalogue_item_id);
+
         return [
             'name' => $level->catalogueItem->name,
+            'supply' => $source?->public_id, 'suppliers' => (int) ($source->suppliers ?? 0),
+            'scale' => $level->quantity_scale, 'place' => $level->establishment->public_id, 'establishment' => $level->establishment->name,
             'quantity' => $level->quantity_units,
             'unit' => $level->catalogueItem->unit_of_measure,
             'reorder_level' => (int) $level->catalogueItem->reorder_level_units,

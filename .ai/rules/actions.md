@@ -4,6 +4,7 @@ paths:
   - app/Actions/UpdateCollectionFollowUp.php
   - app/Actions/PrepareRepeatInvoice.php
   - app/Actions/ImportReceivedInvoices.php
+  - app/Actions/ManageExpenseItems.php
 ---
 
 # Actions
@@ -22,3 +23,6 @@ Supersedes the whole-quantity-only native restriction: quantity_format=decimal r
 
 ## Keep the AGT inbox read-only until purchase confirmation
 Only a representative-approved received invoice can supply the fiscal fields of an expense. The pasted comparison ledger is untrusted. Recheck the actor, company, session and expiry at confirmation. Deduplicate inside each legal entity by supplier NIF and canonical type, series and number. A conflict must leave the entire batch untouched.
+
+## Separate supplier suggestions, price history and stock receipts
+Only save encrypted AGT hints after consent scoped to the session, company, supplier and exact invoice. Price history comes from reviewed expense positions. Compare net cost per common unit within one currency and round only whole packs. Stock changes require a separate confirmed receipt through the stock ledger with a matching location, catalogue unit and revision. Preserve prior receipts and selling prices.

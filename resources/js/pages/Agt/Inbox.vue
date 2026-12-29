@@ -66,6 +66,7 @@ import { show as connection } from '@/routes/agt/connection';
 import { index as monitor } from '@/routes/agt/submissions';
 import { index as expenses } from '@/routes/expenses';
 import { index as suppliers } from '@/routes/suppliers';
+import { items as expenseItems } from '@/routes/supply';
 
 const props = defineProps<{
     company: string;
@@ -118,6 +119,8 @@ function refreshDetail({ direction, row }: DetailResult) {
         }
 
         previous.expense = row.expense;
+        previous.itemSuggestions = undefined;
+        previous.lines = undefined;
         previous.history = row.history;
         previous.status = row.status;
         previous.acceptance = row.acceptance;
@@ -461,7 +464,7 @@ function importedExpenses(result: ReviewedExpense[]) {
     const savedByNif = new Map<string, ReviewedExpense['supplier']>();
     const registered = new Map<string, string>();
     toReview.value.forEach((row, index) => {
-        const { id, supplier } = result[index];
+        const { id, supplier, linesSaved } = result[index];
         savedByNif.set(row.supplier, supplier);
 
         if (supplier?.created) {
@@ -471,12 +474,21 @@ function importedExpenses(result: ReviewedExpense[]) {
         row.expense = {
             state: 'imported',
             id,
+            linesSaved,
             supplierLabel: supplier?.name ?? row.expense?.supplierLabel,
         };
+
+        if (linesSaved) {
+            delete row.itemSuggestions;
+        }
 
         for (const candidate of lists.value.RECEBIDAS?.rows ?? []) {
             if (rowMatches(candidate, row)) {
                 candidate.expense = row.expense;
+
+                if (linesSaved) {
+                    delete candidate.itemSuggestions;
+                }
             }
         }
     });
@@ -1097,9 +1109,17 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
                             <AppButton
-                                variant="quiet"
+                                v-if="receiptIds.length === 1"
                                 size="sm"
                                 class="ms-auto"
+                                :href="expenseItems.url(receiptIds[0])"
+                            >
+                                Rever artigos
+                            </AppButton>
+                            <AppButton
+                                variant="quiet"
+                                size="sm"
+                                :class="{ 'ms-auto': receiptIds.length !== 1 }"
                                 :href="receiptUrl"
                                 >{{
                                     receiptIds.length === 1
