@@ -347,21 +347,28 @@ onMounted(() => {
                         ><X class="size-4" aria-hidden="true"
                     /></AppButton>
                 </div>
-                <AppButton
+                <div
                     v-if="supplier"
-                    :href="prices.url({ query: { supplier: supplier.id } })"
-                    >Preços de compra</AppButton
+                    role="group"
+                    aria-label="Compras do fornecedor"
+                    class="flex flex-wrap items-center gap-2 max-[375px]:[&>.btn]:basis-full max-sm:[&>.btn]:grow"
                 >
-                <AppButton
-                    v-if="supplier"
-                    external
-                    :href="statement.url(supplier.id)"
-                    size="sm"
-                    ><ArrowDownToLine
-                        class="size-4"
-                        aria-hidden="true"
-                    />Extracto do fornecedor</AppButton
-                >
+                    <AppButton
+                        size="sm"
+                        :href="prices.url({ query: { supplier: supplier.id } })"
+                        >Preços de compra</AppButton
+                    >
+                    <AppButton
+                        external
+                        :href="statement.url(supplier.id)"
+                        size="sm"
+                    >
+                        <ArrowDownToLine
+                            class="size-4"
+                            aria-hidden="true"
+                        />Extracto do fornecedor
+                    </AppButton>
+                </div>
                 <ExpenseBreakdown
                     v-for="total in totals"
                     :key="total.currency"

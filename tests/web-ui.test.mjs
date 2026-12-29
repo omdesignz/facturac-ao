@@ -6631,6 +6631,8 @@ test('expense review keeps the supplier when clearing a period and moves between
         .split('aria-label="Filtros de despesas"')
         .at(-1)
         .split('aria-controls="expense-period"')[0];
+    assert.match(html, /aria-label="Compras do fornecedor"/);
+    assert.match(html, /href="\/compras\/precos\?supplier=sup_2"/);
     assert.match(filters, /Filtrar pagamentos/);
     assert.match(filters, /Filtrar por categoria/);
     assert.match(filters, />Pagamentos<\/span>/);
