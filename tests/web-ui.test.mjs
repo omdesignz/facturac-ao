@@ -5425,7 +5425,7 @@ test('theme previews keep their accessible names and light is selected by defaul
     assert.match(html, /Sistema/);
 });
 
-test('the plan guide reserves the right image proportions on phones and desktop', async () => {
+test('the guide enlarges the illustration shown at each screen width', async () => {
     const chapter = {
         id: 'planos',
         title: 'Escolher e activar um plano',
@@ -5456,25 +5456,28 @@ test('the plan guide reserves the right image proportions on phones and desktop'
             },
         ],
     };
-    const html = await render(
-        'pages/Help/Guide',
-        {
-            guide: {
-                edition: '1',
-                asset_revision: '2',
-                quick_start: '/primeiros.pdf',
-                updated_at: '2026',
-                title: 'Guia de utilização',
-                subtitle: 'Guia',
-                chapters: [chapter],
-                categories: { 'Primeiros passos': 'Configurar a empresa' },
-                popular: [],
+    const renderGuide = (width) =>
+        render(
+            'pages/Help/Guide',
+            {
+                guide: {
+                    edition: '1',
+                    asset_revision: '2',
+                    quick_start: '/primeiros.pdf',
+                    updated_at: '2026',
+                    title: 'Guia de utilização',
+                    subtitle: 'Guia',
+                    chapters: [chapter],
+                    categories: { 'Primeiros passos': 'Configurar a empresa' },
+                    popular: [],
+                },
+                selectedChapter: chapter.id,
+                progressKey: 'guide-test',
             },
-            selectedChapter: chapter.id,
-            progressKey: 'guide-test',
-        },
-        '/ajuda/guia?chapter=planos',
-    );
+            '/ajuda/guia?chapter=planos',
+            width,
+        );
+    const html = await renderGuide();
     assert.match(html, /href="\/settings\/billing"/);
     assert.match(html, /href="\/brand\/guide-activation\.png\?v=2"/);
     assert.match(
@@ -5485,6 +5488,28 @@ test('the plan guide reserves the right image proportions on phones and desktop'
         html,
         /<img src="\/brand\/guide-activation\.png\?v=2" width="1624" height="760" alt="Total de 0 Kz"/,
     );
+
+    for (const width of [390, 640]) {
+        const mobile = await renderGuide(width);
+        assert.match(
+            mobile,
+            /href="\/brand\/guide-phone-activation\.png\?v=2"/,
+        );
+        assert.doesNotMatch(
+            mobile,
+            /href="\/brand\/guide-activation\.png\?v=2"/,
+        );
+    }
+
+    assert.match(
+        await renderGuide(641),
+        /href="\/brand\/guide-activation\.png\?v=2"/,
+    );
+
+    delete chapter.screenshots[0].mobile;
+    const shared = await renderGuide(390);
+    assert.match(shared, /href="\/brand\/guide-activation\.png\?v=2"/);
+    assert.doesNotMatch(shared, /guide-phone-activation/);
 });
 
 test('purchase guidance only offers links available to that member', async () => {

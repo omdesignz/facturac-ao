@@ -18,6 +18,7 @@ import {
     Search,
     ShieldCheck,
 } from '@lucide/vue';
+import { useMediaQuery, useMounted } from '@vueuse/core';
 import type { Component } from 'vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
@@ -50,6 +51,13 @@ const props = defineProps<{
 }>();
 
 const { groups } = useNavigation();
+const phoneImageMedia = '(max-width: 40rem)';
+const phoneImageMatches = useMediaQuery(phoneImageMedia);
+const mounted = useMounted();
+// Keep the initial link consistent with the server until hydration finishes.
+const enlargePhoneImage = computed(
+    () => (import.meta.env.SSR || mounted.value) && phoneImageMatches.value,
+);
 const purchaseLinks = computed(
     () => groups.value.find((group) => group.key === 'purchases')?.items ?? [],
 );
@@ -1149,7 +1157,13 @@ function openChapter(id: string | null): void {
                             {{ screenshot.caption }}
                         </p>
                         <a
-                            :href="illustrationUrl(screenshot.src)"
+                            :href="
+                                illustrationUrl(
+                                    enlargePhoneImage && screenshot.mobile
+                                        ? screenshot.mobile.src
+                                        : screenshot.src,
+                                )
+                            "
                             target="_blank"
                             rel="noopener noreferrer"
                             class="mt-5 block overflow-hidden rounded-xl bg-white ring-1 ring-zinc-900/10 focus-ring dark:ring-white/10"
@@ -1158,7 +1172,7 @@ function openChapter(id: string | null): void {
                             <picture>
                                 <source
                                     v-if="screenshot.mobile"
-                                    media="(max-width: 40rem)"
+                                    :media="phoneImageMedia"
                                     :srcset="
                                         illustrationUrl(screenshot.mobile.src)
                                     "
