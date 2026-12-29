@@ -16,7 +16,7 @@ const status = computed(() => (page.props.flash as { status?: string }).status);
 <template>
     <AuthLayout
         title="Recuperar a palavra-passe"
-        description="Indique o email da conta. Se estiver registado, enviamos uma ligação para criar uma nova palavra-passe."
+        description="Se o email estiver registado, receberá uma ligação para criar uma nova palavra-passe."
     >
         <Head title="Recuperar palavra-passe" />
 
@@ -78,10 +78,10 @@ const status = computed(() => (page.props.flash as { status?: string }).status);
             <p class="text-center">
                 <Link
                     :href="login.url()"
-                    class="inline-flex items-center gap-2 rounded font-semibold text-brand-700 focus-ring hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-100"
+                    class="inline-flex min-h-11 items-center gap-2 rounded font-semibold text-brand-700 focus-ring hover:text-brand-600 dark:text-brand-300 dark:hover:text-brand-100"
                 >
                     <ArrowLeft class="size-4" aria-hidden="true" />
-                    Voltar à entrada
+                    Voltar ao início de sessão
                 </Link>
             </p>
         </template>

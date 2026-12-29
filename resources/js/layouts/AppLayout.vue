@@ -123,7 +123,6 @@ onBeforeUnmount(() => stopListening?.());
         <!-- Above the sidebar and header on purpose: whose account is on screen
              is the one thing that must never be scrolled or clicked away. -->
         <ImpersonationBanner />
-        <CookieConsent />
         <!-- Mounted once so no page has to carry its own copy; every question
              the app asks is asked in the same voice. -->
         <ConfirmDialog />
@@ -194,8 +193,11 @@ onBeforeUnmount(() => stopListening?.());
         >
             <AppHeader :location-label="locationLabel" />
 
+            <CookieConsent inline />
             <TermsReacceptanceNotice />
-            <SubscriptionNotice v-if="!staffSections" />
+            <SubscriptionNotice
+                v-if="!staffSections && page.component !== 'Billing/Show'"
+            />
 
             <main
                 id="conteudo"

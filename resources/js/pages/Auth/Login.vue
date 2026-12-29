@@ -2,18 +2,12 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/vue3';
 import { Passkeys } from '@laravel/passkeys';
 import { usePasskeyVerify } from '@laravel/passkeys/vue';
-import {
-    ArrowRight,
-    Eye,
-    EyeOff,
-    KeyRound,
-    LoaderCircle,
-    LockKeyhole,
-} from '@lucide/vue';
-import { computed, onMounted, ref } from 'vue';
+import { ArrowRight, KeyRound, LoaderCircle } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
 import GoogleMark from '@/components/GoogleMark.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { passkeyMessage } from '@/lib/passkey-message';
@@ -91,24 +85,6 @@ async function signInWithPasskey(): Promise<void> {
     }
 }
 
-const emailInput = ref<HTMLInputElement | null>(null);
-
-/**
- * Focus the email field on arrival, but only where there is a keyboard to
- * answer it. On a phone, focusing here opens the on-screen keyboard over half
- * the form before the reader has seen it. Focus is what lets the browser offer
- * saved passkeys from the field, so the passkey request itself does not depend
- * on it: it is already waiting from the moment the page loads.
- */
-onMounted(() => {
-    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-        emailInput.value?.focus();
-    }
-});
-
-/** The password stays hidden unless the reader asks to check what they typed. */
-const passwordShown = ref(false);
-
 const page = usePage();
 const flash = computed(
     () =>
@@ -121,14 +97,7 @@ const flash = computed(
 </script>
 
 <template>
-    <AuthLayout
-        title="Entre na sua conta"
-        :description="
-            passkeySupported
-                ? 'Use a chave de acesso deste dispositivo, ou o email e a palavra-passe.'
-                : 'Use o email e a palavra-passe da sua conta.'
-        "
-    >
+    <AuthLayout title="Entre na sua conta">
         <Head title="Entrar" />
 
         <div
@@ -146,50 +115,6 @@ const flash = computed(
             {{ flash.success ?? flash.status }}
         </div>
 
-        <template v-if="passkeySupported">
-            <AppButton
-                variant="outline"
-                size="lg"
-                :disabled="passkeyPending"
-                :aria-busy="passkeyPending"
-                aria-describedby="passkey-notice"
-                class="relative min-h-11 w-full rounded-lg text-sm font-[550]"
-                @click="signInWithPasskey"
-            >
-                <LoaderCircle
-                    v-if="passkeyPending"
-                    class="size-4 animate-spin"
-                    aria-hidden="true"
-                />
-                <KeyRound
-                    v-else
-                    class="size-[1.0625rem]"
-                    :stroke-width="1.8"
-                    aria-hidden="true"
-                />
-                {{
-                    passkeyPending
-                        ? 'A confirmar…'
-                        : 'Continuar com chave de acesso'
-                }}
-            </AppButton>
-            <p
-                id="passkey-notice"
-                role="status"
-                class="mt-2 text-center text-[0.8125rem] text-[var(--ui-ink-2)] empty:mt-0"
-            >
-                {{ passkeyNotice }}
-            </p>
-            <div
-                class="my-6 flex items-center gap-3 text-xs text-[var(--ui-ink-3)]"
-                aria-hidden="true"
-            >
-                <span class="h-px flex-1 bg-[var(--ui-line)]" />ou<span
-                    class="h-px flex-1 bg-[var(--ui-line)]"
-                />
-            </div>
-        </template>
-
         <Form
             v-bind="loginStore.form()"
             :reset-on-success="['password']"
@@ -206,7 +131,7 @@ const flash = computed(
                 ><input
                     v-bind="validation"
                     id="email"
-                    ref="emailInput"
+                    data-auth-autofocus
                     name="email"
                     type="email"
                     inputmode="email"
@@ -219,7 +144,7 @@ const flash = computed(
             /></FormField>
 
             <FormField
-                class="mt-[1.125rem]"
+                class="mt-5"
                 for="password"
                 label="Palavra-passe"
                 :error="errors.password"
@@ -228,47 +153,21 @@ const flash = computed(
                 <template v-if="canResetPassword" #action
                     ><Link
                         :href="passwordRequest.url()"
-                        class="rounded text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
+                        class="tap-target rounded text-[0.8125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] hover:underline"
                     >
                         Esqueceu-se?
                     </Link></template
                 >
-                <template #default="{ validation }"
-                    ><div class="relative">
-                        <input
-                            v-bind="validation"
-                            id="password"
-                            name="password"
-                            :type="passwordShown ? 'text' : 'password'"
-                            autocomplete="current-password"
-                            required
-                            class="block form-input pe-11"
-                        />
-                        <button
-                            type="button"
-                            class="absolute inset-y-0 inset-e-1 my-auto grid size-8 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:size-10"
-                            :aria-pressed="passwordShown"
-                            :aria-label="
-                                passwordShown
-                                    ? 'Esconder a palavra-passe'
-                                    : 'Mostrar a palavra-passe'
-                            "
-                            @click="passwordShown = !passwordShown"
-                        >
-                            <EyeOff
-                                v-if="passwordShown"
-                                class="size-4"
-                                :stroke-width="1.8"
-                                aria-hidden="true"
-                            />
-                            <Eye
-                                v-else
-                                class="size-4"
-                                :stroke-width="1.8"
-                                aria-hidden="true"
-                            />
-                        </button></div
-                ></template>
+                <template #default="{ validation }">
+                    <PasswordInput
+                        v-bind="validation"
+                        id="password"
+                        name="password"
+                        label="a palavra-passe"
+                        autocomplete="current-password"
+                        required
+                    />
+                </template>
             </FormField>
             <label
                 class="mt-3 flex min-h-11 w-fit items-center gap-2.5 text-[0.8125rem] text-[var(--ui-ink-2)]"
@@ -287,7 +186,7 @@ const flash = computed(
                 size="lg"
                 type="submit"
                 :disabled="processing"
-                class="mt-3 h-[2.625rem] w-full text-sm"
+                class="mt-3 w-full text-sm"
             >
                 <LoaderCircle
                     v-if="processing"
@@ -297,56 +196,76 @@ const flash = computed(
                 {{ processing ? 'A entrar…' : 'Entrar' }}
                 <ArrowRight
                     v-if="!processing"
-                    class="size-[0.9375rem]"
+                    class="size-4"
                     :stroke-width="2.2"
                     aria-hidden="true"
                 />
             </AppButton>
-
-            <p
-                class="mt-[1.125rem] flex items-center gap-2 text-[0.78125rem] text-[var(--ui-ink-3)]"
-            >
-                <LockKeyhole
-                    class="size-3.5 shrink-0"
-                    :stroke-width="1.9"
-                    aria-hidden="true"
-                />
-                Sessão protegida e auditável.
-            </p>
         </Form>
 
-        <template v-if="googleEnabled">
+        <div v-if="passkeySupported || googleEnabled" class="mt-5 grid gap-3">
             <div
-                class="my-6 flex items-center gap-3 text-xs text-[var(--ui-ink-3)]"
+                class="mb-1 flex items-center gap-4 text-[0.8125rem] text-[var(--ui-ink-3)]"
                 aria-hidden="true"
             >
                 <span class="h-px flex-1 bg-[var(--ui-line)]" />ou<span
                     class="h-px flex-1 bg-[var(--ui-line)]"
                 />
             </div>
-            <AppButton
-                variant="outline"
-                size="lg"
-                external
-                :href="googleRedirect.url()"
-                class="h-[2.625rem] w-full rounded-lg text-sm font-[550]"
-            >
-                <GoogleMark />
-                Continuar com Google
-            </AppButton>
-        </template>
-
+            <template v-if="passkeySupported"
+                ><AppButton
+                    variant="outline"
+                    size="lg"
+                    :disabled="passkeyPending"
+                    :aria-busy="passkeyPending"
+                    aria-describedby="passkey-notice"
+                    class="access-provider w-full"
+                    @click="signInWithPasskey"
+                >
+                    <LoaderCircle
+                        v-if="passkeyPending"
+                        class="size-4 animate-spin"
+                        aria-hidden="true"
+                    />
+                    <KeyRound
+                        v-else
+                        class="size-4"
+                        :stroke-width="1.8"
+                        aria-hidden="true"
+                    />
+                    {{
+                        passkeyPending
+                            ? 'A confirmar…'
+                            : 'Continuar com chave de acesso'
+                    }}
+                </AppButton>
+                <p
+                    id="passkey-notice"
+                    role="status"
+                    class="text-center text-[0.8125rem]/5 text-[var(--ui-ink-2)] empty:hidden"
+                >
+                    {{ passkeyNotice }}
+                </p>
+            </template>
+            <template v-if="googleEnabled"
+                ><AppButton
+                    variant="outline"
+                    size="lg"
+                    external
+                    :href="googleRedirect.url()"
+                    class="access-provider w-full"
+                >
+                    <GoogleMark />
+                    Continuar com Google
+                </AppButton>
+            </template>
+        </div>
         <template #footer>
             Ainda não tem conta?
             <Link
                 :href="register.url()"
-                class="rounded font-semibold whitespace-nowrap text-[var(--ui-ink)] focus-ring hover:underline hover:underline-offset-2"
+                class="tap-target rounded font-semibold whitespace-nowrap text-[var(--ui-ink)] focus-ring hover:underline"
                 >Abrir conta</Link
-            >
-            <span
-                class="whitespace-nowrap text-[var(--ui-ink-3)] max-[26rem]:mt-1 max-[26rem]:block min-[26rem]:ms-1"
-                ><span class="max-[26rem]:hidden">· </span>Sem cartão para
-                começar</span
             >
         </template>
     </AuthLayout>

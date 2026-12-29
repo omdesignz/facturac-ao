@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+    billingDate,
+    canPayOnline,
+    paymentPhone,
+    planHighlights,
+} from '../resources/js/lib/billing.ts';
+import {
     costsMoreThanMonthly,
     formatMinor,
     formatMinorWhole,
@@ -22,6 +28,73 @@ import {
 } from '../resources/js/lib/packages.ts';
 
 const nbsp = ' ';
+
+test('payment numbers accept local or prefixed mobiles and reject ambiguous input', () => {
+    assert.equal(paymentPhone('+244 923 456 789'), '923456789');
+    assert.equal(paymentPhone(' 923\u00a0456 789 '), '923456789');
+
+    for (const phone of [
+        '',
+        '823456789',
+        '90000000',
+        '9000000000',
+        '244923456789',
+        '+244+244923456789',
+        '923-456-789',
+        ' 9a3456789 ',
+    ]) {
+        assert.equal(paymentPhone(phone), null);
+    }
+});
+
+test('the hosted payment limit is checked against the list price in AOA before the discount', () => {
+    const gateway = { available: true, maximum_amount_minor: 950000 };
+    const plan = { amount_minor: 950000, currency_code: 'AOA' };
+    assert.equal(canPayOnline(gateway, plan), true);
+    assert.equal(canPayOnline({ ...gateway, available: false }, plan), false);
+    assert.equal(
+        canPayOnline(gateway, { ...plan, amount_minor: 950001 }),
+        false,
+    );
+    assert.equal(canPayOnline(gateway, { ...plan, amount_minor: 0 }), false);
+    assert.equal(
+        canPayOnline(gateway, { ...plan, currency_code: 'USD' }),
+        false,
+    );
+});
+
+test('plan comparisons group only a fully included earlier feature list', () => {
+    assert.deepEqual(
+        planHighlights(
+            ['Facturas', 'Relatórios', 'Compras'],
+            ['Compras', 'Facturas'],
+        ),
+        {
+            inherited: ['Compras', 'Facturas'],
+            highlights: ['Relatórios'],
+        },
+    );
+    assert.deepEqual(planHighlights(['Compras'], ['Compras', 'Facturas']), {
+        inherited: [],
+        highlights: ['Compras'],
+    });
+    assert.deepEqual(planHighlights(['Stock']), {
+        inherited: [],
+        highlights: ['Stock'],
+    });
+});
+
+test('billing uses the Luanda calendar across month and year boundaries', () => {
+    assert.equal(
+        billingDate('2026-12-31T23:01:00Z'),
+        billingDate('2027-01-01T04:30:00+01:00'),
+    );
+    assert.notEqual(
+        billingDate('2026-12-31T22:59:00Z'),
+        billingDate('2026-12-31T23:00:00Z'),
+    );
+    assert.equal(billingDate(null), '—');
+});
 
 test('unit rates are for display only and never present a rounded or unavailable rate as exact', () => {
     assert.equal(packUnitPrice(150000, 50), '30 Kz');

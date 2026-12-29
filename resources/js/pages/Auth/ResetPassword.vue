@@ -3,6 +3,7 @@ import { Form, Head } from '@inertiajs/vue3';
 import { LoaderCircle } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { update as passwordUpdate } from '@/routes/password';
@@ -15,8 +16,8 @@ defineProps<{
 
 <template>
     <AuthLayout
-        title="Escolha uma nova palavra-passe"
-        description="Esta ligação expira em breve. Depois de a alterar, terá de entrar de novo nos seus dispositivos."
+        title="Nova palavra-passe"
+        description="Use pelo menos 12 caracteres, com maiúsculas, minúsculas, números e um símbolo."
     >
         <Head title="Nova palavra-passe" />
 
@@ -53,29 +54,29 @@ defineProps<{
                 :error="errors.password"
                 error-id="password-error"
                 #default="{ validation }"
-                ><input
+                ><PasswordInput
                     v-bind="validation"
                     id="password"
+                    label="a nova palavra-passe"
                     name="password"
-                    type="password"
                     autocomplete="new-password"
                     required
                     data-auth-autofocus
-                    class="block form-input"
             /></FormField>
 
             <FormField
                 for="password-confirmation"
                 label="Confirmar palavra-passe"
+                :error="errors.password_confirmation"
+                error-id="password-confirmation-error"
                 #default="{ validation }"
-                ><input
+                ><PasswordInput
                     v-bind="validation"
                     id="password-confirmation"
+                    label="a confirmação da palavra-passe"
                     name="password_confirmation"
-                    type="password"
                     autocomplete="new-password"
                     required
-                    class="block form-input"
             /></FormField>
 
             <AppButton

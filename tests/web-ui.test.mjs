@@ -1219,6 +1219,10 @@ test('invoice lines choose their layout from the editor width rather than the br
     assert.match(html, /@min-\[36rem\]\/invoice-lines:hidden/);
     assert.match(html, /role="group" aria-label="Linha 1"/);
     assert.match(html, /aria-label="Tratamento fiscal da linha 1"/);
+    assert.match(
+        html,
+        /<summary[^>]*pointer-coarse:min-h-11[^>]*>[^]*?Guias de origem dos artigos/,
+    );
     assert.doesNotMatch(html, /min-w-\[58rem\]/);
 });
 
@@ -1591,6 +1595,14 @@ test('a skipped reminder never selects a different customer and search limits th
         assert.deepEqual(selected.value, []),
     );
     assert.match(skipped, /cliente escolhido não tem/);
+    const longName = 'Cooperativa de Transportes do Porto de Luanda';
+    const longRow = await screen({
+        customers: [{ ...debtors[0], name: longName }],
+    });
+    assert.match(
+        longRow,
+        /<a [^>]*wrap-anywhere[^>]*>Cooperativa de Transportes do Porto de Luanda<\/a>/,
+    );
     await screen({ preselectedSkipped: 0 }, ({ selected }) =>
         assert.deepEqual(selected.value, ['p0']),
     );
@@ -4815,6 +4827,225 @@ test('billing shows the assigned free period before checkout and respects manage
     );
 });
 
+test('billing separates trial, expired and active terms from prices for a new purchase', async () => {
+    const plan = {
+        public_id: 'basic-month',
+        name: 'Essencial',
+        interval: 'monthly',
+        interval_label: 'Mensal',
+        amount_minor: 450000,
+        monthly_document_limit: 100,
+        features: ['Facturação'],
+        currency_code: 'AOA',
+    };
+    const planYear = {
+        ...plan,
+        public_id: 'basic-year',
+        amount_minor: 4500000,
+        interval: 'annual',
+        interval_label: 'Anual',
+    };
+    const subscription = {
+        status: 'active',
+        status_label: 'Activa',
+        plan: { ...planYear, amount_minor: 8765400 },
+        period_started_at: '2026-01-03T00:00:00+01:00',
+        period_ends_at: '2027-01-03T00:00:00+01:00',
+    };
+    const props = {
+        canManage: true,
+        auth: {
+            ...shared.auth,
+            user: { ...shared.auth.user, two_factor_enabled: true },
+        },
+        gateway: { available: false },
+        plans: [plan, planYear],
+        packages: [],
+        activePayment: null,
+        subscription,
+        documentPacks: [],
+        assignedCoupons: [],
+        charges: [
+            {
+                public_id: 'zero-charge',
+                plan_name: plan.name,
+                status: 'paid',
+                status_label: 'Paga',
+                amount_minor: 0,
+                currency_code: 'AOA',
+                extra_documents: null,
+                created_at: '2026-01-02T23:15:00Z',
+                paid_at: '2026-01-02T23:15:00Z',
+                coupon: {
+                    code: 'CORTESIA',
+                    list_amount_minor: 450000,
+                    discount_minor: 450000,
+                },
+                reference: null,
+                payment: null,
+            },
+        ],
+    };
+    let active;
+    const show = async (data, inspect) =>
+        (
+            await render(
+                'pages/Billing/Show',
+                { ...props, ...data },
+                '/settings/billing',
+                390,
+                inspect,
+            )
+        ).replace(/\s+/g, ' ');
+    const current = await show(
+        { subscriptionAccess: { status: 'active', features: {} } },
+        (state) => {
+            active = state;
+        },
+    );
+    assert.match(current, /Plano actual/);
+    assert.doesNotMatch(current, /87 654/);
+    assert.match(current, /Grátis com código/);
+    assert.match(current, /title="Grátis"/);
+    assert.match(current, /CORTESIA/);
+    assert.match(current, /0 Kz/);
+    assert.match(current, /zero-charge/);
+    assert.match(current, /Usar código/);
+    assert.equal(active.canChoose(planYear), true);
+    assert.equal(active.canChoose(plan), false);
+    assert.equal(active.currentOffer.value.plan.public_id, 'basic-year');
+    const trial = await show({
+        subscription: null,
+        subscriptionAccess: {
+            status: 'trial',
+            trial_ends_at: '2027-01-03T00:00:00+01:00',
+            features: {},
+        },
+    });
+    assert.match(trial, /Período de experiência/);
+    assert.doesNotMatch(trial, /Plano actual|Última assinatura|Ver planos/);
+    const expired = await show({
+        subscription: {
+            ...subscription,
+            status: 'expired',
+            status_label: 'Período expirado',
+        },
+        subscriptionAccess: { status: 'expired', features: {} },
+    });
+    assert.match(expired, /Última assinatura/);
+    assert.match(expired, /Período expirado/);
+    assert.doesNotMatch(
+        expired,
+        /Plano actual|Renovar este plano|Pagamento indisponível/,
+    );
+    const protectedScreen = await show({ auth: shared.auth });
+    assert.match(protectedScreen, /Configurar segurança/);
+    assert.doesNotMatch(protectedScreen, /class="quick-renew/);
+});
+
+test('plan confirmation never pays on an unchecked code, invalid phone or a free period', async () => {
+    const plan = {
+        name: 'Negócio',
+        public_id: 'negocio',
+        interval_label: 'Mensal',
+        amount_minor: 950000,
+        currency_code: 'AOA',
+        monthly_document_limit: 500,
+    };
+    const checkout = async (available, activePlan = null) => {
+        let state;
+        await render(
+            'components/billing/PlanCheckout',
+            {
+                plan,
+                level: 1,
+                assignedCoupons: [],
+                activePlan,
+                gateway: { available, maximum_amount_minor: 10000000 },
+            },
+            '/settings/billing',
+            390,
+            (controls) => {
+                state = controls;
+            },
+        );
+        const submissions = [];
+        state.checkoutForm.post = (url) =>
+            submissions.push({
+                url,
+                phone: state.checkoutForm.customer_phone,
+                code: state.checkoutForm.coupon_code,
+            });
+
+        return { state, submissions };
+    };
+    const freeQuote = {
+        code: 'ACESSO',
+        amount_minor: 0,
+        free_days: 90,
+        list_amount_minor: 950000,
+        discount_minor: 950000,
+    };
+    const { state, submissions } = await checkout(true);
+    state.submit();
+    assert.match(state.checkoutForm.errors.customer_phone, /9 algarismos/);
+    state.checkoutForm.customer_phone = '+244 900 000 000';
+    state.couponRequest.coupon_code = 'ACESSO';
+    state.couponRequest.submit = async () => freeQuote;
+    state.submit();
+    await Promise.resolve();
+    assert.equal(submissions.length, 0);
+    assert.equal(state.amount.value, 0);
+    assert.equal(state.checkoutForm.customer_phone, '');
+    state.submit();
+    assert.deepEqual(submissions, [
+        { url: '/settings/billing/coupon/redeem', phone: '', code: 'ACESSO' },
+    ]);
+    const paid = await checkout(true);
+    assert.match(paid.state.timing.value, /quando a WiPay confirmar/);
+    paid.state.checkoutForm.customer_phone = '+244 900 000 000';
+    paid.state.couponRequest.submit = async () => ({
+        ...freeQuote,
+        code: 'OFERTA',
+        free_days: 0,
+        amount_minor: 760000,
+        discount_minor: 190000,
+    });
+    await paid.state.applyCode('OFERTA');
+    assert.equal(paid.state.amount.value, 760000);
+    assert.equal(paid.submissions.length, 0);
+    paid.state.submit();
+    assert.deepEqual(paid.submissions, [
+        {
+            url: '/settings/billing/checkout',
+            phone: '900000000',
+            code: 'OFERTA',
+        },
+    ]);
+    const blocked = await checkout(false);
+    blocked.state.applied.value = {
+        ...freeQuote,
+        free_days: 0,
+        amount_minor: 760000,
+        discount_minor: 190000,
+    };
+    blocked.state.submit();
+    assert.equal(blocked.submissions.length, 0);
+    assert.match(blocked.state.blocked.value, /requer um pagamento/);
+    const other = await checkout(true, {
+        ...plan,
+        public_id: 'negocio-annual',
+        interval_label: 'Anual',
+    });
+    const renewal = await checkout(true, plan);
+    assert.match(renewal.state.timing.value, /prolonga o período actual/);
+    assert.match(other.state.timing.value, /Os dias restantes não passam/);
+    other.state.applied.value = freeQuote;
+    other.state.submit();
+    assert.equal(other.submissions.length, 0);
+    assert.match(other.state.blocked.value, /plano actual/);
+});
+
 test('decimal inputs show local prices and preserve exact typed values for validation', async () => {
     const { canonicalDecimal, parseScaled, displayDecimal } =
         await server.ssrLoadModule('/resources/js/lib/decimal.ts');
@@ -5171,6 +5402,8 @@ test('theme previews keep their accessible names and light is selected by defaul
     const html = await render('components/AppearancePicker');
     assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 1);
     assert.match(html, /aria-pressed="true"[^]*?Claro/);
+    assert.doesNotMatch(html, /stroke-dasharray=/);
+    assert.match(html, /<rect x="160" y="62" width="17"/);
     assert.match(html, /Escuro/);
     assert.match(html, /Sistema/);
 });

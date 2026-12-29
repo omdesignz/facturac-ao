@@ -12,6 +12,7 @@ import {
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
+import { paymentPhone } from '@/lib/billing';
 import { formatMinor, packUnitPrice } from '@/lib/packages';
 import type { DocumentPack } from '@/lib/packages';
 import { plural } from '@/lib/plural';
@@ -71,12 +72,9 @@ function checkout(): void {
         return;
     }
 
-    const number = form.customer_phone
-        .trim()
-        .replace(/\s/g, '')
-        .replace(/^\+244/, '');
+    const number = paymentPhone(form.customer_phone);
 
-    if (!/^9\d{8}$/.test(number)) {
+    if (!number) {
         form.setError(
             'customer_phone',
             'Indique os 9 algarismos do telemóvel, a começar por 9.',
@@ -95,7 +93,7 @@ function checkout(): void {
     <section
         id="documentos-extra"
         aria-labelledby="document-pack-heading"
-        class="@container/offer col-span-full scroll-mt-6 rounded-2xl surface p-5 sm:p-6"
+        class="@container/offer col-span-full mt-5 scroll-mt-6 rounded-2xl border border-[var(--ui-line-strong)] p-5 sm:p-6"
     >
         <header class="flex items-start gap-3">
             <span
@@ -247,9 +245,9 @@ function checkout(): void {
                     :error="phoneError"
                     error-id="pack-phone-error"
                 >
-                    <div class="relative">
+                    <div class="field-adorned">
                         <Phone
-                            class="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-[var(--ui-ink-3)]"
+                            class="field-adornment-start size-4"
                             aria-hidden="true"
                         />
                         <input
@@ -261,7 +259,7 @@ function checkout(): void {
                             autocomplete="tel-national"
                             maxlength="18"
                             required
-                            class="form-input ps-10! numeric"
+                            class="form-input numeric"
                             placeholder="9xx xxx xxx"
                             :disabled="form.processing"
                             :aria-invalid="!!phoneError"

@@ -849,7 +849,7 @@ function whatsAppLink(entry: {
                                     :key="row.customer_public_id ?? row.name"
                                     :class="[
                                         gridColumns,
-                                        'flex items-center border-b border-[var(--ui-line)] pe-4 text-[0.8125rem] sm:pe-6 md:grid md:h-[3.875rem]',
+                                        'flex items-center border-b border-[var(--ui-line)] pe-4 text-[0.8125rem] sm:pe-6 md:grid md:min-h-[3.875rem]',
                                         row.customer_public_id &&
                                         marked.has(row.customer_public_id)
                                             ? 'bg-[var(--ui-select)]'
@@ -891,7 +891,7 @@ function whatsAppLink(entry: {
                                     />
 
                                     <span
-                                        class="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2.5 md:py-0"
+                                        class="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2.5 md:py-1"
                                     >
                                         <EntityAvatar
                                             :name="row.name"
@@ -914,7 +914,7 @@ function whatsAppLink(entry: {
                                                           )
                                                         : undefined
                                                 "
-                                                class="w-fit max-w-full truncate rounded font-semibold text-[var(--ui-ink)]"
+                                                class="w-fit max-w-full rounded font-semibold wrap-anywhere text-[var(--ui-ink)]"
                                                 :class="
                                                     row.customer_public_id
                                                         ? 'focus-ring hover:underline hover:decoration-[var(--ui-line-strong)] hover:underline-offset-2'

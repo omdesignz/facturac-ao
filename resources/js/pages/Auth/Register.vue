@@ -47,14 +47,14 @@ function checkConfirmation(report = false): void {
 <template>
     <AuthLayout
         title="Crie a sua conta"
-        description="Indique os seus dados e o nome do negócio. O NIF e a morada ficam para depois."
+        description="O NIF e a morada podem ser preenchidos depois."
     >
         <Head title="Criar conta" />
 
         <Form
             v-bind="registerStore.form()"
             :reset-on-success="['password', 'password_confirmation']"
-            class="flex flex-col gap-4 sm:gap-5"
+            class="flex flex-col gap-4"
             @error="focusFirstInvalid()"
             #default="{ errors, processing }"
         >
@@ -91,7 +91,7 @@ function checkConfirmation(report = false): void {
                     enterkeyhint="next"
                     required
                     class="block form-input"
-                    placeholder="Ex.: Kwanza Mercantil"
+                    placeholder="Kwanza Mercantil"
             /></FormField>
 
             <FormField
@@ -143,7 +143,7 @@ function checkConfirmation(report = false): void {
                 /></FormField>
 
                 <div
-                    class="flex items-start justify-between gap-3 text-xs/5 text-[var(--ui-ink-3)] sm:col-span-full sm:row-start-2"
+                    class="flex items-start justify-between gap-3 text-[0.8125rem]/5 text-[var(--ui-ink-3)] sm:col-span-full sm:row-start-2"
                 >
                     <p id="password-hint">
                         Pelo menos 12 caracteres, com maiúsculas, minúsculas,
@@ -177,8 +177,8 @@ function checkConfirmation(report = false): void {
 
                 <FormField
                     for="password-confirmation"
-                    label="Confirmar"
-                    :error="confirmationError"
+                    label="Confirmar palavra-passe"
+                    :error="confirmationError ?? errors.password_confirmation"
                     error-id="password-confirmation-error"
                     #default="{ validation }"
                     ><input
@@ -216,26 +216,23 @@ function checkConfirmation(report = false): void {
                     />
                     {{ processing ? 'A criar…' : 'Criar conta' }}
                 </AppButton>
-
-                <p class="mt-3 text-center text-xs text-[var(--ui-ink-3)]">
-                    Sem cartão para começar.
-                </p>
             </div>
         </Form>
 
         <template v-if="googleEnabled">
             <div
-                class="my-6 flex items-center gap-3 text-xs text-[var(--ui-ink-3)]"
+                class="my-5 flex items-center gap-4 text-[0.8125rem] text-[var(--ui-ink-3)]"
             >
-                <span class="h-px flex-1 bg-[var(--ui-line)]" />ou use uma conta
-                existente<span class="h-px flex-1 bg-[var(--ui-line)]" />
+                <span class="h-px flex-1 bg-[var(--ui-line)]" />ou<span
+                    class="h-px flex-1 bg-[var(--ui-line)]"
+                />
             </div>
             <AppButton
                 variant="outline"
                 size="lg"
                 external
                 :href="googleRedirect.url()"
-                class="w-full"
+                class="access-provider w-full"
             >
                 <GoogleMark />
                 Continuar com Google

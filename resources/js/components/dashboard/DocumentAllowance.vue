@@ -70,21 +70,32 @@ const expanded = ref(false);
             :class="[
                 summaryOnly
                     ? 'flex flex-col items-start gap-2 pt-1.5'
-                    : 'flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg px-4 py-3 sm:px-5',
-                reached
-                    ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
-                    : usage.near_limit
-                      ? 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
-                      : summaryOnly
-                        ? 'text-[var(--ui-ink)]'
-                        : 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]',
+                    : billing
+                      ? 'flex flex-col items-start gap-2'
+                      : 'flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg px-4 py-3 sm:px-5',
+                billing
+                    ? reached
+                        ? 'text-[var(--ui-critical)]'
+                        : usage.near_limit
+                          ? 'text-[var(--ui-gold-ink)]'
+                          : 'text-[var(--ui-ink)]'
+                    : reached
+                      ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
+                      : usage.near_limit
+                        ? 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
+                        : summaryOnly
+                          ? 'text-[var(--ui-ink)]'
+                          : 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]',
             ]"
         >
             <div
                 class="flex min-w-0 flex-1 items-start gap-3 max-sm:basis-full"
             >
                 <component
-                    v-if="!summaryOnly"
+                    v-if="
+                        !summaryOnly &&
+                        (!billing || reached || usage.near_limit)
+                    "
                     :is="
                         reached
                             ? CircleAlert
@@ -97,8 +108,18 @@ const expanded = ref(false);
                 />
                 <div class="min-w-0" role="status">
                     <p
+                        v-if="billing"
+                        class="mb-1.5 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                    >
+                        Documentos fiscais
+                    </p>
+                    <p
                         v-if="!summaryOnly"
-                        class="numeric text-sm font-semibold"
+                        :class="
+                            billing
+                                ? 'numeric text-[.9375rem]/6 font-[550]'
+                                : 'numeric text-sm font-semibold'
+                        "
                     >
                         <template v-if="usage.remaining === null"
                             >Emissão ilimitada</template
@@ -131,7 +152,12 @@ const expanded = ref(false);
                             </span>
                         </template>
                     </p>
-                    <p class="mt-0.5 numeric text-xs/5 text-[var(--ui-ink-2)]">
+                    <p
+                        :class="[
+                            'mt-0.5 numeric text-[var(--ui-ink-2)]',
+                            billing ? 'text-[.8125rem]/5' : 'text-xs/5',
+                        ]"
+                    >
                         <template v-if="usage.limit === null">
                             {{
                                 plural(
@@ -180,9 +206,11 @@ const expanded = ref(false);
                 :aria-valuetext="`${usage.used} de ${usage.limit}`"
                 class="h-1.5 overflow-clip rounded-full bg-black/10 dark:bg-white/15"
                 :class="
-                    summaryOnly
-                        ? 'w-full max-w-48'
-                        : 'max-sm:ms-[1.875rem] max-sm:flex-1 sm:w-32 xl:w-44'
+                    billing
+                        ? 'w-full max-w-64'
+                        : summaryOnly
+                          ? 'w-full max-w-48'
+                          : 'max-sm:ms-[1.875rem] max-sm:flex-1 sm:w-32 xl:w-44'
                 "
             >
                 <div

@@ -4247,7 +4247,7 @@ function confirmIssue(): void {
                                 class="border-t border-[var(--ui-line)] px-4 py-4 sm:px-5"
                             >
                                 <summary
-                                    class="cursor-pointer text-sm font-semibold"
+                                    class="-my-1 flex min-h-7 cursor-pointer items-center gap-2 text-sm font-semibold pointer-coarse:min-h-11"
                                 >
                                     <ChevronDown
                                         class="size-4 shrink-0 text-[var(--ui-ink-3)]"
@@ -4755,7 +4755,7 @@ function confirmIssue(): void {
                             <Link
                                 v-else-if="compatibleSeries.length === 0"
                                 :href="agtConnection.url()"
-                                class="inline-flex w-fit items-center gap-1.5 rounded text-xs font-semibold text-[var(--ui-gold-ink)] focus-ring hover:underline"
+                                class="inline-flex min-h-7 w-fit items-center gap-1.5 rounded text-xs font-semibold text-[var(--ui-gold-ink)] focus-ring hover:underline pointer-coarse:min-h-11"
                             >
                                 <ShieldCheck
                                     class="size-3.5"

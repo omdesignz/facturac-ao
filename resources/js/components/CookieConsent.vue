@@ -5,6 +5,8 @@ import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import { store as storeConsent } from '@/routes/cookie-consent';
 
+defineProps<{ inline?: boolean }>();
+
 const page = usePage();
 
 const visible = computed(() => page.props.legal.cookie_consent_required);
@@ -52,150 +54,205 @@ function saveSelection(): void {
 
 <template>
     <Transition
-        leave-active-class="transition ease-out duration-150"
+        leave-active-class="motion-safe:transition-opacity motion-safe:duration-150"
         leave-from-class="opacity-100"
         leave-to-class="opacity-0"
     >
         <div
             v-if="visible"
-            class="fixed inset-x-0 bottom-0 z-[45] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
             role="region"
             aria-label="Consentimento de cookies"
+            :class="
+                inline
+                    ? 'consent-bar'
+                    : 'fixed inset-x-0 bottom-0 z-[45] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-6'
+            "
         >
             <div
-                class="mx-auto max-h-[calc(100dvh-1rem-max(1rem,env(safe-area-inset-bottom)))] max-w-3xl overflow-y-auto overscroll-contain rounded-2xl bg-white p-3.5 shadow-2xl ring-1 ring-zinc-900/10 sm:max-h-[calc(100dvh-1.5rem-max(1.5rem,env(safe-area-inset-bottom)))] sm:p-5 dark:bg-zinc-900 dark:ring-white/10"
+                class="consent-panel p-3.5"
+                :class="{ 'consent-float overflow-y-auto': !inline }"
             >
-                <div class="flex items-start gap-3">
-                    <span
-                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 max-sm:hidden dark:bg-accent-400/10 dark:text-accent-300"
+                <div class="consent-copy">
+                    <Cookie
+                        class="size-[1.125rem] shrink-0 max-sm:hidden"
+                        aria-hidden="true"
+                    />
+                    <p>
+                        Usamos cookies essenciais para manter a sua sessão. Os
+                        restantes só com a sua autorização. Não usamos cookies
+                        de publicidade.
+                        <Link
+                            href="/cookies"
+                            class="rounded-sm whitespace-nowrap underline underline-offset-2 focus-ring"
+                            >Ler a política</Link
+                        >
+                    </p>
+                </div>
+                <div v-if="showChoices" class="consent-choices">
+                    <label
+                        class="flex items-start gap-3 rounded-lg bg-[var(--ui-wash)] p-3"
                     >
-                        <Cookie class="size-5" aria-hidden="true" />
-                    </span>
+                        <input
+                            type="checkbox"
+                            checked
+                            disabled
+                            class="form-checkbox mt-0.5"
+                        />
+                        <span class="text-sm">
+                            <span
+                                class="font-medium text-zinc-950 dark:text-white"
+                                >Essenciais</span
+                            >
+                            <span class="block text-[var(--ui-ink-2)]"
+                                >Sessão e segurança. Sempre activos.</span
+                            >
+                        </span>
+                    </label>
 
-                    <div class="min-w-0 flex-1">
-                        <p
-                            class="text-sm font-semibold text-zinc-950 max-sm:hidden dark:text-white"
-                        >
-                            Cookies
-                        </p>
-                        <p
-                            class="text-[0.8125rem]/5 text-zinc-600 sm:mt-1 sm:text-sm/6 dark:text-zinc-400"
-                        >
-                            Usamos cookies essenciais para manter a sua sessão
-                            iniciada. Os restantes só com a sua autorização, e
-                            nenhum é de publicidade.
-                            <Link
-                                href="/cookies"
-                                class="font-medium text-brand-700 underline underline-offset-4 dark:text-accent-300"
+                    <label
+                        class="flex items-start gap-3 rounded-lg bg-[var(--ui-wash)] p-3"
+                    >
+                        <input
+                            v-model="preferences"
+                            type="checkbox"
+                            class="form-checkbox mt-0.5"
+                        />
+                        <span class="text-sm">
+                            <span
+                                class="font-medium text-zinc-950 dark:text-white"
+                                >Preferências</span
                             >
-                                Ler a política
-                            </Link>
-                        </p>
+                            <span class="block text-[var(--ui-ink-2)]"
+                                >Tema e barra lateral como os deixou.</span
+                            >
+                        </span>
+                    </label>
 
-                        <div v-if="showChoices" class="mt-4 space-y-3">
-                            <label
-                                class="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"
+                    <label
+                        class="flex items-start gap-3 rounded-lg bg-[var(--ui-wash)] p-3"
+                    >
+                        <input
+                            v-model="analytics"
+                            type="checkbox"
+                            class="form-checkbox mt-0.5"
+                        />
+                        <span class="text-sm">
+                            <span
+                                class="font-medium text-zinc-950 dark:text-white"
+                                >Análise de utilização</span
                             >
-                                <input
-                                    type="checkbox"
-                                    checked
-                                    disabled
-                                    class="form-checkbox mt-0.5"
-                                />
-                                <span class="text-sm">
-                                    <span
-                                        class="font-medium text-zinc-950 dark:text-white"
-                                        >Essenciais</span
-                                    >
-                                    <span
-                                        class="block text-zinc-500 dark:text-zinc-400"
-                                        >Sessão e segurança. Sempre
-                                        activos.</span
-                                    >
-                                </span>
-                            </label>
-
-                            <label
-                                class="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"
+                            <span class="block text-[var(--ui-ink-2)]"
+                                >Ajuda-nos a perceber o que melhorar.</span
                             >
-                                <input
-                                    v-model="preferences"
-                                    type="checkbox"
-                                    class="form-checkbox mt-0.5"
-                                />
-                                <span class="text-sm">
-                                    <span
-                                        class="font-medium text-zinc-950 dark:text-white"
-                                        >Preferências</span
-                                    >
-                                    <span
-                                        class="block text-zinc-500 dark:text-zinc-400"
-                                        >Tema e barra lateral como os
-                                        deixou.</span
-                                    >
-                                </span>
-                            </label>
-
-                            <label
-                                class="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"
-                            >
-                                <input
-                                    v-model="analytics"
-                                    type="checkbox"
-                                    class="form-checkbox mt-0.5"
-                                />
-                                <span class="text-sm">
-                                    <span
-                                        class="font-medium text-zinc-950 dark:text-white"
-                                        >Análise de utilização</span
-                                    >
-                                    <span
-                                        class="block text-zinc-500 dark:text-zinc-400"
-                                        >Ajuda-nos a perceber o que
-                                        melhorar.</span
-                                    >
-                                </span>
-                            </label>
-                        </div>
-
-                        <div
-                            class="mt-3 flex flex-wrap gap-2 sm:mt-4 max-sm:[&>*]:flex-1"
-                        >
-                            <AppButton
-                                variant="ink"
-                                :disabled="saving"
-                                @click="acceptAll"
-                            >
-                                Aceitar todos
-                            </AppButton>
-                            <AppButton
-                                variant="outline"
-                                :disabled="saving"
-                                @click="rejectAll"
-                            >
-                                Apenas essenciais
-                            </AppButton>
-                            <button
-                                v-if="!showChoices"
-                                type="button"
-                                class="tap-target rounded-xl px-4 py-2 text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
-                                @click="showChoices = true"
-                            >
-                                Escolher
-                            </button>
-                            <button
-                                v-else
-                                type="button"
-                                :disabled="saving"
-                                class="tap-target rounded-xl px-4 py-2 text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 disabled:opacity-60 dark:text-zinc-400 dark:hover:text-white"
-                                @click="saveSelection"
-                            >
-                                Guardar escolha
-                            </button>
-                        </div>
-                    </div>
+                        </span>
+                    </label>
+                </div>
+                <div
+                    class="consent-actions flex flex-wrap gap-2 max-sm:[&>*]:flex-1"
+                >
+                    <AppButton
+                        variant="outline"
+                        :disabled="saving"
+                        @click="rejectAll"
+                        >Apenas essenciais</AppButton
+                    >
+                    <AppButton
+                        variant="outline"
+                        :disabled="saving"
+                        @click="acceptAll"
+                        >Aceitar todos</AppButton
+                    >
+                    <AppButton
+                        v-if="!showChoices"
+                        variant="quiet"
+                        :disabled="saving"
+                        @click="showChoices = true"
+                        >Escolher</AppButton
+                    >
+                    <AppButton
+                        v-else
+                        variant="ink"
+                        :disabled="saving"
+                        @click="saveSelection"
+                        >Guardar escolha</AppButton
+                    >
                 </div>
             </div>
         </div>
     </Transition>
 </template>
+<style scoped>
+.consent-bar {
+    border-block-start: 1px solid var(--ui-line);
+    background-color: var(--surface-side);
+    color: var(--ui-ink);
+}
+.consent-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-inline: auto;
+    max-inline-size: 80rem;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+}
+.consent-bar .consent-panel {
+    padding: 1rem clamp(1.25rem, 5vw, 4rem)
+        max(1rem, env(safe-area-inset-bottom));
+}
+.consent-float {
+    max-inline-size: 45rem;
+    max-block-size: calc(100dvh - 2rem - env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+    background-color: var(--surface-raised);
+    border-radius: 0.875rem;
+    box-shadow: var(
+        --ui-floating-shadow,
+        0 0 0 1px var(--ui-line-strong),
+        0 8px 32px rgb(23 34 56/0.12)
+    );
+}
+.consent-copy {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    flex: 1 1 26rem;
+    color: var(--ui-ink-2);
+}
+.consent-choices {
+    display: grid;
+    gap: 0.5rem;
+    flex-basis: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.consent-actions {
+    align-items: center;
+}
+.consent-actions :deep(button) {
+    min-block-size: 2.5rem;
+    height: auto;
+    padding: 0.5rem 0.75rem;
+    white-space: normal;
+    line-height: 1.35;
+    font-size: 0.8125rem;
+}
+@media (min-width: 40rem) {
+    .consent-float {
+        padding: 1.25rem;
+    }
+}
+@media (max-width: 39.999rem) {
+    .consent-actions {
+        inline-size: 100%;
+    }
+    .consent-actions :deep(button) {
+        min-block-size: 2.75rem;
+        padding-inline: 0.375rem;
+    }
+    .consent-actions :deep(button:last-child) {
+        flex-basis: 100%;
+    }
+}
+</style>

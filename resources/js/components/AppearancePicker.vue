@@ -46,10 +46,10 @@ const options = [
                         )
                     "
                     :style="{
-                        '--paper': dark ? '#1e2534' : '#fff',
-                        '--line': dark ? '#374154' : '#e6eaf2',
-                        '--text': dark ? '#dce4f7' : '#4a546a',
-                        '--rail': dark ? '#171c27' : '#f6f7fb',
+                        '--paper': dark ? '#16171a' : '#fff',
+                        '--line': dark ? '#303136' : '#e7e8eb',
+                        '--text': dark ? '#ededef' : '#2c2e34',
+                        '--rail': dark ? '#111113' : '#f8f8f9',
                     }"
                 >
                     <path d="M0 0H208V90H0Z" fill="var(--paper)" />
@@ -112,31 +112,49 @@ const options = [
                     <path
                         d="M59 82q9-15 17-11t16 5 15-9 12 3 21-8"
                         fill="none"
-                        stroke="#f4a311"
+                        stroke="var(--text)"
                         stroke-linecap="round"
                         stroke-width="2.2"
                     />
-                    <g fill="none" stroke-width="5">
-                        <circle
-                            cx="177"
-                            cy="76"
-                            r="11.5"
-                            stroke="var(--line)"
+                    <g aria-hidden="true">
+                        <rect
+                            x="160"
+                            y="62"
+                            width="17"
+                            height="3.5"
+                            rx=".8"
+                            fill="var(--text)"
                         />
-                        <circle
-                            cx="177"
-                            cy="76"
-                            r="11.5"
-                            stroke="#21ab90"
-                            stroke-dasharray="27 48"
+                        <rect
+                            x="178"
+                            y="62"
+                            width="8"
+                            height="3.5"
+                            rx=".5"
+                            fill="#ffb222"
                         />
-                        <circle
-                            cx="177"
-                            cy="76"
-                            r="11.5"
-                            stroke="#ffb32a"
-                            stroke-dasharray="35 48"
-                            stroke-dashoffset="-29"
+                        <rect
+                            x="187"
+                            y="62"
+                            width="3.5"
+                            height="3.5"
+                            rx=".5"
+                            fill="#ed6453"
+                        />
+                        <rect
+                            x="191.5"
+                            y="62"
+                            width="3"
+                            height="3.5"
+                            rx=".5"
+                            fill="var(--line)"
+                        />
+                        <path
+                            d="M161 72h15m14 0h3m-32 6h12m17 0h3m-32 6h17m12 0h3"
+                            stroke="var(--text)"
+                            stroke-width="2.25"
+                            opacity=".58"
+                            stroke-linecap="round"
                         />
                     </g>
                 </svg>

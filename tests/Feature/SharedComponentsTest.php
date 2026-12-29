@@ -138,7 +138,12 @@ test('the cookie banner scrolls inside itself on a short screen', function () {
 });
 
 test('on a phone the cookie banner leaves the form beneath it in reach', function () {
+    foreach (['AuthLayout', 'AppLayout'] as $layout) {
+        expect(component("layouts/{$layout}.vue"))->toContain('<CookieConsent inline />');
+    }
+
     expect(component('components/CookieConsent.vue'))
+        ->toContain('consent-bar')
         ->toContain('p-3.5')
         ->toContain('max-sm:hidden')
         ->toContain('max-sm:[&>*]:flex-1')
@@ -153,7 +158,7 @@ test('creating an account says what the password needs and lets it be read back'
         ->toContain('Pelo menos 12 caracteres')
         ->toContain(':aria-pressed="passwordsShown"')
         ->toContain("'Criar conta'")
-        ->toContain('Sem cartão para começar.')
+        ->not->toContain('Sem cartão')
         ->not->toContain('Criar conta segura')
         ->not->toContain('bg-white')
         ->not->toContain('text-brand-700');

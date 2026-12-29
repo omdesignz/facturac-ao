@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft, LoaderCircle, ShieldAlert } from '@lucide/vue';
+import { ArrowLeft, LoaderCircle } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { dashboard } from '@/routes';
@@ -12,18 +13,9 @@ import { store as passwordConfirmStore } from '@/routes/password/confirm';
 <template>
     <AuthLayout
         title="Confirme a palavra-passe"
-        description="Esta área altera a segurança da conta. Indique a palavra-passe para continuar."
+        description="Por segurança, confirme a sua identidade antes de continuar."
     >
         <Head title="Confirmar palavra-passe" />
-
-        <div
-            class="mb-6 flex gap-3 rounded-xl bg-[var(--ui-gold-wash)] p-4 text-sm/6 text-[var(--ui-gold-ink)]"
-        >
-            <ShieldAlert class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-            <span
-                >A confirmação expira automaticamente após alguns minutos.</span
-            >
-        </div>
 
         <Form
             v-bind="passwordConfirmStore.form()"
@@ -38,15 +30,14 @@ import { store as passwordConfirmStore } from '@/routes/password/confirm';
                 :error="errors.password"
                 error-id="password-error"
                 #default="{ validation }"
-                ><input
+                ><PasswordInput
                     v-bind="validation"
                     id="password"
                     name="password"
-                    type="password"
+                    label="a palavra-passe"
                     autocomplete="current-password"
                     required
                     data-auth-autofocus
-                    class="block form-input"
             /></FormField>
 
             <AppButton

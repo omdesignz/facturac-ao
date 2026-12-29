@@ -126,6 +126,16 @@ for (const [name, fields] of screens) {
         assert.match(response.body, /href="\/termos"/);
         assert.match(response.body, /Saltar para o conteúdo/);
         assert.match(response.body, /Empresa de demonstração/);
+        assert.match(response.body, /baia-1440\.webp 1440w/);
+        assert.match(response.body, /baia-noite-1440\.webp 1440w/);
+        assert.match(
+            response.body,
+            /aria-controls="access-example" aria-expanded="false"/,
+        );
+        assert.doesNotMatch(
+            response.body,
+            /Sem cartão|Sessão protegida e auditável/,
+        );
 
         for (const field of fields) {
             assert.ok(
@@ -135,6 +145,27 @@ for (const [name, fields] of screens) {
         }
 
         assert.doesNotMatch(response.body, /Software certificado/);
+
+        if (['Login', 'ConfirmPassword', 'ResetPassword'].includes(name)) {
+            assert.match(response.body, /aria-controls="password"/);
+            assert.match(response.body, /type="password"/);
+            assert.match(
+                response.body,
+                /autocomplete="(?:current|new)-password"/,
+            );
+            assert.match(response.body, /data-auth-autofocus/);
+
+            if (name === 'ResetPassword') {
+                assert.match(
+                    response.body,
+                    /aria-controls="password-confirmation"/,
+                );
+                assert.equal(
+                    (response.body.match(/type="password"/g) ?? []).length,
+                    2,
+                );
+            }
+        }
 
         if (name === 'Register') {
             const form = response.body;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
-import { KeyRound, LoaderCircle, Smartphone } from '@lucide/vue';
+import { LoaderCircle } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
@@ -44,33 +44,18 @@ function onError(): void {
 
 <template>
     <AuthLayout
-        title="Autenticação de dois factores"
+        :title="
+            useRecoveryCode
+                ? 'Código de recuperação'
+                : 'Verificação em dois passos'
+        "
         :description="
             useRecoveryCode
-                ? 'Introduza um dos códigos de recuperação guardados quando activou os dois factores.'
-                : 'Abra a aplicação autenticadora e introduza os seis dígitos que mostra agora.'
+                ? 'Use um dos códigos que guardou ao activar a verificação em dois passos.'
+                : 'Introduza os seis dígitos da aplicação de autenticação.'
         "
     >
         <Head title="Autenticação de dois factores" />
-
-        <div
-            class="mb-6 flex gap-3 rounded-xl bg-[var(--ui-wash)] p-4 text-sm/6 text-[var(--ui-ink-2)]"
-        >
-            <KeyRound
-                v-if="useRecoveryCode"
-                class="mt-0.5 size-5 shrink-0"
-                aria-hidden="true"
-            />
-            <Smartphone
-                v-else
-                class="mt-0.5 size-5 shrink-0"
-                aria-hidden="true"
-            />
-            <span
-                >Este código nunca é partilhado com a AGT ou com outros
-                utilizadores.</span
-            >
-        </div>
 
         <Form
             v-bind="twoFactorLoginStore.form()"
