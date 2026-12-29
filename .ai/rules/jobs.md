@@ -2,6 +2,7 @@
 paths:
   - app/Jobs/GenerateTransactionExport.php
   - app/Jobs/SubmitAgtDocument.php
+  - app/Jobs/FulfillPayment.php
 ---
 
 # Jobs
@@ -14,3 +15,6 @@ The earlier local-storage requirement is superseded: uploads, logos, workspace a
 
 ## Duplicate registration IDs require bound status reconciliation
 AGT homologation can return HTTP 200 with E99 and the original requestID on byte-identical UUID replay after a lost acknowledgement. E99 is generic and is never proof of acceptance or validity. Preserve frozen bytes/UUID and raw error evidence, schedule a status query only for an unambiguous original ID, and require the bound document/NIF/schema/hash checks before granting validity. Missing IDs, mixed errors, conflicting evidence and mismatched documents fail closed.
+
+## Keep staging WiPay fulfilment on its own queue
+The Laravel Cloud staging app has separate database workers for agt and wipay-sandbox. Preserve the same wipay-sandbox queue for signed callbacks and payments:recover. A successful return and a paid Payment can still leave a charge pending if the worker is missing. Verify fulfilled_at and one subscription-activated or documents-credited event. Keep unrelated default jobs out of sandbox recovery.
