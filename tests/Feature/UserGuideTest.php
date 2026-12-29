@@ -10,7 +10,8 @@ test('the guide explains AGT lookup, missing data, status checks and client nami
     $chapters = collect(config('user-guide.chapters'))->keyBy('id');
     $content = $chapters->pluck('steps')->flatten(1)->pluck('body')->implode(' ');
     expect($content)->toContain('preenche o nome e o regime de IVA', 'Se a consulta falhar ou faltar o regime', 'Um NIF inactivo')
-        ->and($chapters['clientes']['steps'][0]['body'])->toContain('Novo cliente', 'Usar o nome da AGT', 'outros países');
+        ->and($chapters['clientes']['steps'][0]['body'])->toContain('Novo cliente', 'Usar o nome da AGT', 'outros países')
+        ->and($chapters['caixa-agt']['steps'][2]['body'])->toContain('nome do fornecedor na AGT pelo NIF', 'nome, NIF ou número');
 });
 
 test('the guide and PDF require an authenticated account', function () {

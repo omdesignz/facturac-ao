@@ -1044,3 +1044,135 @@ test('inbox interprets production status results, paged totals and partial recor
         $read()->assertJsonStructure(['inbox' => ['lists' => ['RECEBIDAS' => ['error']]]])->assertJsonMissingPath($key.'rows');
     }
 });
+
+/** @return array{documentEntryResult: array<string, string>} */
+function inboxProductionEntry(string $supplier, string $buyer, int $sequence = 1): array
+{
+    return ['documentEntryResult' => [
+        'documentNo' => 'FT DEMO/'.$sequence, 'documentType' => 'FT', 'documentStatus' => 'N',
+        'documentDate' => '2026-09-30', 'taxRegistrationNumber' => $supplier, 'customerTaxId' => $buyer,
+        'netTotal' => '100.00', 'taxPayable' => '14.00', 'grossTotal' => '114.00', 'emitterName' => 'unverified-name',
+    ]];
+}
+
+test('the inbox binds production buyers and suppliers and retrieves only distinct received supplier names after approval', function (): void {
+    config(['agt.nif_lookup_enabled' => true]);
+    Queue::fake();
+    $nif = '5000000001';
+    $bank = '5000000018';
+    $trader = '000000001LA123';
+    $directory = 'https://sifp.minfin.gov.ao/sigt/contribuinte/consultarNIF/v5/obter';
+    Http::fake([
+        $this->endpoint => Http::response($this->listing),
+        '*/listarFacturas' => function (Request $request) use ($nif, $bank, $trader) {
+            $entries = $request['tipoListagem'] === 'EMITIDAS'
+                ? [inboxProductionEntry($nif, '5000000088')]
+                : [inboxProductionEntry($bank, $nif), inboxProductionEntry($bank, $nif, 2), inboxProductionEntry($trader, $nif, 3)];
+            $count = count($entries);
+
+            return Http::response(['statusResult' => ['documentResultCount' => $count, 'requestErrorList' => [''], 'resultEntryList' => $entries],
+                'paginator' => ['totalElementos' => (string) $count]]);
+        },
+        $directory.'*' => function (Request $request) use ($bank, $trader, $directory) {
+            $supplier = $request['numeroDocumento'];
+            expect($supplier)->toBeIn([$bank, $trader])
+                ->and($request->method())->toBe('GET')
+                ->and($request->url())->toBe($directory.'?tipoDocumento=NIF&numeroDocumento='.$supplier)
+                ->and($request->body())->toBe('')
+                ->and($request->hasHeader('Authorization', 'Basic '.base64_encode('sample-producer:sample-password')))->toBeTrue();
+
+            return Http::response(['ObterContribuinte' => ['mensagem' => 'Consulta realizada com sucesso.', 'contribuinte' => [
+                'nome' => $supplier === $bank ? ' Banco de Exemplo ' : 'Oficina de teste',
+                'numeroNIF' => $supplier, 'regimeIva' => 'SIMP', 'estadoContribuinte' => 'A', 'private' => 'directory-private',
+            ]]]);
+        },
+    ]);
+    $series = enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'BOTH', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
+    $intent = deviceIntent('inbox', $context);
+    Http::assertSentCount(1);
+    $this->postJson(route('agt.device.approve', 'inbox'), $intent)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonPath('inbox.lists.EMITIDAS.rows.0.supplier', $nif)->assertJsonMissingPath('inbox.lists.EMITIDAS.rows.0.supplierName')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.supplier', $bank)->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.summary', false)
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.supplierName', 'Banco de Exemplo')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.1.supplierName', 'Banco de Exemplo')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.2.supplier', $trader)
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.2.supplierName', 'Oficina de teste')
+        ->assertDontSee('directory-private')->assertDontSee('SIMP')->assertDontSee('unverified-name')->assertDontSee('sample-password');
+    Http::assertSentCount(5);
+    expect($series->refresh()->next_number)->toBe(1)->and(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
+    $this->assertDatabaseCount('customers', 0);
+    Queue::assertNothingPushed();
+});
+
+test('the inbox rejects mismatched or conflicting identities before a supplier lookup', function (): void {
+    config(['agt.nif_lookup_enabled' => true]);
+    $valid = inboxProductionEntry('5000000018', '5000000001');
+    $invalid = inboxProductionEntry('5000000018', '5000000088');
+    $inputs = [
+        [$valid, $invalid],
+        [array_replace_recursive($valid, ['documentEntryResult' => ['customerTaxID' => '5000000021']])],
+        [array_replace_recursive($valid, ['documentEntryResult' => ['supplierTaxRegistrationNumber' => '5000000021']])],
+        [array_replace_recursive($valid, ['documentEntryResult' => ['issuerTaxRegistrationNumber' => '5000000021']])],
+    ];
+    $sequence = Http::sequence();
+    foreach ($inputs as $entries) {
+        $sequence->push(['statusResult' => ['documentResultCount' => count($entries), 'resultEntryList' => $entries]]);
+    }
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
+    foreach ($inputs as $entries) {
+        $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()
+            ->assertJsonMissingPath('inbox.lists.RECEBIDAS.rows')->assertJsonStructure(['inbox' => ['lists' => ['RECEBIDAS' => ['error']]]])
+            ->assertDontSee('5000000018')->assertDontSee('5000000088');
+    }
+    Http::assertSentCount(1 + count($inputs));
+});
+
+test('the inbox keeps receipts when names are unavailable and never looks up an unbound taxpayer', function (): void {
+    config(['agt.nif_lookup_enabled' => true]);
+    $buyer = '5000000001';
+    $entries = [];
+    foreach (['5000000021', '5000000022', '5000000023', '5000000024', '5000000025', '5000000026', '9999999999', 'FOREIGN', '5000000027'] as $index => $supplier) {
+        $entries[] = inboxProductionEntry($supplier, $buyer, $index + 1);
+    }
+    unset($entries[8]['documentEntryResult']['customerTaxId']);
+    $entries[] = inboxProductionEntry('', $buyer, 10);
+    $response = ['taxRegistrationNumber' => $buyer, 'statusResult' => ['documentResultCount' => 10, 'resultEntryList' => $entries]];
+    $lookedUp = [];
+    Http::fake([
+        $this->endpoint => Http::response($this->listing),
+        '*/listarFacturas' => Http::response($response),
+        '*/consultarNIF/v5/obter*' => function (Request $request) use (&$lookedUp) {
+            $supplier = $request['numeroDocumento'];
+            $lookedUp[] = $supplier;
+
+            return match ($supplier) {
+                '5000000021' => Http::failedConnection()($request),
+                '5000000022' => Http::response('not JSON'),
+                '5000000023' => Http::response('', 302, ['Location' => 'https://example.test/other']),
+                '5000000024' => Http::response('rate limited', 429),
+                '5000000025', '5000000026' => Http::response(['ObterContribuinte' => ['mensagem' => 'Consulta realizada com sucesso.', 'contribuinte' => [
+                    'nome' => $supplier === '5000000026' ? 'Nome confirmado' : 'mismatched-name',
+                    'numeroNIF' => '5000000026', 'estadoContribuinte' => 'A',
+                ]]]),
+            };
+        },
+    ]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
+    $response = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()
+        ->assertJsonCount(10, 'inbox.lists.RECEBIDAS.rows')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.5.supplierName', 'Nome confirmado')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.8.supplier', '')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.9.summary', true)
+        ->assertDontSee('mismatched-name')->assertDontSee('unverified-name')->assertDontSee('5000000027');
+    foreach ([0, 1, 2, 3, 4, 6, 7, 8, 9] as $index) {
+        $response->assertJsonMissingPath('inbox.lists.RECEBIDAS.rows.'.$index.'.supplierName');
+    }
+    config(['agt.nif_lookup_enabled' => false]);
+    $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.5.supplier', '5000000026')->assertDontSee('supplierName');
+    expect($lookedUp)->toEqualCanonicalizing(['5000000021', '5000000022', '5000000023', '5000000024', '5000000025', '5000000026']);
+});

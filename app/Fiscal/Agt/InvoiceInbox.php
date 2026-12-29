@@ -24,7 +24,7 @@ final readonly class InvoiceInbox
 {
     private const SIZE = 10;
 
-    public function __construct(private DeviceProducer $producer, private DeviceSignature $device, private OpenSslJwsSigner $signer, private CanonicalJson $json, private FiscalCalculator $calculator) {}
+    public function __construct(private DeviceProducer $producer, private DeviceSignature $device, private OpenSslJwsSigner $signer, private CanonicalJson $json, private FiscalCalculator $calculator, private TaxpayerLookup $lookup) {}
 
     public function connection(LegalEntity $company): AgtConnection
     {
@@ -75,6 +75,15 @@ final readonly class InvoiceInbox
                 $result['lists'][$direction] = ['error' => 'A AGT não respondeu a tempo. Volte a consultar.'];
             } catch (DomainException|HttpException|\InvalidArgumentException|\JsonException) {
                 $result['lists'][$direction] = ['error' => 'Resposta incompleta ou incompatível com a consulta. Não foi possível comparar.'];
+            }
+        }
+        if (isset($result['lists']['RECEBIDAS']['rows'])) {
+            $received = $result['lists']['RECEBIDAS']['rows'];
+            $names = $this->lookup->supplierNames(array_column($received, 'supplier'));
+            foreach ($received as $index => $row) {
+                if (isset($names[$row['supplier']])) {
+                    $result['lists']['RECEBIDAS']['rows'][$index]['supplierName'] = $names[$row['supplier']];
+                }
             }
         }
         if (isset($result['lists']['EMITIDAS']['rows'])) {
@@ -251,6 +260,7 @@ final readonly class InvoiceInbox
     private function row(array $review, array $entry, string $direction): array
     {
         $production = array_key_exists('documentEntryResult', $entry);
+        $document = $entry;
         if ($production) {
             $document = $entry['documentEntryResult'];
             if (is_array($document) && array_is_list($document) && count($document) === 1) {
@@ -261,11 +271,11 @@ final readonly class InvoiceInbox
             }
             $entry = $document + $entry;
         }
-        $info = $entry['documentInfo'] ?? $entry;
-        $supplier = $info['supplierTaxRegistrationNumber'] ?? $info['issuerTaxRegistrationNumber'] ?? null;
-        if ($production && $supplier === null && $direction === 'RECEBIDAS') {
-            $supplier = '';
+        $info = $document['documentInfo'] ?? $document;
+        if (! is_array($info)) {
+            throw new DomainException;
         }
+        $supplier = $this->supplier($document, $production, $direction, $review['nif']);
         $number = $info['documentNo'] ?? null;
         $date = $info['documentDate'] ?? null;
         $type = $info['documentType'] ?? null;
@@ -277,9 +287,7 @@ final readonly class InvoiceInbox
             $acceptance = null;
         }
         $summary = $production && ($supplier === '' || ! isset($totals['grossTotal'], $totals['netTotal'], $totals['taxPayable']) || ! in_array($status, ['N', 'C'], true));
-        if (! is_array($info) || ! is_string($supplier) || (! ($summary && $supplier === '') && ! preg_match('/^[A-Za-z0-9]{1,15}$/D', $supplier))
-            || ($direction === 'EMITIDAS' ? $supplier !== $review['nif'] : ($info['customerTaxID'] ?? $review['nif']) !== $review['nif'])
-            || ! is_string($type) || ! preg_match('/^[A-Z]{2}$/D', $type) || ! is_string($number) || (! str_starts_with($number, $type.' ') && ! ($production && preg_match('/^[A-Za-z0-9._-]+\/[0-9]+$/D', $number))) || mb_strlen($number) > 60
+        if (! is_string($type) || ! preg_match('/^[A-Z]{2}$/D', $type) || ! is_string($number) || (! str_starts_with($number, $type.' ') && ! ($production && preg_match('/^[A-Za-z0-9._-]+\/[0-9]+$/D', $number))) || mb_strlen($number) > 60
             || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)) || $date < $review['start'] || $date > $review['end']
             || ! is_array($totals) || ! is_string($currency) || ! preg_match('/^[A-Z]{3}$/D', $currency)
             || ! in_array($acceptance, [null, 'N', 'V', 'R'], true) || (! $summary && ! in_array($status, ['N', 'C'], true))) {
@@ -298,6 +306,51 @@ final readonly class InvoiceInbox
             'net' => isset($totals['netTotal']) ? $this->amount($totals['netTotal']) : null,
             'status' => in_array($status, ['N', 'C'], true) ? $status : null, 'acceptance' => $acceptance,
             'payments' => $this->links($entry['paymentList'] ?? []), 'references' => $this->links($entry['referenceList'] ?? [])];
+    }
+
+    /**
+     * Only the production document entry uses taxRegistrationNumber for the issuer.
+     * The same field on the search envelope identifies the querying company.
+     *
+     * @param  array<string,mixed>  $document
+     */
+    private function supplier(array $document, bool $production, string $direction, string $nif): string
+    {
+        $received = $direction === 'RECEBIDAS';
+        $sources = isset($document['documentInfo']) ? [$document, $document['documentInfo']] : [$document];
+        $buyer = false;
+        $candidates = [];
+        foreach ($sources as $source) {
+            foreach (['customerTaxId', 'customerTaxID'] as $field) {
+                if ($received && isset($source[$field])) {
+                    if ($source[$field] !== $nif) {
+                        throw new DomainException;
+                    }
+                    $buyer = true;
+                }
+            }
+            $candidates[] = $source['supplierTaxRegistrationNumber'] ?? '';
+            $candidates[] = $source['issuerTaxRegistrationNumber'] ?? '';
+        }
+        if ($production && (! $received || $buyer)) {
+            $candidates[] = $document['taxRegistrationNumber'] ?? '';
+        }
+
+        $supplier = '';
+        foreach ($candidates as $value) {
+            if ($value === '') {
+                continue;
+            }
+            if (! is_string($value) || ! preg_match('/^[A-Za-z0-9]{1,15}$/D', $value) || ($supplier !== '' && $supplier !== $value)) {
+                throw new DomainException;
+            }
+            $supplier = $value;
+        }
+        if ((! $received && $supplier !== $nif) || (! $production && $supplier === '')) {
+            throw new DomainException;
+        }
+
+        return $supplier;
     }
 
     private function amount(mixed $amount): int

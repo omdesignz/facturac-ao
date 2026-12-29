@@ -65,6 +65,13 @@ const matches = computed(() =>
 const matched = computed(
     () => matches.value.filter((match) => match.label === 'Confere').length,
 );
+function searchable(value: string) {
+    return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+const query = computed(() => searchable(search.value.trim()));
+const searchLabel = computed(() =>
+    issued.value ? 'Número ou NIF do emitente' : 'Fornecedor, NIF ou número',
+);
 const visible = computed(() =>
     matches.value.filter(
         ({ row, label }) =>
@@ -73,9 +80,10 @@ const visible = computed(() =>
                 filter.value === label ||
                 (filter.value === 'pending' && row.acceptance === 'N') ||
                 (filter.value === 'rejected' && row.acceptance === 'R')) &&
-            (row.number + ' ' + row.supplier)
-                .toLowerCase()
-                .includes(search.value.trim().toLowerCase()),
+            (!query.value ||
+                searchable(
+                    [row.number, row.supplier, row.supplierName].join(' '),
+                ).includes(query.value)),
     ),
 );
 const format = new Intl.NumberFormat('pt-AO', {
@@ -425,7 +433,8 @@ onBeforeUnmount(() => {
                     </div>
                     <div class="flex flex-wrap items-end gap-3">
                         <label class="relative min-w-0 grow text-sm"
-                            ><span class="sr-only">Pesquisar número ou NIF</span
+                            ><span class="sr-only"
+                                >Pesquisar por {{ searchLabel }}</span
                             ><Search
                                 class="absolute top-3 left-3 size-4"
                                 aria-hidden="true" /><input
@@ -433,7 +442,7 @@ onBeforeUnmount(() => {
                                 type="search"
                                 autocomplete="off"
                                 class="block form-input w-full pl-10"
-                                placeholder="Número ou NIF do emitente"
+                                :placeholder="searchLabel"
                         /></label>
                         <label
                             ><span class="sr-only">Filtrar resultados</span
@@ -492,8 +501,21 @@ onBeforeUnmount(() => {
                                     class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1.4fr_1fr_1fr_1fr_auto]"
                                 >
                                     <div class="min-w-0">
+                                        <p
+                                            v-if="
+                                                !issued && item.row.supplierName
+                                            "
+                                            class="font-semibold wrap-anywhere"
+                                        >
+                                            {{ item.row.supplierName }}
+                                        </p>
                                         <span
-                                            class="font-semibold break-words"
+                                            :class="
+                                                !issued && item.row.supplierName
+                                                    ? 'text-sm'
+                                                    : 'font-semibold'
+                                            "
+                                            class="wrap-anywhere"
                                             >{{ item.row.number }}</span
                                         >
                                         <p
@@ -572,6 +594,13 @@ onBeforeUnmount(() => {
                                         {{ money(row.tax, row.currency) }}
                                         · </template
                                     >Total {{ money(row.gross, row.currency) }}
+                                </p>
+                                <p v-if="!issued && item.agt?.supplier">
+                                    {{
+                                        item.agt.supplierName
+                                            ? 'Nome do fornecedor consultado no cadastro da AGT.'
+                                            : 'Nome indisponível no cadastro da AGT. Confira o NIF do fornecedor.'
+                                    }}
                                 </p>
                                 <p v-if="item.candidate">
                                     O número, o tipo, a data, o total e a moeda

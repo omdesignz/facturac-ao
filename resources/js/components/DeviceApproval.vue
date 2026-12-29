@@ -550,6 +550,14 @@ defineExpose({ start });
                                 rejeita nem altera documentos. Os resultados
                                 ficam nesta página.
                             </p>
+                            <p
+                                v-if="review.direction !== 'EMITIDAS'"
+                                class="mt-2"
+                            >
+                                Nas recebidas, a Facturac consulta os NIF dos
+                                fornecedores na AGT para mostrar os nomes
+                                registados.
+                            </p>
                         </template>
                         <template v-else-if="purpose === 'series'">
                             <p class="mt-3 font-semibold">

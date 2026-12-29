@@ -5,6 +5,9 @@ namespace App\Fiscal\Agt;
 use App\TaxRegime;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
@@ -26,7 +29,7 @@ final readonly class TaxpayerLookup
      */
     public function find(string $nif, ?int $issuerWorkspace = null): ?array
     {
-        if (! config('agt.nif_lookup_enabled') || ! preg_match(self::FORMAT, $nif) || $nif === '9999999999') {
+        if (! config('agt.nif_lookup_enabled') || ! $this->eligible($nif)) {
             return null;
         }
 
@@ -47,33 +50,11 @@ final readonly class TaxpayerLookup
                 }
             }
 
-            $response = Http::acceptJson()->withBasicAuth($profile['username'], $profile['password'])
-                ->withoutRedirecting()->connectTimeout(2)->timeout(5)
-                ->get(self::ENDPOINT, ['tipoDocumento' => 'NIF', 'numeroDocumento' => $nif]);
-
-            if (! $response->ok()) {
+            $response = $this->directory(Http::acceptJson(), $profile)->get(self::ENDPOINT, $this->query($nif));
+            $result = $this->record($response, $nif);
+            if ($result === null) {
                 return null;
             }
-
-            $root = $response->json('ObterContribuinte');
-            $row = $root['contribuinte'] ?? null;
-            if (($root['mensagem'] ?? null) !== 'Consulta realizada com sucesso.'
-                || ! is_array($row) || ($row['numeroNIF'] ?? null) !== $nif
-                || ! is_string($row['nome'] ?? null) || blank($row['nome']) || mb_strlen($row['nome']) > 255
-                || ! in_array($row['estadoContribuinte'] ?? null, ['A', 'C', 'D', 'E', 'F', 'G'], true)) {
-                return null;
-            }
-
-            $result = [
-                'name' => trim($row['nome']),
-                'status' => $row['estadoContribuinte'],
-                'regime' => match ($row['regimeIva'] ?? null) {
-                    'GNAD' => TaxRegime::General->value,
-                    'SIMP' => TaxRegime::Simplified->value,
-                    'EXCL' => TaxRegime::Exclusion->value,
-                    default => null,
-                },
-            ];
 
             if (isset($key)) {
                 Cache::put($key, Crypt::encryptString(json_encode(['binding' => $key, 'result' => $result], JSON_THROW_ON_ERROR)), now()->addMinutes(5));
@@ -83,6 +64,96 @@ final readonly class TaxpayerLookup
         } catch (ConnectionException|DecryptException|Exceptions\SigningKeyUnavailable|\JsonException|\DomainException) {
             return null;
         }
+    }
+
+    /**
+     * Resolve only the suppliers on an approved inbox page. No supplier profiles
+     * are cached or stored, and a failed lookup must not hide an invoice.
+     *
+     * @param  list<string>  $nifs
+     * @return array<array-key,string>
+     */
+    public function supplierNames(array $nifs): array
+    {
+        if (! config('agt.nif_lookup_enabled')) {
+            return [];
+        }
+        $suppliers = array_values(array_unique(array_filter($nifs, $this->eligible(...))));
+        if ($suppliers === []) {
+            return [];
+        }
+
+        try {
+            $profile = $this->producer->profile();
+            if (blank($profile['username'] ?? null) || blank($profile['password'] ?? null)) {
+                return [];
+            }
+
+            $responses = Http::pool(function (Pool $pool) use ($profile, $suppliers): void {
+                foreach ($suppliers as $nif) {
+                    $this->directory($pool->newRequest()->acceptJson(), $profile)->timeout(3)
+                        ->get(self::ENDPOINT, $this->query($nif));
+                }
+            }, concurrency: 5);
+        } catch (ConnectionException|DecryptException|Exceptions\SigningKeyUnavailable|\JsonException|\DomainException) {
+            return [];
+        }
+
+        $names = [];
+        foreach ($suppliers as $index => $nif) {
+            $response = $responses[$index] ?? null;
+            if ($response instanceof Response && ($record = $this->record($response, $nif)) !== null) {
+                $names[$nif] = $record['name'];
+            }
+        }
+
+        return $names;
+    }
+
+    private function eligible(string $nif): bool
+    {
+        return $nif !== '9999999999' && preg_match(self::FORMAT, $nif) === 1;
+    }
+
+    /** @param  array<string,mixed>  $profile */
+    private function directory(PendingRequest $request, #[\SensitiveParameter] array $profile): PendingRequest
+    {
+        return $request->withBasicAuth($profile['username'], $profile['password'])
+            ->withoutRedirecting()->connectTimeout(2)->timeout(5);
+    }
+
+    /** @return array{tipoDocumento:string,numeroDocumento:string} */
+    private function query(string $nif): array
+    {
+        return ['tipoDocumento' => 'NIF', 'numeroDocumento' => $nif];
+    }
+
+    /** @return array{name: string, status: string, regime: ?string}|null */
+    private function record(Response $response, string $nif): ?array
+    {
+        if (! $response->ok()) {
+            return null;
+        }
+
+        $root = $response->json('ObterContribuinte');
+        $row = $root['contribuinte'] ?? null;
+        if (($root['mensagem'] ?? null) !== 'Consulta realizada com sucesso.'
+            || ! is_array($row) || ($row['numeroNIF'] ?? null) !== $nif
+            || ! is_string($row['nome'] ?? null) || blank($row['nome']) || mb_strlen($row['nome']) > 255
+            || ! in_array($row['estadoContribuinte'] ?? null, ['A', 'C', 'D', 'E', 'F', 'G'], true)) {
+            return null;
+        }
+
+        return [
+            'name' => trim($row['nome']),
+            'status' => $row['estadoContribuinte'],
+            'regime' => match ($row['regimeIva'] ?? null) {
+                'GNAD' => TaxRegime::General->value,
+                'SIMP' => TaxRegime::Simplified->value,
+                'EXCL' => TaxRegime::Exclusion->value,
+                default => null,
+            },
+        ];
     }
 
     public function checkIssuer(int $workspace, string $nif, ?string $regime, bool $issuing = false): void

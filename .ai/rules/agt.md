@@ -10,3 +10,6 @@ AGT contract 2 api.html assigns Basic Auth to the software producer; gestao.html
 
 ## Setup continuity keeps company and environment boundaries
 Mobile company/setup reads the shared CompanySetupProgress even before a legal entity exists, checks X-Company, and must not cache readiness. Browser continuation carries only the workspace public id, requires authenticated membership, recomputes the next step on arrival, and changes company only through a CSRF-protected explicit PUT. The checklist describes homologation readiness, never permission to issue in production.
+
+## Read the supplier from the invoice, never the query envelope
+In listarFacturas the envelope taxRegistrationNumber is the querying company. For flat documentEntryResult rows only use taxRegistrationNumber as the received issuer when customerTaxId / customerTaxID matches the workspace company. Reject conflicting identities before any name lookup. Resolve names only from approved received rows with an exact directory NIF match, never from pasted purchases.

@@ -864,6 +864,72 @@ test('the inbox starts empty and offers a read-only approval only on connected w
     assert.match(disconnected, /Ligação AGT/);
 });
 
+test('received invoices display escaped supplier names and support accent-insensitive search without changing reconciliation', async () => {
+    const props = {
+        company: 'workspace_1',
+        companyName: 'Fábrica',
+        nif: '5000000001',
+        start: '2026-09-01',
+        today: '2026-09-30',
+        connected: true,
+    };
+    const receipt = {
+        supplier: '5000000018',
+        supplierName: 'Banco Soluções & <Exemplo>',
+        number: 'FT TESTE/1',
+        type: 'FT',
+        date: '2026-09-30',
+        gross: 11400,
+        currency: 'AOA',
+    };
+    const other = {
+        supplier: '5000000021',
+        number: 'FT OUTRA/2',
+        type: 'FT',
+        date: '2026-09-30',
+        gross: 11400,
+        currency: 'AOA',
+    };
+    const page = {
+        start: props.start,
+        end: props.today,
+        page: 0,
+        lists: { RECEBIDAS: { rows: [receipt, other], total: 2, more: false } },
+    };
+    let inbox;
+    const html = await render(
+        'pages/Agt/Inbox',
+        props,
+        '/agt/inbox',
+        375,
+        (state) => {
+            inbox = state;
+            state.direction.value = 'RECEBIDAS';
+            state.receive(page);
+        },
+    );
+    assert.match(html, /Banco Soluções &amp; &lt;Exemplo&gt;/);
+    assert.match(html, /Fornecedor, NIF ou número/);
+    assert.match(html, /5000000018/);
+    assert.match(html, /5000000021/);
+    assert.match(html, /Nome indisponível/);
+
+    for (const term of [' SOLUCOES ', 'banco', '5000000018', 'teste/1']) {
+        inbox.search.value = term;
+        assert.deepEqual(
+            inbox.visible.value.map((item) => item.row.number),
+            ['FT TESTE/1'],
+        );
+    }
+
+    inbox.pasted.value = '5000000018;FT TESTE/1;2026-09-30;114,00';
+    inbox.comparePurchases();
+    assert.equal(inbox.matched.value, 1);
+    inbox.clearResults();
+    assert.equal(inbox.visible.value.length, 0);
+    assert.equal(inbox.search.value, '');
+});
+
 test('returning verified companies can go straight to an explicit series review', async () => {
     const html = await render(
         'pages/Agt/TaxpayerKeys',

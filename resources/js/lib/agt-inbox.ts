@@ -4,6 +4,7 @@ export interface DocumentRow {
     number: string;
     date: string;
     supplier: string;
+    supplierName?: string;
     type: string;
     currency: string;
     gross: number | null;
