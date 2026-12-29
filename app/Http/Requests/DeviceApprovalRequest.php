@@ -65,6 +65,7 @@ class DeviceApprovalRequest extends FormRequest
             'detail' => [
                 'issuer' => ['required', 'string', 'regex:'.TaxpayerLookup::FORMAT, Rule::notIn(['0000000000', '9999999999'])],
                 'number' => ['required', 'string', 'max:60', 'regex:'.InboxDocument::NUMBER],
+                'listing_token' => ['sometimes', 'required', 'string', 'max:1800'],
             ],
             'inbox' => [
                 'direction' => ['required', Rule::in(['BOTH', 'EMITIDAS', 'RECEBIDAS'])],

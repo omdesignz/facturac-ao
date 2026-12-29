@@ -58,6 +58,7 @@ export interface DetailResult {
     row: DocumentRow;
 }
 export interface DocumentRow {
+    listingToken?: string;
     history?: HistoryState;
     corrects?: string;
     buyer?: string | null;

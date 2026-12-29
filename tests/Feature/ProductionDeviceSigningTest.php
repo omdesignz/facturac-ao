@@ -1386,3 +1386,108 @@ test('detail respects outer cancellation and treats absent links as unknown whil
         $this->assertDatabaseCount($table, 0);
     }
 });
+
+test('encoded AGT details retain separate validation, correction and annulment states and exact private content boundaries', function (): void {
+    Queue::fake();
+    $entry = detailResponse()['statusFEResult']['documents'][0];
+    $envelope = ['documentNo' => 'FT DEMO/1', 'documentStatus' => 'V', 'documentStatusList' => ['']];
+    $batch = ['taxRegistrationNumber' => '5000000018', 'documents' => [[...$entry, 'taxRegistrationNumber' => null, 'documentStatus' => 'C']]];
+    $sequence = Http::sequence()
+        ->push([...$envelope, 'document' => json_encode($entry)])
+        ->push([...$envelope, 'documentStatus' => 'P', 'document' => base64_encode(json_encode($batch))])
+        ->push([...$envelope, 'documentStatus' => 'A', 'document' => json_encode([$entry])])
+        ->push([...$envelope, 'document' => json_encode(json_encode($entry)), 'documentStatusList' => [['documentNo' => 'FT DEMO/1', 'documentStatus' => 'V']]])
+        ->push([...$envelope, 'document' => "\xEF\xBB\xBF".json_encode([...$entry, 'documentNo' => 'DEMO/1']), 'documentStatusList' => []]);
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => $sequence]);
+    $series = enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1'];
+    foreach ([['V', 'N'], ['P', 'C'], [null, 'A'], ['V', 'N'], ['V', 'N']] as [$valid, $status]) {
+        $response = $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context))->assertOk()
+            ->assertJsonPath('detail.row.status', $status)->assertJsonPath('detail.row.validation', $valid)
+            ->assertJsonPath('detail.row.buyer', '5000000001')->assertJsonPath('detail.row.supplier', '5000000018')
+            ->assertJsonPath('detail.row.lines.0.taxes.0.amount', 1400)->assertJsonMissingPath('detail.row.listingToken')
+            ->assertDontSee('private-raw')->assertDontSee('jwsDocumentSignature');
+        if ($status !== 'N') {
+            $response->assertJsonMissingPath('detail.row.expense.token');
+        }
+    }
+    Http::assertSentCount(6);
+    expect($series->fresh()->next_number)->toBe(1);
+    Queue::assertNothingPushed();
+});
+
+test('a received GF with no embedded seller requires exact fresh evidence from the approved period and a separate approval', function (): void {
+    Queue::fake();
+    $entry = [...detailResponse()['statusFEResult']['documents'][0], 'documentType' => 'GF', 'documentNo' => 'GF EXEMPLO/7'];
+    $listing = ['statusResult' => ['documentResultCount' => 1, 'resultEntryList' => [['documentEntryResult' => $entry]]]];
+    unset($entry['taxRegistrationNumber']);
+    $envelope = ['documentNo' => 'GF EXEMPLO/7', 'documentStatus' => 'V', 'documentStatusList' => []];
+    $sequence = Http::sequence();
+    foreach ([[], [], ['customerTaxId' => '5000000077'], ['taxRegistrationNumber' => '5000000099'], ['documentNo' => 'GF EXEMPLO/8'],
+        ['grossTotal' => 115], ['currencyCode' => 'USD'], ['documentDate' => '2026-09-29'], ['customerTaxId' => null], ['documentType' => null]] as $change) {
+        $sequence->push([...$envelope, 'document' => json_encode([...$entry, ...$change])]);
+    }
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => Http::response($listing), '*/consultarFactura' => $sequence]);
+    $series = enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'GF EXEMPLO/7'];
+    $query = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
+    $row = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $query))->assertOk()->json('inbox.lists.RECEBIDAS.rows.0');
+    $token = $row['listingToken'];
+    $linked = [...$context, 'listing_token' => $token];
+    $challenge = route('agt.device.challenge', 'detail');
+    $url = route('agt.device.approve', 'detail');
+    $this->postJson($url, deviceIntent('detail', $context))->assertJsonValidationErrors('approval')->assertSee('D10')->assertJsonMissingPath('detail');
+    foreach ([['listing_token' => $row['history']['token']], ['listing_token' => $token.'A'], ['issuer' => '5000000077'], ['number' => 'GF EXEMPLO/8']] as $change) {
+        $this->postJson($challenge, [...$linked, ...$change])->assertJsonValidationErrors('approval');
+    }
+    $this->postJson(route('agt.history.store'), ['confirmed' => true, 'token' => $token, 'company' => $this->company->public_id])->assertJsonValidationErrors('token');
+    $this->postJson($url, [...deviceIntent('detail', $context), 'listing_token' => $token])->assertJsonValidationErrors('approval');
+    $this->postJson($url, deviceIntent('detail', $linked))->assertOk()
+        ->assertJsonPath('detail.row.lines.0.net', 10000)->assertJsonPath('detail.row.type', 'GF')->assertJsonPath('detail.row.supplier', '5000000018')
+        ->assertJsonMissingPath('detail.row.listingToken')->assertDontSee('private-raw');
+    $this->travel(61)->seconds();
+    for ($i = 0; $i < 8; $i++) {
+        $this->postJson($url, deviceIntent('detail', $linked))->assertJsonValidationErrors('approval')
+            ->assertJsonMissingPath('detail')->assertDontSee('private-raw')->assertDontSee('5000000077')->assertDontSee('5000000099');
+    }
+    $this->travel(20)->minutes();
+    $this->postJson($challenge, $linked)->assertJsonValidationErrors('approval');
+    Http::assertSentCount(12);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->body(), $token) || isset($request['listing']) || isset($request['listing_token']));
+    foreach (['fiscal_documents', 'expenses', 'suppliers', 'agt_submissions', 'agt_inbox_records'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+    expect($series->fresh()->next_number)->toBe(1);
+    Queue::assertNothingPushed();
+});
+
+test('unreadable encoded AGT documents fail privately without trusting wrappers or following embedded URLs', function (): void {
+    $entry = detailResponse()['statusFEResult']['documents'][0];
+    $text = json_encode($entry);
+    $envelope = ['documentNo' => 'FT DEMO/1', 'documentStatus' => 'V', 'document' => $text, 'documentStatusList' => []];
+    $sequence = Http::sequence();
+    $invalid = [
+        ['document' => ''], ['document' => 'https://private-url.example/'], ['document' => '<xml>private-xml</xml>'],
+        ['document' => '{"taxRegistrationNumber":"5000000018","taxRegistration\u004eumber":"5000000018",'.substr($text, 1)],
+        ['document' => base64_encode('{"x":"private-error"')], ['document' => $text.', "private-leak":true'],
+        ['document' => json_encode([...$entry, 'documentNo' => null])], ['documentStatus' => 'I'],
+        ['documentStatusList' => [['documentNo' => 'FT WRONG/1', 'documentStatus' => 'V']]],
+        ['documentStatusList' => ['I']], ['documentStatusList' => ['V', 'R']], ['documentStatusList' => [['documentStatus' => 'V', 'errorList' => [['idError' => 'E94']]]]],
+        ['documentNo' => 'FT WRONG/1'], ['document' => json_encode(['documents' => [$entry], 'taxRegistrationNumber' => '5000000099'])],
+        ['document' => json_encode([...$entry, 'errorList' => [['idError' => 'E93', 'descriptionError' => 'private-error']]])],
+    ];
+    foreach ($invalid as $change) {
+        $sequence->push([...$envelope, ...$change]);
+    }
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1'];
+    foreach ($invalid as $index => $change) {
+        if ($index === 8) {
+            $this->travel(61)->seconds();
+        }
+        $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context))->assertJsonValidationErrors('approval')
+            ->assertJsonMissingPath('detail')->assertDontSee('private-')->assertDontSee('5000000099')->assertDontSee('5000000018');
+    }
+    Http::assertSentCount(count($invalid) + 1);
+});

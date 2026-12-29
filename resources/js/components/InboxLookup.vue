@@ -38,6 +38,7 @@ const emit = defineEmits<{
 const issuer = ref('');
 const number = ref('');
 const scanned = ref(false);
+const listingToken = ref<string>();
 const reader = ref<InstanceType<typeof InboxScanner>>();
 const approval = ref<InstanceType<typeof DeviceApproval>>();
 const heading = ref<HTMLElement | null>(null);
@@ -96,6 +97,7 @@ async function open(item: DocumentRow) {
     clear();
     issuer.value = item.supplier;
     number.value = purchaseReference(item);
+    listingToken.value = item.listingToken;
     await nextTick();
     focus();
 
@@ -118,6 +120,7 @@ watch(
     [issuer, number],
     () => {
         scanned.value = false;
+        listingToken.value = undefined;
         manual.value = false;
     },
     { flush: 'sync' },
@@ -272,7 +275,11 @@ defineExpose({ open, clear, reset });
                 purpose="detail"
                 embedded
                 :expected-nif="nif"
-                :context="{ company, ...identity }"
+                :context="{
+                    company,
+                    ...identity,
+                    ...(listingToken ? { listing_token: listingToken } : {}),
+                }"
                 @detail="receive"
             />
         </template>

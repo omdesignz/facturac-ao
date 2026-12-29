@@ -50,7 +50,7 @@ class DeviceApprovalController extends Controller
         try {
             if ($purpose === 'inbox' || $purpose === 'detail') {
                 $connection = $inbox->connection($company);
-                $review = $purpose === 'detail' ? $details->review($company, $connection, $data) : $inbox->review($company, $connection, $data);
+                $review = $purpose === 'detail' ? $details->review($company, $connection, $actor, $data) : $inbox->review($company, $connection, $data);
                 if ($approved) {
                     $challenge->consume($review, $company, $actor, $connection->device_signing['taxpayer_public'], $data);
                     $retrieved = $purpose === 'detail' ? $details->retrieve($connection, $review, $data['signature']) : $inbox->retrieve($company, $connection, $review, $data['signature']);

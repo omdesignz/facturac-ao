@@ -6916,6 +6916,7 @@ test('the AGT inbox separates period, local QR and history access from real sign
     const row = {
         ...purchaseRow(3),
         references: ['NC TESTE/123'],
+        listingToken: 'private-period-token',
         history: {
             revision: 1,
             changes: ['Notas associadas'],
@@ -6926,7 +6927,7 @@ test('the AGT inbox separates period, local QR and history access from real sign
     assert.match(html, /Consultar detalhe/);
     assert.match(html, /Guardar nova versão/);
     assert.match(html, /Alterações desde a última consulta guardada/);
-    assert.doesNotMatch(html, /private-token/);
+    assert.doesNotMatch(html, /private-token|private-period-token/);
     inbox.filter.value = 'corrections';
     assert.equal(inbox.visible.value.length, 1);
     assert.equal(

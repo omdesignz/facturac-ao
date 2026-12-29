@@ -8,6 +8,7 @@ use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\StrictCommandJson;
 use App\Models\AgtConnection;
 use App\Models\LegalEntity;
+use App\Models\User;
 use DomainException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -23,16 +24,18 @@ final readonly class InvoiceDetail
         private DeviceProducer $producer, private DeviceSignature $device,
         private OpenSslJwsSigner $signer, private CanonicalJson $json,
         private InboxDocument $documents, private TaxpayerLookup $lookup,
+        private InvoiceDetailPayload $payloads, private InvoiceListingProof $listingProof,
     ) {}
 
     /** @param array<string,mixed> $data
      * @return array<string,mixed>
      */
-    public function review(LegalEntity $company, AgtConnection $connection, array $data): array
+    public function review(LegalEntity $company, AgtConnection $connection, User $actor, array $data): array
     {
         $review = [
             'purpose' => 'detail', 'company' => $company->legal_name, 'nif' => $company->tax_identification_number,
             'issuer' => $data['issuer'], 'number' => $data['number'],
+            ...(isset($data['listing_token']) ? ['listing' => $this->listingProof->verify($company, $actor, $data), 'listingDigest' => hash('sha256', $data['listing_token'])] : []),
             'direction' => $data['issuer'] === $company->tax_identification_number ? 'EMITIDAS' : 'RECEBIDAS',
             'fingerprint' => $connection->taxpayer_key_fingerprint, 'connection' => $connection->public_id,
         ];
@@ -106,6 +109,7 @@ final readonly class InvoiceDetail
             'taxRegistrationNumber', 'issuerTaxId', 'issuerTaxID', 'supplierTaxRegistrationNumber', 'issuerTaxRegistrationNumber', 'emitterTaxRegistrationNumber',
             'customerTaxID', 'customerTaxId', 'customerTaxRegistrationNumber', 'documentNo', 'invoiceNo', 'documentType', 'documentDate', 'documentStatus',
             'validationStatus', 'documentConfirmStatus', 'customerAcceptance', 'documentStatusList', 'cancelled', 'rejectedDocumentNo', 'lines', 'taxes',
+            'productDescription', 'quantity', 'taxContribution', 'creditAmount', 'debitAmount', 'unitPrice', 'sourceDocuments', 'paymentReceipt',
             'referenceList', 'paymentList', 'documentTotals', 'grossTotal', 'netTotal', 'taxPayable', 'currency', 'currencyCode', 'errorList', 'errorEntry', 'requestErrorList', 'resultCode',
         ]);
         for ($i = 0; $i < 12 && isset($sources[$i]); $i++) {
@@ -117,7 +121,7 @@ final readonly class InvoiceDetail
                     continue;
                 }
                 $list = is_array($value) && array_is_list($value);
-                $fields[$key] = $key.':'.(is_array($value) ? ($list ? '[]' : '{}') : get_debug_type($value));
+                $fields[$key] = $key.':'.(is_array($value) ? ($list ? ($value === [] ? '[]' : '[+]') : '{}') : get_debug_type($value));
                 if (is_array($value) && $value !== []) {
                     $sources[] = $list ? $value[0] : $value;
                 }
@@ -166,6 +170,37 @@ final readonly class InvoiceDetail
             $result = $child;
         }
 
+        $encoded = is_string($result['document'] ?? null);
+        if ($encoded) {
+            if (isset($result['documents']) || isset($result['documentInfo'])) {
+                throw new DomainException;
+            }
+            $decoded = $this->payloads->decode($result['document']);
+            $payload = [...$result, 'document' => $decoded];
+            array_pop($parents);
+            try {
+                $parents[] = $this->payloads->status($result);
+                foreach ($this->payloads->statuses($result) as $record) {
+                    $this->checkErrors($record);
+                    $parents[] = $record;
+                }
+            } catch (DomainException) {
+                $this->formatError('O estado comunicado pela AGT não permite confirmar este documento. (D09)', $payload);
+            }
+            if (isset($decoded['documents'])) {
+                $this->checkErrors($decoded);
+                if (isset($decoded['document']) || isset($decoded['documentInfo']) || isset($decoded['documentEntryResult'])) {
+                    throw new DomainException;
+                }
+                $parents[] = $decoded;
+                if (isset($decoded['taxRegistrationNumber'])) {
+                    $parents[] = ['issuerTaxRegistrationNumber' => $decoded['taxRegistrationNumber']];
+                }
+                $result = $decoded;
+            } else {
+                $result = ['document' => $decoded];
+            }
+        }
         $documents = $result['documents'] ?? $result['document'] ?? $result['documentInfo'] ?? $result;
         if (is_array($documents) && ! array_is_list($documents)) {
             $documents = [$documents];
@@ -200,13 +235,24 @@ final readonly class InvoiceDetail
                     throw new DomainException;
                 }
             }
-            if (($received && $buyer !== $review['nif']) || ($issuer ?? $direct) !== $review['issuer']
-                || ($direct !== null && $direct !== $review['issuer'])) {
+            $listed = $encoded && $received && $issuer === null && $direct === null && count($documents) === 1;
+            if ($listed && ! isset($review['listing'])) {
+                $this->formatError('A AGT não indicou o NIF do emitente no detalhe. Em Por período, consulte a factura e escolha Consultar detalhe. (D10)', $payload);
+            }
+            if (($received && $buyer !== $review['nif']) || (! $listed && ($issuer ?? $direct) !== $review['issuer'])
+                || ($direct !== null && $direct !== $review['issuer'])
+                || ($listed && $this->consistent([$document, $info], ['customerTaxID', 'customerTaxId', 'customerTaxRegistrationNumber']) !== $review['nif'])) {
                 $this->formatError('Não foi possível confirmar o emitente e a empresa neste documento. Confira o NIF. (D03)', $payload);
             }
-            $number = $this->consistent($sources, ['documentNo', 'invoiceNo']);
-            if (! is_string($number) || ! in_array($number, [$review['number'], substr($review['number'], 3)], true)
-                || ($this->consistent($sources, ['documentType']) ?? $type) !== $type) {
+            $number = $this->consistent([$document, $info], ['documentNo', 'invoiceNo']);
+            $outerNumber = $this->consistent($parents, ['documentNo', 'invoiceNo']);
+            $allowed = [$review['number'], substr($review['number'], 3)];
+            if (! $encoded && $number === null) {
+                $number = $outerNumber;
+            }
+            if (! in_array($number, $allowed, true) || ($outerNumber !== null && ! in_array($outerNumber, $allowed, true))
+                || ($this->consistent($sources, ['documentType']) ?? $type) !== $type
+                || ($listed && ($info['documentType'] ?? null) !== $type)) {
                 $this->formatError('O número devolvido pela AGT não corresponde ao documento pedido. (D04)', $payload);
             }
             $status = $this->consistent([$document, $info], ['documentStatus']);
@@ -245,9 +291,35 @@ final readonly class InvoiceDetail
                 'referenceList' => $this->related($sources, 'referenceList'),
                 'paymentList' => $this->related($sources, 'paymentList'),
             ];
-            $row = $this->documents->row(['start' => '2000-01-01', 'end' => now('Africa/Luanda')->toDateString(), 'nif' => $review['nif']],
-                ['documentEntryResult' => $entry], $review['direction']);
-            $parts = [...$row, 'validation' => $valid, 'lines' => $this->lines($info['lines'] ?? []),
+            try {
+                $row = $this->documents->row(['start' => '2000-01-01', 'end' => now('Africa/Luanda')->toDateString(), 'nif' => $review['nif']],
+                    ['documentEntryResult' => $entry], $review['direction']);
+            } catch (DomainException|InvalidArgumentException|\OverflowException) {
+                $this->formatError('Não foi possível verificar a data, a moeda ou os totais deste documento. (D13)', $payload);
+            }
+            if ($listed) {
+                $facts = $review['listing'];
+                foreach (['date', 'currency', 'net', 'tax', 'gross'] as $field) {
+                    if ($row[$field] === null || $row[$field] !== $facts[$field]) {
+                        $this->formatError('Os valores ou a data não coincidem com a consulta por período. Volte a consultar a AGT. (D11)', $payload);
+                    }
+                }
+                if ($facts['status'] === 'A') {
+                    $cancelled = true;
+                } elseif ($facts['status'] === 'C' && $row['status'] === 'N') {
+                    $this->formatError('O estado da factura mudou. Volte a consultar por período. (D14)', $payload);
+                }
+                if ($facts['acceptance'] === 'R' || $row['acceptance'] === null) {
+                    $row['acceptance'] = $facts['acceptance'];
+                }
+                $valid ??= $facts['validation'] ?? null;
+            }
+            try {
+                $lines = $this->lines($info['lines'] ?? []);
+            } catch (DomainException|InvalidArgumentException|\OverflowException) {
+                $this->formatError('Não foi possível conferir as linhas ou os impostos da factura. (D12)', $payload);
+            }
+            $parts = [...$row, 'validation' => $valid, 'lines' => $lines,
                 'buyer' => $buyer, 'buyerName' => $this->text($info['companyName'] ?? $info['customerName'] ?? null, 200)];
         }
         if ($parts === [] || (count($documents) > 1 && ! $cancelled)) {

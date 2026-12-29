@@ -17,6 +17,8 @@ use stdClass;
 
 final class InboxHistory
 {
+    public function __construct(private readonly InvoiceListingProof $listingProof) {}
+
     private const FIELDS = [
         'supplier', 'supplierName', 'number', 'type', 'date', 'currency', 'net', 'tax', 'gross',
         'status', 'acceptance', 'validation', 'corrects', 'references', 'payments', 'summary',
@@ -34,6 +36,7 @@ final class InboxHistory
                 continue;
             }
             $keys = array_map(fn (array $row): string => InboxDocument::key($row['number'], $row['type']), $rows);
+            $occurrences = array_count_values($keys);
             $counts = array_count_values(array_map(fn (array $row, string $key): string => $row['supplier'].'|'.$key, $rows, $keys));
             $saved = $this->latest($company)->where('direction', $direction)->whereIn('document_key', $keys)
                 ->whereIn('issuer', array_column($rows, 'supplier'))->get()->keyBy(fn (stdClass $record): string => $record->issuer.'|'.$record->document_key);
@@ -44,6 +47,9 @@ final class InboxHistory
                 if (strlen($key) > 64 || $key === '' || ! preg_match(TaxpayerLookup::FORMAT, $issuer) || in_array($issuer, ['9999999999', '0000000000'], true)
                     || ($direction === 'EMITIDAS') !== ($issuer === $company->tax_identification_number) || $counts[$identity] !== 1) {
                     continue;
+                }
+                if (isset($result['page']) && $direction === 'RECEBIDAS' && ! $row['summary'] && $occurrences[$key] === 1) {
+                    $result['lists'][$direction]['rows'][$index]['listingToken'] = $this->listingProof->issue($company, $actor, $row);
                 }
                 $stored = $saved->get($identity);
                 $previous = $stored ? $this->read($stored) : null;
