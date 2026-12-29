@@ -443,7 +443,7 @@ const chartPoints = computed(() =>
                         />
                         <Moon
                             v-else
-                            class="size-[0.86em] shrink-0 fill-indigo-400/15 text-indigo-600 dark:text-indigo-300"
+                            class="size-[0.86em] shrink-0 fill-blue-400/15 text-blue-600 dark:text-blue-300"
                             :stroke-width="1.8"
                             aria-hidden="true"
                         />

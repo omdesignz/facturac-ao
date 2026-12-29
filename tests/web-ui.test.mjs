@@ -2798,6 +2798,9 @@ test('Hoje shows one decorative sun or moon at the Luanda day boundaries, regard
         const heading = html.match(/<h1[^>]*>\s*Hoje[\s\S]*?<\/h1>/)?.[0] ?? '';
         assert.equal(heading.match(/<svg\b/g)?.length, 1);
         assert.ok(heading.includes('lucide-' + icon));
+        const colour = icon === 'sun' ? 'amber' : 'blue';
+        assert.ok(heading.includes('text-' + colour + '-600'));
+        assert.ok(heading.includes('dark:text-' + colour + '-'));
         assert.match(heading, /aria-hidden="true"/);
     }
 });
