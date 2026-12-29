@@ -123,11 +123,12 @@ final readonly class InvoiceInbox
         $list = $payload;
         $count = null;
         $rows = null;
+        $total = null;
         for ($level = 0; $level < 6; $level++) {
             $entry = $list;
             if (! in_array($entry['resultCode'] ?? 0, [0, 1, '0', '1'], true)
                 || isset($entry['errorCode']) || ! in_array($entry['errorList'] ?? [], [[], ['']], true) || ! empty($entry['errorEntry'])
-                || ! empty($entry['requestErrorList']) || ! empty($entry['errors'])) {
+                || ! in_array($entry['requestErrorList'] ?? [], [[], ['']], true) || ! empty($entry['errors'])) {
                 return ['error' => 'A AGT devolveu um erro na consulta.'.$this->errorCode($entry)];
             }
             if (($entry['taxRegistrationNumber'] ?? $review['nif']) !== $review['nif'] || ($entry['tipoListagem'] ?? $direction) !== $direction
@@ -143,12 +144,19 @@ final readonly class InvoiceInbox
                     continue;
                 }
                 $name = strtolower(str_replace('_', '', $key));
-                if (in_array($name, ['documentresultcount', 'documentsresultcount', 'documentcount', 'totaldocuments', 'totalrecords', 'totalelements', 'totalfacturas', 'invoiceresultcount'], true)) {
+                if ($name === 'documentresultcount') {
                     if ((! is_int($field) && ! is_string($field)) || ! preg_match('/^\d{1,8}$/D', (string) $field) || ($count !== null && $count !== (int) $field)) {
                         return ['error' => 'A contagem devolvida pela AGT não é válida (L04 · '.$this->shape($payload).').'];
                     }
                     $count = (int) $field;
                 }
+            }
+            if (isset($entry['paginator']['totalElementos'])) {
+                $elements = $entry['paginator']['totalElementos'];
+                if ((! is_int($elements) && ! is_string($elements)) || ! preg_match('/^\d{1,8}$/D', (string) $elements) || ($total !== null && $total !== (int) $elements)) {
+                    return ['error' => 'Paginação inválida na resposta da AGT (L09).'];
+                }
+                $total = (int) $elements;
             }
             $child = null;
             foreach ($entry as $key => $field) {
@@ -156,12 +164,12 @@ final readonly class InvoiceInbox
                     continue;
                 }
                 $name = strtolower(str_replace('_', '', $key));
-                if (array_is_list($field) && in_array($name, ['documentresultlist', 'documentlistresult', 'documentsresultlist', 'documentlist', 'documents', 'invoiceresultlist', 'content', 'facturas', 'listafacturas'], true)) {
+                if (array_is_list($field) && in_array($name, ['documentresultlist', 'documentlistresult', 'resultentrylist'], true)) {
                     if ($rows !== null) {
                         return ['error' => 'A AGT devolveu listas ambíguas (L05).'];
                     }
                     $rows = $field;
-                } elseif (! array_is_list($field) && in_array($name, ['documentlistresult', 'documentresultlist', 'listarfacturasresponse', 'listarfacturas', 'listarfacturasresult', 'response', 'result', 'return', 'data', 'output', 'documentlist', 'invoicelistresult', 'documentresult', 'resultado', 'payload'], true)) {
+                } elseif (! array_is_list($field) && in_array($name, ['statusresult', 'documentlistresult', 'documentresultlist', 'listarfacturasresponse', 'response', 'result', 'return', 'data'], true)) {
                     if ($child !== null) {
                         return ['error' => 'A AGT devolveu mais de uma resposta (L02).'];
                     }
@@ -182,6 +190,12 @@ final readonly class InvoiceInbox
         if (! is_array($rows) || count($rows) > self::SIZE || count($rows) > $count || ($count > 0 && $rows === [])) {
             return ['error' => 'Lista incompleta para a contagem indicada (L05 · '.$this->shape($payload).').'];
         }
+        if ($total !== null) {
+            if (($count !== $total && $count !== count($rows)) || count($rows) !== min(self::SIZE, $total - $review['page'] * self::SIZE)) {
+                return ['error' => 'A paginação não corresponde à lista da AGT (L09).'];
+            }
+            $count = $total;
+        }
         $result = [];
         foreach ($rows as $item) {
             if (! is_array($item)) {
@@ -190,9 +204,9 @@ final readonly class InvoiceInbox
             try {
                 $result[] = $this->row($review, $item, $direction);
             } catch (DomainException|\InvalidArgumentException) {
-                $info = $item['documentInfo'] ?? $item;
+                $info = $item['documentEntryResult'] ?? $item['documentInfo'] ?? $item;
 
-                return ['error' => 'Não foi possível verificar um documento (L07 · '.$this->shape($item).' / '.$this->shape($info).').'];
+                return ['error' => 'Não foi possível verificar um documento (L07 · '.$this->shape($info).').'];
             }
         }
 
@@ -220,7 +234,7 @@ final readonly class InvoiceInbox
 
     private function errorCode(mixed $payload): string
     {
-        foreach (['errorList.0.errorCode', 'errorList.errorCode', 'errorCode', 'error.code', 'fault.code', 'code', 'requestErrorList.0.errorCode'] as $path) {
+        foreach (['errorList.0.errorCode', 'errorList.errorCode', 'errorCode', 'error.code', 'fault.code', 'code', 'requestErrorList.0.errorCode', 'requestErrorList.0.idError', 'requestErrorList.0'] as $path) {
             $code = data_get($payload, $path);
             if (is_string($code) && preg_match('/^E[0-9]{1,5}$/D', $code)) {
                 return ' Código '.$code.'.';
@@ -236,25 +250,53 @@ final readonly class InvoiceInbox
      */
     private function row(array $review, array $entry, string $direction): array
     {
+        $production = array_key_exists('documentEntryResult', $entry);
+        if ($production) {
+            $document = $entry['documentEntryResult'];
+            if (is_array($document) && array_is_list($document) && count($document) === 1) {
+                $document = $document[0];
+            }
+            if (! is_array($document) || array_is_list($document) || isset($entry['documentInfo'])) {
+                throw new DomainException;
+            }
+            $entry = $document + $entry;
+        }
         $info = $entry['documentInfo'] ?? $entry;
-        $supplier = $info['supplierTaxRegistrationNumber'] ?? null;
+        $supplier = $info['supplierTaxRegistrationNumber'] ?? $info['issuerTaxRegistrationNumber'] ?? null;
+        if ($production && $supplier === null && $direction === 'RECEBIDAS') {
+            $supplier = '';
+        }
         $number = $info['documentNo'] ?? null;
         $date = $info['documentDate'] ?? null;
         $type = $info['documentType'] ?? null;
-        $totals = $info['documentTotals'] ?? null;
-        $currency = $totals['currency']['currencyCode'] ?? 'AOA';
-        if (! is_array($info) || ! is_string($supplier) || ! preg_match('/^[A-Za-z0-9]{1,15}$/D', $supplier)
+        $totals = $info['documentTotals'] ?? ($production ? $info : null);
+        $currency = $totals['currency']['currencyCode'] ?? $totals['currencyCode'] ?? 'AOA';
+        $status = $info['documentStatus'] ?? null;
+        $acceptance = $entry['customerAcceptance'] ?? $info['customerAcceptance'] ?? null;
+        if ($production && $acceptance === '') {
+            $acceptance = null;
+        }
+        $summary = $production && ($supplier === '' || ! isset($totals['grossTotal'], $totals['netTotal'], $totals['taxPayable']) || ! in_array($status, ['N', 'C'], true));
+        if (! is_array($info) || ! is_string($supplier) || (! ($summary && $supplier === '') && ! preg_match('/^[A-Za-z0-9]{1,15}$/D', $supplier))
             || ($direction === 'EMITIDAS' ? $supplier !== $review['nif'] : ($info['customerTaxID'] ?? $review['nif']) !== $review['nif'])
-            || ! is_string($type) || ! preg_match('/^[A-Z]{2}$/D', $type) || ! is_string($number) || ! str_starts_with($number, $type.' ') || mb_strlen($number) > 60
+            || ! is_string($type) || ! preg_match('/^[A-Z]{2}$/D', $type) || ! is_string($number) || (! str_starts_with($number, $type.' ') && ! ($production && preg_match('/^[A-Za-z0-9._-]+\/[0-9]+$/D', $number))) || mb_strlen($number) > 60
             || ! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)) || $date < $review['start'] || $date > $review['end']
             || ! is_array($totals) || ! is_string($currency) || ! preg_match('/^[A-Z]{3}$/D', $currency)
-            || ! in_array($entry['customerAcceptance'] ?? null, [null, 'N', 'V', 'R'], true) || ! in_array($info['documentStatus'] ?? null, ['N', 'C'], true)) {
+            || ! in_array($acceptance, [null, 'N', 'V', 'R'], true) || (! $summary && ! in_array($status, ['N', 'C'], true))) {
             throw new DomainException;
         }
 
-        return ['supplier' => $supplier, 'number' => $number, 'date' => $date, 'type' => $type, 'currency' => $currency,
-            'gross' => $this->amount($totals['grossTotal'] ?? null), 'tax' => $this->amount($totals['taxPayable'] ?? null), 'net' => $this->amount($totals['netTotal'] ?? null),
-            'status' => $info['documentStatus'], 'acceptance' => $entry['customerAcceptance'] ?? null,
+        if ((! $summary && ! isset($totals['netTotal'], $totals['grossTotal'], $totals['taxPayable']))
+            || ($summary && ! isset($totals['netTotal']) && ! isset($totals['grossTotal']))) {
+            throw new DomainException;
+        }
+
+        return [
+            'summary' => $summary, 'supplier' => $supplier, 'number' => $number, 'date' => $date, 'type' => $type, 'currency' => $currency,
+            'gross' => isset($totals['grossTotal']) ? $this->amount($totals['grossTotal']) : null,
+            'tax' => isset($totals['taxPayable']) ? $this->amount($totals['taxPayable']) : null,
+            'net' => isset($totals['netTotal']) ? $this->amount($totals['netTotal']) : null,
+            'status' => in_array($status, ['N', 'C'], true) ? $status : null, 'acceptance' => $acceptance,
             'payments' => $this->links($entry['paymentList'] ?? []), 'references' => $this->links($entry['referenceList'] ?? [])];
     }
 
@@ -277,6 +319,9 @@ final readonly class InvoiceInbox
     /** @return list<string> */
     private function links(mixed $links): array
     {
+        if ($links === ['']) {
+            return [];
+        }
         if (! is_array($links) || ! array_is_list($links)) {
             throw new DomainException;
         }

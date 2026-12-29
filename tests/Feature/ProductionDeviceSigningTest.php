@@ -1014,3 +1014,33 @@ test('inbox reads wrapped list results and distinguishes upstream faults from ex
         }
     }
 });
+
+test('inbox interprets production status results, paged totals and partial records without inventing values', function (): void {
+    $record = inboxEntry('5000000002');
+    $document = $record['documentInfo'];
+    $summary = array_diff_key($document, array_flip(['supplierTaxRegistrationNumber', 'documentTotals'])) + ['netTotal' => '100.00'];
+    $page = static fn (int $count, array $list, string $total): array => ['statusResult' => [
+        'documentResultCount' => $count, 'requestErrorList' => [''],
+        'resultEntryList' => array_map(static fn (array $entry): array => ['documentEntryResult' => $entry], $list),
+        'paginator' => ['numeroPaginas' => '0', 'totalElementos' => $total, 'totalPaginas' => '1'],
+    ]];
+    $sequence = Http::sequence()->push(['statusResult' => ['documentResultCount' => 0, 'requestErrorList' => ['']], 'paginator' => ['totalElementos' => '0']])
+        ->push($page(1, [$record], '1'))->push($page(1, [$document], '1'))->push($page(1, [[$summary]], '1'))
+        ->push($page(10, array_fill(0, 10, $document), '12'))
+        ->push($page(1, [$document], '2'))->push($page(1, [$document], '0'))
+        ->push(['statusResult' => ['documentResultCount' => 0, 'requestErrorList' => ['private-error']]])
+        ->push($page(1, [['customerTaxID' => '5000000099'] + $document], '1'));
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-12-01', 'end' => '2026-12-28', 'page' => 0];
+    $read = fn () => $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()->assertDontSee('private-error')->assertDontSee('private-raw');
+    $key = 'inbox.lists.RECEBIDAS.';
+    $read()->assertJsonPath($key.'total', 0);
+    $read()->assertJsonPath($key.'rows.0.gross', 11405)->assertJsonPath($key.'rows.0.acceptance', 'N');
+    $read()->assertJsonPath($key.'rows.0.supplier', '5000000002')->assertJsonPath($key.'rows.0.summary', false);
+    $read()->assertJsonPath($key.'rows.0.summary', true)->assertJsonPath($key.'rows.0.net', 10000)->assertJsonPath($key.'rows.0.gross', null)->assertJsonPath($key.'rows.0.supplier', '');
+    $read()->assertJsonPath($key.'total', 12)->assertJsonPath($key.'more', true);
+    for ($i = 0; $i < 4; $i++) {
+        $read()->assertJsonStructure(['inbox' => ['lists' => ['RECEBIDAS' => ['error']]]])->assertJsonMissingPath($key.'rows');
+    }
+});

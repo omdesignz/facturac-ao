@@ -82,8 +82,8 @@ const format = new Intl.NumberFormat('pt-AO', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
 });
-const money = (value: number | undefined, currency: string) =>
-    value === undefined
+const money = (value: number | undefined | null, currency: string) =>
+    value == null
         ? '—'
         : format.format(value / 100) +
           ' ' +
@@ -328,6 +328,16 @@ onBeforeUnmount(() => {
                             :value="book ? matches.length - matched : '—'"
                         />
                     </dl>
+                    <p
+                        v-if="listing.rows.some((row) => row.summary)"
+                        role="status"
+                        class="text-sm"
+                    >
+                        A AGT devolveu dados parciais. O traço indica um campo
+                        em falta. Confira estes documentos no Portal do
+                        Contribuinte. Sem o NIF do fornecedor, a lista não
+                        permite identificar compras em falta.
+                    </p>
                     <p v-if="issued && !book" role="alert">
                         Há mais de 5 000 documentos locais. Reduza o período
                         para comparar.
@@ -438,6 +448,7 @@ onBeforeUnmount(() => {
                                     }}
                                 </option>
                                 <option>Duplicado</option>
+                                <option>Dados parciais</option>
                                 <option value="pending">
                                     Por confirmar pelo comprador
                                 </option>
@@ -480,7 +491,7 @@ onBeforeUnmount(() => {
                                             class="mt-1 text-xs text-[var(--ui-ink-2)]"
                                         >
                                             {{ date(item.row.date) }} · NIF
-                                            {{ item.row.supplier }}
+                                            {{ item.row.supplier || '—' }}
                                         </p>
                                     </div>
                                     <span class="text-sm tabular-nums">{{
@@ -535,7 +546,9 @@ onBeforeUnmount(() => {
                                     {{
                                         row.status === 'C'
                                             ? 'Correcção'
-                                            : 'Normal'
+                                            : row.status === 'N'
+                                              ? 'Normal'
+                                              : 'Estado não disponível'
                                     }}
                                 </p>
                                 <p
@@ -547,9 +560,7 @@ onBeforeUnmount(() => {
                                     <template v-if="issued"
                                         >Líquido
                                         {{ money(row.net, row.currency) }} · IVA
-                                        {{
-                                            money(row.tax, row.currency)
-                                        }}
+                                        {{ money(row.tax, row.currency) }}
                                         · </template
                                     >Total {{ money(row.gross, row.currency) }}
                                 </p>

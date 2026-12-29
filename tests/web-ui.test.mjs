@@ -1246,6 +1246,20 @@ test('both inbox directions reconcile integer amounts, distinct suppliers, missi
         ['Total'],
     );
     assert.equal(compare(list, null, 'RECEBIDAS')[0].label, 'Por comparar');
+    const summary = { ...a, summary: true, gross: null, supplier: '' };
+    const partial = { rows: [summary], total: 1, more: false };
+    assert.deepEqual(
+        compare(partial, records, 'RECEBIDAS').map((row) => row.label),
+        ['Dados parciais'],
+    );
+    assert.equal(
+        compare(
+            { ...partial, rows: [{ ...a, summary: true }] },
+            [a],
+            'EMITIDAS',
+        )[0].label,
+        'Dados parciais',
+    );
     assert.equal(compare(list, [a, a], 'EMITIDAS')[0].label, 'Duplicado');
     assert.equal(compare(list, [], 'EMITIDAS')[0].label, 'Só na AGT');
     assert.deepEqual(

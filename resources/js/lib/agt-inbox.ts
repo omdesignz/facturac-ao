@@ -6,10 +6,11 @@ export interface DocumentRow {
     supplier: string;
     type: string;
     currency: string;
-    gross: number;
-    net?: number;
-    tax?: number;
-    status?: string;
+    gross: number | null;
+    net?: number | null;
+    tax?: number | null;
+    status?: string | null;
+    summary?: boolean;
     payments?: string[];
     references?: string[];
     acceptance?: 'N' | 'V' | 'R';
@@ -93,7 +94,10 @@ export function compare(
     const fromAgt = group(list.rows);
     const fromBooks = group(local ?? []);
     const complete =
-        !list.more && !list.error && list.rows.length === list.total;
+        !list.more &&
+        !list.error &&
+        list.rows.length === list.total &&
+        !list.rows.some((row) => !row.supplier);
     const keys = new Set([
         ...fromAgt.keys(),
         ...(complete ? [...fromBooks.keys()] : []),
@@ -108,7 +112,7 @@ export function compare(
             const row = agt ?? book;
             const differences: string[] = [];
 
-            if (agt && book) {
+            if (agt && book && !agt.summary) {
                 if (agt.date !== book.date) {
                     differences.push('Data');
                 }
@@ -140,7 +144,9 @@ export function compare(
 
             let label = 'Confere';
 
-            if (external.length > 1 || internal.length > 1) {
+            if (external.some((record) => record.summary)) {
+                label = 'Dados parciais';
+            } else if (external.length > 1 || internal.length > 1) {
                 label = 'Duplicado';
             } else if (local === null) {
                 label = 'Por comparar';
