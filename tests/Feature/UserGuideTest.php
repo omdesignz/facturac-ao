@@ -182,6 +182,21 @@ test('the public illustrated guide is available alongside the authenticated manu
             'Em Colunas e folhas', 'No telemóvel, use as setas ou escolha Tabela.', 'Descarregar Excel');
 });
 
+test('every illustration in the onboarding PDF has a browser-compatible zoom link', function () {
+    $pdf = file_get_contents(public_path('guia-primeiros-passos.pdf'));
+    $illustrations = substr_count($pdf, '/Contents (Ampliar imagem ');
+
+    // Chromium ignores same-page FitR links. XYZ destinations set an explicit zoom.
+    preg_match_all('~/Contents \(Ampliar imagem [^)]*\)\s*/Dest \[\s*\d+ 0 R /XYZ [\d.]+ [\d.]+ ([\d.]+)\s*\]~', $pdf, $links);
+
+    expect($illustrations)->toBeGreaterThan(0)
+        ->and($links[1])->toHaveCount($illustrations);
+
+    foreach ($links[1] as $zoom) {
+        expect((float) $zoom)->toBeGreaterThan(1);
+    }
+});
+
 test('reading progress is separated between user accounts', function () {
     $first = User::factory()->create();
     $second = User::factory()->create();
