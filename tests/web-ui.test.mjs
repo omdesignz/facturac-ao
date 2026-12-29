@@ -3323,6 +3323,13 @@ test('the inbox counts the rows that need review and offers import only on eligi
     assert.match(html, /despesas\?expense=purchase_2/);
     assert.match(html, /despesas\?expense=purchase_3/);
     assert.equal(inbox.issued.value, false);
+    assert.match(html, /Facturas recebidas/);
+    assert.doesNotMatch(html, /aria-label="Facturas consultadas"/);
+    assert.match(html, /aria-label="Resumo da consulta"/);
+    assert.deepEqual(
+        inbox.stats.value.map((item) => item.filter),
+        ['all', 'ready', 'imported', 'review'],
+    );
     assert.equal(inbox.ready.value.length, 1);
     assert.equal(inbox.importedCount.value, 1);
     inbox.filter.value = 'review';

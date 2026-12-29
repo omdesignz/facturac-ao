@@ -211,36 +211,31 @@ const stats = computed(() => {
 
     return [
         {
-            label: checking ? 'Na AGT' : 'Recebidas',
+            label: checking ? 'Na AGT' : 'Todas',
             count: listing.value?.total ?? 0,
             filter: 'all',
-            color: 'bg-[var(--ui-ink-3)]',
         },
         checking
             ? {
                   label: issued.value ? 'No Facturac' : 'Nas compras',
                   count: book.value?.length ?? '—',
                   filter: null,
-                  color: 'bg-[#718cd4]',
               }
             : {
                   label: 'Por importar',
                   count: ready.value.length,
                   filter: 'ready',
-                  color: 'bg-[#718cd4]',
               },
         checking
             ? {
                   label: 'Conferem',
                   count: book.value ? matched.value : '—',
                   filter: book.value ? 'Confere' : null,
-                  color: 'bg-[#24ab89]',
               }
             : {
                   label: 'Já importadas',
                   count: importedCount.value,
                   filter: 'imported',
-                  color: 'bg-[#24ab89]',
               },
         {
             label: 'A rever',
@@ -249,7 +244,6 @@ const stats = computed(() => {
                     ? '—'
                     : matches.value.filter(needsReview).length,
             filter: checking && !book.value ? null : 'review',
-            color: 'bg-[#f7b53c]',
         },
     ];
 });
@@ -545,11 +539,11 @@ onBeforeUnmount(() => {
         <div class="space-y-3.5 px-4 pb-14 sm:space-y-5 sm:px-6 lg:px-8">
             <section
                 v-if="listing && !changingQuery"
-                class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-xl bg-[var(--ui-head)] p-3 sm:gap-x-4 sm:rounded-2xl sm:border sm:border-[var(--ui-hairline)] sm:bg-[var(--surface-raised)] sm:px-5 sm:py-4"
+                class="flex flex-wrap items-center gap-2 border-y border-[var(--ui-hairline)] py-3.5 sm:gap-4 sm:py-4"
             >
                 <div class="flex min-w-0 flex-1 items-center gap-3">
                     <span
-                        class="hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)] sm:grid"
+                        class="hidden shrink-0 text-[var(--ui-ink-3)] sm:block"
                     >
                         <CalendarDays class="size-5" aria-hidden="true" />
                     </span>
@@ -572,7 +566,7 @@ onBeforeUnmount(() => {
                 <div class="flex items-center gap-1.5">
                     <AppButton
                         size="sm"
-                        class="max-sm:size-9 max-sm:px-0"
+                        class="max-sm:size-10 max-sm:px-0 pointer-coarse:size-11 sm:pointer-coarse:w-auto sm:pointer-coarse:px-3"
                         aria-label="Alterar consulta"
                         title="Alterar consulta"
                         @click="changingQuery = true"
@@ -584,7 +578,7 @@ onBeforeUnmount(() => {
                     </AppButton>
                     <AppButton
                         size="sm"
-                        class="max-sm:size-9 max-sm:px-0"
+                        class="max-sm:size-10 max-sm:px-0 pointer-coarse:size-11 sm:pointer-coarse:w-auto sm:pointer-coarse:px-3"
                         variant="quiet"
                         aria-label="Limpar dados"
                         title="Limpar dados"
@@ -599,7 +593,7 @@ onBeforeUnmount(() => {
             </section>
             <section
                 v-show="!listing || changingQuery"
-                class="space-y-5 rounded-2xl border border-[var(--ui-hairline)] bg-[var(--surface-raised)] p-4 sm:p-6"
+                class="space-y-5 border-y border-[var(--ui-hairline)] py-5 sm:py-6"
             >
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -615,7 +609,7 @@ onBeforeUnmount(() => {
                         </p>
                     </div>
                     <span
-                        class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-positive-wash)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-positive)]"
+                        class="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--ui-positive)]"
                         ><ShieldCheck class="size-4" aria-hidden="true" />Só
                         leitura</span
                     >
@@ -725,10 +719,21 @@ onBeforeUnmount(() => {
             </div>
             <template v-if="listing">
                 <div
-                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--ui-hairline)]"
-                    :class="{ 'max-sm:hidden': tabs.length === 1 && issued }"
+                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                    :class="{
+                        'border-b border-[var(--ui-hairline)]': tabs.length > 1,
+                    }"
                 >
+                    <h2
+                        v-if="tabs.length === 1"
+                        class="text-[0.9375rem] font-semibold tracking-[-0.02em]"
+                    >
+                        {{
+                            issued ? 'Facturas emitidas' : 'Facturas recebidas'
+                        }}
+                    </h2>
                     <FilterTabs
+                        v-else
                         v-model="active"
                         label="Facturas consultadas"
                         :options="tabs"
@@ -739,7 +744,7 @@ onBeforeUnmount(() => {
                         "
                         variant="quiet"
                         size="sm"
-                        class="max-sm:my-2"
+                        class="max-sm:-me-2"
                         :aria-expanded="comparingPurchases"
                         aria-controls="compare-purchases"
                         @click="comparingPurchases = !comparingPurchases"
@@ -762,7 +767,9 @@ onBeforeUnmount(() => {
                 <template v-if="!listing.error || listing.rows.length">
                     <div
                         aria-live="polite"
-                        class="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4"
+                        role="group"
+                        aria-label="Resumo da consulta"
+                        class="inbox-totals"
                     >
                         <button
                             v-for="stat in stats"
@@ -772,11 +779,7 @@ onBeforeUnmount(() => {
                             :aria-pressed="
                                 stat.filter ? filter === stat.filter : undefined
                             "
-                            class="flex items-center justify-between gap-x-2 gap-y-1 rounded-xl bg-[var(--surface-raised)] px-3 py-2 text-start shadow-[var(--ui-card-shadow)] focus-ring transition-colors enabled:hover:bg-[var(--ui-head)] sm:flex-wrap sm:px-4 sm:py-4"
-                            :class="{
-                                'ring-1 ring-[var(--ui-line-strong)]':
-                                    filter === stat.filter,
-                            }"
+                            class="focus-ring"
                             @click="
                                 stat.filter &&
                                 (filter =
@@ -785,22 +788,8 @@ onBeforeUnmount(() => {
                                         : stat.filter)
                             "
                         >
-                            <span
-                                class="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
-                            >
-                                <span
-                                    :class="[
-                                        'size-2 shrink-0 rounded-full',
-                                        stat.color,
-                                    ]"
-                                    aria-hidden="true"
-                                />
-                                {{ stat.label }}
-                            </span>
-                            <span
-                                class="text-lg font-semibold tracking-[-0.035em] tabular-nums sm:text-[1.375rem]"
-                                >{{ stat.count }}</span
-                            >
+                            <span>{{ stat.label }}</span>
+                            <strong>{{ stat.count }}</strong>
                         </button>
                     </div>
                     <p
@@ -971,7 +960,7 @@ onBeforeUnmount(() => {
                             class="max-md:flex-1 max-md:basis-40"
                         />
                         <AppButton
-                            class="relative size-10 px-0 sm:hidden"
+                            class="relative size-10 px-0 sm:hidden pointer-coarse:size-11"
                             aria-label="Filtros"
                             :aria-expanded="mobileFilters"
                             aria-controls="results-filter"
@@ -986,6 +975,7 @@ onBeforeUnmount(() => {
                         </AppButton>
                         <SelectInput
                             id="results-filter"
+                            size="sm"
                             :class="{ 'max-sm:hidden': !mobileFilters }"
                             v-model="filter"
                             :options="filterOptions"
@@ -1003,7 +993,7 @@ onBeforeUnmount(() => {
                                 :disabled="!capacity"
                                 size="sm"
                                 variant="quiet"
-                                class="max-sm:size-10 max-sm:px-0 max-sm:shadow-[var(--ui-control-shadow)]"
+                                class="max-sm:size-10 max-sm:px-0 max-sm:shadow-[var(--ui-control-shadow)] max-sm:pointer-coarse:size-11"
                                 :title="selectionLabel"
                                 :aria-label="selectionLabel"
                                 :aria-pressed="allSelected"
@@ -1017,11 +1007,11 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
                     <div
-                        class="@container divide-y divide-[var(--ui-hairline)] rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] [&>article:first-child]:rounded-t-2xl [&>article:last-child]:rounded-b-2xl"
+                        class="@container divide-y divide-[var(--ui-hairline)] border-b border-[var(--ui-hairline)] max-sm:border-t"
                     >
                         <div
                             v-if="visible.length"
-                            class="hidden grid-cols-[minmax(0,1.35fr)_minmax(0,0.82fr)_minmax(7rem,0.76fr)_8.75rem_2rem] items-center gap-4 rounded-t-2xl bg-[var(--ui-head)] px-5 py-3.5 text-[0.78125rem] font-semibold text-[var(--ui-ink-2)] @3xl:grid"
+                            class="hidden grid-cols-[minmax(0,1.35fr)_minmax(0,0.82fr)_minmax(7rem,0.76fr)_8.75rem_2rem] items-center gap-4 px-2 py-2.5 text-[0.78125rem] font-medium text-[var(--ui-ink-3)] @3xl:grid"
                         >
                             <span
                                 :class="{ 'ps-[1.875rem]': selectable.length }"
@@ -1140,3 +1130,62 @@ onBeforeUnmount(() => {
         />
     </AppLayout>
 </template>
+
+<style scoped>
+.inbox-totals {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: clamp(1rem, 3vw, 2.5rem);
+    border-block-end: 1px solid var(--ui-hairline);
+}
+.inbox-totals button {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    min-inline-size: 0;
+    min-block-size: 2.75rem;
+    padding-block: 0.5rem 0.75rem;
+    font-size: 0.84375rem;
+    text-align: start;
+    color: var(--ui-ink-2);
+    font-weight: 500;
+    border-block-end: 2px solid transparent;
+    margin-block-end: -1px;
+}
+.inbox-totals button:disabled {
+    cursor: default;
+}
+.inbox-totals button[aria-pressed='true'] {
+    color: var(--ui-ink);
+    border-block-end-color: currentColor;
+}
+.inbox-totals strong {
+    color: var(--ui-ink);
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+    .inbox-totals button[aria-pressed='false']:hover {
+        color: var(--ui-ink);
+        border-block-end-color: var(--ui-line-strong);
+    }
+}
+@media (width < 40rem) {
+    .inbox-totals {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-block-start: -0.25rem;
+    }
+    .inbox-totals button {
+        padding-block: 0.5rem;
+        font-size: 0.8125rem;
+    }
+    .inbox-totals strong {
+        font-size: 1.125rem;
+    }
+}
+</style>

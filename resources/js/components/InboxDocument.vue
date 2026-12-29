@@ -108,7 +108,7 @@ const labels = computed(() => {
         ]"
     >
         <div
-            class="grid grid-cols-[minmax(0,1fr)_2.375rem_4rem_2rem] items-center gap-x-2 gap-y-2 px-3 py-3 @3xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.82fr)_minmax(7rem,0.76fr)_8.75rem_2rem] @3xl:gap-x-4 @3xl:px-5 @3xl:py-4"
+            class="grid grid-cols-[minmax(0,1fr)_2.375rem_4rem_2rem] items-center gap-x-2 gap-y-2 px-1 py-3 @3xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.82fr)_minmax(7rem,0.76fr)_8.75rem_2rem] @3xl:gap-x-4 @3xl:px-2 @3xl:py-3.5"
         >
             <div
                 class="flex min-w-0 items-center gap-2 @max-3xl:col-span-2 @3xl:gap-3"
@@ -281,14 +281,14 @@ const labels = computed(() => {
         </div>
         <p
             v-if="expense && 'reason' in expense"
-            class="px-4 pb-4 text-[0.8125rem] text-[var(--ui-warning)] @3xl:px-5"
+            class="px-4 pb-4 text-[0.8125rem] text-[var(--ui-warning)] @3xl:px-2"
         >
             {{ expense.reason }}
         </p>
         <div
             v-show="expanded"
             :id="detailsId"
-            class="mx-4 mb-4 space-y-3 rounded-xl bg-[var(--ui-head)] p-4 text-[0.8125rem]/5 text-[var(--ui-ink-2)] @3xl:mx-5"
+            class="mx-1 mb-4 space-y-3 rounded-lg bg-[var(--ui-head)] p-4 text-[0.8125rem]/5 text-[var(--ui-ink-2)] @3xl:mx-2"
         >
             <p
                 v-if="item.differences.length"
