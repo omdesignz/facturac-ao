@@ -969,3 +969,27 @@ test('loss of workspace authority stops the inbox even after reviewing a valid r
     $this->postJson(route('agt.device.approve', 'inbox'), $intent)->assertForbidden();
     Http::assertSentCount(1);
 });
+
+test('inbox accepts explicit zero counts and rejects ambiguous success bodies with safe diagnostic labels', function (): void {
+    $item = inboxEntry('5000000001');
+    $sequence = Http::sequence()->push(['documentResultCount' => 0])
+        ->push(['documentListResult' => ['documentResultCount' => '0', 'documentResultList' => null]])
+        ->push(['documentListResult' => [$item], 'documentResultCount' => 1])
+        ->push(['documentResultList' => [$item['documentInfo']], 'documentResultCount' => 1])
+        ->push(['unexpected-secret-field' => 'private-body', 'page' => 0])
+        ->push(['documentResultCount' => 0, 'documentResultList' => [$item]])
+        ->push(['documentResultCount' => 1, 'documentResultList' => [['documentInfo' => ['documentNo' => 'private-body']]]])
+        ->push('<html>private-body</html>');
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/listarFacturas' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'EMITIDAS', 'start' => '2026-12-01', 'end' => '2026-12-28', 'page' => 0];
+    foreach ([0, 0, 1, 1, 'L04', 'L05', 'L07', 'L01'] as $expected) {
+        $answer = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()->assertDontSee('private-body')->assertDontSee('unexpected-secret-field');
+        if (is_int($expected)) {
+            $answer->assertJsonPath('inbox.lists.EMITIDAS.total', $expected);
+        } else {
+            expect($answer->json('inbox.lists.EMITIDAS.error'))->toContain($expected);
+            $answer->assertJsonMissingPath('inbox.local');
+        }
+    }
+});
