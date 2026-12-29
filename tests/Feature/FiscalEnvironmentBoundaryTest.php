@@ -53,6 +53,8 @@ function environmentDocument(): FiscalDocument
 }
 
 test('environment migration derives linked evidence and quarantines unknown without changing fiscal bytes', function () {
+    $issuanceIndex = require database_path('migrations/2026_12_28_143025_add_workspace_issuance_index_to_fiscal_documents_table.php');
+    $issuanceIndex->down();
     $billingIndex = require database_path('migrations/2026_10_07_220542_add_billing_analytics_month_index.php');
     $billingIndex->down();
     $migration = require database_path('migrations/2026_10_07_111342_bind_fiscal_environment_identity.php');
@@ -72,6 +74,7 @@ test('environment migration derives linked evidence and quarantines unknown with
     $before = DB::table('fiscal_documents')->where('id', $known)->first();
     $migration->up();
     $billingIndex->up();
+    $issuanceIndex->up();
     $after = DB::table('fiscal_documents')->where('id', $known)->first();
     expect($after->environment)->toBe('homologation');
     unset($after->environment);
@@ -81,6 +84,8 @@ test('environment migration derives linked evidence and quarantines unknown with
 });
 
 test('environment preflight rejects contradictory legacy connection evidence before any mutation', function () {
+    $issuanceIndex = require database_path('migrations/2026_12_28_143025_add_workspace_issuance_index_to_fiscal_documents_table.php');
+    $issuanceIndex->down();
     $billingIndex = require database_path('migrations/2026_10_07_220542_add_billing_analytics_month_index.php');
     $billingIndex->down();
     $migration = require database_path('migrations/2026_10_07_111342_bind_fiscal_environment_identity.php');
@@ -99,6 +104,7 @@ test('environment preflight rejects contradictory legacy connection evidence bef
         DB::table('fiscal_documents')->where('id', $id)->update(['agt_connection_id' => $series->agt_connection_id]);
         $migration->up();
         $billingIndex->up();
+        $issuanceIndex->up();
     }
 });
 

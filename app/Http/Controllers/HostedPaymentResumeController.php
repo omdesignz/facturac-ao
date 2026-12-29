@@ -25,13 +25,15 @@ class HostedPaymentResumeController extends Controller
 
         if (! $configuration->isAvailable()
             || $payment->environment !== $configuration->environment
+            || ! $configuration->allowsCustomer($payment->customer_identifier)
             || ($payment->environment === PaymentEnvironment::Sandbox && app()->isProduction())) {
             return back()->with('error', 'Este ambiente de pagamentos está desactivado. Contacte o apoio.');
         }
 
         if ($payment->status === PaymentStatus::Created) {
             try {
-                $payment = $create->execute($payment, (string) (config('billing.wipay.callback_url') ?: route('webhooks.wipay')), route('billing.show'));
+                $payment = $create->execute($payment, (string) (config('billing.wipay.callback_url') ?: route('webhooks.wipay')),
+                    $configuration->billingReturnUrl($payment->public_id));
             } catch (PaymentGatewayException $exception) {
                 return back()->with('error', $exception->getMessage());
             }

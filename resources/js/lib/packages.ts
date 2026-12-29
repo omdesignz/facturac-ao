@@ -17,6 +17,24 @@ export const MAXIMUM_AMOUNT_MINOR = 999_999_999_999;
 const NO_BREAK_SPACE = ' ';
 const MINUS_SIGN = '−';
 
+export interface DocumentPack {
+    public_id: string;
+    quantity: number;
+    amount_minor: number;
+    revision: number;
+}
+
+/** Payment frequency never changes the number available each month. */
+export function monthlyDocumentLabel(limit: number | null): string {
+    if (limit == null) {
+        return 'Documentos fiscais ilimitados';
+    }
+
+    return limit === 1
+        ? '1 documento fiscal por mês'
+        : `${limit.toLocaleString('pt-AO')} documentos fiscais por mês`;
+}
+
 /** What a period costs per month, rounded down: the server's `intdiv`. */
 export function monthlyEquivalentMinor(
     amountMinor: number,

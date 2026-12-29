@@ -80,6 +80,7 @@ final readonly class RedeemFreeSubscriptionCoupon
                 'checkout_token' => (string) Str::ulid(),
                 'active_checkout_key' => null,
                 'amount_minor' => 0,
+                'monthly_document_limit' => $plan->monthlyDocumentLimit(),
                 'currency_code' => $plan->currency_code,
                 'provider_fee_basis_points' => 0,
                 'estimated_provider_fee_minor' => 0,

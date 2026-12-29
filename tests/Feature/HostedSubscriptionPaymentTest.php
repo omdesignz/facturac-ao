@@ -48,6 +48,84 @@ function hostedBillingCompany(): array
     return compact('user', 'workspace', 'plan');
 }
 
+test('staging offers only WiPay sandbox phones and refuses arbitrary customers before starting a charge', function () {
+    $company = hostedBillingCompany();
+    app()->instance('env', 'staging');
+    $this->actingAs($company['user'])->get(route('billing.show'))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Billing/Show')
+        ->where('gateway.available', true)
+        ->where('gateway.environment', 'sandbox')
+        ->has('gateway.sandbox_scenarios', 3)
+        ->where('gateway.sandbox_scenarios.0.phone', '900000000')
+        ->where('gateway.sandbox_scenarios.1.phone', '900003000')
+        ->where('gateway.sandbox_scenarios.2.phone', '900002004'));
+    $this->withSession(['auth.password_confirmed_at' => time(), '_token' => 'staging-token'])
+        ->post(route('billing.checkout'), [
+            '_token' => 'staging-token', 'plan_public_id' => $company['plan']->public_id,
+            'customer_phone' => '923456789',
+        ])->assertSessionHasErrors('customer_phone');
+    Http::assertNothingSent();
+    expect(Payment::query()->exists())->toBeFalse();
+});
+
+test('staging submits the selected sandbox customer to WiPay and shows only a verified result', function (
+    string $phone, string $processor, ?string $method, string $code,
+) {
+    fakeHostedProvider();
+    $company = hostedBillingCompany();
+    app()->instance('env', 'staging');
+    $this->actingAs($company['user'])->withSession(['auth.password_confirmed_at' => time(), '_token' => 'staging-token'])
+        ->post(route('billing.checkout'), [
+            '_token' => 'staging-token', 'plan_public_id' => $company['plan']->public_id,
+            'customer_phone' => $phone,
+        ])->assertRedirectContains('https://hosted.wipay.ao/');
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://api.wipay.ao/v1/hosts/payments'
+        && $request['customer'] === $phone && $request['callback_url'] === 'https://merchant.example/webhooks/wipay'
+        && $request['success_url'] === route('billing.show', ['pagamento' => $request['reference_id']])
+        && $request['failure_url'] === $request['success_url']);
+    $payment = Payment::query()->sole();
+    $this->get(route('billing.show', ['pagamento' => $payment->public_id, 'processor' => 'emis-reference', 'status' => 'accepted']))
+        ->assertInertia(fn (Assert $page) => $page->where('charges.0.payment.sandbox_result', null)->where('charges.0.returned', false)
+            ->where('subscription', null));
+    sendHostedCallback(hostedCallback($payment, [
+        'processor' => $processor, 'customer' => $phone, 'status_reason' => $code,
+        'status' => $code === '2000' ? 'accepted' : 'rejected',
+    ]))->assertAccepted();
+    app(FulfillHostedPayment::class)->execute($payment);
+    $this->get(route('billing.show', ['pagamento' => $payment->public_id]))->assertInertia(fn (Assert $page) => $page
+        ->where('charges.0.returned', true)
+        ->where('charges.0.payment.sandbox_result', ['method' => $method, 'code' => $code])
+        ->where('charges.0.payment.status', $code === '2000' ? 'paid' : 'rejected')
+        ->missing('charges.0.payment.events')->missing('charges.0.payment.signature_token')
+        ->missing('charges.0.payment.checkout_url')->where('activePayment', null));
+    expect(WorkspaceSubscription::query()->exists())->toBe($code === '2000');
+})->with([
+    'Multicaixa por referência' => ['900000000', 'emis-reference', 'Multicaixa por referência', '2000'],
+    'Multicaixa Express' => ['900000000', 'emis-gpo', 'Multicaixa Express', '2000'],
+    'é-Kwanza' => ['900000000', 'ekwanza', 'é-Kwanza', '2000'],
+    'refusal' => ['900003000', 'emis-gpo', 'Multicaixa Express', '3002'],
+    'timeout' => ['900002004', 'emis-reference', 'Multicaixa por referência', '2004'],
+    'unrecognised processor' => ['900000000', 'other', null, '2000'],
+]);
+
+test('staging refuses live configuration even with the production switch enabled', function (string $environment) {
+    $company = hostedBillingCompany();
+    app()->instance('env', 'staging');
+    config()->set(['billing.wipay.environment' => $environment, 'billing.wipay.production_enabled' => true]);
+    $this->actingAs($company['user'])->get(route('billing.show'))
+        ->assertInertia(fn (Assert $page) => $page->where('gateway.available', false)->where('gateway.sandbox_scenarios', []));
+    expect(fn () => startHostedTestPayment($company))->toThrow(PaymentGatewayException::class);
+    Http::assertNothingSent();
+})->with(['production', 'sandbox']);
+
+test('ordinary production billing does not advertise sandbox scenarios', function () {
+    $company = hostedBillingCompany();
+    app()->instance('env', 'production');
+    config()->set(['billing.wipay.environment' => 'production', 'billing.wipay.production_enabled' => true]);
+    $this->actingAs($company['user'])->get(route('billing.show'))
+        ->assertInertia(fn (Assert $page) => $page->where('gateway.available', true)->where('gateway.sandbox_scenarios', []));
+});
+
 test('checkout reuses a durable attempt and produces an Inertia external redirect', function () {
     fakeHostedProvider();
     $company = hostedBillingCompany();

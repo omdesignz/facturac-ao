@@ -28,6 +28,16 @@ declare module '@inertiajs/core' {
                 plan_name: string | null;
                 trial_ends_at: string | null;
                 features: Record<string, boolean>;
+                document_usage: {
+                    sandbox_usage?: boolean;
+                    used: number;
+                    extra_documents: number;
+                    packs_available: boolean;
+                    limit: number | null;
+                    remaining: number | null;
+                    near_limit: boolean;
+                    resets_at: string;
+                } | null;
             } | null;
             assistant: { url: string } | null;
             flash: FlashMessages;

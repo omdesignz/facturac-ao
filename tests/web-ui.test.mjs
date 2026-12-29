@@ -104,6 +104,137 @@ async function render(
     return response.body;
 }
 
+test('billing uses the WiPay sandbox customer and displays the confirmed method only in staging', async () => {
+    const plan = {
+        public_id: 'plan_monthly',
+        name: 'Essencial',
+        amount_minor: 450000,
+        currency_code: 'AOA',
+        interval: 'monthly',
+        interval_label: 'Mensal',
+        features: [],
+        trial_days: 0,
+    };
+    const billing = {
+        auth: {
+            ...shared.auth,
+            user: { ...shared.auth.user, two_factor_enabled: true },
+        },
+        canManage: true,
+        subscription: null,
+        activePayment: null,
+        documentPacks: [],
+        plans: [plan],
+        packages: [],
+        charges: [
+            {
+                ...plan,
+                plan_name: plan.name,
+                returned: true,
+                status: 'paid',
+                status_label: 'Pago',
+                created_at: '2026-12-29T13:00:00Z',
+                payment: {
+                    public_id: 'payment_1',
+                    status: 'paid',
+                    status_label: 'Pago',
+                    sandbox_result: {
+                        method: 'Multicaixa por referência',
+                        code: '2000',
+                    },
+                },
+            },
+        ],
+    };
+    const html = await render(
+        'pages/Billing/Show',
+        {
+            ...billing,
+            gateway: {
+                available: true,
+                environment: 'sandbox',
+                sandbox_scenarios: [
+                    { phone: '900000000', label: 'Pagamento aceite' },
+                ],
+            },
+        },
+        '/settings/billing',
+        390,
+        (state) => {
+            state.openCheckout(plan);
+            assert.equal(state.checkoutForm.customer_phone, '900000000');
+            assert.equal(state.checkoutForm.plan_public_id, plan.public_id);
+        },
+    );
+    assert.match(html, /Multicaixa Express/);
+    assert.match(html, /é-Kwanza/);
+    assert.match(html, /Pagamento confirmado pela WiPay/);
+    assert.match(html, /Multicaixa por referência\s*·\s*2000/);
+
+    const live = await render(
+        'pages/Billing/Show',
+        {
+            ...billing,
+            charges: [],
+            gateway: {
+                available: true,
+                environment: 'production',
+                sandbox_scenarios: [],
+            },
+        },
+        '/settings/billing',
+        1280,
+        (state) => {
+            state.openCheckout(plan);
+            assert.equal(state.checkoutForm.customer_phone, '');
+        },
+    );
+    assert.doesNotMatch(
+        live,
+        /900000000|Ambiente de testes|Telemóvel de teste/,
+    );
+});
+
+test('document pack checkout uses the same sandbox choices and keeps the selected pack terms', async () => {
+    const html = await render(
+        'components/billing/DocumentPackCheckout',
+        {
+            auth: {
+                ...shared.auth,
+                user: { ...shared.auth.user, two_factor_enabled: true },
+            },
+            packs: [
+                {
+                    public_id: 'pack1',
+                    quantity: 50,
+                    amount_minor: 150000,
+                    revision: 3,
+                },
+            ],
+            canManage: true,
+            gatewayAvailable: true,
+            sandboxScenarios: [
+                { phone: '900000000', label: 'Pagamento aceite' },
+                { phone: '900003000', label: 'Pagamento recusado' },
+                { phone: '900002004', label: 'Tempo esgotado' },
+            ],
+        },
+        '/settings/billing',
+        390,
+        (state) => {
+            assert.equal(state.form.customer_phone, '900000000');
+            assert.equal(state.form.pack_public_id, 'pack1');
+            assert.equal(state.form.pack_revision, 3);
+        },
+    );
+    assert.match(html, /50 documentos extra/);
+    assert.match(html, /Pagar na WiPay/);
+    assert.match(html, /900000000/);
+    assert.match(html, /900003000/);
+    assert.match(html, /900002004/);
+    assert.doesNotMatch(html, /type="tel"/);
+});
+
 test('large document counts remain exact while the decorative plot is bounded', async () => {
     const html = await render('components/dashboard/DocumentBalanceOverview', {
         summary: {

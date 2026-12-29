@@ -279,6 +279,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/settings/billing/checkout', BillingCheckoutController::class)
             ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
             ->name('billing.checkout');
+        Route::post('/settings/billing/documents', BillingCheckoutController::class)
+            ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
+            ->name('billing.documents');
         Route::post('/settings/billing/coupon', BillingCouponPreviewController::class)
             ->middleware('throttle:10,1')
             ->name('billing.coupon.preview');

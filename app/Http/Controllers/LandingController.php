@@ -89,7 +89,7 @@ class LandingController extends Controller
      * Read from the same rows that are charged, for the same reason as the
      * plans above.
      *
-     * @return list<array{name: string, summary: string|null, features: list<string>, trial_days: int, is_featured: bool, prices: list<array{interval: string, interval_label: string, period_label: string, months: int, amount: string, currency: string, monthly_equivalent: string, saving_percentage: int|null}>}>
+     * @return list<array{name: string, summary: string|null, features: list<string>, monthly_document_limit: int|null, trial_days: int, is_featured: bool, prices: list<array{interval: string, interval_label: string, period_label: string, months: int, amount: string, currency: string, monthly_equivalent: string, saving_percentage: int|null}>}>
      */
     private function packages(): array
     {
@@ -117,6 +117,7 @@ class LandingController extends Controller
                 'name' => $package->name,
                 'summary' => $package->summary,
                 'features' => $package->featureList(),
+                'monthly_document_limit' => $package->limits['monthly_document_limit'] ?? null,
                 'trial_days' => $package->trial_days,
                 'is_featured' => $package->is_featured,
                 'prices' => $prices,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Billing\WiPay\WiPayConfiguration;
+use App\Models\DocumentPack;
 use App\Models\EmisPaymentReference;
 use App\Models\Payment;
 use App\Models\SubscriptionCharge;
@@ -31,8 +32,15 @@ class BillingController extends Controller
             ->with('plan')
             ->where('workspace_id', $workspace->id)
             ->first();
+        $sandboxScenarios = $configuration->sandboxScenarios();
         $charges = SubscriptionCharge::query()
             ->with(['plan', 'paymentReference', 'hostedPayment', 'couponRedemption.coupon'])
+            ->when($sandboxScenarios !== [], fn ($query) => $query->with([
+                'hostedPayment.events' => fn ($events) => $events
+                    ->select(['id', 'payment_id', 'safe_context'])
+                    ->whereIn('event_type', ['callback-accepted', 'callback-rejected'])
+                    ->oldest('id'),
+            ]))
             ->where('workspace_id', $workspace->id)
             ->latest('id')
             ->limit(20)
@@ -70,6 +78,8 @@ class BillingController extends Controller
                 'plan' => $this->planProps($subscription->plan),
             ],
             'activePayment' => $activePayment === null ? null : $this->paymentProps($activePayment, $configuration, $gatewayAvailable),
+            'documentPacks' => fn () => DocumentPack::available()->orderBy('quantity')->orderBy('amount_minor')
+                ->get()->map(fn (DocumentPack $pack): array => $pack->offer()),
             'charges' => $charges->map(fn (SubscriptionCharge $charge): array => [
                 'public_id' => $charge->public_id,
                 'amount_minor' => $charge->amount_minor,
@@ -78,13 +88,16 @@ class BillingController extends Controller
                 'status_label' => $charge->status->label(),
                 'created_at' => $charge->created_at?->toIso8601String(),
                 'paid_at' => $charge->paid_at?->toIso8601String(),
-                'plan_name' => $charge->plan->name,
+                'plan_name' => $charge->description(),
+                'extra_documents' => $charge->extra_documents,
+                'returned' => $sandboxScenarios !== [] && $charge->hostedPayment?->fulfilled_at !== null
+                    && $request->query('pagamento') === $charge->hostedPayment->public_id,
                 'coupon' => $charge->couponRedemption === null ? null : [
                     'code' => $charge->couponRedemption->coupon->code,
                     'list_amount_minor' => $charge->couponRedemption->list_amount_minor,
                     'discount_minor' => $charge->couponRedemption->discount_minor,
                 ],
-                'payment' => $charge->hostedPayment === null ? null : $this->paymentProps($charge->hostedPayment, $configuration, $gatewayAvailable),
+                'payment' => $charge->hostedPayment === null ? null : $this->paymentProps($charge->hostedPayment, $configuration, $gatewayAvailable, $charge),
                 'reference' => $charge->paymentReference === null
                     ? null
                     : $this->referenceProps($charge->paymentReference),
@@ -94,6 +107,7 @@ class BillingController extends Controller
                 'environment' => $hostedEnvironment->value ?? 'invalid',
                 'environment_label' => $hostedEnvironment?->label() ?? 'Configuração inválida',
                 'available' => $gatewayAvailable,
+                'sandbox_scenarios' => $sandboxScenarios,
                 'production_enabled' => (bool) config('billing.wipay.production_enabled'),
                 'maximum_amount_minor' => (int) config('billing.wipay.maximum_amount_minor'),
             ],
@@ -109,6 +123,7 @@ class BillingController extends Controller
             'name' => $package->name,
             'summary' => $package->summary,
             'features' => $package->featureList(),
+            'monthly_document_limit' => $package->limits['monthly_document_limit'] ?? null,
             'trial_days' => $package->trial_days,
             'is_featured' => $package->is_featured,
             'plans' => $package->plans->map(fn (SubscriptionPlan $plan): array => [
@@ -135,26 +150,56 @@ class BillingController extends Controller
             'interval_label' => $plan->interval->label(),
             'trial_days' => $plan->trial_days,
             'features' => $plan->features ?? [],
+            'monthly_document_limit' => $plan->monthlyDocumentLimit(),
             'limits' => $plan->limits ?? [],
         ];
     }
 
     /** @return array<string, mixed> */
-    private function paymentProps(Payment $payment, WiPayConfiguration $configuration, bool $gatewayAvailable): array
+    private function paymentProps(Payment $payment, WiPayConfiguration $configuration, bool $gatewayAvailable, ?SubscriptionCharge $charge = null): array
     {
+        $charge ??= $payment->payable;
+
         return [
             'public_id' => $payment->public_id,
+            'extra_documents' => $charge instanceof SubscriptionCharge && $charge->workspace_id === $payment->workspace_id ? $charge->extra_documents : null,
             'provider_id' => $payment->provider_payment_id,
             'amount_minor' => $payment->amount_minor,
             'currency_code' => $payment->currency_code,
             'status' => $payment->status->value,
             'status_label' => $payment->status->label(),
             'environment' => $payment->environment->value,
+            'sandbox_result' => $this->sandboxResult($payment),
             'paid_at' => $payment->paid_at?->toIso8601String(),
             'retry_after_at' => $payment->retry_after_at?->toIso8601String(),
             'can_resume' => $gatewayAvailable && $payment->environment === $configuration->environment
                 && (($payment->status === PaymentStatus::Pending && $payment->checkout_url !== null)
-                    || ($payment->status === PaymentStatus::Created && $payment->client_fingerprint === $configuration->fingerprint())),
+                    || ($payment->status === PaymentStatus::Created && $payment->client_fingerprint === $configuration->fingerprint()))
+                && $configuration->allowsCustomer($payment->customer_identifier),
+        ];
+    }
+
+    /** @return array{method: string|null, code: string}|null */
+    private function sandboxResult(Payment $payment): ?array
+    {
+        if ($payment->environment !== PaymentEnvironment::Sandbox || ! $payment->relationLoaded('events')) {
+            return null;
+        }
+
+        $context = $payment->events->first()?->safe_context;
+        $code = $context['reason'] ?? null;
+        if (! is_string($code) || ! preg_match('/\A\d{4}\z/', $code)) {
+            return null;
+        }
+
+        return [
+            'method' => match ($context['processor'] ?? null) {
+                'emis-reference' => 'Multicaixa por referência',
+                'emis-gpo', 'gpo' => 'Multicaixa Express',
+                'ekwanza' => 'é-Kwanza',
+                default => null,
+            },
+            'code' => $code,
         ];
     }
 

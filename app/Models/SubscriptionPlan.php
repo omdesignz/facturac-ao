@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property SubscriptionInterval $interval
  * @property int $trial_days
  * @property list<string>|null $features
- * @property array<string, int|string|bool>|null $limits
+ * @property array{monthly_document_limit?: int|null, ...<string, int|string|bool|null>}|null $limits
  * @property bool $is_active
  * @property int $sort_order
  */
@@ -73,6 +73,11 @@ class SubscriptionPlan extends Model
     public function charges(): HasMany
     {
         return $this->hasMany(SubscriptionCharge::class);
+    }
+
+    public function monthlyDocumentLimit(): ?int
+    {
+        return $this->limits['monthly_document_limit'] ?? null;
     }
 
     /** @return array<string, string> */

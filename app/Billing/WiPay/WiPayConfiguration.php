@@ -19,9 +19,37 @@ final readonly class WiPayConfiguration
 
     public function isAvailable(): bool
     {
+        if (app()->environment('staging') && ($this->environment !== PaymentEnvironment::Sandbox || $this->productionEnabled)) {
+            return false;
+        }
+
         return $this->environment !== null && str_starts_with($this->clientId, 'wp_')
             && str_starts_with($this->clientSecret, 'WPS_')
             && ($this->environment !== PaymentEnvironment::Production || $this->productionEnabled);
+    }
+
+    /** @return list<array{phone: string, label: string}> */
+    public function sandboxScenarios(): array
+    {
+        if (! app()->environment('staging') || ! $this->isAvailable()) {
+            return [];
+        }
+
+        return [
+            ['phone' => '900000000', 'label' => 'Pagamento aceite'],
+            ['phone' => '900003000', 'label' => 'Pagamento recusado'],
+            ['phone' => '900002004', 'label' => 'Tempo esgotado'],
+        ];
+    }
+
+    public function allowsCustomer(string $phone): bool
+    {
+        return ! app()->environment('staging') || in_array($phone, array_column($this->sandboxScenarios(), 'phone'), true);
+    }
+
+    public function billingReturnUrl(string $reference): string
+    {
+        return route('billing.show', $this->sandboxScenarios() === [] ? [] : ['pagamento' => $reference]);
     }
 
     public function assertAvailable(): void

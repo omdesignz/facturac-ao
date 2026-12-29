@@ -24,19 +24,16 @@ class BillingCheckoutController extends Controller
         $workspace = $request->attributes->get('currentWorkspace');
         $user = $request->user();
         abort_unless($workspace instanceof Workspace && $user instanceof User, 404);
-        $plan = SubscriptionPlan::query()
+        $customer = (string) $request->validated('customer_phone');
+        $plan = $request->routeIs('billing.documents') ? null : SubscriptionPlan::query()
             ->where('public_id', $request->validated('plan_public_id'))
-            ->where('is_active', true)
-            ->firstOrFail();
+            ->where('is_active', true)->firstOrFail();
 
         try {
-            $payment = $startHostedCheckout->execute(
-                $workspace,
-                $plan,
-                $user,
-                (string) $request->validated('customer_phone'),
-                $request->validated('coupon_code'),
-            );
+            $payment = $plan === null
+                ? $startHostedCheckout->buyDocuments($workspace, $user, $customer,
+                    (string) $request->validated('pack_public_id'), $request->integer('pack_revision'))
+                : $startHostedCheckout->execute($workspace, $plan, $user, $customer, $request->validated('coupon_code'));
 
             if ($payment->status === PaymentStatus::Pending && $payment->checkout_url !== null) {
                 return Inertia::location($payment->checkout_url);

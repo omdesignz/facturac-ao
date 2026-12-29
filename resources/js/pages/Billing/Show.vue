@@ -30,7 +30,9 @@ import {
 import { computed, ref, watch } from 'vue';
 import AccountSettingsNav from '@/components/AccountSettingsNav.vue';
 import AppButton from '@/components/AppButton.vue';
+import DocumentPackCheckout from '@/components/billing/DocumentPackCheckout.vue';
 import PeriodSwitch from '@/components/billing/PeriodSwitch.vue';
+import WiPaySandboxPhone from '@/components/billing/WiPaySandboxPhone.vue';
 import DataTable from '@/components/DataTable.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
@@ -42,8 +44,11 @@ import {
     formatMinor,
     formatMinorWhole,
     initialPeriod,
+    monthlyDocumentLabel,
     periodOptions,
 } from '@/lib/packages';
+import type { DocumentPack } from '@/lib/packages';
+import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
 import { checkout } from '@/routes/billing';
 import {
@@ -64,6 +69,7 @@ interface SubscriptionPlan {
     currency_code: string;
     interval: string;
     interval_label: string;
+    monthly_document_limit: number | null;
     trial_days: number;
     features: string[];
     limits: Record<string, unknown>;
@@ -82,6 +88,7 @@ interface BillingPackage {
     name: string;
     summary: string | null;
     features: string[];
+    monthly_document_limit: number | null;
     trial_days: number;
     is_featured: boolean;
     plans: PackagePlan[];
@@ -113,6 +120,8 @@ interface Subscription {
 
 interface SubscriptionCharge {
     public_id: string;
+    extra_documents: number | null;
+    returned: boolean;
     amount_minor: number;
     currency_code: string;
     status: string;
@@ -131,7 +140,9 @@ interface SubscriptionCharge {
 
 interface HostedPayment {
     public_id: string;
+    extra_documents: number | null;
     provider_id: string | null;
+    sandbox_result: { method: string | null; code: string } | null;
     amount_minor: number;
     currency_code: string;
     status: string;
@@ -147,6 +158,7 @@ interface Gateway {
     environment: string;
     environment_label: string;
     available: boolean;
+    sandbox_scenarios: { phone: string; label: string }[];
     production_enabled: boolean;
     maximum_amount_minor: number;
 }
@@ -156,16 +168,21 @@ const props = defineProps<{
     packages: BillingPackage[];
     subscription: Subscription | null;
     activePayment: HostedPayment | null;
+    documentPacks: DocumentPack[];
     charges: SubscriptionCharge[];
     gateway: Gateway;
     canManage: boolean;
 }>();
 
 const page = usePage();
+const usage = computed(() => page.props.subscriptionAccess?.document_usage);
+const returnedCharge = computed(() =>
+    props.charges.find((charge) => charge.returned),
+);
 const selectedPlan = ref<SubscriptionPlan | null>(null);
 const checkoutForm = useForm({
     plan_public_id: '',
-    customer_phone: '',
+    customer_phone: props.gateway.sandbox_scenarios[0]?.phone ?? '',
     coupon_code: '',
 });
 const resumeForm = useForm({});
@@ -442,6 +459,7 @@ const { start: startPaymentPolling, stop: stopPaymentPolling } = usePoll(
             'activePayment',
             'subscription',
             'subscriptionAccess',
+            'documentPacks',
             'charges',
         ],
     },
@@ -574,9 +592,46 @@ function submitCheckout(): void {
                 <PageHeader
                     eyebrow="Configuração"
                     title="Plano e cobrança"
-                    description="Escolha o plano e pague na página segura da WiPay. O plano fica activo quando o pagamento é confirmado."
+                    description="Consulte a sua assinatura e os pagamentos. As compras ficam disponíveis após confirmação da WiPay."
                 >
                 </PageHeader>
+
+                <section
+                    v-if="returnedCharge && !activePayment"
+                    role="status"
+                    class="notice"
+                    :class="
+                        returnedCharge.status === 'paid'
+                            ? 'notice-positive'
+                            : 'notice-critical'
+                    "
+                >
+                    <strong class="font-semibold">
+                        {{
+                            returnedCharge.status === 'paid'
+                                ? 'Pagamento confirmado pela WiPay.'
+                                : 'Pagamento recusado pela WiPay.'
+                        }}
+                    </strong>
+                    {{ returnedCharge.plan_name }} ·
+                    {{
+                        formatMoney(
+                            returnedCharge.amount_minor,
+                            returnedCharge.currency_code,
+                        )
+                    }}.
+                    <template v-if="returnedCharge.status !== 'paid'">
+                        A assinatura e o saldo de documentos não mudaram.
+                    </template>
+                    <template v-else-if="returnedCharge.extra_documents">
+                        O pacote foi creditado sem alterar a validade da
+                        assinatura.
+                    </template>
+                    <template v-else-if="subscription?.period_ends_at">
+                        Assinatura activa até
+                        {{ formatDate(subscription.period_ends_at) }}.
+                    </template>
+                </section>
 
                 <section
                     v-if="gateway.environment === 'sandbox'"
@@ -595,9 +650,17 @@ function submitCheckout(): void {
                                 >Ambiente de testes, sem movimento de
                                 dinheiro.</strong
                             >
-                            Use os números de teste da WiPay e nunca dados de
-                            pagamento reais. O que confirmar aqui não activa uma
-                            assinatura em produção.
+                            <template v-if="gateway.sandbox_scenarios.length">
+                                Na WiPay, escolha Multicaixa para pagar por
+                                referência ou com Multicaixa Express. Para
+                                é-Kwanza, escolha Carteira Digital. Use apenas
+                                os números de teste.
+                            </template>
+                            <template v-else>
+                                Use os números de teste da WiPay e nunca dados
+                                de pagamento reais. O que confirmar aqui não
+                                activa uma assinatura em produção.
+                            </template>
                         </span>
                     </p>
                 </section>
@@ -666,7 +729,16 @@ function submitCheckout(): void {
                                 id="hosted-payment-heading"
                                 class="text-base font-semibold text-[var(--ui-ink)]"
                             >
-                                Pagamento WiPay
+                                <template v-if="activePayment.extra_documents">
+                                    {{
+                                        plural(
+                                            activePayment.extra_documents,
+                                            'documento extra',
+                                            'documentos extra',
+                                        )
+                                    }}
+                                </template>
+                                <template v-else>Pagamento WiPay</template>
                             </h2>
                             <StatusBadge
                                 :label="activePayment.status_label"
@@ -691,8 +763,12 @@ function submitCheckout(): void {
                             >
                             <template
                                 v-else-if="activePayment.status === 'paid'"
-                                >Pagamento confirmado. Estamos a actualizar a
-                                assinatura.</template
+                                >Pagamento confirmado. Estamos a actualizar
+                                {{
+                                    activePayment.extra_documents
+                                        ? 'o limite de documentos'
+                                        : 'a assinatura'
+                                }}.</template
                             >
                             <template
                                 v-else-if="activePayment.status === 'rejected'"
@@ -862,6 +938,88 @@ function submitCheckout(): void {
                                 Válido até
                                 {{ formatDate(subscription.period_ends_at) }}
                             </p>
+                            <div
+                                v-if="usage"
+                                class="col-span-full flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-[var(--ui-line)] pt-4 text-sm"
+                            >
+                                <div>
+                                    <h3
+                                        class="font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        {{
+                                            usage.sandbox_usage
+                                                ? 'Documentos este mês · Consumo de teste'
+                                                : 'Documentos fiscais em produção este mês'
+                                        }}
+                                    </h3>
+                                    <p class="mt-1 text-[var(--ui-ink-2)]">
+                                        <template v-if="usage.limit !== null">
+                                            <strong
+                                                v-if="usage.near_limit"
+                                                class="text-[var(--ui-gold-ink)]"
+                                                >Perto do limite mensal.</strong
+                                            >
+                                            <span v-if="usage.extra_documents">
+                                                Inclui
+                                                {{
+                                                    plural(
+                                                        usage.extra_documents,
+                                                        'documento extra',
+                                                        'documentos extra',
+                                                    )
+                                                }}.
+                                            </span>
+                                            O limite renova-se em
+                                            {{ formatDate(usage.resets_at) }}.
+                                        </template>
+                                        <template v-else
+                                            >Emissão ilimitada.</template
+                                        >
+                                    </p>
+                                </div>
+                                <div class="numeric sm:text-right">
+                                    <p
+                                        class="font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        {{ usage.used.toLocaleString('pt-AO') }}
+                                        <template v-if="usage.limit !== null">
+                                            de
+                                            {{
+                                                usage.limit.toLocaleString(
+                                                    'pt-AO',
+                                                )
+                                            }}</template
+                                        >
+                                    </p>
+                                    <p
+                                        v-if="usage.remaining !== null"
+                                        class="mt-1 text-[var(--ui-ink-2)]"
+                                    >
+                                        {{
+                                            usage.remaining === 0
+                                                ? 'Limite atingido'
+                                                : plural(
+                                                      usage.remaining,
+                                                      'disponível',
+                                                      'disponíveis',
+                                                  )
+                                        }}
+                                    </p>
+                                </div>
+                            </div>
+                            <DocumentPackCheckout
+                                v-if="
+                                    usage?.remaining === 0 &&
+                                    documentPacks.length > 0 &&
+                                    !activePayment &&
+                                    page.props.subscriptionAccess?.features
+                                        .invoicing
+                                "
+                                :packs="documentPacks"
+                                :can-manage="canManage"
+                                :gateway-available="gateway.available"
+                                :sandbox-scenarios="gateway.sandbox_scenarios"
+                            />
                         </div>
 
                         <div v-else class="p-5 sm:p-6">
@@ -918,7 +1076,8 @@ function submitCheckout(): void {
                                 class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                             >
                                 O preço de cada plano é o total do período, em
-                                kwanzas.
+                                kwanzas. O limite é mensal e inclui apenas
+                                documentos fiscais emitidos em produção.
                             </p>
                         </div>
                         <PeriodSwitch
@@ -1094,6 +1253,16 @@ function submitCheckout(): void {
                                         }}
                                     </p>
                                     <p
+                                        class="mt-3 numeric text-sm font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        {{
+                                            monthlyDocumentLabel(
+                                                card.offer
+                                                    .monthly_document_limit,
+                                            )
+                                        }}
+                                    </p>
+                                    <p
                                         v-if="card.includes"
                                         class="mt-5 text-sm/5 font-semibold text-[var(--ui-ink)]"
                                     >
@@ -1235,6 +1404,15 @@ function submitCheckout(): void {
                                         'Facturação electrónica preparada para crescer consigo.'
                                     }}
                                 </p>
+                                <p
+                                    class="mt-3 numeric text-sm font-semibold text-[var(--ui-ink)]"
+                                >
+                                    {{
+                                        monthlyDocumentLabel(
+                                            plan.monthly_document_limit,
+                                        )
+                                    }}
+                                </p>
                                 <ul
                                     role="list"
                                     :class="[
@@ -1337,7 +1515,7 @@ function submitCheckout(): void {
                             <div class="inline-block min-w-full align-middle">
                                 <DataTable
                                     ><template #head>
-                                        <th scope="col">Plano</th>
+                                        <th scope="col">Compra</th>
                                         <th scope="col">Pagamento</th>
                                         <th scope="col">Data</th>
                                         <th scope="col">Estado</th>
@@ -1398,6 +1576,25 @@ function submitCheckout(): void {
                                                 v-else-if="charge.payment"
                                                 class="numeric text-xs"
                                             >
+                                                <span
+                                                    v-if="
+                                                        charge.payment
+                                                            .sandbox_result
+                                                    "
+                                                    class="mb-1 block font-medium text-[var(--ui-ink)]"
+                                                >
+                                                    {{
+                                                        charge.payment
+                                                            .sandbox_result
+                                                            .method ??
+                                                        'Pagamento online'
+                                                    }}
+                                                    ·
+                                                    {{
+                                                        charge.payment
+                                                            .sandbox_result.code
+                                                    }}
+                                                </span>
                                                 WiPay ·
                                                 {{ charge.payment.public_id }}
                                             </span>
@@ -1463,8 +1660,8 @@ function submitCheckout(): void {
                     <span>
                         Paga na página segura da WiPay e não guardamos PINs nem
                         dados bancários. Só confirmamos o pagamento se o valor
-                        for o do plano. Clicar duas vezes ou repetir o pedido
-                        não cria uma segunda cobrança.
+                        corresponder ao da compra. Clicar duas vezes ou repetir
+                        o pedido não cria uma segunda cobrança.
                     </span>
                 </p>
             </div>
@@ -1562,6 +1759,24 @@ function submitCheckout(): void {
                                             class="text-sm font-semibold text-[var(--ui-ink)]"
                                         >
                                             {{ selectedPlan.name }}
+                                        </dd>
+                                    </div>
+                                    <div
+                                        class="flex items-center justify-between gap-4 px-4 py-3"
+                                    >
+                                        <dt
+                                            class="text-sm text-[var(--ui-ink-3)]"
+                                        >
+                                            Emissão em produção
+                                        </dt>
+                                        <dd
+                                            class="text-right numeric text-sm font-semibold text-[var(--ui-ink)]"
+                                        >
+                                            {{
+                                                monthlyDocumentLabel(
+                                                    selectedPlan.monthly_document_limit,
+                                                )
+                                            }}
                                         </dd>
                                     </div>
                                     <div
@@ -1767,8 +1982,19 @@ function submitCheckout(): void {
                                     </FormField>
                                 </div>
 
+                                <WiPaySandboxPhone
+                                    v-if="
+                                        freeDays === 0 &&
+                                        gateway.sandbox_scenarios.length
+                                    "
+                                    v-model="checkoutForm.customer_phone"
+                                    class="mt-5"
+                                    :scenarios="gateway.sandbox_scenarios"
+                                    :disabled="checkoutForm.processing"
+                                    :error="checkoutForm.errors.customer_phone"
+                                />
                                 <FormField
-                                    v-if="freeDays === 0"
+                                    v-else-if="freeDays === 0"
                                     class="mt-5"
                                     for="payment-customer-phone"
                                     label="Telemóvel do pagador"

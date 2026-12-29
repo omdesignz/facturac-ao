@@ -62,6 +62,7 @@ final readonly class IssueFiscalDocument
         private TransportDocumentOrigins $transportOrigins,
         private AdjustmentLineReference $adjustmentLineReference,
         private CreditNoteAllowance $creditNoteAllowance,
+        private SubscriptionAccess $subscriptions,
     ) {}
 
     public function execute(
@@ -70,9 +71,9 @@ final readonly class IssueFiscalDocument
         string $seriesPublicId,
         int $expectedRevision,
     ): AgtSubmission {
-        app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Invoicing);
+        $this->subscriptions->require($draft->workspace_id, SubscriptionFeature::Invoicing);
         if ($draft->document_type === FiscalDocumentType::SalesTicket) {
-            app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Pos);
+            $this->subscriptions->require($draft->workspace_id, SubscriptionFeature::Pos);
         }
 
         try {
@@ -93,12 +94,12 @@ final readonly class IssueFiscalDocument
 
     private function issue(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $expectedRevision): AgtSubmission
     {
-        $submission = DB::transaction(function () use (
+        [$submission, $limitAlert] = DB::transaction(function () use (
             $draft,
             $issuer,
             $seriesPublicId,
             $expectedRevision,
-        ): AgtSubmission {
+        ): array {
             $document = $this->lockedDraft($draft);
 
             if ($document->revision !== $expectedRevision) {
@@ -136,7 +137,7 @@ final readonly class IssueFiscalDocument
             $this->assertDocumentCanBeIssued($document, $series, $connection);
             $this->assertCalculationIntegrity($document);
 
-            $issuedAt = now('Africa/Luanda');
+            [$issuedAt, $limitAlert] = $this->subscriptions->authorizeIssuance($document);
             $sequence = $series->next_number;
             $documentNo = $this->documentNumber->compose(
                 $document->document_type,
@@ -285,10 +286,14 @@ final readonly class IssueFiscalDocument
                 ])
                 ->log('Documento fiscal emitido e transmissão AGT agendada.');
 
-            return $submission;
+            return [$submission, $limitAlert];
         }, 5);
 
         SubmitAgtDocument::dispatch($submission->id)->afterCommit();
+
+        if ($limitAlert !== null) {
+            DB::afterCommit(fn () => rescue(fn () => $limitAlert->sendToAdministrators()));
+        }
 
         DB::afterCommit(fn () => $this->sendToCustomerIfConfigured($draft->fresh(), $issuer));
         DB::afterCommit(fn () => $this->tellColleaguesOfPayment($draft->fresh(), $issuer));

@@ -21,7 +21,6 @@ use App\SubscriptionInterval;
 use App\WorkspaceRole;
 use App\WorkspaceSubscriptionStatus;
 use Carbon\CarbonImmutable;
-use DomainException;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Fortify;
@@ -330,10 +329,12 @@ test('a quarterly or semi-annual plan is checked out, paid and activated for the
     'semi-annual from 31 January' => [SubscriptionInterval::Semiannual, '2027-07-31 10:00:00'],
 ]);
 
-test('changing a package price leaves a pending charge at the amount it was created with', function () {
+test('changing a package preserves the price and monthly allowance already offered at checkout', function () {
     $actor = User::factory()->supportStaff()->create();
     $company = phaseFiveBillingCompany();
-    $package = SubscriptionPackage::factory()->withPlans(['monthly' => 25_000_00, 'annual' => 250_000_00])->create(['code' => 'ajuste']);
+    $package = SubscriptionPackage::factory()->withPlans(['monthly' => 25_000_00, 'annual' => 250_000_00])->create([
+        'code' => 'ajuste', 'limits' => ['entitlement_version' => 1, 'feature_invoicing' => true, 'monthly_document_limit' => 100],
+    ]);
     $plan = $package->plans->first();
 
     $this->actingAs($company['user'])
@@ -345,6 +346,7 @@ test('changing a package price leaves a pending charge at the amount it was crea
         'name' => $package->name,
         'summary' => $package->summary,
         'features' => $package->features,
+        'monthly_document_limit' => 50,
         'trial_days' => $package->trial_days,
         'currency_code' => 'AOA',
         'is_active' => true,
@@ -360,6 +362,8 @@ test('changing a package price leaves a pending charge at the amount it was crea
     $reference = Payment::query()->sole();
 
     expect($plan->fresh()->amount_minor)->toBe(40_000_00)
+        ->and($plan->fresh()->monthlyDocumentLimit())->toBe(50)
+        ->and($charge->monthly_document_limit)->toBe(100)
         ->and($charge->amount_minor)->toBe(25_000_00)
         ->and($reference->amount_minor)->toBe(25_000_00);
 
@@ -369,6 +373,9 @@ test('changing a package price leaves a pending charge at the amount it was crea
     expect($charge->fresh()->status)->toBe(SubscriptionChargeStatus::Paid)
         ->and($charge->fresh()->amount_minor)->toBe(25_000_00)
         ->and(WorkspaceSubscription::query()->sole()->status)->toBe(WorkspaceSubscriptionStatus::Active);
+    $this->get(route('billing.show'))->assertInertia(fn (Assert $page) => $page
+        ->where('subscriptionAccess.document_usage.limit', 100)
+        ->where('packages.0.monthly_document_limit', 50));
 });
 
 test('obsolete gateway settings cannot restore Pay4All or bypass phone validation', function () {

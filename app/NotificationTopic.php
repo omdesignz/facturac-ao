@@ -26,6 +26,7 @@ enum NotificationTopic: string
     case CreditLimitExceeded = 'credit_limit_exceeded';
     case ImportCompleted = 'import_completed';
     case BillingActivity = 'billing_activity';
+    case MonthlyDocumentLimit = 'monthly_document_limit';
     case SupportAccess = 'support_access';
 
     public function label(): string
@@ -45,6 +46,7 @@ enum NotificationTopic: string
             self::CreditLimitExceeded => 'Clientes acima do limite',
             self::ImportCompleted => 'Importações concluídas',
             self::BillingActivity => 'Plano e pagamentos',
+            self::MonthlyDocumentLimit => 'Limite mensal de documentos',
             self::SupportAccess => 'Acessos do suporte',
         };
     }
@@ -66,6 +68,7 @@ enum NotificationTopic: string
             self::CreditLimitExceeded => 'Quando a dívida de um cliente passa o limite acordado.',
             self::ImportCompleted => 'Quando um ficheiro importado acaba de ser processado.',
             self::BillingActivity => 'Activação do plano, referências e pagamentos.',
+            self::MonthlyDocumentLimit => 'Quando a empresa atinge 90% e 100% do limite mensal de documentos fiscais em produção. Só para proprietários e administradores.',
             self::SupportAccess => 'Sempre que o suporte entra na sua conta.',
         };
     }
@@ -89,7 +92,7 @@ enum NotificationTopic: string
     public function isFor(WorkspaceRole $role): bool
     {
         return match ($this) {
-            self::DailyClose => $role->canManageWorkspace(),
+            self::DailyClose, self::MonthlyDocumentLimit => $role->canManageWorkspace(),
             // Only those who may run an avença can be asked to skip or run one.
             self::RecurringDue => $role !== WorkspaceRole::Viewer,
             default => true,
@@ -127,6 +130,7 @@ enum NotificationTopic: string
                 self::CreditLimitExceeded,
                 self::ImportCompleted,
                 self::BillingActivity,
+                self::MonthlyDocumentLimit,
                 self::SupportAccess => true,
                 default => false,
             },
@@ -138,6 +142,7 @@ enum NotificationTopic: string
                 self::QuoteAccepted,
                 self::RecurringDue,
                 self::CreditLimitExceeded,
+                self::MonthlyDocumentLimit,
                 self::SupportAccess => true,
                 default => false,
             },
@@ -153,7 +158,7 @@ enum NotificationTopic: string
     {
         return match ($this) {
             self::DocumentRejected, self::CreditLimitExceeded => 'critical',
-            self::InvoiceOverdue, self::QuoteExpiring, self::StockLow => 'warning',
+            self::InvoiceOverdue, self::QuoteExpiring, self::StockLow, self::MonthlyDocumentLimit => 'warning',
             self::DocumentAccepted, self::QuoteAccepted, self::PaymentReceived => 'success',
             default => 'neutral',
         };
