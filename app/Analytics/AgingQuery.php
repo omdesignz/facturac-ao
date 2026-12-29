@@ -222,6 +222,15 @@ class AgingQuery
             ->orderBy('id')
             ->get();
 
+        return $this->statementEntries($documents);
+    }
+
+    /**
+     * @param  iterable<FiscalDocument>  $documents
+     * @return list<array<string,mixed>>
+     */
+    public function statementEntries(iterable $documents): array
+    {
         $balance = 0;
         $rows = [];
 

@@ -35,6 +35,7 @@ import { withRecordInactive } from '@/lib/optimistic';
 import { useRecordDialog } from '@/lib/use-record-dialog';
 import { destroy, index, show, store, update } from '@/routes/customers';
 import { index as importsIndex } from '@/routes/imports';
+import { index as portalIndex } from '@/routes/portal-management';
 import { index as priceListsIndex } from '@/routes/price-lists';
 import type { SelectOption } from '@/types/select';
 
@@ -56,6 +57,7 @@ interface Customer {
 }
 
 const props = defineProps<{
+    canViewPortal?: boolean;
     customers: {
         data: Customer[];
         total: number;
@@ -323,6 +325,9 @@ async function deactivate(customer: Customer): Promise<void> {
                         label="Procurar clientes"
                         placeholder="Nome, NIF ou email"
                     />
+                    <AppButton v-if="canViewPortal" :href="portalIndex.url()"
+                        >Portal do Cliente</AppButton
+                    >
                     <AppButton
                         v-if="canManage"
                         variant="ink"

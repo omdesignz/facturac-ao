@@ -65,6 +65,7 @@ class CustomerController extends Controller
             ->withQueryString();
 
         return Inertia::render('Customers/Index', [
+            'canViewPortal' => Gate::allows('viewPurchases', $legalEntity),
             'customers' => Inertia::scroll([
                 'data' => $customers->getCollection()
                     ->map(fn (Customer $customer): array => $this->present($customer))

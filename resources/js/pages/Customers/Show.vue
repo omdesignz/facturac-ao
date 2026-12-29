@@ -54,6 +54,7 @@ import {
 import { index as register, print as printDocument } from '@/routes/documents';
 import { create as createInvoice } from '@/routes/invoices';
 import { send as sendInvoice } from '@/routes/invoices';
+import { show as customerPortal } from '@/routes/portal-management';
 import { index as priceListsIndex } from '@/routes/price-lists';
 
 interface PaginationLink {
@@ -88,6 +89,7 @@ const page = usePage();
 const props = defineProps<{
     followUp: CollectionFollowUp;
     canUpdateFollowUp: boolean;
+    canViewPortal?: boolean;
     customer: {
         public_id: string;
         name: string;
@@ -441,6 +443,11 @@ useUnsavedChanges(
                             "
                             ><Plus class="size-4" aria-hidden="true" />Nova
                             factura</AppButton
+                        >
+                        <AppButton
+                            v-if="canViewPortal"
+                            :href="customerPortal.url(customer.public_id)"
+                            >Portal do Cliente</AppButton
                         >
                         <AppButton @click="contactsOpen = true"
                             ><ContactRound

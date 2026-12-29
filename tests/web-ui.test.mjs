@@ -7365,3 +7365,99 @@ test('bank reconciliation keeps ties undecided, escapes customer text and separa
     );
     assert.match(empty, /Comece pelo extracto do banco/);
 });
+
+test('customer portal keeps secrets out of the landing page and only offers sharing to authorized managers', async () => {
+    const page = await render(
+        'pages/Customers/Portal',
+        { grant: null },
+        '/portal',
+        390,
+    );
+    assert.match(page, /Portal do Cliente/);
+    assert.doesNotMatch(
+        page,
+        /Nome do cliente|portal_token|portal_code|href="\/customers/,
+    );
+    const shared = {
+        company: 'org',
+        companyName: 'Fictícia',
+        enabled: true,
+        hasBank: true,
+        customer: {
+            id: 'cl02',
+            name: 'Navegar & Filhos',
+            nif: '5000000000',
+            active: true,
+        },
+        submissions: {
+            last_page: 1,
+            data: [
+                {
+                    id: 'xx',
+                    client: 'cl02',
+                    type: 'correction',
+                    date: '10/12/2026 10:00',
+                    title: 'Pedido de correcção',
+                    reference: 'FT EX/12',
+                    message: '<b>Nome incorrecto</b>',
+                },
+            ],
+        },
+        pending: 1,
+        all: false,
+        grant: null,
+    };
+    let setup;
+    const owner = await render(
+        'pages/Customers/ManagePortal',
+        { ...shared, canManage: true },
+        '/customers/cl02/portal',
+        1024,
+        (s) => {
+            setup = s;
+        },
+    );
+    assert.match(owner, /Criar acesso/);
+    assert.match(owner, /&lt;b&gt;Nome incorrecto&lt;\/b&gt;/);
+    assert.equal(setup.replies.value, false);
+    assert.equal(setup.bank.value, false);
+    assert.equal(setup.address.value, '');
+    assert.equal(setup.days.value, 7);
+    const bookkeeper = await render(
+        'pages/Customers/ManagePortal',
+        {
+            ...shared,
+            canManage: false,
+            grant: { valid: true, id: 'grant1', expires: '10/12/2026 11:00' },
+        },
+        '/customers/cl02/portal',
+        390,
+    );
+    assert.match(bookkeeper, /Conferir/);
+    assert.doesNotMatch(
+        bookkeeper,
+        /Revogar acesso|Criar acesso|Substituir acesso|Copiar código/,
+    );
+});
+
+test('only the portal entry consumes the private fragment and it can be read once', async () => {
+    const { capturePortalLink, takePortalLink } = await server.ssrLoadModule(
+        '/resources/js/lib/portal-link.ts',
+    );
+    const changed = [];
+    const history = {
+        replaceState: (...args) => {
+            changed.push(args);
+        },
+    };
+    const token = 'a'.repeat(64);
+    capturePortalLink({ pathname: '/customers', hash: '#' + token }, history);
+    assert.deepEqual(changed, []);
+    assert.equal(takePortalLink(), '');
+    capturePortalLink({ pathname: '/portal', hash: '#' + token }, history);
+    assert.deepEqual(changed, [[null, '', '/portal']]);
+    assert.equal(takePortalLink(), token);
+    assert.equal(takePortalLink(), '');
+    capturePortalLink({ pathname: '/portal', hash: '#invalid' }, history);
+    assert.equal(takePortalLink(), '');
+});

@@ -49,6 +49,10 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        if ($request->routeIs('customer-portal.*')) {
+            return [];
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),

@@ -5,6 +5,11 @@ import {
     watchSystemAppearance,
 } from '@/lib/appearance';
 import { watchConnection } from '@/lib/connection';
+import { capturePortalLink } from '@/lib/portal-link';
+
+if (typeof window !== 'undefined') {
+    capturePortalLink(window.location, window.history);
+}
 
 const appName = import.meta.env.VITE_APP_NAME || 'facturac.ao';
 

@@ -59,6 +59,12 @@ class LegalEntityPolicy
         return $this->activeMembership($user, $legalEntity)?->role->canManageWorkspace() === true;
     }
 
+    public function manageCustomerPortal(User $user, LegalEntity $legalEntity): bool
+    {
+        return $this->activeMembership($user, $legalEntity)?->role->canManageWorkspace() === true
+            && ! session()->has((string) config('impersonation.session.impersonator'));
+    }
+
     public function viewPurchases(User $user, LegalEntity $legalEntity): bool
     {
         return in_array($this->activeMembership($user, $legalEntity)?->role, [

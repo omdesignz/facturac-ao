@@ -50,6 +50,7 @@ class CustomerProfileController extends Controller
             ->withQueryString();
 
         return Inertia::render('Customers/Show', [
+            'canViewPortal' => Gate::allows('viewPurchases', $customer->legalEntity),
             'followUp' => $this->followUps->forCustomer($customer),
             'canUpdateFollowUp' => Gate::allows('update', $customer),
             'customer' => [

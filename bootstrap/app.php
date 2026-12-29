@@ -74,7 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash('basic_auth_password');
+        $exceptions->dontFlash(['basic_auth_password', 'portal_token', 'portal_code']);
         $exceptions->render(function (AiExecutionDisabled $exception, Request $request): null {
             $request->attributes->set('assistant_provider_disabled', true);
 

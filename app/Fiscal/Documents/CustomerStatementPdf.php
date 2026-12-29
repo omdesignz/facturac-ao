@@ -35,6 +35,16 @@ class CustomerStatementPdf
             $customer->fiscalDocuments()->where('currency_code', $legalEntity->currency_code)->getQuery(),
         );
 
+        return $this->renderEntries($customer, $legalEntity->currency_code, $this->receivables->summarise($issued()), $this->aging->statement($issued()));
+    }
+
+    /**
+     * @param  array<string,int>  $summary
+     * @param  list<array<string,mixed>>  $entries
+     */
+    public function renderEntries(Customer $customer, string $currency, array $summary, array $entries): string
+    {
+        $legalEntity = $customer->legalEntity;
         /** @var view-string $view */
         $view = 'business-documents.pdf.'.self::LAYOUT.'.statement';
 
@@ -47,9 +57,9 @@ class CustomerStatementPdf
                 'address_line' => $customer->address_line,
                 'email' => $customer->email,
             ],
-            'currency' => $legalEntity->currency_code === 'AOA' ? 'Kz' : $legalEntity->currency_code,
-            'summary' => $this->receivables->summarise($issued()),
-            'entries' => $this->aging->statement($issued()),
+            'currency' => $currency === 'AOA' ? 'Kz' : $currency,
+            'summary' => $summary,
+            'entries' => $entries,
             'generatedOn' => CarbonImmutable::now('Africa/Luanda'),
         ], [
             'title' => 'Extracto de conta — '.$customer->name,

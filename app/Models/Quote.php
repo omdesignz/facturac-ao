@@ -141,7 +141,7 @@ class Quote extends Model
     {
         return ! $this->status->isClosed()
             && $this->status !== QuoteStatus::Accepted
-            && $this->valid_until->isPast();
+            && $this->valid_until->toDateString() < now('Africa/Luanda')->toDateString();
     }
 
     /** The status to show, accounting for validity having run out. */

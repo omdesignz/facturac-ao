@@ -11,5 +11,6 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/js/components/** | .ai/rules/components.md |
 | app/Fiscal/Documents/** | .ai/rules/documents.md |
 | app/Jobs/GenerateTransactionExport.php | .ai/rules/jobs.md |
+| resources/js/app.ts | .ai/rules/js.md |
 | app/Http/Controllers/Api/Mobile/MobileInvoiceController.php, app/Http/Controllers/Api/Mobile/** | .ai/rules/mobile.md |
 | app/Fiscal/Saft/** | .ai/rules/saft.md |

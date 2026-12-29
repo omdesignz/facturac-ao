@@ -24,6 +24,7 @@ use App\Http\Controllers\CookieConsentController;
 use App\Http\Controllers\CurrentWorkspaceController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerFollowUpController;
+use App\Http\Controllers\CustomerPortalController;
 use App\Http\Controllers\CustomerPriceController;
 use App\Http\Controllers\CustomerProfileController;
 use App\Http\Controllers\DashboardController;
@@ -60,6 +61,7 @@ use App\Http\Controllers\PayableController;
 use App\Http\Controllers\PaymentReminderController;
 use App\Http\Controllers\PlatformRevenueController;
 use App\Http\Controllers\PlatformSettingController;
+use App\Http\Controllers\PortalManagementController;
 use App\Http\Controllers\PosCashMovementController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosRegisterController;
@@ -95,6 +97,7 @@ use App\Http\Controllers\TransportDocumentPrintController;
 use App\Http\Controllers\UserGuideController;
 use App\Http\Controllers\WorkSessionPreferenceController;
 use App\Http\Controllers\WorkspaceSetupController;
+use App\Http\Middleware\ProtectCustomerPortal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -117,6 +120,21 @@ Route::get('/.well-known/assetlinks.json', AndroidAssetLinksController::class)
 Route::get('/{slug}', [LegalDocumentController::class, 'show'])
     ->whereIn('slug', ['privacidade', 'termos', 'cookies'])
     ->name('legal.show');
+
+Route::middleware([ProtectCustomerPortal::class, 'throttle:90,1,portal-requests'])->controller(CustomerPortalController::class)->name('customer-portal.')->prefix('portal')->group(function (): void {
+    Route::get('/', 'show')->name('index');
+    Route::post('/abrir', 'enter')->middleware('throttle:12,1,portal-login')->name('enter');
+    Route::prefix('/{grant}')->whereUlid('grant')->group(function (): void {
+        Route::get('/', 'show')->name('show');
+        Route::get('/conta', 'account')->name('account');
+        Route::delete('/sair', 'logout')->name('logout');
+        Route::get('/documentos/{document}', 'document')->whereUlid('document')->name('document');
+        Route::get('/extracto/{currency}', 'statement')->where('currency', '[A-Z]{3}')->name('statement');
+        Route::get('/orcamentos/{quote}', 'quote')->whereUlid('quote')->name('quote');
+        Route::post('/documentos/{document}/pedidos', 'submit')->whereUlid('document')->middleware('throttle:10,1,portal-submit')->name('submit');
+        Route::post('/orcamentos/{quote}/resposta', 'answer')->whereUlid('quote')->middleware('throttle:20,1,portal-reply')->name('answer');
+    });
+});
 
 // The customer who received the document has no account, so the signature on
 // the link is what authorises it. Someone signed in reaches the same page
@@ -586,6 +604,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/conferir', 'preview')->middleware('throttle:10,1,statement-preview')->name('preview');
             Route::post('/importar', 'store')->middleware('throttle:10,1,statement-import')->name('store');
             Route::put('/movimentos/{movement}', 'decide')->whereUlid('movement')->middleware('throttle:90,1,bank-review')->name('decide');
+        });
+        Route::middleware(['mfa', 'cache.headers:private;no_store'])->controller(PortalManagementController::class)->name('portal-management.')->group(function (): void {
+            Route::get('/clientes/portal', 'index')->name('index');
+            Route::get('/customers/{customer}/portal', 'index')->whereUlid('customer')->name('show');
+            Route::post('/customers/{customer}/portal', 'issue')->whereUlid('customer')->middleware('throttle:10,1,portal-create')->name('issue');
+            Route::delete('/customers/{customer}/portal/{grant}', 'revoke')->whereUlid(['customer', 'grant'])->middleware('throttle:20,1,portal-revoke')->name('revoke');
+            Route::put('/clientes/portal/{submission}/conferir', 'review')->whereUlid('submission')->middleware('throttle:60,1,portal-review')->name('review');
+            Route::get('/clientes/portal/{submission}/comprovativo', 'download')->whereUlid('submission')->middleware('throttle:30,1,portal-proof')->name('download');
         });
         Route::middleware('cache.headers:private;no_store')->controller(PurchaseController::class)->group(function (): void {
             Route::get('/despesas', 'expenses')->name('expenses.index');

@@ -79,6 +79,12 @@ class SaveQuote
                     ->where('public_id', $profile['customer_public_id'])
                     ->first();
 
+            if ($quote !== null) {
+                $quote = Quote::query()->where('legal_entity_id', $legalEntity->id)->lockForUpdate()->findOrFail($quote->id);
+                if (! $quote->status->isEditable()) {
+                    throw BillingActionRefused::because('Este orçamento já foi enviado e não pode ser alterado.');
+                }
+            }
             $quote ??= new Quote;
             $isNew = ! $quote->exists;
 
