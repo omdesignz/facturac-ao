@@ -755,10 +755,10 @@ return [
                     'src' => '/brand/guide-portal-options.png',
                     'width' => 1344,
                     'height' => 972,
-                    'mobile' => ['src' => '/brand/guide-phone-portal-options.png', 'width' => 1170, 'height' => 1602],
+                    'mobile' => ['src' => '/brand/guide-phone-portal-options.png', 'width' => 1170, 'height' => 1722],
                     'title' => 'Definir o acesso do cliente',
-                    'alt' => 'Acesso por sete dias com respostas a orçamentos activas e dados bancários ocultos.',
-                    'caption' => 'As duas permissões adicionais começam desligadas. Active apenas as que combinou com o cliente.',
+                    'alt' => 'Acesso por sete dias com respostas a orçamentos activas e a opção de apresentar dados bancários no portal desligada.',
+                    'caption' => 'As duas opções começam desligadas. Os PDF já emitidos mantêm os dados bancários que neles constam, mesmo com a opção de os mostrar no portal desligada.',
                     'instruction' => 'Confira o cliente e a validade. Um novo acesso substitui o anterior. Depois de confirmar, copie o link e o código antes de fechar a janela.',
                 ],
                 [

@@ -313,5 +313,6 @@ test('the finance guide explains what is saved, what affects stock and what rema
         ->and($chapters['banco']['steps'][0]['body'])->toContain('2 000 movimentos', 'sem fórmulas')
         ->and($chapters['fecho']['tip'])->toContain('não envia ficheiros')
         ->and($chapters['portal-cliente']['steps'][1]['body'])->toContain('outro canal')
+        ->and($chapters['portal-cliente']['screenshots'][0]['caption'])->toContain('Os PDF já emitidos mantêm os dados bancários')
         ->and($chapters['simulacao-agt']['summary'])->toContain('decisões reais estão desactivadas');
 });

@@ -544,7 +544,7 @@ const filterUrl = (all: boolean) =>
                 :description="
                     secret
                         ? 'O link e o código só aparecem agora. Envie-os por canais diferentes.'
-                        : 'O cliente poderá consultar os seus documentos emitidos em produção, recibos, extractos e orçamentos enviados. Pode também enviar comprovativos e pedir correcções.'
+                        : 'O cliente pode consultar documentos de produção, recibos, extractos e orçamentos enviados, juntar comprovativos e pedir correcções. Os PDF já emitidos mantêm os dados bancários que neles constam.'
                 "
                 @close="close"
             >
@@ -571,7 +571,8 @@ const filterUrl = (all: boolean) =>
                         v-model="bank"
                         :disabled="generating.processing"
                         ><template #label
-                            >Mostrar dados bancários da empresa</template
+                            >Mostrar os dados bancários actuais no
+                            portal</template
                         ><template #description
                             >Apresenta a conta e o IBAN para
                             transferência.</template
