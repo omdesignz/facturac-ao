@@ -2786,6 +2786,22 @@ const dashboard = {
     canRemindCustomers: false,
 };
 
+test('Hoje shows one decorative sun or moon at the Luanda day boundaries, regardless of timestamp offset', async () => {
+    for (const [now, icon] of [
+        ['2026-11-07T04:59:59Z', 'moon'],
+        ['2026-11-07T05:00:00Z', 'sun'],
+        ['2026-11-07T17:59:59+01:00', 'sun'],
+        ['2026-11-07T18:00:00+01:00', 'moon'],
+        ['2026-11-07T19:00:00-04:00', 'moon'],
+    ]) {
+        const html = await render('pages/Dashboard', { ...dashboard, now });
+        const heading = html.match(/<h1[^>]*>\s*Hoje[\s\S]*?<\/h1>/)?.[0] ?? '';
+        assert.equal(heading.match(/<svg\b/g)?.length, 1);
+        assert.ok(heading.includes('lucide-' + icon));
+        assert.match(heading, /aria-hidden="true"/);
+    }
+});
+
 test('Hoje reserves space while sales load and gives the full row to tasks if there are no sales to show', async () => {
     const props = {
         ...dashboard,

@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ArrowDownRight, ArrowUpRight, Inbox, Plus } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import {
+    ArrowDownRight,
+    ArrowUpRight,
+    Inbox,
+    Moon,
+    Plus,
+    Sun,
+} from '@lucide/vue';
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import ChartFrame from '@/components/charts/ChartFrame.vue';
 import ChartTrend from '@/components/charts/ChartTrend.vue';
@@ -144,6 +151,43 @@ const allowanceWarning = computed(() => {
 const TIMEZONE = 'Africa/Luanda';
 
 const nowDate = computed(() => new Date(props.now));
+
+/** Hydrate from the report time, then follow the Luanda clock across idle tabs. */
+const hourInLuanda = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    hourCycle: 'h23',
+    timeZone: TIMEZONE,
+});
+const clock = ref(nowDate.value);
+const daytime = computed(() => {
+    const hour = Number(hourInLuanda.format(clock.value));
+
+    return hour >= 6 && hour < 18;
+});
+let nextHour: number | undefined;
+
+function refreshClock(): void {
+    window.clearTimeout(nextHour);
+
+    if (!document.hidden) {
+        clock.value = new Date();
+        nextHour = window.setTimeout(
+            refreshClock,
+            3_600_000 - (clock.value.getTime() % 3_600_000),
+        );
+    }
+}
+
+onMounted(() => {
+    refreshClock();
+    document.addEventListener('visibilitychange', refreshClock);
+    window.addEventListener('pageshow', refreshClock);
+});
+onBeforeUnmount(() => {
+    window.clearTimeout(nextHour);
+    document.removeEventListener('visibilitychange', refreshClock);
+    window.removeEventListener('pageshow', refreshClock);
+});
 
 const dateLine = computed(() => {
     const day = new Intl.DateTimeFormat('pt-AO', {
@@ -389,7 +433,21 @@ const chartPoints = computed(() =>
         <div class="today page-shell px-4 sm:px-6 lg:px-8">
             <header class="today-heading">
                 <div class="today-date">
-                    <h1>Hoje</h1>
+                    <h1 class="inline-flex items-center gap-2">
+                        Hoje
+                        <Sun
+                            v-if="daytime"
+                            class="size-[0.86em] shrink-0 text-amber-600 dark:text-amber-400 [&_circle]:fill-amber-400/30"
+                            :stroke-width="1.8"
+                            aria-hidden="true"
+                        />
+                        <Moon
+                            v-else
+                            class="size-[0.86em] shrink-0 fill-indigo-400/15 text-indigo-600 dark:text-indigo-300"
+                            :stroke-width="1.8"
+                            aria-hidden="true"
+                        />
+                    </h1>
                     <time :datetime="now.slice(0, 10)">{{ dateLine }}</time>
                 </div>
                 <div class="today-actions">
