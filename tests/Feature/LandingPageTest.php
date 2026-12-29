@@ -43,7 +43,7 @@ test('the landing page proves itself with the real product and accessible motion
 
     expect($landing)
         ->toContain("import BrandWordmark from '@/components/BrandWordmark.vue';")
-        ->toContain('aria-label="Escolher um momento do negócio"')
+        ->toContain('<LandingPractice')
         ->toContain('<LandingShowcase')
         ->toContain(':href="setupGuideUrl"')
         ->and($showcase)->toContain('Imagens da aplicação com dados de demonstração.')
@@ -69,6 +69,7 @@ test('every product image exists, is described, and keeps its size reserved', fu
     $landing = (string) file_get_contents(resource_path('js/pages/Landing.vue'));
 
     $landing .= file_get_contents(resource_path('js/components/LandingShowcase.vue'));
+    $landing .= file_get_contents(resource_path('js/components/LandingPractice.vue'));
 
     preg_match_all('#/images/landing/[a-z0-9-]+\.webp#', $landing, $sources);
 
@@ -144,7 +145,9 @@ test('the page keeps the wording it chose to drop out of the copy', function () 
     $page = (string) file_get_contents(resource_path('js/pages/Landing.vue'));
 
     foreach ([
-        'Sem cartão. Sem contrato.',
+        'Sem cartão',
+        'sem cartão',
+        'Emita facturas electrónicas em Angola',
         'Experimente primeiro. Decida depois.',
         'Tudo o que a AGT pede',
         'Feito para o que acontece',
@@ -298,19 +301,22 @@ test('the counter section sells the till with four promises and nothing it canno
 test('the counter shows up as a situation, a feature and a section that agree', function () {
     $page = (string) file_get_contents(resource_path('js/pages/Landing.vue'));
 
-    expect($page)
-        // Second in the list of situations, after the invoice at the customer's side.
-        ->toContain("tag: 'PDV'")
-        ->toContain('Tem fila ao balcão e cada cliente quer o talão.')
-        ->toContain('O talão imprime numa impressora térmica de 80 mm.')
+    $practice = (string) file_get_contents(resource_path('js/components/LandingPractice.vue'));
+
+    expect($practice)
+        ->toContain("id: 'counter'")
+        ->toContain('Quanto tem de dar de troco?')
+        ->toContain('prepara o talão para impressão')
+        ->and($page)
+        ->toContain('O talão sai em impressoras térmicas de 80 mm.')
         // Listed first under "Gestão".
         ->toContain("group: 'Gestão',\n        items: [\n            'Ponto de venda com abertura e fecho de caixa',")
         // The header links stay at four.
         ->toContain("{ href: '#perguntas', label: 'Perguntas' },\n];");
 
-    expect(strpos($page, "tag: 'PDV'"))
-        ->toBeGreaterThan(strpos($page, "tag: 'FR'"))
-        ->toBeLessThan(strpos($page, "tag: 'Conta'"))
+    expect(strpos($practice, "id: 'counter'"))
+        ->toBeGreaterThan(strpos($practice, "id: 'sale'"))
+        ->toBeLessThan(strpos($practice, "id: 'balance'"))
         // The counter sits between the phone and the migration banner.
         ->and(strpos($page, 'id="pequenos"'))->toBeLessThan(strpos($page, 'id="balcao"'))
         ->and(strpos($page, 'id="balcao"'))->toBeLessThan(strpos($page, 'id="mudar"'));
@@ -398,14 +404,14 @@ test('links to the homepage carry a share card that names the certification', fu
 test('every call to open an account says the same thing', function () {
     $page = (string) file_get_contents(resource_path('js/pages/Landing.vue'));
 
-    foreach (['Mudar agora', 'Começar a mudança', 'Experimentar grátis'] as $retired) {
+    foreach (['Mudar agora', 'Começar a mudança', 'Experimentar grátis', 'Abrir conta grátis'] as $retired) {
         expect($page)->not->toContain($retired);
     }
 
-    expect(substr_count($page, 'Abrir conta grátis'))->toBeGreaterThanOrEqual(6);
+    expect(substr_count($page, 'Comece grátis'))->toBeGreaterThanOrEqual(6);
 });
 
-test('the homepage opens on a situation and answers each one beside its own line', function () {
+test('the homepage presents a usable demonstration before certification and prices', function () {
     $page = file_get_contents(resource_path('js/pages/Landing.vue'));
 
     // The headline names the customer's work. The certificate and its source
@@ -419,12 +425,16 @@ test('the homepage opens on a situation and answers each one beside its own line
         ->toContain('Software de facturação certificado pela AGT')
         ->not->toContain('Facture com software certificado pela AGT');
 
-    // Each situation opens its own answer, so on a phone nothing changes off
-    // screen: a button that says whether it is open, and the region it controls.
-    expect($page)
-        ->toContain(':aria-controls="`momento-detalhe-${index}`"')
-        ->toContain(':id="`momento-detalhe-${index}`"')
-        ->not->toContain('role="tablist"');
+    $practice = file_get_contents(resource_path('js/components/LandingPractice.vue'));
+
+    expect($practice)
+        ->toContain('aria-label="Escolher um momento do negócio"')
+        ->toContain('role="tablist"')
+        ->toContain('aria-controls="momento-detalhe"')
+        ->toContain('id="momento-detalhe"')
+        ->toContain('role="tabpanel"')
+        ->toContain('Exemplo sem valor fiscal')
+        ->toContain('prefers-reduced-motion: no-preference');
 
     // Make the AGT source reachable from the first screen before showing prices.
     expect($page)->toContain('href="#prazo"');

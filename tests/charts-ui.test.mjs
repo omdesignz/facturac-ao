@@ -15,6 +15,7 @@ import {
 
 const server = await createServer({
     configFile: false,
+    cacheDir: 'node_modules/.vite-tests/charts-ui',
     plugins: [vue()],
     resolve: { alias: { '@': resolve('resources/js') } },
     server: { middlewareMode: true, ws: false, hmr: false },

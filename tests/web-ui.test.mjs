@@ -9,6 +9,7 @@ import { createSSRApp, h } from 'vue';
 
 const server = await createServer({
     configFile: false,
+    cacheDir: 'node_modules/.vite-tests/web-ui',
     plugins: [vue()],
     resolve: {
         alias: {
@@ -343,7 +344,8 @@ test('landing pricing offers only published periods, names the limit and handles
     };
     const offer = { ...base, packages: [starter, advanced], trialDays: 1 };
     const initial = pricing(await render('pages/Landing', offer, '/', 1280));
-    assert.match(initial, /durante 1 dia sem cartão/);
+    assert.match(initial, /durante 1 dia\./);
+    assert.doesNotMatch(initial, /sem cartão/i);
     assert.match(initial, /1 documento fiscal por mês/);
     assert.match(initial, /Documentos fiscais ilimitados/);
     assert.match(initial, /2 750/);
@@ -358,6 +360,133 @@ test('landing pricing offers only published periods, names the limit and handles
     assert.match(annual, /5 200/);
     assert.match(annual, /Ver preço mensal/);
     assert.doesNotMatch(annual, /2 750|undefined/);
+});
+
+test('the six shop examples agree with the receipt, keep their amounts separate and support keyboard navigation', async () => {
+    let demo;
+    const html = await render(
+        'components/LandingPractice',
+        {},
+        '/',
+        375,
+        (state) => {
+            demo = state;
+        },
+    );
+    assert.match(html, /Café do Planalto/);
+    assert.match(html, /Exemplo sem valor fiscal/);
+    assert.equal((html.match(/role="tab"/g) ?? []).length, 6);
+    assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
+    assert.doesNotMatch(html, /<form|<input/);
+
+    const receipt = () => demo.paper.value;
+    const total = () => receipt().amount.replace(/\s+/g, ' ');
+    const choose = (id) =>
+        demo.choose(
+            demo.examples.findIndex((example) => example.id === id),
+            { detail: 1 },
+        );
+    const key = (value) => {
+        let handled = false;
+        demo.navigate({
+            key: value,
+            preventDefault: () => {
+                handled = true;
+            },
+        });
+
+        return handled;
+    };
+    assert.equal(total(), '15 000 Kz');
+    demo.choice.value = 3;
+    assert.equal(total(), '22 500 Kz');
+    assert.equal(key('ArrowRight'), true);
+    assert.equal(demo.current.value.id, 'counter');
+    assert.equal(total(), '5 000 Kz');
+    demo.choice.value = 0;
+    assert.equal(total(), '0 Kz');
+    demo.choice.value = 2;
+    assert.equal(total(), '10 000 Kz');
+
+    choose('balance');
+    assert.equal(total(), '30 000 Kz');
+    demo.choice.value = 2;
+    assert.equal(total(), '0 Kz');
+    choose('purchases');
+    assert.equal(receipt().reference, '1 fornecedor');
+    assert.equal(total(), '30 000 Kz');
+    demo.choice.value = 0;
+    assert.equal(receipt().reference, '1 fornecedor');
+    assert.equal(total(), '18 000 Kz');
+    choose('credit');
+    assert.equal(demo.maximum.value, 3);
+    demo.choice.value = 2;
+    assert.equal(total(), '15 000 Kz');
+    assert.equal(key('End'), true);
+    assert.equal(demo.current.value.id, 'net');
+    assert.equal(total(), '100 500 Kz');
+    demo.choice.value = 0;
+    assert.equal(total(), '114 000 Kz');
+    key('ArrowRight');
+    assert.equal(total(), '22 500 Kz');
+    assert.equal(key('Tab'), false);
+    key('ArrowLeft');
+    assert.equal(demo.current.value.id, 'net');
+    key('Home');
+    assert.equal(demo.current.value.id, 'sale');
+});
+
+test('each SDK filter changes both the printable code and the preview rows without sending an operation', async () => {
+    let sdk;
+    const html = await render(
+        'components/LandingDevelopers',
+        { supportEmail: null, integrationPackages: [] },
+        '/',
+        390,
+        (state) => {
+            sdk = state;
+        },
+    );
+    assert.match(html, /Filtrar o exemplo por tipo de documento/);
+    assert.match(html, /Dados fictícios/);
+    assert.match(html, /Simular pedido repetido/);
+    assert.doesNotMatch(html, /<form/);
+
+    for (const [type, count] of [
+        ['all', 5],
+        ['FT', 2],
+        ['FR', 2],
+        ['NC', 1],
+    ]) {
+        sdk.changeFilter(type, { detail: 0 });
+        const data = sdk.documents.value;
+        const snippet = sdk.examples.value.find(
+            (example) => example.id === 'documents',
+        );
+        assert.equal(data.length, count);
+        assert.ok(data.every((doc) => type === 'all' || doc.type === type));
+        const visible = snippet.lines
+            .map((line) => line.map((token) => token.text).join(''))
+            .join('\n');
+        assert.equal(visible.includes('type:'), type !== 'all');
+
+        if (type !== 'all') {
+            assert.ok(visible.includes("type: '" + type + "'"));
+        }
+
+        assert.ok(snippet.code.endsWith(visible));
+        assert.match(snippet.code, /process\.env\.FACTURAC_TOKEN!/);
+    }
+
+    assert.match(sdk.examples.value[0].code, /gross_total_minor \/ 100/);
+    sdk.toggleUnit({ detail: 0 });
+    assert.equal(sdk.kwanzas.value, false);
+    assert.doesNotMatch(sdk.examples.value[0].code, /gross_total_minor \/ 100/);
+    assert.equal(sdk.documents.value.length, 1);
+    sdk.onTabKeydown({ key: 'ArrowLeft', preventDefault() {} }, 0);
+    assert.equal(sdk.selected.value, 'sandbox');
+    sdk.onTabKeydown({ key: 'Home', preventDefault() {} }, 3);
+    assert.equal(sdk.selected.value, 'documents');
 });
 
 test('landing previews switch the description and both image sizes together', async () => {

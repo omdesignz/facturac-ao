@@ -5,8 +5,6 @@ import {
     ArrowUpRight,
     BookOpen,
     BadgeCheck,
-    Plus,
-    Minus,
     Check,
     ChevronDown,
     Menu,
@@ -20,6 +18,7 @@ import BrandWordmark from '@/components/BrandWordmark.vue';
 import CookieConsent from '@/components/CookieConsent.vue';
 import DevicePhone from '@/components/DevicePhone.vue';
 import LandingDevelopers from '@/components/LandingDevelopers.vue';
+import LandingPractice from '@/components/LandingPractice.vue';
 import LandingShowcase from '@/components/LandingShowcase.vue';
 import {
     initialPeriod,
@@ -180,8 +179,8 @@ const showComparison = computed(
 /** What holds for every package, said once above the cards. */
 const pricingTerms: { term: string; value: string }[] = [
     {
-        term: 'Sem cartão para começar',
-        value: 'Abre a conta e experimenta sem dar dados de pagamento.',
+        term: 'Período de pagamento',
+        value: 'O preço por mês facilita a comparação. Paga o total do período escolhido.',
     },
     {
         term: 'Emissão mensal por empresa',
@@ -193,7 +192,6 @@ const pricingTerms: { term: string; value: string }[] = [
     },
 ];
 const menuButton = ref<HTMLButtonElement | null>(null);
-const selectedMomentIndex = ref<number | null>(0);
 const closingWordmark = ref<InstanceType<typeof BrandWordmark> | null>(null);
 
 /**
@@ -250,135 +248,6 @@ const firstSteps = [
     },
 ];
 
-const moments: {
-    tag: string;
-    situation: string;
-    answer: string;
-    proof: {
-        eyebrow: string;
-        title: string;
-        status: string;
-        tone: 'valid' | 'pending' | 'neutral';
-        rows: { label: string; value: string; numeric?: boolean }[];
-        note?: string;
-    };
-}[] = [
-    {
-        tag: 'FR',
-        situation: 'O cliente está à sua frente e pede a factura.',
-        answer: 'Passa a factura-recibo no telemóvel. O cliente recebe o documento com número, assinatura e QR.',
-        proof: {
-            eyebrow: 'Documento emitido',
-            title: 'FR LOJA2026/00184',
-            status: 'Validada pela AGT',
-            tone: 'valid',
-            rows: [
-                { label: 'Cliente', value: 'Mercearia Kilamba' },
-                { label: 'Total', value: '139 080,00 Kz', numeric: true },
-                { label: 'Pagamento', value: 'Multicaixa' },
-            ],
-        },
-    },
-    {
-        tag: 'PDV',
-        situation: 'Tem fila ao balcão e cada cliente quer o talão.',
-        answer: 'Toca no artigo ou lê o código de barras. A venda sai como factura-recibo, com o troco calculado.',
-        proof: {
-            eyebrow: 'Venda ao balcão',
-            title: 'FR LOJA2026/00185',
-            status: 'Comunicada à AGT',
-            tone: 'valid',
-            rows: [
-                { label: 'Cliente', value: 'Consumidor final' },
-                { label: 'Total', value: '139 080,00 Kz', numeric: true },
-                { label: 'Pagamento', value: 'Numerário' },
-                { label: 'Troco', value: '10 920,00 Kz', numeric: true },
-            ],
-            note: 'O talão imprime numa impressora térmica de 80 mm.',
-        },
-    },
-    {
-        tag: 'Conta',
-        situation: 'Vendeu fiado e já não sabe ao certo quem lhe deve.',
-        answer: 'Cada cliente tem conta corrente com o que comprou, o que pagou e o que ainda deve.',
-        proof: {
-            eyebrow: 'Conta corrente',
-            title: 'Mercearia Kilamba',
-            status: '62 000,00 Kz por receber',
-            tone: 'pending',
-            rows: [
-                { label: 'Facturado', value: '201 080,00 Kz', numeric: true },
-                { label: 'Recebido', value: '139 080,00 Kz', numeric: true },
-                { label: 'Documentos em aberto', value: '1', numeric: true },
-            ],
-        },
-    },
-    {
-        tag: 'AGT',
-        situation: 'Recebeu uma factura de um fornecedor.',
-        answer: 'Na Caixa AGT, seleccione a factura e confirme a categoria da despesa. O NIF permite reutilizar o fornecedor e a mesma factura só entra uma vez.',
-        proof: {
-            eyebrow: 'Despesa importada',
-            title: 'Oficina do Atlântico',
-            status: 'Registada',
-            tone: 'valid',
-            rows: [
-                { label: 'Documento', value: 'FR OA/892' },
-                { label: 'Categoria', value: 'Serviços' },
-                { label: 'Total', value: '104 310,00 Kz', numeric: true },
-            ],
-        },
-    },
-    {
-        tag: 'NC',
-        situation: 'Enganou-se no valor de uma factura já emitida.',
-        answer: 'Emite uma nota de crédito ligada à factura original, com o motivo da correcção.',
-        proof: {
-            eyebrow: 'Nota de crédito',
-            title: 'NC LOJA2026/00012',
-            status: 'Ligada à original',
-            tone: 'neutral',
-            rows: [
-                { label: 'Documento de origem', value: 'FT LOJA2026/00179' },
-                { label: 'Motivo', value: 'Valor facturado a mais' },
-                { label: 'Ajuste', value: '−12 400,00 Kz', numeric: true },
-            ],
-        },
-    },
-    {
-        tag: 'Estado',
-        situation: 'Vendeu ao Estado e retiveram-lhe parte do imposto.',
-        answer: 'A retenção na fonte e o IVA cativo ficam registados no documento, cada um na sua base.',
-        proof: {
-            eyebrow: 'Venda ao Estado',
-            title: 'Impostos no documento',
-            status: 'Bases separadas',
-            tone: 'neutral',
-            rows: [
-                { label: 'IVA cativo', value: 'Apurado no documento' },
-                { label: 'Retenção', value: 'Indicada à parte' },
-                { label: 'Líquido a receber', value: 'Calculado no documento' },
-            ],
-        },
-    },
-];
-
-/** Arrow keys move between moments, and open the one they land on. */
-function moveMoment(event: KeyboardEvent, index: number): void {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-        return;
-    }
-
-    event.preventDefault();
-
-    const next =
-        (index + (event.key === 'ArrowDown' ? 1 : moments.length - 1)) %
-        moments.length;
-
-    selectedMomentIndex.value = next;
-    document.getElementById(`momento-${next}`)?.focus();
-}
-
 /**
  * The promises made to a one-person business, in its own terms.
  *
@@ -408,8 +277,8 @@ const atTheCounter: string[] = [
  */
 const openingAnAccount: { term: string; value: string }[] = [
     {
-        term: 'Sem cartão',
-        value: 'Abre a conta e configura a empresa sem dar dados de pagamento.',
+        term: 'Configure a empresa',
+        value: 'Use o NIF para consultar os dados da empresa e confirmar o regime de IVA.',
     },
     {
         term: 'Antes de emitir',
@@ -530,7 +399,7 @@ const questions = [
             <title>Facturação electrónica em Angola</title>
             <meta
                 name="description"
-                content="Software de facturação certificado pela AGT. Emita facturas electrónicas em Angola, confira cobranças e importe despesas da Caixa AGT. Conheça os planos em kwanzas."
+                content="Software de facturação certificado pela AGT. Emita facturas electrónicas, confira cobranças e importe despesas da Caixa AGT. Conheça os planos em kwanzas."
             />
         </Head>
         <a
@@ -562,7 +431,7 @@ const questions = [
                         >Entrar</Link
                     >
                     <Link :href="register.url()" class="primary focus-ring">
-                        Abrir conta grátis<ArrowRight
+                        Comece grátis<ArrowRight
                             class="size-4"
                             aria-hidden="true"
                         />
@@ -602,9 +471,7 @@ const questions = [
                     }}<ArrowRight class="size-4" aria-hidden="true"
                 /></a>
                 <Link :href="register.url()" class="focus-ring"
-                    >Abrir conta grátis<ArrowRight
-                        class="size-4"
-                        aria-hidden="true"
+                    >Comece grátis<ArrowRight class="size-4" aria-hidden="true"
                 /></Link>
             </nav>
         </header>
@@ -621,13 +488,12 @@ const questions = [
                     </a>
                     <h1>Facture e saiba<br />quem lhe deve<span>.</span></h1>
                     <p class="lead">
-                        Emita facturas electrónicas em Angola, acompanhe os
-                        pagamentos e importe despesas da AGT. No computador ou
-                        no telemóvel.
+                        Emita facturas electrónicas, acompanhe os pagamentos e
+                        importe despesas da AGT. No computador ou no telemóvel.
                     </p>
                     <div class="actions">
                         <Link :href="register.url()" class="primary focus-ring"
-                            >Abrir conta grátis<ArrowRight
+                            >Comece grátis<ArrowRight
                                 aria-hidden="true"
                                 class="size-4"
                         /></Link>
@@ -635,18 +501,6 @@ const questions = [
                             >Ver preços</a
                         >
                     </div>
-                    <p class="fineprint">
-                        <template v-if="trialDays > 0"
-                            >{{
-                                trialDays === 1
-                                    ? '1 dia grátis'
-                                    : trialDays + ' dias grátis'
-                            }}, sem cartão.</template
-                        >
-                        <template v-else
-                            >Sem cartão para abrir a conta.</template
-                        >
-                    </p>
                 </div>
                 <picture class="bay">
                     <img
@@ -703,92 +557,7 @@ const questions = [
             <section id="momentos" class="wrap block-section ruled">
                 <p class="eyeline">No dia a dia</p>
                 <h2>Como funciona na prática?</h2>
-                <div
-                    class="situations"
-                    role="group"
-                    aria-label="Escolher um momento do negócio"
-                >
-                    <template
-                        v-for="(moment, index) in moments"
-                        :key="moment.tag"
-                    >
-                        <h3>
-                            <button
-                                :id="`momento-${index}`"
-                                class="focus-ring"
-                                type="button"
-                                :aria-expanded="selectedMomentIndex === index"
-                                :aria-controls="`momento-detalhe-${index}`"
-                                @click="
-                                    selectedMomentIndex =
-                                        selectedMomentIndex === index
-                                            ? null
-                                            : index
-                                "
-                                @keydown="moveMoment($event, index)"
-                            >
-                                {{ moment.situation }}
-                                <component
-                                    :is="
-                                        index === selectedMomentIndex
-                                            ? Minus
-                                            : Plus
-                                    "
-                                    class="size-4 shrink-0"
-                                    aria-hidden="true"
-                                />
-                            </button>
-                        </h3>
-                        <div
-                            v-show="selectedMomentIndex === index"
-                            :id="`momento-detalhe-${index}`"
-                            role="region"
-                            :aria-labelledby="`momento-${index}`"
-                            class="example"
-                            :style="{ gridRowEnd: 'span ' + moments.length }"
-                        >
-                            <p>{{ moment.answer }}</p>
-                            <div class="example-document">
-                                <p class="example-label">
-                                    {{ moment.proof.eyebrow }}
-                                    <span>Exemplo</span>
-                                </p>
-                                <h4>{{ moment.proof.title }}</h4>
-                                <dl>
-                                    <div
-                                        v-for="row in moment.proof.rows"
-                                        :key="row.label"
-                                    >
-                                        <dt>{{ row.label }}</dt>
-                                        <dd
-                                            :class="{
-                                                'tabular-nums': row.numeric,
-                                            }"
-                                        >
-                                            {{ row.value }}
-                                        </dd>
-                                    </div>
-                                </dl>
-                                <p
-                                    class="example-status"
-                                    :data-tone="moment.proof.tone"
-                                >
-                                    {{ moment.proof.status }}
-                                </p>
-                            </div>
-                            <p v-if="moment.proof.note" class="fineprint">
-                                {{ moment.proof.note }}
-                            </p>
-                        </div>
-                    </template>
-                    <div
-                        v-if="selectedMomentIndex === null"
-                        class="example-empty"
-                        :style="{ gridRowEnd: 'span ' + moments.length }"
-                    >
-                        Escolha uma situação para ver um exemplo.
-                    </div>
-                </div>
+                <LandingPractice />
             </section>
 
             <section id="pequenos" class="band">
@@ -814,7 +583,7 @@ const questions = [
                         <Link
                             :href="register.url()"
                             class="text-action focus-ring"
-                            >Abrir conta grátis<ArrowRight
+                            >Comece grátis<ArrowRight
                                 class="size-4"
                                 aria-hidden="true"
                         /></Link>
@@ -892,7 +661,7 @@ const questions = [
                         Guarde o arquivo de facturas do programa anterior.
                     </p>
                     <Link :href="register.url()" class="text-action focus-ring"
-                        >Abrir conta grátis<ArrowRight
+                        >Comece grátis<ArrowRight
                             class="size-4"
                             aria-hidden="true"
                     /></Link>
@@ -954,10 +723,12 @@ const questions = [
                                     trialDays === 1
                                         ? '1 dia'
                                         : trialDays + ' dias'
-                                }}
-                                sem cartão.</template
+                                }}.</template
                             >
-                            <template v-else>Abra a conta sem cartão.</template>
+                            <template
+                                v-else-if="!packages.length && !plans.length"
+                                >Comece grátis.</template
+                            >
                             <template v-if="packages.length || plans.length">
                                 Escolha um pacote à medida da empresa.
                             </template>
@@ -1059,7 +830,7 @@ const questions = [
                                 "
                                 class="focus-ring"
                             >
-                                Abrir conta grátis<span class="sr-only">
+                                Comece grátis<span class="sr-only">
                                     para o pacote {{ card.offer.name }}</span
                                 >
                                 <ArrowRight
@@ -1120,9 +891,9 @@ const questions = [
                                 >
                                     {{
                                         card.offer.trial_days === 1
-                                            ? '1 dia de experiência, sem cartão.'
+                                            ? '1 dia de experiência.'
                                             : card.offer.trial_days +
-                                              ' dias de experiência, sem cartão.'
+                                              ' dias de experiência.'
                                     }}
                                 </template>
                             </p>
@@ -1274,7 +1045,7 @@ const questions = [
                         <Link
                             :href="register.url()"
                             class="secondary focus-ring"
-                            >Abrir conta grátis<span class="sr-only">
+                            >Comece grátis<span class="sr-only">
                                 para o plano {{ plan.name }}</span
                             ></Link
                         >
@@ -1371,7 +1142,7 @@ const questions = [
                 <div>
                     <h2>Prepare a sua primeira factura.</h2>
                     <Link :href="register.url()" class="primary focus-ring"
-                        >Abrir conta grátis<ArrowRight
+                        >Comece grátis<ArrowRight
                             aria-hidden="true"
                             class="size-4"
                     /></Link>
@@ -1457,8 +1228,11 @@ const questions = [
     margin-inline: auto;
     max-inline-size: none;
 }
-:where(section, figure, details, main, div)[id] {
-    scroll-margin-block-start: 5.5rem;
+:where(figure, details, main, div)[id] {
+    scroll-margin-block-start: 1.5rem;
+}
+.landing .block-section[id] {
+    scroll-margin-block-start: calc(2.5rem - var(--rhythm));
 }
 .landing .block-section {
     padding-block: var(--rhythm);
@@ -1643,9 +1417,6 @@ h1 span {
     line-height: 1.55;
     color: var(--muted);
 }
-.opening .fineprint {
-    margin-block-start: 0.8125rem;
-}
 .split,
 .trust,
 .finale {
@@ -1713,22 +1484,6 @@ h4 {
     max-inline-size: 58ch;
     line-height: 1.6;
 }
-.situations {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-    column-gap: clamp(2rem, 6vw, 6rem);
-    margin-block-start: 3rem;
-}
-.situations h3 {
-    grid-column: 1;
-    display: grid;
-    min-inline-size: 0;
-}
-.situations h3 + h3,
-.situations h3:not(:first-child) {
-    border-block-start: 1px solid var(--line);
-}
-.situations button,
 .landing summary {
     display: flex;
     justify-content: space-between;
@@ -1740,84 +1495,6 @@ h4 {
     font-size: 1.0625rem;
     font-weight: 500;
     letter-spacing: -0.02em;
-}
-.situations button {
-    inline-size: 100%;
-    font-size: clamp(1rem, 1.4vw, 1.1875rem);
-    color: var(--muted);
-}
-.situations button[aria-expanded='true'] {
-    color: var(--ui-ink);
-}
-.situations button svg {
-    margin-inline-end: 0.25rem;
-}
-.situations button[aria-expanded='true'] svg {
-    stroke-width: 2.25;
-}
-.example,
-.example-empty {
-    grid-column: 2;
-    grid-row-start: 1;
-    background: var(--ui-head);
-    border-radius: 0.75rem;
-    padding: clamp(1.25rem, 3.6vw, 3rem);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 1.5rem;
-    min-inline-size: 0;
-}
-.example > p:first-child {
-    font-size: 1.0625rem;
-    line-height: 1.55;
-    max-inline-size: 42ch;
-}
-.example-document {
-    background-color: var(--surface-raised);
-    padding: 1.5rem;
-    border-radius: 0.375rem;
-    box-shadow:
-        0 0 0 1px var(--line),
-        0 12px 30px -15px rgb(25 32 48/0.19);
-    font-size: 0.875rem;
-    overflow-wrap: anywhere;
-}
-.example-label,
-.example-document dl > div {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.25rem 0.75rem;
-}
-.example-label {
-    font-size: 0.8125rem;
-    color: var(--muted);
-}
-.example-document h4 {
-    font-size: 1.125rem;
-    margin-block: 0.125rem 1rem;
-}
-.example-document dl > div {
-    padding-block: 0.5rem;
-    border-block-start: 1px solid var(--line);
-}
-.example-document dt {
-    color: var(--paragraph);
-}
-.example-document dd {
-    font-weight: 500;
-    text-align: end;
-}
-.example-status {
-    font-weight: 550;
-    margin-block-start: 0.75rem;
-}
-.example-status[data-tone='valid'] {
-    color: var(--ui-positive);
-}
-.example-status[data-tone='pending'] {
-    color: var(--ui-gold-ink);
 }
 .band {
     background-color: var(--ui-head);
@@ -2179,20 +1856,6 @@ footer > div p + p {
         text-decoration: underline;
         text-underline-offset: 0.25em;
     }
-    .situations button:hover {
-        color: var(--ui-ink);
-    }
-}
-@media (prefers-reduced-motion: no-preference) {
-    .example-document {
-        animation: appear 0.18s ease-out;
-    }
-}
-@keyframes appear {
-    from {
-        opacity: 0.55;
-        translate: 0 0.25rem;
-    }
 }
 @media (max-width: 62rem) {
     .masthead nav:first-child {
@@ -2260,8 +1923,7 @@ footer > div p + p {
     .split,
     .counter,
     .trust,
-    .finale,
-    .situations {
+    .finale {
         grid-template-columns: minmax(0, 1fr);
     }
     .introduction {
@@ -2306,44 +1968,11 @@ footer > div p + p {
     }
     .steps p,
     .ticks li,
-    .example > p:first-child,
     .faq-list p {
         font-size: 0.9375rem;
     }
     .steps h3 {
         font-size: 1.0625rem;
-    }
-    .situations {
-        margin-block-start: 1.5rem;
-    }
-    .example,
-    .example-empty {
-        grid-column: 1;
-        grid-row: auto !important;
-    }
-    .example-empty {
-        display: none;
-    }
-    .example {
-        gap: 1rem;
-        margin-block-end: 1.25rem;
-        padding: 1rem;
-    }
-    .example-document {
-        padding: 1rem;
-    }
-    .example-document dl > div {
-        font-size: 0.8125rem;
-    }
-    .situations h3:not(:first-child) {
-        border-block-start: unset;
-    }
-    .situations button {
-        border-block-end: 1px solid var(--line);
-        padding-block: 1.125rem;
-    }
-    .situations button[aria-expanded='true'] {
-        border-color: transparent;
     }
     .phones {
         margin-block: 0.75rem 1rem;

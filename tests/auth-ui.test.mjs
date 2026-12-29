@@ -16,6 +16,7 @@ import { createSSRApp, h } from 'vue';
 
 const server = await createServer({
     configFile: false,
+    cacheDir: 'node_modules/.vite-tests/auth-ui',
     plugins: [vue()],
     resolve: {
         alias: {
@@ -215,6 +216,14 @@ test('the public entry page renders without unresolved components', async () => 
         render: renderToString,
     });
 
-    assert.match(response.body, /Abrir conta grátis/);
+    assert.match(response.body, /Comece grátis/);
+    assert.match(
+        response.body,
+        /Emita facturas electrónicas, acompanhe os pagamentos/,
+    );
+    assert.doesNotMatch(
+        response.body,
+        /sem cartão|Emita facturas electrónicas em Angola/i,
+    );
     assert.deepEqual(warnings, []);
 });

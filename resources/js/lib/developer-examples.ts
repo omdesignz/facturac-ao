@@ -1,4 +1,4 @@
-const connection = `import { Facturac } from '@vapsolucoes.ao/facturac';
+export const connection = `import { Facturac } from '@vapsolucoes.ao/facturac';
 
 const facturac = new Facturac({
   baseUrl: 'https://facturac.ao',
@@ -8,8 +8,37 @@ const facturac = new Facturac({
   environment: 'production',
 });`;
 
+export const documentFilters = [
+    { type: 'all', label: 'Todos' },
+    { type: 'FT', label: 'Facturas' },
+    { type: 'FR', label: 'Facturas-recibo' },
+    { type: 'NC', label: 'Notas de crédito' },
+] as const;
+
+export type DocumentFilter = (typeof documentFilters)[number]['type'];
+
+/** Use the same filter in the printed snippet and the full clipboard example. */
+export function readDocumentsCode(
+    type: DocumentFilter,
+    kwanzas = true,
+): string {
+    return `${connection}
+
+const docs = facturac.documents.iterate({
+  per_page: 25,
+  ${type === 'all' ? '// Todos os tipos' : `type: '${type}',`}
+});
+
+for await (const doc of docs) {
+  console.log(
+    doc.document_no, doc.currency_code,
+    doc.gross_total_minor${kwanzas ? ' / 100' : ''},
+  );
+}`;
+}
+
 export interface DeveloperExample {
-    id: string;
+    id: 'documents' | 'customers' | 'issue';
     label: string;
     file: string;
     scope: string;
@@ -25,14 +54,9 @@ export const developerExamples: readonly DeveloperExample[] = [
         file: 'reconciliar.ts',
         scope: 'documents:read',
         description:
-            'Percorre todas as páginas de documentos para os reconciliar no seu ERP.',
-        code: `${connection}
-
-for await (const document of facturac.documents.iterate({ per_page: 25 })) {
-  console.log(document.public_id, document.document_no,
-    document.currency_code, document.gross_total_minor);
-}`,
-        note: 'Os valores vêm em unidades mínimas: 150000 são 1 500,00 AOA. Um rascunho não é receita, por isso filtre o estado antes de contabilizar.',
+            'Escolha o tipo de documento ou alterne entre kwanzas e cêntimos na coluna do total.',
+        code: readDocumentsCode('FT'),
+        note: 'O SDK percorre as páginas e devolve os valores em cêntimos. Confirme o estado antes de contabilizar um documento.',
     },
     {
         id: 'issue',
@@ -40,7 +64,7 @@ for await (const document of facturac.documents.iterate({ per_page: 25 })) {
         file: 'emitir.ts',
         scope: 'documents:issue',
         description:
-            'Emite uma factura a partir do catálogo, confirmando o total antes de gastar um número.',
+            'Confirme o total e guarde a chave da operação. Veja o que acontece se repetir o mesmo pedido.',
         code: `${connection}
 
 const result = await facturac.documents.issue(
@@ -56,7 +80,7 @@ const result = await facturac.documents.issue(
   { idempotencyKey: process.env.FACTURAC_OPERATION_KEY! },
 );
 console.log(result.data.public_id, result.meta.operation_id);`,
-        note: 'Guarde os dados e a chave da operação antes do primeiro pedido. Se ficar sem resposta, repita ambos sem alterações. O SDK 0.3.0 também suporta facturas-recibo (FR) e notas de crédito (NC). A emissão real requer activação no servidor, séries e configuração fiscal válidas.',
+        note: 'Para emitir uma factura, factura-recibo ou nota de crédito, precisa de uma série válida. Guarde os dados e a chave antes do primeiro pedido. Só repita o pedido sem alterações.',
     },
     {
         id: 'customers',
@@ -64,16 +88,19 @@ console.log(result.data.public_id, result.meta.operation_id);`,
         file: 'crm.ts',
         scope: 'customers:create',
         description:
-            'Liga o CRM sem duplicar o cliente quando o pedido se repete.',
+            'Crie o cliente a partir do seu CRM. Repita o pedido com a mesma chave e os mesmos dados para evitar duplicados.',
         code: `${connection}
 
 const customer = await facturac.customers.create(
-  { name: process.env.CUSTOMER_NAME!,
-    tax_identification_number: process.env.CUSTOMER_NIF!, country_code: 'AO' },
+  {
+    name: process.env.CUSTOMER_NAME!,
+    tax_identification_number: process.env.CUSTOMER_NIF!,
+    country_code: 'AO',
+  },
   { idempotencyKey: 'crm-customer-123' },
 );
 console.log(customer.data);`,
-        note: 'Ao repetir um pedido sem resposta, envie a mesma chave de idempotência com os mesmos dados. O SDK não repete pedidos sozinho.',
+        note: 'Use uma chave de idempotência diferente por operação e guarde-a junto dos dados no seu CRM. O SDK não repete pedidos sozinho.',
     },
 ];
 
@@ -100,7 +127,10 @@ export const demoSession = [
     { kind: 'output', text: '"",50000,"draft"' },
 ] as const;
 
-export type CodeToken = { kind: 'keyword' | 'string' | 'plain'; text: string };
+export type CodeToken = {
+    kind: 'keyword' | 'string' | 'plain' | 'property' | 'number' | 'comment';
+    text: string;
+};
 
 const KEYWORDS = new Set([
     'import',
@@ -128,12 +158,11 @@ function push(
 }
 
 /**
- * Just enough colour to read the examples: keywords and strings. A full
- * highlighter would weigh more than the section it decorates.
+ * Keep the printed code identical to the copyable source without loading a full highlighter.
  */
 export function tokenize(source: string): CodeToken[] {
     const tokens: CodeToken[] = [];
-    const pattern = /('[^']*'|`[^`]*`|[A-Za-z_$][\w$]*)/g;
+    const pattern = /('[^']*'|`[^`]*`|\/\/[^\n]*|[A-Za-z_$][\w$]*|\d+)/g;
     let last = 0;
 
     for (const match of source.matchAll(pattern)) {
@@ -148,9 +177,15 @@ export function tokenize(source: string): CodeToken[] {
             tokens,
             text.startsWith("'") || text.startsWith('`')
                 ? 'string'
-                : KEYWORDS.has(text)
-                  ? 'keyword'
-                  : 'plain',
+                : text.startsWith('//')
+                  ? 'comment'
+                  : KEYWORDS.has(text)
+                    ? 'keyword'
+                    : /^\d+$/.test(text)
+                      ? 'number'
+                      : source[at + text.length] === ':'
+                        ? 'property'
+                        : 'plain',
             text,
         );
         last = at + text.length;

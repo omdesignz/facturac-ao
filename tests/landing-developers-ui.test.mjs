@@ -10,6 +10,7 @@ import { createSSRApp, h } from 'vue';
 
 const server = await createServer({
     configFile: false,
+    cacheDir: 'node_modules/.vite-tests/landing-developers-ui',
     plugins: [vue()],
     resolve: {
         alias: {
@@ -242,4 +243,73 @@ test('the displayed issuance example sends string totals and the persisted opera
         'npm exec --yes --package=@vapsolucoes.ao/facturac@0.3.0 -- facturac-issue-demo --demo',
         'npm exec --yes --package=@vapsolucoes.ao/facturac@0.3.0 -- facturac-export --demo ./facturac-demo.csv',
     ]);
+});
+
+test('the four reading snippets pass the displayed filter to the SDK and round-trip their highlighted source', async () => {
+    const { readDocumentsCode, tokenize } = await server.ssrLoadModule(
+        '/resources/js/lib/developer-examples.ts',
+    );
+
+    for (const type of ['all', 'FT', 'FR', 'NC']) {
+        for (const kwanzas of [true, false]) {
+            const code = readDocumentsCode(type, kwanzas);
+            assert.equal(
+                tokenize(code)
+                    .map((token) => token.text)
+                    .join(''),
+                code,
+            );
+            const { outputText } = ts.transpileModule(
+                code.replace(
+                    "import { Facturac } from '@vapsolucoes.ao/facturac';",
+                    '',
+                ),
+                {
+                    compilerOptions: {
+                        target: ts.ScriptTarget.ES2022,
+                        module: ts.ModuleKind.ESNext,
+                    },
+                },
+            );
+            let query;
+            const rows = [];
+            class Client {
+                documents = {
+                    async *iterate(options) {
+                        query = options;
+                        yield {
+                            document_no: 'FT DEMO/3',
+                            currency_code: 'AOA',
+                            gross_total_minor: 150000,
+                        };
+                    },
+                };
+            }
+            const AsyncFunction = Object.getPrototypeOf(
+                async function () {},
+            ).constructor;
+            const execute = new AsyncFunction(
+                'Facturac',
+                'process',
+                'console',
+                outputText,
+            );
+            await execute(
+                Client,
+                { env: {} },
+                {
+                    log(...args) {
+                        rows.push(args);
+                    },
+                },
+            );
+            assert.deepEqual(
+                query,
+                type === 'all' ? { per_page: 25 } : { per_page: 25, type },
+            );
+            assert.deepEqual(rows, [
+                ['FT DEMO/3', 'AOA', kwanzas ? 1500 : 150000],
+            ]);
+        }
+    }
 });
