@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\BankMovement;
 use App\Models\Expense;
 use App\Models\LegalEntity;
 use App\Models\User;
@@ -83,6 +84,10 @@ final readonly class ManagePayable
                 return;
             }
             $this->checkRevision($expense, $revision);
+            if (BankMovement::query()->where('workspace_id', $company->workspace_id)->where('legal_entity_id', $company->id)
+                ->where('classification', 'payment')->where('target', $payment->public_id)->lockForUpdate()->first()) {
+                throw ValidationException::withMessages(['reason' => 'Reabra a correspondência na reconciliação bancária antes de estornar este pagamento.']);
+            }
             $payment->voided_at = now()->toImmutable();
             $payment->voided_by = $actor->id;
             $payment->void_reason = $reason;

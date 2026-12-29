@@ -18,12 +18,13 @@ import TitleBar from '@/components/TitleBar.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
-import { displayDate, formatMonthYear } from '@/lib/dates';
+import { displayDate, financePeriods } from '@/lib/dates';
 import { displayMoney } from '@/lib/purchases';
 import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { inbox } from '@/routes/agt';
 import { show as connection } from '@/routes/agt/connection';
 import { index as monitor } from '@/routes/agt/submissions';
+import { index as bank } from '@/routes/bank';
 import { index as expenses } from '@/routes/expenses';
 import { download, index, review } from '@/routes/month-end';
 
@@ -108,23 +109,7 @@ const total = computed(
         props.report.totals.find((t) => t.currency === selected.value) ??
         props.report.totals[0],
 );
-const periods = computed(() => {
-    const [year, month] = props.report.latest.split('-').map(Number);
-
-    return Array.from(
-        { length: Math.max(1, (year - 2000) * 12 + month) },
-        (_, i) => {
-            const offset = year * 12 + month - 1 - i;
-            const y = Math.floor(offset / 12),
-                m = (offset % 12) + 1;
-
-            return {
-                value: y + '-' + String(m).padStart(2, '0'),
-                label: formatMonthYear(y, m),
-            };
-        },
-    );
-});
+const periods = computed(() => financePeriods(props.report.latest));
 const periodHref = (month: string) =>
     index.url({ query: { month, company: props.report.company } });
 function navigate(month: string) {
@@ -138,6 +123,9 @@ const links = computed<Record<string, string>>(() => ({
               received: inbox.url({ query: { recebidas: 1 } }),
           }
         : {}),
+    bank: bank.url({
+        query: { month: props.report.month, company: props.report.company },
+    }),
     rejected: monitor.url(),
     classified: expenses.url({
         query: {

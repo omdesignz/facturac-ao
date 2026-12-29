@@ -7281,3 +7281,87 @@ test('monthly review keeps production data currency specific, and private attach
     setup.proofs.value = true;
     assert.match(setup.file('zip'), /proofs=1&saft=0/);
 });
+
+test('bank reconciliation keeps ties undecided, escapes customer text and separates matching from payments', async () => {
+    const row = {
+        id: 'mov-1',
+        account: 'Conta A',
+        date: '2026-09-10',
+        reference: '',
+        description: 'Transferência <Ana>',
+        currency: 'AOA',
+        amount: 11400,
+        category: null,
+        revision: 1,
+        options: ['FT EX/1', 'FT EX/2'].map((n) => ({
+            label: n,
+            target: n,
+            classification: 'document',
+            date: '2026-09-09',
+            reason: 'Mesmo valor',
+        })),
+    };
+    const props = {
+        company: 'a',
+        currency: 'AOA',
+        latest: '2026-11',
+        accounts: [{ label: 'Conta A', currency: 'AOA', value: 'a' }],
+        filters: {
+            status: 'pending',
+            month: '2026-09',
+            account: 'a',
+            batch: null,
+        },
+        pending: 1,
+        total: 1,
+        categories: {
+            fee: 'Comissão bancária',
+            transfer: 'Transferência',
+            other: 'Outro',
+        },
+        movements: { data: [row], total: 1, current_page: 1, last_page: 1 },
+    };
+    let setup;
+    const html = await render(
+        'pages/Purchases/Reconciliation',
+        props,
+        '/reconciliacao',
+        390,
+        (s) => {
+            setup = s;
+        },
+    );
+    assert.match(html, /Transferência &lt;Ana&gt;/);
+    assert.match(html, /2 opções/);
+    assert.match(html, /\+114 Kz/);
+    assert.doesNotMatch(html, /Emitir recibo|Registar pagamento/);
+    setup.review(row);
+    assert.equal(setup.canSubmit.value, false);
+    assert.equal(
+        setup.options.value.some((c) => c.classification === 'fee'),
+        false,
+    );
+    setup.selection.value = 'other';
+    assert.equal(setup.canSubmit.value, false);
+    setup.form.note = 'Acerto';
+    assert.equal(setup.canSubmit.value, true);
+    setup.review({ ...row, amount: -100, options: [] });
+    assert.equal(
+        setup.options.value.some((c) => c.classification === 'fee'),
+        true,
+    );
+    assert.equal(setup.form.confirmed, false);
+    const empty = await render(
+        'pages/Purchases/Reconciliation',
+        {
+            ...props,
+            accounts: [],
+            movements: { data: [] },
+            total: 0,
+            pending: 0,
+        },
+        '/reconciliacao',
+        1024,
+    );
+    assert.match(empty, /Comece pelo extracto do banco/);
+});

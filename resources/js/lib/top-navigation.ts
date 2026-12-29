@@ -14,7 +14,7 @@ const PLACES: Record<Exclude<DestinationKey, 'more'>, string[]> = {
     sell: ['/ponto-de-venda', '/orcamentos', '/guias', '/avencas'],
     collect: ['/dividas', '/customers'],
     records: ['/documentos', '/catalogue', '/tabelas-de-precos', '/inventario'],
-    purchases: ['/agt/inbox', '/despesas', '/fornecedores'],
+    purchases: ['/agt/inbox', '/despesas', '/fornecedores', '/reconciliacao'],
     fiscal: [
         '/agt/submissions',
         '/agt/connection',

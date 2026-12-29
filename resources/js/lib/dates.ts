@@ -534,3 +534,21 @@ export function displayDate(date: string): string {
         .replaceAll(' de ', ' ')
         .replace('.', '');
 }
+
+export function financePeriods(latest: string) {
+    const [year, month] = latest.split('-').map(Number);
+
+    return Array.from(
+        { length: Math.max(1, (year - 2000) * 12 + month) },
+        (_, i) => {
+            const offset = year * 12 + month - 1 - i;
+            const y = Math.floor(offset / 12),
+                m = (offset % 12) + 1;
+
+            return {
+                value: y + '-' + String(m).padStart(2, '0'),
+                label: formatMonthYear(y, m),
+            };
+        },
+    );
+}

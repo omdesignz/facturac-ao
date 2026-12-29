@@ -70,6 +70,7 @@ use App\Http\Controllers\PosSessionController;
 use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\QuoteController;
+use App\Http\Controllers\ReconciliationController;
 use App\Http\Controllers\RecurringInvoiceController;
 use App\Http\Controllers\RenewWorkSessionController;
 use App\Http\Controllers\SaftExportController;
@@ -579,6 +580,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::get('/', 'index')->name('index');
             Route::put('/revisao', 'review')->middleware('throttle:30,1,month-end-review')->name('review');
             Route::get('/exportar/{format}', 'download')->whereIn('format', ['xlsx', 'zip'])->middleware('throttle:8,1,month-end-export')->name('download');
+        });
+        Route::middleware(['mfa', 'cache.headers:private;no_store'])->controller(ReconciliationController::class)->name('bank.')->prefix('reconciliacao')->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::post('/conferir', 'preview')->middleware('throttle:10,1,statement-preview')->name('preview');
+            Route::post('/importar', 'store')->middleware('throttle:10,1,statement-import')->name('store');
+            Route::put('/movimentos/{movement}', 'decide')->whereUlid('movement')->middleware('throttle:90,1,bank-review')->name('decide');
         });
         Route::middleware('cache.headers:private;no_store')->controller(PurchaseController::class)->group(function (): void {
             Route::get('/despesas', 'expenses')->name('expenses.index');

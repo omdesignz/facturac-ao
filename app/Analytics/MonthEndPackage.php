@@ -71,6 +71,8 @@ final readonly class MonthEndPackage
                 'columns' => ['Pagamento' => 'date', 'Documento' => 'text', 'Fornecedor' => 'wide', 'NIF' => 'text', 'Moeda' => 'code', 'Valor' => 'money', 'Referência' => 'wide'], 'rows' => $d['payments']],
             'A receber' => ['note' => 'Saldo por documento até '.$s['to'].'. Inclui saldos de meses anteriores.', 'columns' => [...$documents, ...$balances], 'rows' => $d['receivables']],
             'A pagar' => ['note' => 'Saldo por compra acompanhada até '.$s['to'].'. Sem estimativas para compras por conferir.', 'columns' => [...$purchases, ...$balances], 'rows' => $d['payables']],
+            ...($d['bank'] ? ['Banco' => ['note' => $dates.' · Conferência interna dos movimentos importados. A correspondência não altera os saldos.',
+                'columns' => ['Movimento' => 'date', 'Conta' => 'text', 'Moeda' => 'code', 'Entrada ou saída' => 'money', 'Conferência' => 'wide', 'Identificador' => 'wide', 'Revisão' => 'number'], 'rows' => $d['bank']]] : []),
             'Comprovativos' => ['note' => 'Índice dos anexos privados. Seleccione a opção de incluir os comprovativos ao preparar o ZIP.',
                 'columns' => ['Identificador' => 'wide', 'Documento' => 'text', 'NIF' => 'text', 'Origem' => 'text', 'Tipo' => 'code', 'Bytes' => 'number'], 'rows' => $d['proofs']],
         ];

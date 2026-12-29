@@ -41,6 +41,7 @@ import { inbox } from '@/routes/agt';
 import { show as agtConnection } from '@/routes/agt/connection';
 import { index as agtSubmissions } from '@/routes/agt/submissions';
 import { index as analyticsIndex } from '@/routes/analytics';
+import { index as reconciliation } from '@/routes/bank';
 import { show as billingShow } from '@/routes/billing';
 import { index as billingCatalogue } from '@/routes/catalogue';
 import { index as customersIndex } from '@/routes/customers';
@@ -226,6 +227,13 @@ const baseGroups: NavigationGroup[] = [
                 href: suppliersIndex.url(),
                 match: '/fornecedores',
                 icon: Store,
+                prefetch: false,
+            },
+            {
+                name: 'Reconciliação bancária',
+                href: reconciliation.url(),
+                match: '/reconciliacao',
+                icon: Landmark,
                 prefetch: false,
             },
         ],

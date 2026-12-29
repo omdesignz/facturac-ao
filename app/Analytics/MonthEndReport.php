@@ -25,6 +25,7 @@ final readonly class MonthEndReport
         private ReceivablesQuery $balances,
         private InboxHistory $history,
         private SimplifiedVatReport $simplified,
+        private BankMatching $bank,
     ) {}
 
     /** @return array<string,mixed> */
@@ -138,8 +139,16 @@ final readonly class MonthEndReport
         $history = $this->history->monthlyEvidence($company, $from, $to);
         $regime = $company->tax_regime?->label();
         $simplified = $this->simplified->forMonth($company, $month);
-        $details = compact('sales', 'receipts', 'expenses', 'payments', 'receivables', 'payables', 'proofs');
-        $counts = [...array_map('count', $details), 'suppliers' => count($suppliers), ...compact('invalid', 'unknown', 'uncategorised', 'unchecked', 'missing', 'taxIncomplete')];
+        $bank = [];
+        $pendingBank = 0;
+        $movements = $this->bank->movements($company)->where('booked_on', '>=', $from)->where('booked_on', '<', CarbonImmutable::parse($to)->addDay()->toDateString())->orderBy('booked_on')->orderBy('id');
+        foreach ($movements->lazy(200) as $movement) {
+            $pendingBank += (int) ($movement->classification === null);
+            $bank[] = [$movement->booked_on->toDateString(), $movement->account, $movement->currency_code, $movement->amount_minor,
+                $movement->label ?? 'Por rever', $movement->public_id, $movement->revision];
+        }
+        $details = compact('sales', 'receipts', 'expenses', 'payments', 'receivables', 'payables', 'proofs', 'bank');
+        $counts = [...array_map('count', $details), 'suppliers' => count($suppliers), ...compact('pendingBank', 'invalid', 'unknown', 'uncategorised', 'unchecked', 'missing', 'taxIncomplete')];
         $checks = [
             'issued' => ['Conferir as vendas na Caixa AGT', "{$history['issued']} resumos guardados. Compare também vendas de outros programas.", null],
             'series' => ['Verificar séries e numeração', 'Confira cada série utilizada e eventuais saltos na numeração.', null],
@@ -147,7 +156,7 @@ final readonly class MonthEndReport
             'rejected' => ['Resolver documentos com erro', $invalid ? "{$invalid} documentos excluídos a rever no Monitor AGT." : "Sem recusas em aberto. {$unknown} documentos sem validação confirmada.", $invalid === 0],
             'classified' => ['Classificar as despesas', $uncategorised ? "{$uncategorised} por classificar." : 'Todas as compras do mês estão classificadas.', $uncategorised === 0],
             'support' => ['Conferir fornecedores e comprovativos', "{$missing} compras sem nome do fornecedor. {$unchecked} pagamentos por conferir.", null],
-            'bank' => ['Conferir o extracto bancário', 'Reveja as entradas e saídas ou confirme que não houve movimentos.', null],
+            'bank' => ['Conferir o extracto bancário', $bank ? count($bank)." movimentos importados. {$pendingBank} por rever." : 'Importe o extracto ou confirme a conferência manual das contas.', $bank ? $pendingBank === 0 : null],
             'vat' => ['Rever impostos com o contabilista', 'Confira o regime, as linhas de IVA e o suporte de cada compra. Não há dedução automática.', null],
         ];
         $fingerprint = hash('sha256', json_encode([$company->public_id, $month, $regime, $totals, $counts, $history, $details, $simplified], JSON_THROW_ON_ERROR));
