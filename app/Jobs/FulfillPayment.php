@@ -22,7 +22,9 @@ class FulfillPayment implements ShouldBeUnique, ShouldQueueAfterCommit
 
     public function __construct(public readonly int $paymentId)
     {
-        $this->onQueue('default');
+        $this->onQueue(app()->environment('staging') && config('billing.wipay.environment') === 'sandbox'
+            ? 'wipay-sandbox'
+            : 'default');
     }
 
     public function uniqueId(): string

@@ -6,6 +6,7 @@ use App\Actions\StartWiPaySubscriptionCheckout;
 use App\AgtEnvironment;
 use App\Billing\SubscriptionAccess;
 use App\Exceptions\FiscalFinalizationBlocked;
+use App\Jobs\FulfillPayment;
 use App\Models\DocumentPack;
 use App\Models\FiscalDocument;
 use App\Models\Payment;
@@ -26,6 +27,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__.'/../HostedBillingFixtures.php';
@@ -112,6 +114,7 @@ test('only the selected sandbox workspace can exercise a capped plan without iss
     $this->get($returnUrl)->assertInertia(fn (Assert $page) => $page->where('charges.0.returned', true)
         ->where('charges.0.payment.sandbox_result.method', 'Multicaixa Express')
         ->where('charges.0.extra_documents', 50)->where('subscriptionAccess.document_usage.remaining', 50));
+    Queue::assertPushedOn('wipay-sandbox', FulfillPayment::class, fn (FulfillPayment $job): bool => $job->paymentId === $payment->id);
     expect($company['subscription']->refresh()->getAttributes())->toBe($before)
         ->and(PaymentEvent::where('event_type', 'documents-credited')->count())->toBe(1)
         ->and(FiscalDocument::where('workspace_id', $workspaceId)->count())->toBe(1)

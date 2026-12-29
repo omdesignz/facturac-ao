@@ -91,6 +91,8 @@ test('staging submits the selected sandbox customer to WiPay and shows only a ve
         'processor' => $processor, 'customer' => $phone, 'status_reason' => $code,
         'status' => $code === '2000' ? 'accepted' : 'rejected',
     ]))->assertAccepted();
+    Queue::assertPushedOn('wipay-sandbox', FulfillPayment::class,
+        fn (FulfillPayment $job): bool => $job->paymentId === $payment->id);
     app(FulfillHostedPayment::class)->execute($payment);
     $this->get(route('billing.show', ['pagamento' => $payment->public_id]))->assertInertia(fn (Assert $page) => $page
         ->where('charges.0.returned', true)
@@ -236,10 +238,21 @@ test('a callback racing the creation response is durably accepted without a stat
 test('scheduler recovery requeues unfulfilled payments without calling the provider', function () {
     $payment = Payment::factory()->create(['status' => PaymentStatus::Paid]);
     $this->artisan('payments:recover')->assertSuccessful();
-    Queue::assertPushed(FulfillPayment::class, fn (FulfillPayment $job): bool => $job->paymentId === $payment->id);
+    Queue::assertPushedOn('default', FulfillPayment::class, fn (FulfillPayment $job): bool => $job->paymentId === $payment->id);
     Http::assertNothingSent();
     app(FulfillHostedPayment::class)->execute($payment);
     expect($payment->fresh()->fulfilled_at)->not->toBeNull();
+});
+
+test('staging recovery sends pending fulfilment to the dedicated sandbox worker', function () {
+    $payment = Payment::factory()->create(['status' => PaymentStatus::Paid]);
+    app()->instance('env', 'staging');
+    $this->artisan('payments:recover')->assertSuccessful();
+    Queue::assertPushedOn('wipay-sandbox', FulfillPayment::class,
+        fn (FulfillPayment $job): bool => $job->paymentId === $payment->id);
+    app()->instance('env', 'production');
+    expect((new FulfillPayment($payment->id))->queue)->toBe('default');
+    Http::assertNothingSent();
 });
 
 test('unresolved requests are flagged for review without being expired or charged again', function () {
