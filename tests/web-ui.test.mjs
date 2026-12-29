@@ -6627,6 +6627,14 @@ test('expense review keeps the supplier when clearing a period and moves between
     );
     assert.match(html, /Copiar NIF do fornecedor/);
     assert.match(html, /Períodos rápidos/);
+    const filters = html
+        .split('aria-label="Filtros de despesas"')
+        .at(-1)
+        .split('aria-controls="expense-period"')[0];
+    assert.match(filters, /Filtrar pagamentos/);
+    assert.match(filters, /Filtrar por categoria/);
+    assert.match(filters, />Pagamentos<\/span>/);
+    assert.match(filters, />Categorias<\/span>/);
     assert.equal(state.clearUrl.value, '/despesas?supplier=sup_2');
     assert.doesNotMatch(state.allSuppliersUrl.value, /sup_2/);
     assert.match(state.allSuppliersUrl.value, /from=2026-09-01/);

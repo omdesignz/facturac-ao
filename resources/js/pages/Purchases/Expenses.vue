@@ -183,7 +183,7 @@ async function closeExpense(goToSupplier = false) {
     }
 }
 const balanceOptions = [
-    { value: '', label: 'Todos os pagamentos' },
+    { value: '', label: 'Todos os pagamentos', compactLabel: 'Pagamentos' },
     { value: 'open', label: 'Em aberto' },
     { value: 'pending', label: 'Por conferir' },
     { value: 'paid', label: 'Liquidadas' },
@@ -379,18 +379,22 @@ onMounted(() => {
                     >Vencimento até {{ displayDate(filters.due_by)
                     }}<X class="size-3.5" aria-label="Limpar vencimento"
                 /></AppButton>
-                <div class="flex flex-wrap items-center gap-3">
+                <div
+                    role="group"
+                    aria-label="Filtros de despesas"
+                    class="grid grid-cols-1 items-center gap-3 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap"
+                >
                     <SearchField
                         v-model="term"
                         label="Procurar despesas"
                         placeholder="Fornecedor, NIF ou número"
-                        class="xl:me-auto"
+                        class="col-span-full xl:me-auto"
                     />
                     <SelectInput
                         :model-value="filters.payment ?? ''"
                         :options="balanceOptions"
                         aria-label="Filtrar pagamentos"
-                        class="min-w-0 grow sm:w-56 sm:grow-0"
+                        class="min-w-0 sm:w-56"
                         @update:model-value="
                             (value: string) =>
                                 newQuery({ payment: value, due_by: undefined })
@@ -400,16 +404,14 @@ onMounted(() => {
                         :model-value="category"
                         :options="options"
                         aria-label="Filtrar por categoria"
-                        :class="[
-                            'min-w-0 grow sm:w-56 sm:grow-0',
-                            hasFilters ? 'max-sm:basis-full' : 'max-sm:basis-0',
-                        ]"
+                        class="min-w-0 sm:w-56"
                         @update:model-value="selectCategory"
                     />
                     <AppButton
                         :aria-expanded="datesOpen"
                         :variant="hasDates ? 'ink' : 'outline'"
                         @click="togglePeriod"
+                        :class="{ 'col-span-full': !hasFilters || hasDates }"
                         aria-controls="expense-period"
                     >
                         <CalendarDays class="size-4" aria-hidden="true" />
@@ -426,6 +428,7 @@ onMounted(() => {
                     <AppButton
                         v-if="hasFilters"
                         variant="quiet"
+                        :class="{ 'col-span-full': hasDates }"
                         :href="clearUrl"
                         >Limpar</AppButton
                     >
