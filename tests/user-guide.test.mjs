@@ -37,6 +37,7 @@ test('plan searches accept both spellings of activar and activação', () => {
         title: 'Escolher e activar um plano',
         summary: 'Confirme a activação depois de aplicar o código.',
     };
+
     for (const term of [
         'ativar plano',
         'ACTIVAR',
@@ -109,13 +110,20 @@ test('search finds scenario examples and screenshot instructions', () => {
 });
 
 test('the guide button opens the relevant chapter or the full guide on a general screen', () => {
-    for (const screen of [
-        'Agt/Inbox',
-        'Purchases/Expenses',
-        'Purchases/Suppliers',
-    ]) {
-        assert.equal(chapterForScreen(screen), 'caixa-agt');
+    assert.equal(chapterForScreen('Agt/Inbox'), 'caixa-agt');
+
+    for (const screen of ['Expenses', 'Suppliers', 'Payable']) {
+        assert.equal(chapterForScreen('Purchases/' + screen), 'despesas');
     }
+
+    for (const screen of ['Items', 'Prices', 'Compare']) {
+        assert.equal(chapterForScreen('Purchases/' + screen), 'precos');
+    }
+
+    assert.equal(chapterForScreen('Purchases/Reconciliation'), 'banco');
+    assert.equal(chapterForScreen('Analytics/MonthEnd'), 'fecho');
+    assert.equal(chapterForScreen('Customers/ManagePortal'), 'portal-cliente');
+    assert.equal(chapterForScreen('Customers/Portal'), undefined);
 
     assert.equal(chapterForScreen('Invoices/Create'), 'documentos');
     assert.equal(chapterForScreen('Billing/Show'), 'planos');

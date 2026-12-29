@@ -14,6 +14,8 @@ import {
     Clock,
     Compass,
     LifeBuoy,
+    PackageOpen,
+    Landmark,
     Receipt,
     Search,
     ShieldCheck,
@@ -76,6 +78,8 @@ const topicIcons: Record<string, Component> = {
     'Primeiros passos': Compass,
     'Vendas e recebimentos': Receipt,
     'Operação diária': CalendarCheck,
+    'Compras e stock': PackageOpen,
+    Tesouraria: Landmark,
     'Controlo e gestão': ShieldCheck,
 };
 

@@ -33,9 +33,9 @@ test('the guide is available before workspace setup and contains complete linked
             ->component('Help/Guide')
             ->where('selectedChapter', null)
             ->where('progressKey', 'facturac.guide.2026.12.'.$user->id)
-            ->has('guide.chapters', 19)
-            ->where('guide.chapters.18.id', 'caixa-agt')
-            ->where('guide.chapters.17.id', 'iva')
+            ->has('guide.chapters', 25)
+            ->where('guide.chapters.15.id', 'caixa-agt')
+            ->where('guide.chapters.6.id', 'iva')
             ->where('guide.chapters.0.url', route('onboarding'))
         );
 
@@ -59,6 +59,9 @@ test('the guide is available before workspace setup and contains complete linked
 test('the guide opens on its home, shelving every chapter under a described topic', function () {
     $guide = config('user-guide');
     $ids = array_column($guide['chapters'], 'id');
+    $ordered = collect($guide['chapters'])->groupBy('category');
+    expect($ordered->keys()->all())->toBe(array_keys($guide['categories']))
+        ->and($ordered->flatten(1)->pluck('id')->all())->toBe($ids);
 
     foreach ($guide['chapters'] as $chapter) {
         expect($guide['categories'])->toHaveKey($chapter['category']);
@@ -158,14 +161,14 @@ test('the public illustrated guide is available alongside the authenticated manu
             ->has('guide.chapters.0.screenshots', 3)
             ->has('guide.chapters.1.screenshots', 2)
             ->has('guide.chapters.2.screenshots', 6)
-            ->has('guide.chapters.6.screenshots', 2)
-            ->has('guide.chapters.18.screenshots', 8)
-            ->where('guide.chapters.18.screenshots.1.src', '/brand/guide-inbox-expanded.png')
-            ->where('guide.chapters.18.screenshots.2.mobile.src', '/brand/guide-phone-inbox-qr.png')
-            ->where('guide.chapters.18.screenshots.3.src', '/brand/guide-inbox-detail.png')
-            ->where('guide.chapters.18.screenshots.4.mobile.src', '/brand/guide-phone-inbox-history.png')
-            ->where('guide.chapters.18.screenshots.6.title', 'Rever as facturas antes de importar')
-            ->where('guide.chapters.18.screenshots.7.title', 'Consultar as compras de um fornecedor'));
+            ->has('guide.chapters.7.screenshots', 2)
+            ->has('guide.chapters.15.screenshots', 8)
+            ->where('guide.chapters.15.screenshots.1.src', '/brand/guide-inbox-expanded.png')
+            ->where('guide.chapters.15.screenshots.2.mobile.src', '/brand/guide-phone-inbox-qr.png')
+            ->where('guide.chapters.15.screenshots.3.src', '/brand/guide-inbox-detail.png')
+            ->where('guide.chapters.15.screenshots.4.mobile.src', '/brand/guide-phone-inbox-history.png')
+            ->where('guide.chapters.15.screenshots.6.title', 'Rever as facturas antes de importar')
+            ->where('guide.chapters.15.screenshots.7.title', 'Consultar as compras de um fornecedor'));
 
     foreach (collect(config('user-guide.chapters'))->pluck('screenshots')->filter()->flatten(1) as $screenshot) {
         expect($screenshot['alt'])->not->toBeEmpty()
@@ -283,4 +286,32 @@ test('guide screenshots have real application screens with demonstration data', 
                 ->and($screenshot['alt'])->not->toBeEmpty();
         }
     }
+});
+
+test('the finance guide explains what is saved, what affects stock and what remains a simulation', function (): void {
+    $chapters = collect(config('user-guide.chapters'))->keyBy('id');
+    $links = [
+        'despesas' => 'expenses.index', 'precos' => 'supply.index', 'banco' => 'bank.index',
+        'fecho' => 'month-end.index', 'portal-cliente' => 'customers.index', 'simulacao-agt' => 'agt.inbox',
+    ];
+    $this->actingAs(User::factory()->create());
+    $manual = view('help.guide-pdf', ['guide' => config('user-guide'), 'logo' => public_path('brand/facturac-ao.svg')])->render();
+    foreach ($links as $id => $route) {
+        $chapter = $chapters[$id];
+        $this->get(route('help.guide.index', ['chapter' => $id]))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('selectedChapter', $id));
+        expect($chapter['route'])->toBe($route);
+        expect($manual)->toContain('name="'.$id.'"', e(route($route)), e($chapter['answer']));
+        foreach ($chapter['screenshots'] as $image) {
+            expect($image['mobile']['src'])->toStartWith('/brand/guide-phone-');
+            expect($manual)->toContain(e($image['title']), e($image['instruction']));
+        }
+    }
+    expect($chapters['despesas']['answer'])->toContain('não envia uma cobrança', 'não emite recibos')
+        ->and($chapters['precos']['answer'])->toContain('Dar entrada', 'uma só vez')
+        ->and($chapters['precos']['screenshots'][3]['instruction'])->toContain('3 800 Kz', '90 dias')
+        ->and($chapters['banco']['steps'][0]['body'])->toContain('2 000 movimentos', 'sem fórmulas')
+        ->and($chapters['fecho']['tip'])->toContain('não envia ficheiros')
+        ->and($chapters['portal-cliente']['steps'][1]['body'])->toContain('outro canal')
+        ->and($chapters['simulacao-agt']['summary'])->toContain('decisões reais estão desactivadas');
 });

@@ -57,9 +57,6 @@
         .page { padding: 0 9mm; }
         .page-title { font-size: 30pt; line-height: 1.06; letter-spacing: -1pt; color: #171716; }
         .lead { font-size: 12pt; line-height: 1.5; color: #6f6f69; }
-        .how td { width: 33%; padding-right: 6mm; }
-        .how-number { font-size: 18pt; color: #f39c0b; letter-spacing: -0.5pt; }
-        .map-topic { padding: 5mm 5mm 4mm; background-color: #f7f7f5; border-radius: 3mm; }
         .map-row td { padding: 1.4mm 0; border-bottom: 0.2mm solid #e6e5df; font-size: 9.5pt; vertical-align: middle; }
         .map-number { width: 8mm; color: #9a9a93; font-size: 8pt; }
         .map-minutes { width: 14mm; text-align: right; color: #9a9a93; font-size: 8pt; }
@@ -170,21 +167,14 @@
     <div style="height:3mm;"></div>
     <h1 class="page-title">Comece por aqui.</h1>
     <div style="height:4mm;"></div>
-    <p class="lead" style="width:150mm;">{{ count($chapters) }} capítulos curtos, em {{ $topics->count() }} temas. Leia pela ordem sugerida, ou vá directamente à tarefa de hoje: cada título deste mapa é uma ligação para o capítulo.</p>
+    <p class="lead">Escolha um dos {{ count($chapters) }} capítulos. Cada título abre os três passos, as notas e a lista de verificação da tarefa.</p>
 
-    <div style="height:9mm;"></div>
-    <table width="100%" class="how"><tr>
-        <td><p class="how-number">1</p><p class="semibold" style="margin-top:1.5mm;color:#171716;">Leia os passos</p><p class="muted" style="margin-top:1mm;font-size:9pt;">Três passos por capítulo, pela ordem em que se fazem na aplicação.</p></td>
-        <td><p class="how-number">2</p><p class="semibold" style="margin-top:1.5mm;color:#171716;">Repare nas notas</p><p class="muted" style="margin-top:1mm;font-size:9pt;">As caixas douradas guardam o que costuma correr mal.</p></td>
-        <td style="padding-right:0;"><p class="how-number">3</p><p class="semibold" style="margin-top:1.5mm;color:#171716;">Confira no fim</p><p class="muted" style="margin-top:1mm;font-size:9pt;">Marque a lista «Antes de continuar» antes de passar ao seguinte.</p></td>
-    </tr></table>
-
-    <div style="height:9mm;"></div>
+    <div style="height:5mm;"></div>
     <table width="100%">
         @foreach ($topics->chunk(2) as $row)
             <tr>
                 @foreach ($row as $topic)
-                    <td style="width:50%;padding:5mm 5mm 4mm;background-color:#f7f7f5;border:2.5mm solid #ffffff;">
+                    <td style="width:50%;padding:4.5mm 4mm 3.5mm;background-color:#f7f7f5;border:2.5mm solid #ffffff;">
                         <div>
                             <table width="100%"><tr>
                                 <td style="width:9mm;font-size:16pt;color:#f39c0b;letter-spacing:-0.5pt;line-height:1;">{{ str_pad((string) ($topics->search($topic) + 1), 2, '0', STR_PAD_LEFT) }}</td>
