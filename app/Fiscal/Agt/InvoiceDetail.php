@@ -23,7 +23,7 @@ final readonly class InvoiceDetail
     public function __construct(
         private DeviceProducer $producer, private DeviceSignature $device,
         private OpenSslJwsSigner $signer, private CanonicalJson $json,
-        private InboxDocument $documents, private TaxpayerLookup $lookup,
+        private InboxDocument $documents, private InboxLines $lines, private TaxpayerLookup $lookup,
         private InvoiceDetailPayload $payloads, private InvoiceListingProof $listingProof,
     ) {}
 
@@ -374,12 +374,12 @@ final readonly class InvoiceDetail
                 $valid ??= $facts['validation'] ?? null;
             }
             try {
-                $lines = $this->lines($info['lines'] ?? []);
+                $lines = $this->lines->parse($info['lines'] ?? []);
             } catch (DomainException|InvalidArgumentException|\OverflowException) {
                 $this->formatError('Não foi possível conferir as linhas ou os impostos da factura. (D12)', $payload);
             }
             $parts = [...$row, 'validation' => $valid, 'lines' => $lines,
-                'buyer' => $buyer, 'buyerName' => $this->text($info['companyName'] ?? $info['customerName'] ?? null, 200)];
+                'buyer' => $buyer, 'buyerName' => $this->documents->text($info['companyName'] ?? $info['customerName'] ?? null, 200)];
         }
         if ($parts === [] || (count($documents) > 1 && ! $cancelled)) {
             throw new DomainException;
@@ -446,64 +446,5 @@ final readonly class InvoiceDetail
         }
 
         return $value;
-    }
-
-    private function text(mixed $value, int $limit): ?string
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-        if (! is_string($value) || mb_strlen($value) > $limit || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', $value)) {
-            throw new DomainException;
-        }
-
-        return $value;
-    }
-
-    private function decimal(mixed $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-        if (! is_scalar($value) || is_bool($value) || ! preg_match('/\A\d{1,15}(?:\.\d{1,9})?\z/', (string) $value)) {
-            throw new DomainException;
-        }
-
-        return (string) $value;
-    }
-
-    /** @return list<array<string,mixed>> */
-    private function lines(mixed $lines): array
-    {
-        if (! is_array($lines) || ! array_is_list($lines) || count($lines) > 1000) {
-            throw new DomainException;
-        }
-        $result = [];
-        foreach ($lines as $line) {
-            if (! is_array($line) || array_is_list($line)) {
-                throw new DomainException;
-            }
-            $taxes = $line['taxes'] ?? [];
-            if (! is_array($taxes) || ! array_is_list($taxes) || count($taxes) > 24) {
-                throw new DomainException;
-            }
-            $charges = [];
-            foreach ($taxes as $tax) {
-                if (! is_array($tax)) {
-                    throw new DomainException;
-                }
-                $charges[] = ['type' => $this->text($tax['taxType'] ?? null, 16), 'code' => $this->text($tax['taxCode'] ?? null, 16),
-                    'rate' => $this->decimal($tax['taxPercentage'] ?? null), 'exemption' => $this->text($tax['taxExemptionCode'] ?? null, 32),
-                    'amount' => isset($tax['taxContribution']) ? $this->documents->amount($tax['taxContribution']) : null];
-            }
-            $amount = $line['creditAmount'] ?? $line['debitAmount'] ?? null;
-            $result[] = ['description' => $this->text($line['productDescription'] ?? $line['description'] ?? null, 1024),
-                'code' => $this->text($line['productCode'] ?? null, 100), 'quantity' => $this->decimal($line['quantity'] ?? null),
-                'unit' => $this->text($line['unitOfMeasure'] ?? null, 50), 'price' => $this->decimal($line['unitPrice'] ?? null),
-                'net' => $amount !== null ? $this->documents->amount($amount) : null, 'taxes' => $charges,
-                'reference' => $this->text(data_get($line, 'referenceInfo.reference'), 60)];
-        }
-
-        return $result;
     }
 }

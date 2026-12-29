@@ -11,6 +11,7 @@ import {
 import { computed, ref, useId } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
+import InboxLines from '@/components/InboxLines.vue';
 import InboxSave from '@/components/InboxSave.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { correctionReasons } from '@/lib/agt-inbox';
@@ -359,6 +360,16 @@ const labels = computed(() => {
                 </template>
                 Total {{ money(row.gross, row.currency) }}
             </p>
+            <InboxLines
+                v-if="
+                    expanded &&
+                    !failed &&
+                    item.external.length === 1 &&
+                    item.agt?.lines?.length
+                "
+                :row="item.agt"
+                class="my-4"
+            />
             <p v-if="!issued && item.agt?.supplier">
                 {{
                     item.agt.supplierName

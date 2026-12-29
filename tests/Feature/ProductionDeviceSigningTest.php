@@ -1606,3 +1606,52 @@ test('only an authenticated AGT listing may supply an unprefixed consultation nu
     expect($series->fresh()->next_number)->toBe(1);
     Queue::assertNothingPushed();
 });
+
+test('approved listings expose only complete consistent line breakdowns inline without a second AGT request or persistence', function (): void {
+    Queue::fake();
+    $doc = detailResponse()['statusFEResult']['documents'][0];
+    $doc['lines'][0]['private'] = 'private-raw';
+    $issued = [...$doc, 'taxRegistrationNumber' => '5000000001', 'customerTaxId' => '5000000088'];
+    $bad = [
+        ['creditAmount' => '999'],
+        ['creditAmount' => 'malformed'],
+        ['taxes' => [['taxContribution' => '15']]],
+        ['description' => 'ignored', 'productDescription' => ['private-raw']],
+        ['debitAmount' => '99'],
+        ['taxes' => 'private-raw'],
+    ];
+    $entries = [['documentEntryResult' => $doc]];
+    foreach ($bad as $i => $changes) {
+        $entries[] = ['documentEntryResult' => [...$doc, 'documentNo' => 'FT DEMO/'.($i + 2), 'lines' => [[...$doc['lines'][0], ...$changes]]]];
+    }
+    $unknown = [...$doc, 'supplierTaxRegistrationNumber' => '5000000018', 'documentNo' => 'FT DEMO/8'];
+    unset($unknown['customerTaxId']);
+    $entries[] = ['documentEntryResult' => $unknown];
+    $entries[] = ['documentEntryResult' => [...$doc, 'documentNo' => 'FT DEMO/9'], 'customerTaxID' => '5000000077'];
+    $entries[] = ['documentEntryResult' => [...$doc, 'documentNo' => 'FT DEMO/10', 'lines' => []]];
+    Http::fake([
+        $this->endpoint => Http::response($this->listing),
+        '*/listarFacturas' => function (Request $request) use ($entries, $issued) {
+            $rows = $request['tipoListagem'] === 'EMITIDAS' ? [['documentEntryResult' => [$issued]]] : $entries;
+
+            return Http::response(['statusResult' => ['documentResultCount' => count($rows), 'resultEntryList' => $rows]]);
+        },
+    ]);
+    $series = enableTestFt();
+    $context = ['company' => $this->company->public_id, 'direction' => 'BOTH', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
+    $result = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.lines.0.net', 10000)
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.lines.0.description', 'Serviço de manutenção')
+        ->assertJsonPath('inbox.lists.EMITIDAS.rows.0.lines.0.taxes.0.amount', 1400)
+        ->assertDontSee('private-raw')->assertDontSee('5000000077');
+    foreach (range(1, 9) as $index) {
+        $result->assertJsonMissingPath("inbox.lists.RECEBIDAS.rows.$index.lines")->assertJsonPath("inbox.lists.RECEBIDAS.rows.$index.gross", 11400);
+    }
+    Http::assertSentCount(3);
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'consultarFactura'));
+    expect($series->fresh()->next_number)->toBe(1);
+    foreach (['fiscal_documents', 'expenses', 'agt_inbox_records', 'agt_submissions'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+    Queue::assertNothingPushed();
+});

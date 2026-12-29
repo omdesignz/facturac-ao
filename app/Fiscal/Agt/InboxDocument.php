@@ -148,6 +148,18 @@ final readonly class InboxDocument
         return $supplier;
     }
 
+    public function text(mixed $value, int $limit): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (! is_string($value) || mb_strlen($value) > $limit || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', $value)) {
+            throw new DomainException;
+        }
+
+        return $value;
+    }
+
     public function amount(mixed $amount): int
     {
         if (! is_int($amount) && ! is_float($amount) && ! is_string($amount)) {

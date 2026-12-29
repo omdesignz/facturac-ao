@@ -12,6 +12,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
 import FormField from '@/components/FormField.vue';
+import InboxLines from '@/components/InboxLines.vue';
 import InboxSave from '@/components/InboxSave.vue';
 import InboxScanner from '@/components/InboxScanner.vue';
 import InboxVerification from '@/components/InboxVerification.vue';
@@ -56,12 +57,6 @@ function display(amount?: number | null) {
     return amount == null
         ? '—'
         : displayMoney(amount, row.value?.currency ?? 'AOA');
-}
-function decimals(value: string) {
-    const [whole, fraction] = value.split('.');
-    const digits = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
-
-    return fraction ? digits + ',' + fraction : digits;
 }
 function focus() {
     void nextTick(() => {
@@ -466,60 +461,7 @@ defineExpose({ open, clear, reset });
                 </p>
             </div>
             <div class="mt-6">
-                <div
-                    class="flex justify-between gap-3 border-b border-[var(--ui-hairline)] pb-2.5 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
-                >
-                    <span>Artigos e serviços</span><span>Líquido</span>
-                </div>
-                <div
-                    v-for="(line, index) in row.lines"
-                    :key="index"
-                    class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 border-b border-[var(--ui-hairline)] py-3.5 text-sm wrap-anywhere"
-                >
-                    <div>
-                        <p class="font-semibold">
-                            {{
-                                line.description ||
-                                line.code ||
-                                'Linha ' + (index + 1)
-                            }}
-                        </p>
-                        <p
-                            class="mt-1 text-[0.8125rem] text-[var(--ui-ink-2)] tabular-nums"
-                        >
-                            <template v-if="line.quantity"
-                                >{{ decimals(line.quantity) }}
-                                {{ line.unit }}</template
-                            >
-                            <template v-if="line.price"
-                                >{{ line.quantity ? ' × ' : ''
-                                }}{{ decimals(line.price) }}
-                                {{
-                                    row.currency === 'AOA' ? 'Kz' : row.currency
-                                }}</template
-                            >
-                        </p>
-                        <p v-if="line.reference" class="text-[0.8125rem]">
-                            Referência · {{ line.reference }}
-                        </p>
-                        <p
-                            v-for="(tax, i) in line.taxes"
-                            :key="i"
-                            class="mt-1 text-[0.8125rem] text-[var(--ui-ink-2)]"
-                        >
-                            {{ tax.type || 'Imposto' }}
-                            {{ tax.rate ? decimals(tax.rate) + '%' : tax.code }}
-                            {{ tax.exemption
-                            }}<template v-if="tax.amount != null">
-                                · {{ display(tax.amount) }}</template
-                            >
-                        </p>
-                    </div>
-                    <span
-                        class="max-w-[8rem] text-end font-medium tabular-nums sm:max-w-48"
-                        >{{ display(line.net) }}</span
-                    >
-                </div>
+                <InboxLines :row="row" />
                 <div v-if="!row.lines?.length" class="space-y-3 py-4">
                     <p class="text-[0.84375rem] text-[var(--ui-ink-2)]">
                         A consulta por número não devolveu as linhas deste

@@ -23,7 +23,7 @@ final readonly class InvoiceInbox
 {
     private const SIZE = 10;
 
-    public function __construct(private DeviceProducer $producer, private DeviceSignature $device, private OpenSslJwsSigner $signer, private CanonicalJson $json, private InboxDocument $documents, private TaxpayerLookup $lookup) {}
+    public function __construct(private DeviceProducer $producer, private DeviceSignature $device, private OpenSslJwsSigner $signer, private CanonicalJson $json, private InboxDocument $documents, private InboxLines $lines, private TaxpayerLookup $lookup) {}
 
     public function connection(LegalEntity $company): AgtConnection
     {
@@ -210,8 +210,10 @@ final readonly class InvoiceInbox
                 return ['error' => 'A AGT devolveu um registo ilegível (L06).'];
             }
             try {
-                $result[] = $this->documents->row($review, $item, $direction);
-            } catch (DomainException|\InvalidArgumentException) {
+                $row = $this->documents->row($review, $item, $direction);
+                $lines = $this->lines->fromListing($item, $row, $direction, $review['nif']);
+                $result[] = $lines ? [...$row, 'lines' => $lines] : $row;
+            } catch (DomainException|\InvalidArgumentException|\OverflowException) {
                 $info = $item['documentEntryResult'] ?? $item['documentInfo'] ?? $item;
 
                 return ['error' => 'Não foi possível verificar um documento (L07 · '.$this->shape($info).').'];
