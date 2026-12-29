@@ -663,6 +663,7 @@ onBeforeUnmount(() => {
                 @reset="clearReceipt"
                 @review="review([$event])"
                 @received="refreshDetail"
+                @period="changeMode('period')"
                 @saved="saved"
             />
             <InboxHistory

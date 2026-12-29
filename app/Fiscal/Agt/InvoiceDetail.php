@@ -58,10 +58,12 @@ final readonly class InvoiceDetail
     {
         $scope = $this->scope($review);
         $signed = $this->device->complete($scope, $connection->device_signing['taxpayer_public'], $signature);
+        // AGT v2 names the signed field documentNo and uses invoiceNo in its wire example.
+        // Both refer to the same reviewed identifier in one read-only request.
         $body = $this->json->encode([
             'schemaVersion' => '2.0', 'submissionUUID' => (string) Str::uuid(),
             'submissionTimeStamp' => now('UTC')->format('Y-m-d\TH:i:s\Z'),
-            'softwareInfo' => $this->producer->software($connection), ...$scope, 'jwsSignature' => $signed,
+            'softwareInfo' => $this->producer->software($connection), ...$scope, 'invoiceNo' => $scope['documentNo'], 'jwsSignature' => $signed,
         ]);
         try {
             $response = Http::withBasicAuth($connection->basic_auth_username, $connection->basic_auth_password)
@@ -99,11 +101,13 @@ final readonly class InvoiceDetail
     }
 
     /** Return only recognised protocol field names and types. Never copy identifiers, values or unknown keys. */
-    private function formatError(string $message, mixed $payload): never
+    private function formatError(string $message, mixed $payload, bool $unavailable = false): never
     {
         $fields = [];
         $sources = [$payload];
         $allowed = array_flip([
+            'documentStatusResult', 'documentStatusEntryResult', 'documentStatusEntry', 'documentResultEntry', 'statusEntry', 'documentData', 'statusEntryResult', 'invoiceData',
+            'documentEntry', 'documentStatusInfo', 'documentResultList', 'responseCode', 'documentStatusCode', 'documentId', 'invoiceStatus',
             'statusFEResult', 'statusResult', 'consultarFacturaResponse', 'result', 'return', 'data', 'response', 'documentResult',
             'documents', 'document', 'documentInfo', 'documentEntryResult', 'resultEntryList', 'invoice', 'documentList', 'documentDetails',
             'taxRegistrationNumber', 'issuerTaxId', 'issuerTaxID', 'supplierTaxRegistrationNumber', 'issuerTaxRegistrationNumber', 'emitterTaxRegistrationNumber',
@@ -118,16 +122,28 @@ final readonly class InvoiceDetail
             }
             foreach (array_intersect_key($sources[$i], $allowed) as $key => $value) {
                 if (isset($fields[$key])) {
+                    $key = 'item.'.$key;
+                }
+                if (isset($fields[$key])) {
                     continue;
                 }
                 $list = is_array($value) && array_is_list($value);
-                $fields[$key] = $key.':'.(is_array($value) ? ($list ? ($value === [] ? '[]' : '[+]') : '{}') : get_debug_type($value));
+                $kind = $value === '' ? 'empty' : get_debug_type($value);
+                if (is_array($value)) {
+                    $kind = $list ? ($value === [] ? '[]' : '[+]') : '{}';
+                    if ($key === 'documentStatusList' && $list && $value !== []) {
+                        $item = $value[0];
+                        $kind = '['.($item === '' ? 'empty' : get_debug_type($item)).(count($value) > 1 ? '+' : '').']';
+                    }
+                }
+                $fields[$key] = $key.':'.$kind;
                 if (is_array($value) && $value !== []) {
                     $sources[] = $list ? $value[0] : $value;
                 }
             }
         }
-        throw ValidationException::withMessages(['approval' => $message, ...($fields ? ['format' => implode(', ', $fields)] : [])]);
+        throw ValidationException::withMessages(['approval' => $message, ...($fields ? ['format' => implode(', ', $fields)] : []),
+            ...($unavailable ? ['detail' => 'unavailable'] : [])]);
     }
 
     private function fail(string $message, mixed $payload = null): never
@@ -147,6 +163,19 @@ final readonly class InvoiceDetail
         throw ValidationException::withMessages(['approval' => $message]);
     }
 
+    /**
+     * @param  array<string,mixed>  $payload
+     * @param  array<string,mixed>  $review
+     */
+    private function noDetail(array $payload, array $review): never
+    {
+        $message = isset($review['listing'])
+            ? 'A AGT não devolveu o detalhe desta factura. Os totais da consulta por período continuam disponíveis.'
+            : 'A AGT não devolveu o detalhe desta factura. Consulte o resumo em Por período.';
+
+        $this->formatError($message.' (D05)', $payload, unavailable: true);
+    }
+
     /** The caller NIF on the envelope is never evidence of the seller or buyer.
      * @param  array<string,mixed>  $payload
      * @param  array<string,mixed>  $review
@@ -156,10 +185,31 @@ final readonly class InvoiceDetail
     {
         $result = $payload;
         $parents = [];
+        $nested = false;
+        $containers = ['statusFEResult', 'statusResult', 'consultarFacturaResponse', 'result', 'return', 'data', 'response', 'documentResult', 'documentEntryResult',
+            'documentStatusResult', 'documentStatusEntry', 'documentStatusEntryResult', 'statusEntryResult', 'documentResultEntry', 'statusEntry'];
         for ($i = 0; $i < 5; $i++) {
             $this->checkErrors($result);
+            if ($this->payloads->emptyDocument($result)) {
+                if ($i === 4 || array_intersect_key($result, array_flip($containers))) {
+                    throw new DomainException;
+                }
+                $echo = $this->consistent([...$parents, $result], ['documentNo', 'invoiceNo']);
+                if ($echo !== null && ! in_array($echo, [$review['number'], substr($review['number'], 3)], true)) {
+                    $this->formatError('O número devolvido pela AGT não corresponde ao documento pedido. (D04)', $payload);
+                }
+                $child = $this->payloads->nested($result);
+                if ($child === null) {
+                    $this->noDetail($payload, $review);
+                }
+                $parents[] = $this->payloads->status($result);
+                $nested = true;
+                $result = $child;
+
+                continue;
+            }
             $parents[] = $result;
-            $wrappers = array_intersect_key($result, array_flip(['statusFEResult', 'statusResult', 'consultarFacturaResponse', 'result', 'return', 'data', 'response', 'documentResult', 'documentEntryResult']));
+            $wrappers = array_intersect_key($result, array_flip($containers));
             if (! $wrappers) {
                 break;
             }
@@ -170,7 +220,13 @@ final readonly class InvoiceDetail
             $result = $child;
         }
 
+        if ($nested && ! isset($result['documentDate']) && ! isset($result['documents']) && ! isset($result['document']) && ! isset($result['documentInfo'])) {
+            $this->noDetail($payload, $review);
+        }
         $encoded = is_string($result['document'] ?? null);
+        if ($nested && ! $encoded && ! isset($result['documentDate'])) {
+            $parents[array_key_last($parents)] = $this->payloads->status($result);
+        }
         if ($encoded) {
             if (isset($result['documents']) || isset($result['documentInfo'])) {
                 throw new DomainException;
@@ -235,7 +291,7 @@ final readonly class InvoiceDetail
                     throw new DomainException;
                 }
             }
-            $listed = $encoded && $received && $issuer === null && $direct === null && count($documents) === 1;
+            $listed = ($encoded || $nested) && $received && $issuer === null && $direct === null && count($documents) === 1;
             if ($listed && ! isset($review['listing'])) {
                 $this->formatError('A AGT não indicou o NIF do emitente no detalhe. Em Por período, consulte a factura e escolha Consultar detalhe. (D10)', $payload);
             }
@@ -247,7 +303,7 @@ final readonly class InvoiceDetail
             $number = $this->consistent([$document, $info], ['documentNo', 'invoiceNo']);
             $outerNumber = $this->consistent($parents, ['documentNo', 'invoiceNo']);
             $allowed = [$review['number'], substr($review['number'], 3)];
-            if (! $encoded && $number === null) {
+            if (! $encoded && ! $nested && $number === null) {
                 $number = $outerNumber;
             }
             if (! in_array($number, $allowed, true) || ($outerNumber !== null && ! in_array($outerNumber, $allowed, true))

@@ -14,6 +14,7 @@ test('the guide explains AGT lookup, missing data, status checks and client nami
         ->and($chapters['pos']['steps'][2]['body'])->toContain('Turno', 'Fechar caixa')
         ->and($chapters['clientes']['steps'][0]['body'])->toContain('Novo cliente', 'Usar o nome da AGT', 'outros países')
         ->and($chapters['documentos']['tip'])->toContain('25 documentos', 'ficheiro ZIP', 'Escolher', 'Lembrar', 'não envia mensagens')
+        ->and(collect($chapters['caixa-agt']['screenshots'])->pluck('instruction')->implode(' '))->toContain('Se a AGT não enviar as linhas', 'Voltar à lista', 'original')
         ->and($chapters['caixa-agt']['steps'][2]['body'])->toContain('nome do fornecedor na AGT pelo NIF', 'nome, NIF ou número', 'até 10 facturas', 'Juntar ou Retirar', 'entre pesquisas', 'Rever selecção', 'Ver todas')
         ->and($chapters['caixa-agt']['tip'])->toContain('não cria despesas', '20 minutos')
         ->and($chapters['caixa-agt']['answer'])->toContain('reutiliza o fornecedor pelo NIF', 'não duplica a factura', 'despesas do mês', 'totais por moeda');

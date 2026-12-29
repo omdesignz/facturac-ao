@@ -1,7 +1,7 @@
 <?php
 
 // Refresh the cached PDF and illustrations without resetting readers’ progress.
-$assetRevision = '20261229-4';
+$assetRevision = '20261229-5';
 
 return [
     'asset_revision' => $assetRevision,
@@ -1079,7 +1079,7 @@ return [
                     'title' => 'Conferir os artigos e os impostos',
                     'alt' => 'Factura de manutenção e assistência técnica com duas linhas e total de 153 900 Kz. Válida na AGT e por confirmar pelo adquirente.',
                     'caption' => 'Confira emitente, adquirente, linhas e impostos quando disponíveis. Válida na AGT e Por confirmar podem aparecer juntas. A segunda indicação refere-se ao adquirente.',
-                    'instruction' => 'Aprovar a consulta não aceita nem rejeita a factura. Se detectar uma diferença, confira o original. Use Rever despesa apenas se quiser preparar a importação de uma factura elegível.',
+                    'instruction' => 'Se a AGT não enviar as linhas, confira os totais em Por período e os artigos no original. Voltar à lista conserva a pesquisa. A consulta não aceita nem rejeita a factura.',
                 ],
                 [
                     'src' => '/brand/guide-inbox-history.png',

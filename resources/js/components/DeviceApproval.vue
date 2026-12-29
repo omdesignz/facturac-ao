@@ -81,6 +81,7 @@ const emit = defineEmits<{
     forget: [];
     inbox: [result: InboxResult];
     detail: [result: DetailResult];
+    period: [];
 }>();
 const title = computed(
     () =>
@@ -115,6 +116,7 @@ const visible = ref(false),
     passwordNeeded = ref(false),
     error = ref('');
 const detailFormat = ref('');
+const detailUnavailable = ref(false);
 const keyField = ref<HTMLInputElement | null>(null),
     password = ref<HTMLInputElement | null>(null);
 const review = ref<DeviceReview | null>(null),
@@ -148,6 +150,7 @@ function reset() {
     result.value = null;
     error.value = '';
     detailFormat.value = '';
+    detailUnavailable.value = false;
     passwordNeeded.value = false;
 }
 function close() {
@@ -167,6 +170,8 @@ function close() {
     }
 }
 function onError(errors: Record<string, unknown>) {
+    detailUnavailable.value =
+        props.purpose === 'detail' && errors.detail === 'unavailable';
     detailFormat.value =
         props.purpose === 'detail' && typeof errors.format === 'string'
             ? errors.format
@@ -223,6 +228,7 @@ async function start() {
     busy.value = true;
     error.value = '';
     detailFormat.value = '';
+    detailUnavailable.value = false;
     review.value = null;
     reviewContext = { ...context.value };
     const pw = password.value?.value;
@@ -340,6 +346,7 @@ async function confirm() {
     busy.value = true;
     error.value = '';
     detailFormat.value = '';
+    detailUnavailable.value = false;
     let submitted = false;
 
     try {
@@ -769,8 +776,19 @@ defineExpose({ start });
                         aria-hidden="true"
                     />A preparar os dados para revisão…
                 </div>
+                <div
+                    v-if="error && detailUnavailable"
+                    role="status"
+                    class="space-y-4"
+                >
+                    <p class="text-sm/6 text-[var(--ui-ink-2)]">
+                        A AGT não devolveu as linhas desta factura. Para
+                        conferir os artigos ou serviços, consulte o original.
+                    </p>
+                    <slot name="periodSummary" />
+                </div>
                 <p
-                    v-if="error"
+                    v-else-if="error"
                     role="alert"
                     class="flex items-start gap-2.5 rounded-xl bg-[var(--ui-critical-wash)] p-3.5 text-[0.8125rem]/5 [overflow-wrap:anywhere] text-[var(--ui-critical)]"
                 >
@@ -790,7 +808,29 @@ defineExpose({ start });
                     <p class="mt-2 wrap-anywhere">{{ detailFormat }}</p>
                 </details>
                 <div
-                    v-if="!result"
+                    v-if="detailUnavailable"
+                    class="flex flex-wrap justify-end gap-2.5 border-t border-[var(--ui-line)] pt-4"
+                >
+                    <AppButton :disabled="busy" @click="close"
+                        >Fechar</AppButton
+                    >
+                    <AppButton
+                        :disabled="busy"
+                        variant="ink"
+                        @click="
+                            close();
+                            emit('period');
+                        "
+                    >
+                        {{
+                            context.listing_token
+                                ? 'Voltar à lista'
+                                : 'Consultar por período'
+                        }}
+                    </AppButton>
+                </div>
+                <div
+                    v-else-if="!result"
                     class="flex flex-col-reverse gap-2.5 border-t border-[var(--ui-line)] pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
                 >
                     <AppButton

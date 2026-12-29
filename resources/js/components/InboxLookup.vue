@@ -8,7 +8,7 @@ import {
     ShieldCheck,
     TriangleAlert,
 } from '@lucide/vue';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
 import FormField from '@/components/FormField.vue';
@@ -31,6 +31,7 @@ defineProps<{
 }>();
 const emit = defineEmits<{
     reset: [];
+    period: [];
     review: [row: DocumentRow];
     received: [result: DetailResult];
     saved: [row: DocumentRow, state: HistoryState];
@@ -38,7 +39,8 @@ const emit = defineEmits<{
 const issuer = ref('');
 const number = ref('');
 const scanned = ref(false);
-const listingToken = ref<string>();
+const listing = shallowRef<DocumentRow>();
+const listingToken = computed(() => listing.value?.listingToken);
 const reader = ref<InstanceType<typeof InboxScanner>>();
 const approval = ref<InstanceType<typeof DeviceApproval>>();
 const heading = ref<HTMLElement | null>(null);
@@ -97,7 +99,7 @@ async function open(item: DocumentRow) {
     clear();
     issuer.value = item.supplier;
     number.value = purchaseReference(item);
-    listingToken.value = item.listingToken;
+    listing.value = item.listingToken ? item : undefined;
     await nextTick();
     focus();
 
@@ -120,7 +122,7 @@ watch(
     [issuer, number],
     () => {
         scanned.value = false;
-        listingToken.value = undefined;
+        listing.value = undefined;
         manual.value = false;
     },
     { flush: 'sync' },
@@ -281,7 +283,59 @@ defineExpose({ open, clear, reset });
                     ...(listingToken ? { listing_token: listingToken } : {}),
                 }"
                 @detail="receive"
-            />
+                @period="emit('period')"
+            >
+                <template #periodSummary>
+                    <div
+                        v-if="listing && listingToken"
+                        class="space-y-3 rounded-xl border border-[var(--ui-hairline)] px-4 py-3.5"
+                    >
+                        <div>
+                            <p class="text-[0.8125rem] text-[var(--ui-ink-2)]">
+                                Resumo da consulta por período
+                            </p>
+                            <p class="mt-1 font-semibold wrap-anywhere">
+                                {{ purchaseReference(listing) }}
+                            </p>
+                            <p
+                                class="mt-0.5 text-[0.8125rem] wrap-anywhere text-[var(--ui-ink-2)]"
+                            >
+                                {{
+                                    listing.supplierName ||
+                                    'NIF ' + listing.supplier
+                                }}
+                                · {{ displayDate(listing.date) }}
+                            </p>
+                        </div>
+                        <dl
+                            class="space-y-1.5 border-t border-[var(--ui-hairline)] pt-3 tabular-nums"
+                        >
+                            <div
+                                v-for="[label, amount] in [
+                                    ['Líquido', listing.net],
+                                    ['Impostos', listing.tax],
+                                    ['Total', listing.gross],
+                                ] as const"
+                                :key="label"
+                                class="flex flex-wrap items-baseline justify-between gap-x-3"
+                                :class="{ 'font-semibold': label === 'Total' }"
+                            >
+                                <dt>{{ label }}</dt>
+                                <dd class="ms-auto">
+                                    {{
+                                        amount == null
+                                            ? '—'
+                                            : displayMoney(
+                                                  amount,
+                                                  listing.currency,
+                                              )
+                                    }}
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+                </template>
+            </DeviceApproval>
         </template>
         <template v-else>
             <div class="flex flex-wrap items-start justify-between gap-3">

@@ -1267,7 +1267,7 @@ test('device approved detail uses only consultarFactura and never reserves, impo
         if ($request->url() !== DeviceProducer::BASE.'/consultarFactura') {
             return false;
         }
-        expect($request->method())->toBe('POST')->and($request['documentNo'])->toBe('FT DEMO/1')
+        expect($request->method())->toBe('POST')->and($request['documentNo'])->toBe('FT DEMO/1')->and($request['invoiceNo'])->toBe($request['documentNo'])
             ->and($request['taxRegistrationNumber'])->toBe('5000000001')
             ->and($request['jwsSignature'])->toStartWith($review['signing_input'].'.')
             ->and($request->data())->not->toHaveKeys(['action', 'deductAllVAT', 'documents', 'taxpayer_public', 'issuer']);
@@ -1490,4 +1490,80 @@ test('unreadable encoded AGT documents fail privately without trusting wrappers 
             ->assertJsonMissingPath('detail')->assertDontSee('private-')->assertDontSee('5000000099')->assertDontSee('5000000018');
     }
     Http::assertSentCount(count($invalid) + 1);
+});
+
+test('a blank document slot can carry a verified invoice inside the AGT status list', function (): void {
+    Queue::fake();
+    $entry = detailResponse()['statusFEResult']['documents'][0];
+    $envelope = ['documentNo' => '', 'documentStatus' => '', 'document' => ''];
+    $variants = [
+        [$entry],
+        [json_encode($entry)],
+        [['documentNo' => 'FT DEMO/1', 'documentStatus' => 'V', 'document' => $entry]],
+        [['documentStatusEntryResult' => ['documentNo' => 'FT DEMO/1', 'documentStatus' => 'V', 'document' => json_encode($entry)]]],
+        [['documentStatusResult' => ['documentNo' => 'FT DEMO/1', 'validationStatus' => 'P', 'documents' => [$entry]]]],
+        [['documentEntryResult' => $entry]],
+        [$entry, [...$entry, 'documentStatus' => 'A']],
+    ];
+    $sequence = Http::sequence();
+    foreach ($variants as $list) {
+        $sequence->push([...$envelope, 'documentStatusList' => $list]);
+    }
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => $sequence]);
+    enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1'];
+    foreach ($variants as $i => $list) {
+        $response = $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context))->assertOk()
+            ->assertJsonPath('detail.row.lines.0.net', 10000)->assertJsonPath('detail.row.status', $i === 6 ? 'A' : 'N')
+            ->assertJsonPath('detail.row.supplier', '5000000018')->assertJsonPath('detail.row.buyer', '5000000001')->assertDontSee('private-raw');
+        if ($i === 6) {
+            $response->assertJsonMissingPath('detail.row.expense.token');
+        }
+    }
+    Http::assertSentCount(count($variants) + 1);
+    Queue::assertNothingPushed();
+});
+
+test('empty AGT replies keep period data separate and cannot fabricate a fresh detail, approval or import', function (): void {
+    Queue::fake();
+    $entry = detailResponse()['statusFEResult']['documents'][0];
+    $envelope = ['documentNo' => '', 'documentStatus' => '', 'document' => '', 'documentStatusList' => []];
+    $sequence = Http::sequence();
+    $missing = [[], ['documentStatusList' => ['']], ['documentStatusList' => [['documentStatus' => 'V', 'documentNo' => 'FT DEMO/1', 'document' => '']]],
+        ['documentStatusList' => [['secret-private-field' => 'private-body', 'documentNo' => 'FT DEMO/1']]]];
+    $invalid = [
+        ['documentNo' => 'FT WRONG/1'],
+        ['documentStatusList' => [['documentStatusEntryResult' => ['documentNo' => 'FT WRONG/1', 'document' => json_encode($entry)]]]],
+        ['documentStatusList' => [[...$entry, 'taxRegistrationNumber' => '5000000088']]],
+        ['documentStatusList' => [[...$entry, 'customerTaxId' => '5000000099']]],
+        ['documentStatusList' => [['errorList' => [['idError' => 'E94', 'descriptionError' => 'private-error']], 'document' => $entry]]],
+        ['documentStatusList' => [$entry, $entry]],
+        ['documentStatusList' => [['document' => $entry, 'documentInfo' => $entry]]],
+        ['documentStatusList' => [$entry], 'documents' => [$entry]],
+    ];
+    foreach ([...$missing, ...$invalid] as $variant) {
+        $sequence->push([...$envelope, ...$variant]);
+    }
+    Http::fake([$this->endpoint => Http::response($this->listing), '*/consultarFactura' => $sequence]);
+    $series = enableTestFt();
+    $context = ['company' => $this->company->public_id, 'issuer' => '5000000018', 'number' => 'FT DEMO/1'];
+    foreach ([...$missing, ...$invalid] as $i => $variant) {
+        if ($i === 7) {
+            $this->travel(61)->seconds();
+        }
+        $response = $this->postJson(route('agt.device.approve', 'detail'), deviceIntent('detail', $context))
+            ->assertJsonValidationErrors('approval')->assertJsonMissingPath('detail')->assertDontSee('private-')
+            ->assertDontSee('5000000088')->assertDontSee('5000000099')->assertDontSee('5000000018');
+        if ($i < count($missing)) {
+            $response->assertSee('D05')->assertJsonPath('errors.detail.0', 'unavailable')->assertSee('documentStatusList');
+        } else {
+            $response->assertJsonMissingPath('errors.detail');
+        }
+    }
+    Http::assertSentCount(count($invalid) + count($missing) + 1);
+    foreach (['fiscal_documents', 'expenses', 'suppliers', 'agt_submissions', 'agt_inbox_records'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+    expect($series->fresh()->next_number)->toBe(1);
+    Queue::assertNothingPushed();
 });

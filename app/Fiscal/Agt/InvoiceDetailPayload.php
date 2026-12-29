@@ -10,6 +10,46 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class InvoiceDetailPayload
 {
+    /** @param array<string,mixed> $source */
+    public function emptyDocument(array $source): bool
+    {
+        return array_key_exists('document', $source) && ($source['document'] === null ||
+            (is_string($source['document']) && in_array($this->clean($source['document']), ['', 'null'], true)));
+    }
+
+    /** In some response envelopes the single-document slot is empty.
+     * Only consider an unambiguous entry. Identity, errors and totals
+     * must still pass the ordinary detail checks.
+     *
+     * @param  array<string,mixed>  $source
+     * @return array<string,mixed>|null
+     */
+    public function nested(array $source): ?array
+    {
+        if (isset($source['documents']) || isset($source['documentInfo'])) {
+            throw new DomainException;
+        }
+        $list = $source['documentStatusList'] ?? [];
+        if (! is_array($list) || ! array_is_list($list) || $list === [] || $list === ['']) {
+            return null;
+        }
+        if (count($list) === 2 && is_array($list[0]) && is_array($list[1]) && isset($list[0]['documentDate'], $list[1]['documentDate'])) {
+            return ['documents' => $list];
+        }
+        if (count($list) !== 1) {
+            return null;
+        }
+        $item = $list[0];
+        if (is_string($item) && strlen($item) > 4) {
+            return ['document' => $item];
+        }
+        if (! is_array($item) || array_is_list($item)) {
+            return null;
+        }
+
+        return $item;
+    }
+
     /** Decode only the document field of a successful consultarFactura response.
      * Never follow a URL, interpret markup, deserialize PHP or return the raw text.
      *

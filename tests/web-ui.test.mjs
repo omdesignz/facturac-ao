@@ -6985,3 +6985,32 @@ test('the detail approval summary distinguishes the issuer from the signed-in ta
 
     assert.doesNotMatch(html, /emissão é definitiva/);
 });
+
+test('only an unavailable AGT detail can show the previous period summary', async () => {
+    for (const purpose of ['detail', 'inbox', 'issue', 'series']) {
+        let approval;
+        await render(
+            'components/DeviceApproval',
+            { purpose, context: { company: 'demo' } },
+            '/agt/inbox',
+            375,
+            (state) => {
+                approval = state;
+            },
+        );
+        approval.onError({
+            approval: 'Sem linhas',
+            detail: 'unavailable',
+            format: 'document:empty',
+        });
+        assert.equal(approval.detailUnavailable.value, purpose === 'detail');
+        assert.equal(
+            approval.detailFormat.value,
+            purpose === 'detail' ? 'document:empty' : '',
+        );
+        assert.equal(approval.result.value, null);
+        approval.onError({ approval: 'Identidade inválida' });
+        assert.equal(approval.detailUnavailable.value, false);
+        assert.equal(approval.detailFormat.value, '');
+    }
+});
