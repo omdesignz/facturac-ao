@@ -40,6 +40,7 @@ test('billing lists a package with its periods, equivalents and savings, shortes
             'name' => 'Crescer',
             'summary' => 'Para crescer.',
             'features' => ['Uma', 'Duas'],
+            'monthly_document_limit' => null,
             'trial_days' => 14,
             'is_featured' => true,
         ])
@@ -123,6 +124,7 @@ test('the landing page carries the packages with formatted prices and keeps plan
             'name' => 'Crescer',
             'summary' => 'Para crescer.',
             'features' => ['Uma', 'Duas'],
+            'monthly_document_limit' => null,
             'trial_days' => 14,
             'is_featured' => true,
         ])

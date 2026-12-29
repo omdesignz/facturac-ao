@@ -788,7 +788,9 @@ function date(value: string): string {
                                         label="Nome do sistema"
                                         for="integration-name"
                                         :error="form.errors.name"
+                                        #default="{ validation }"
                                         ><input
+                                            v-bind="validation"
                                             id="integration-name"
                                             v-model="form.name"
                                             class="form-input"

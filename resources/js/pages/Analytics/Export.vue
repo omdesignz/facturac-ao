@@ -3,19 +3,40 @@ import { Head } from '@inertiajs/vue3';
 import {
     ArrowDown,
     ArrowUp,
+    ChevronDown,
     Download,
     FileSpreadsheet,
     LoaderCircle,
     Save,
     Trash2,
+    SlidersHorizontal,
+    History,
+    Plus,
+    LockKeyhole,
+    Bookmark,
+    Columns3,
 } from '@lucide/vue';
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import DataTable from '@/components/DataTable.vue';
+import {
+    computed,
+    nextTick,
+    onMounted,
+    onUnmounted,
+    reactive,
+    ref,
+    watch,
+} from 'vue';
+import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
-import PageHeader from '@/components/PageHeader.vue';
+import PeriodShortcuts from '@/components/PeriodShortcuts.vue';
+import RecordDialog from '@/components/RecordDialog.vue';
 import SelectInput from '@/components/SelectInput.vue';
+import TitleBar from '@/components/TitleBar.vue';
+import TransactionReportActions from '@/components/TransactionReportActions.vue';
+import TransactionReportPreview from '@/components/TransactionReportPreview.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { displayDate, isIsoDate } from '@/lib/dates';
 import { download, file, history, preview } from '@/routes/transaction-reports';
 
 interface ExportStatus {
@@ -66,6 +87,7 @@ const props = defineProps<{
     establishments: Option[];
     paymentMethods: Option[];
     companyName: string;
+    today: string;
     preferencesKey: string;
     maxDocuments: number;
     exports: ExportStatus[];
@@ -74,16 +96,16 @@ const form = reactive<Filters>({
     title: 'Relatório de transacções',
     from: null,
     to: null,
-    columns: [],
-    types: [],
-    statuses: [],
-    establishment: '',
-    customer: '',
-    currency: '',
-    payment_method: '',
-    include_lines: false,
-    include_payments: false,
     ...props.filters,
+    columns: [...(props.filters.columns ?? [])],
+    types: [...(props.filters.types ?? [])],
+    statuses: [...(props.filters.statuses ?? [])],
+    establishment: props.filters.establishment ?? '',
+    customer: props.filters.customer ?? '',
+    currency: props.filters.currency ?? '',
+    payment_method: props.filters.payment_method ?? '',
+    include_lines: Number(props.filters.include_lines) === 1,
+    include_payments: Number(props.filters.include_payments) === 1,
 });
 const exports = ref<ExportStatus[]>(props.exports);
 const historyError = ref('');
@@ -100,6 +122,7 @@ function dateTime(value: string): string {
     return new Intl.DateTimeFormat('pt-AO', {
         dateStyle: 'short',
         timeStyle: 'short',
+        timeZone: 'Africa/Luanda',
     }).format(new Date(value));
 }
 function schedulePoll(delay = 5000): void {
@@ -161,18 +184,165 @@ const result = ref<{
     count: number;
     rows: Record<string, string | number | null>[];
 } | null>(null);
-const previewStale = ref(false);
+const modelMessage = ref('');
+const section = ref<'filters' | 'columns'>('filters');
+const tools = ref<'models' | 'history' | null>(null);
+const extraFilters = computed(
+    () =>
+        [
+            form.currency,
+            form.payment_method,
+            form.establishment,
+            ...form.statuses,
+        ].filter(Boolean).length,
+);
+const advanced = ref(extraFilters.value > 0);
+const showingPreview = ref(false);
+const reportHeading = ref<HTMLElement | null>(null);
+const tabs = computed<
+    { value: 'columns' | 'filters'; label: string; count?: number }[]
+>(() => [
+    { value: 'filters', label: 'Filtros' },
+    { value: 'columns', label: 'Colunas e folhas', count: form.columns.length },
+]);
+const templates = [
+    {
+        key: 'sales',
+        name: 'Vendas e notas',
+        detail: 'Facturas, talões e notas de crédito ou débito.',
+    },
+    {
+        key: 'payments',
+        name: 'Pagamentos',
+        detail: 'Facturas-recibo, talões e recibos.',
+    },
+    {
+        key: 'complete',
+        name: 'Relatório completo',
+        detail: 'Todos os tipos, colunas e folhas.',
+    },
+] as const;
+const columnToAdd = ref('');
+const sheetNames = computed(() => [
+    'Resumo',
+    'Transacções',
+    'Por mês',
+    ...(form.include_lines ? ['Artigos'] : []),
+    ...(form.include_payments ? ['Liquidações'] : []),
+]);
+const sheetCount = computed(() => sheetNames.value.length);
+const extraSummary = computed(() =>
+    [
+        props.establishments.find((item) => item.value === form.establishment)
+            ?.label,
+        props.paymentMethods.find((item) => item.value === form.payment_method)
+            ?.label,
+        form.currency,
+        ...props.statuses
+            .filter((status) => form.statuses.includes(status.value))
+            .map((status) => status.label),
+    ]
+        .filter(Boolean)
+        .join(' · '),
+);
+const queuedCount = computed(
+    () =>
+        exports.value.filter((entry) =>
+            ['queued', 'processing'].includes(entry.status),
+        ).length,
+);
+const removing = ref<string | null>(null);
+watch(tools, () => {
+    modelMessage.value = '';
+    removing.value = null;
+});
+watch(
+    () => form.columns,
+    () => {
+        columnToAdd.value = '';
+    },
+);
+const selection = computed(() =>
+    form.types.length ? form.types.join(' · ') : 'Todos os tipos',
+);
+const dateError = computed(() => {
+    if (
+        !form.from ||
+        !form.to ||
+        !isIsoDate(form.from) ||
+        !isIsoDate(form.to)
+    ) {
+        return 'Indique as duas datas do período.';
+    }
+
+    return form.from > form.to
+        ? 'A data final não pode ser anterior à inicial.'
+        : '';
+});
+const currencyError = computed(() =>
+    form.currency && !/^[A-Z]{3}$/.test(form.currency)
+        ? 'Introduza as três letras da moeda.'
+        : '',
+);
+const incomplete = computed(() =>
+    Boolean(!form.title.trim() || dateError.value || currencyError.value),
+);
+function chooseDates(from: string, to: string): void {
+    form.from = from;
+    form.to = to;
+}
+function clearMore(): void {
+    form.currency = '';
+    form.establishment = '';
+    form.statuses = [];
+    form.payment_method = '';
+}
+function resetFilters(): void {
+    form.customer = '';
+    form.types = [];
+    clearMore();
+    chooseDates(
+        props.filters.from ?? props.today.slice(0, 7) + '-01',
+        props.filters.to ?? props.today,
+    );
+    advanced.value = false;
+}
+function revealReport(): void {
+    void nextTick(() => {
+        reportHeading.value?.focus({ preventScroll: true });
+        reportHeading.value?.scrollIntoView({ block: 'start' });
+    });
+}
+function editFilters(): void {
+    section.value = 'filters';
+    showingPreview.value = false;
+    revealReport();
+}
+function addColumn(key: string): void {
+    if (!Object.hasOwn(props.columns, key) || form.columns.includes(key)) {
+        return;
+    }
+
+    form.columns.push(key);
+}
+function removeColumn(key: string): void {
+    if (requiredColumns.includes(key)) {
+        return;
+    }
+
+    form.columns = form.columns.filter((item) => item !== key);
+}
 const presets = ref<Preset[]>([]);
 const presetName = ref('');
 const selectedPreset = ref('');
+const existingModel = computed(() =>
+    presets.value.some((entry) => entry.name === presetName.value.trim()),
+);
 const availableColumns = computed(() =>
     Object.keys(props.columns).filter((key) => !form.columns.includes(key)),
 );
 const tooMany = computed(
-    () =>
-        result.value !== null &&
-        !previewStale.value &&
-        result.value.count > props.maxDocuments,
+    () => result.value !== null && result.value.count > props.maxDocuments,
 );
 const allEstablishments = computed(() => [
     { value: '', label: 'Todos os estabelecimentos' },
@@ -185,7 +355,9 @@ const allMethods = computed(() => [
 watch(
     form,
     () => {
-        previewStale.value = true;
+        result.value = null;
+        showingPreview.value = false;
+        errors.value = [];
         notice.value = '';
     },
     { deep: true },
@@ -205,15 +377,20 @@ onMounted(() => {
                     (entry): entry is Preset =>
                         entry &&
                         typeof entry.name === 'string' &&
+                        entry.name.trim().length > 0 &&
+                        entry.name.length <= 60 &&
                         Array.isArray(entry.columns) &&
+                        new Set(entry.columns).size === entry.columns.length &&
                         requiredColumns.every((key) =>
                             entry.columns.includes(key),
                         ) &&
                         entry.columns.every(
                             (key: unknown) =>
-                                typeof key === 'string' && key in props.columns,
+                                typeof key === 'string' &&
+                                Object.hasOwn(props.columns, key),
                         ) &&
                         Array.isArray(entry.types) &&
+                        new Set(entry.types).size === entry.types.length &&
                         entry.types.every((key: unknown) =>
                             props.types.some((type) => type.value === key),
                         ) &&
@@ -243,7 +420,7 @@ function savePreset(): void {
     const name = presetName.value.trim();
 
     if (!name) {
-        notice.value = 'Dê um nome ao modelo.';
+        modelMessage.value = 'Dê um nome ao modelo.';
 
         return;
     }
@@ -251,7 +428,7 @@ function savePreset(): void {
     const remaining = presets.value.filter((preset) => preset.name !== name);
 
     if (remaining.length >= 10) {
-        notice.value = 'Pode guardar até 10 modelos neste navegador.';
+        modelMessage.value = 'Pode guardar até 10 modelos neste navegador.';
 
         return;
     }
@@ -271,9 +448,9 @@ function savePreset(): void {
         localStorage.setItem(props.preferencesKey, JSON.stringify(next));
         presets.value = next;
         selectedPreset.value = name;
-        notice.value = 'Modelo guardado neste navegador.';
+        modelMessage.value = 'Modelo guardado neste navegador.';
     } catch {
-        notice.value = 'O navegador não permitiu guardar o modelo.';
+        modelMessage.value = 'O navegador não permitiu guardar o modelo.';
     }
 }
 function loadPreset(name: string): void {
@@ -288,6 +465,10 @@ function loadPreset(name: string): void {
     form.include_lines = preset.include_lines;
     form.include_payments = preset.include_payments;
     presetName.value = preset.name;
+    modelMessage.value = '';
+    selectedPreset.value = preset.name;
+    tools.value = null;
+    showingPreview.value = false;
 }
 function removePreset(): void {
     const next = presets.value.filter(
@@ -297,12 +478,17 @@ function removePreset(): void {
     try {
         localStorage.setItem(props.preferencesKey, JSON.stringify(next));
         presets.value = next;
+        removing.value = null;
         selectedPreset.value = '';
+        presetName.value = '';
+        modelMessage.value = 'Modelo removido deste navegador.';
     } catch {
-        notice.value = 'Não foi possível remover o modelo.';
+        modelMessage.value = 'Não foi possível remover o modelo.';
     }
 }
 function preset(kind: 'sales' | 'payments' | 'complete'): void {
+    selectedPreset.value = '';
+    presetName.value = '';
     form.types =
         kind === 'sales'
             ? ['FT', 'FR', 'TV', 'GF', 'ND', 'NC']
@@ -323,19 +509,32 @@ function preset(kind: 'sales' | 'payments' | 'complete'): void {
                     'payment_date',
                 ]
               : [...(props.filters.columns ?? requiredColumns)];
-    form.include_payments = kind === 'payments';
+    form.include_lines = kind === 'complete';
+    form.include_payments = kind !== 'sales';
+}
+function exportPayload() {
+    return {
+        ...form,
+        include_lines: form.include_lines ? 1 : 0,
+        include_payments: form.include_payments ? 1 : 0,
+    };
 }
 async function run(action: 'preview' | 'download'): Promise<void> {
+    if (
+        busy.value ||
+        incomplete.value ||
+        (action === 'download' && tooMany.value)
+    ) {
+        return;
+    }
+
     busy.value = action;
     errors.value = [];
     notice.value = '';
 
     try {
-        const query = {
-            ...form,
-            include_lines: form.include_lines ? 1 : 0,
-            include_payments: form.include_payments ? 1 : 0,
-        };
+        const query = exportPayload();
+        const requested = JSON.stringify(query);
         const token = document.cookie
             .split('; ')
             .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
@@ -355,9 +554,13 @@ async function run(action: 'preview' | 'download'): Promise<void> {
                           'Content-Type': 'application/json',
                           'X-XSRF-TOKEN': decodeURIComponent(token ?? ''),
                       },
-                      body: JSON.stringify(query),
+                      body: requested,
                   },
         );
+
+        if (disposed) {
+            return;
+        }
 
         if (!response.ok) {
             if (response.status === 422) {
@@ -384,6 +587,7 @@ async function run(action: 'preview' | 'download'): Promise<void> {
             ].slice(0, 30);
             notice.value =
                 'O relatório está em preparação. Pode sair desta página e voltar mais tarde para o descarregar.';
+            tools.value = 'history';
             schedulePoll();
         } else if (action === 'preview') {
             if (
@@ -394,8 +598,15 @@ async function run(action: 'preview' | 'download'): Promise<void> {
                 throw new Error('Sessão expirada');
             }
 
-            result.value = await response.json();
-            previewStale.value = false;
+            const rows = await response.json();
+
+            if (disposed || requested !== JSON.stringify(exportPayload())) {
+                return;
+            }
+
+            result.value = rows;
+            showingPreview.value = true;
+            revealReport();
         } else {
             if (
                 !(response.headers.get('content-type') ?? '').includes(
@@ -408,7 +619,7 @@ async function run(action: 'preview' | 'download'): Promise<void> {
             const url = URL.createObjectURL(await response.blob());
             const link = document.createElement('a');
             link.href = url;
-            link.download = `transaccoes-${form.from}-${form.to}.xlsx`;
+            link.download = `transaccoes-${query.from}-${query.to}.xlsx`;
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -424,731 +635,964 @@ async function run(action: 'preview' | 'download'): Promise<void> {
         busy.value = null;
     }
 }
-function cell(value: string | number | null, key: string): string {
-    if (value === null) {
-        return '—';
-    }
-
-    if (props.columns[key].format === 'money' && typeof value === 'number') {
-        return new Intl.NumberFormat('pt-AO', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }).format(value);
-    }
-
-    return String(value);
-}
 </script>
-
 <template>
-    <Head title="Exportar transacções" />
     <AppLayout>
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="report-page">
-                <PageHeader
-                    eyebrow="Fiscal · Análises"
-                    title="Os seus dados, o seu relatório"
-                    :description="`${companyName} · Escolha os movimentos e organize as colunas para trabalhar no Excel.`"
-                />
-                <section
-                    v-if="exports.length"
-                    class="report-section"
-                    aria-labelledby="exports-heading"
-                >
-                    <div class="section-heading">
-                        <h2 id="exports-heading">
-                            Relatórios em segundo plano
-                        </h2>
-                        <span>Disponíveis durante 24 horas</span>
-                    </div>
-                    <p v-if="historyError" class="hint" role="status">
-                        {{ historyError }}
-                    </p>
-                    <ul class="export-list">
-                        <li
-                            v-for="item in exports"
-                            :key="item.id"
-                            class="export-entry"
-                        >
-                            <div class="export-details">
-                                <strong>{{ item.title }}</strong>
-                                <span class="hint"
-                                    >Pedido em
-                                    {{ dateTime(item.created_at) }}</span
-                                >
-                                <span role="status">
-                                    {{ statusLabels[item.status]
-                                    }}<template
-                                        v-if="item.status === 'processing'"
-                                    >
-                                        · {{ item.processed }} /
-                                        {{ item.total }} documentos<template
-                                            v-if="item.processed === item.total"
-                                        >
-                                            · A finalizar o ficheiro</template
-                                        ></template
-                                    >
-                                </span>
-                                <progress
-                                    v-if="item.status === 'processing'"
-                                    :value="item.processed"
-                                    :max="Math.max(item.total, 1)"
-                                    :aria-label="`Preparação de ${item.title}`"
-                                />
-                                <p v-if="item.status === 'failed'" class="hint">
-                                    {{ item.failure }} Crie uma nova exportação
-                                    para tentar novamente.
-                                </p>
-                                <span
-                                    v-if="item.status === 'ready'"
-                                    class="hint"
-                                    >Disponível até
-                                    {{ dateTime(item.expires_at) }}</span
-                                >
-                            </div>
-                            <a
-                                v-if="item.status === 'ready'"
-                                :href="file.url(item.id)"
-                                class="report-button"
-                                :aria-label="`Descarregar ${item.title}`"
-                                ><Download :size="16" aria-hidden="true" />
-                                Descarregar Excel</a
+        <Head title="Exportar transacções" />
+        <div
+            ref="reportHeading"
+            tabindex="-1"
+            class="mx-auto w-full max-w-[96rem] scroll-mt-20 text-[var(--ui-ink)] outline-none"
+        >
+            <TitleBar register section="Análises" title="Exportar transacções">
+                <template #actions>
+                    <AppButton
+                        @click="tools = 'models'"
+                        :disabled="!!busy"
+                        aria-label="Modelos de relatório"
+                        ><Bookmark
+                            class="size-4"
+                            aria-hidden="true"
+                        />Modelos</AppButton
+                    >
+                    <AppButton
+                        v-if="exports.length"
+                        @click="tools = 'history'"
+                        aria-label="Ver relatórios em segundo plano"
+                        ><History class="size-4" aria-hidden="true" />Histórico
+                        <span
+                            v-if="queuedCount"
+                            class="rounded-md bg-[var(--ui-gold-wash)] px-1 text-[var(--ui-gold-ink)]"
+                            >{{ queuedCount }}</span
+                        ></AppButton
+                    >
+                </template>
+            </TitleBar>
+            <div class="px-4 pb-6 sm:px-6 lg:px-8">
+                <form novalidate @submit.prevent="run('preview')">
+                    <template v-if="result && showingPreview">
+                        <section class="min-w-0">
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-3"
                             >
-                            <LoaderCircle
-                                v-if="
-                                    ['queued', 'processing'].includes(
-                                        item.status,
-                                    )
-                                "
-                                :size="20"
-                                class="motion-safe:animate-spin"
-                                aria-hidden="true"
+                                <div class="min-w-0">
+                                    <h2
+                                        class="flex items-center gap-2 text-base font-semibold [overflow-wrap:anywhere]"
+                                    >
+                                        <FileSpreadsheet
+                                            class="size-5 shrink-0 text-[var(--ui-positive)]"
+                                            aria-hidden="true"
+                                        />{{ form.title }}
+                                    </h2>
+                                    <p
+                                        v-if="form.from && form.to"
+                                        class="hint mt-1.5"
+                                    >
+                                        {{ displayDate(form.from) }} –
+                                        {{ displayDate(form.to) }} ·
+                                        {{ form.columns.length }} colunas ·
+                                        {{ sheetCount }} folhas
+                                    </p>
+                                </div>
+                                <div class="space-y-3 max-sm:w-full">
+                                    <TransactionReportActions
+                                        :errors="errors"
+                                        :notice="notice"
+                                        :incomplete="incomplete"
+                                        :busy="busy"
+                                        :too-many="tooMany"
+                                        :showing-preview="showingPreview"
+                                        @edit="editFilters"
+                                        @download="run('download')"
+                                    />
+                                </div>
+                            </div>
+                            <TransactionReportPreview
+                                :result="result"
+                                :columns="columns"
+                                :selected="form.columns"
                             />
-                        </li>
-                    </ul>
-                </section>
-                <form class="report-form" @submit.prevent="run('preview')">
-                    <fieldset :disabled="busy !== null" class="report-section">
-                        <div class="section-heading">
-                            <h2>1. Escolha os movimentos</h2>
-                            <span>Documentos emitidos</span>
+                        </section>
+                    </template>
+                    <fieldset
+                        v-else
+                        :disabled="busy !== null"
+                        class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-8"
+                    >
+                        <legend class="sr-only">Configurar exportação</legend>
+                        <div class="@container min-w-0">
+                            <section class="min-w-0">
+                                <div
+                                    class="border-b border-[var(--ui-hairline)]"
+                                >
+                                    <FilterTabs
+                                        v-model="section"
+                                        :options="tabs"
+                                        label="Configurar relatório"
+                                    />
+                                </div>
+                                <div
+                                    v-if="section === 'filters'"
+                                    class="space-y-5 pt-5"
+                                >
+                                    <fieldset class="space-y-3">
+                                        <legend class="sr-only">
+                                            Período de emissão
+                                        </legend>
+                                        <div
+                                            class="flex flex-wrap items-center justify-between gap-2"
+                                        >
+                                            <h2
+                                                class="text-[0.9375rem] font-semibold"
+                                            >
+                                                Período de emissão
+                                            </h2>
+                                            <PeriodShortcuts
+                                                :today="today"
+                                                :start="form.from"
+                                                :end="form.to"
+                                                @select="chooseDates"
+                                                fiscal-year
+                                                class="max-sm:gap-1 max-sm:[&>button]:px-2 max-sm:[&>button]:text-xs"
+                                            />
+                                        </div>
+                                        <div
+                                            class="grid gap-3 @min-[22rem]:grid-cols-2"
+                                        >
+                                            <FormField
+                                                for="report-from"
+                                                label="Data inicial"
+                                            >
+                                                <DateInput
+                                                    id="report-from"
+                                                    v-model="form.from"
+                                                    :clearable="false"
+                                                    required
+                                                />
+                                            </FormField>
+                                            <FormField
+                                                for="report-to"
+                                                label="Data final"
+                                                :error="dateError"
+                                                error-id="period-error"
+                                            >
+                                                <DateInput
+                                                    id="report-to"
+                                                    v-model="form.to"
+                                                    :min-date="
+                                                        form.from ?? undefined
+                                                    "
+                                                    :clearable="false"
+                                                    required
+                                                    :invalid="!!dateError"
+                                                    :describedby="
+                                                        dateError
+                                                            ? 'period-error'
+                                                            : undefined
+                                                    "
+                                                />
+                                            </FormField>
+                                        </div>
+                                    </fieldset>
+                                    <FormField
+                                        for="report-customer"
+                                        label="Cliente ou NIF"
+                                    >
+                                        <input
+                                            id="report-customer"
+                                            v-model="form.customer"
+                                            class="form-input"
+                                            maxlength="100"
+                                            placeholder="Todos os clientes"
+                                        />
+                                    </FormField>
+                                    <fieldset
+                                        class="border-t border-[var(--ui-hairline)] pt-4"
+                                    >
+                                        <legend class="sr-only">
+                                            Tipos de documento
+                                        </legend>
+                                        <div
+                                            class="flex flex-wrap items-center justify-between gap-2"
+                                        >
+                                            <h2
+                                                class="text-[0.9375rem] font-semibold"
+                                            >
+                                                Tipos de documento
+                                            </h2>
+                                            <button
+                                                v-if="form.types.length"
+                                                class="inline-flex min-h-8 items-center rounded-md px-1 text-[0.8125rem] font-semibold text-[var(--ui-ink-2)] focus-ring hover:underline"
+                                                type="button"
+                                                @click="form.types = []"
+                                            >
+                                                Incluir todos
+                                            </button>
+                                            <p v-else class="hint">
+                                                Todos incluídos
+                                            </p>
+                                        </div>
+                                        <div class="option-grid mt-2">
+                                            <label
+                                                v-for="type in types"
+                                                :key="type.value"
+                                                class="check-option"
+                                                ><input
+                                                    v-model="form.types"
+                                                    type="checkbox"
+                                                    class="form-checkbox"
+                                                    :value="type.value"
+                                                /><span
+                                                    >{{ type.label }}
+                                                    <span
+                                                        class="ms-0.5 text-xs text-[var(--ui-ink-3)]"
+                                                        >{{ type.value }}</span
+                                                    ></span
+                                                ></label
+                                            >
+                                        </div>
+                                        <p class="hint mt-2">
+                                            Só entram documentos emitidos.
+                                            Rascunhos, orçamentos e guias de
+                                            transporte ficam de fora.
+                                        </p>
+                                    </fieldset>
+                                    <div
+                                        class="border-t border-[var(--ui-hairline)] pt-3"
+                                    >
+                                        <div
+                                            class="flex items-center justify-between gap-2"
+                                        >
+                                            <button
+                                                type="button"
+                                                @click="advanced = !advanced"
+                                                aria-controls="extra-filters"
+                                                :aria-expanded="advanced"
+                                                class="-ms-1 inline-flex min-h-10 items-center gap-2 rounded-lg px-1 text-[0.84375rem] font-semibold focus-ring"
+                                            >
+                                                <SlidersHorizontal
+                                                    class="size-4 text-[var(--ui-ink-3)]"
+                                                    aria-hidden="true"
+                                                />Mais filtros
+                                                <span
+                                                    v-if="extraFilters"
+                                                    class="inline-flex min-w-5 justify-center rounded-md bg-[var(--ui-gold-wash)] px-1 py-0.5 text-xs text-[var(--ui-gold-ink)]"
+                                                    >{{ extraFilters }}</span
+                                                ><ChevronDown
+                                                    class="size-4"
+                                                    :class="{
+                                                        'rotate-180': advanced,
+                                                    }"
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            <AppButton
+                                                size="sm"
+                                                variant="quiet"
+                                                @click="resetFilters"
+                                                >Repor filtros</AppButton
+                                            >
+                                        </div>
+                                        <div
+                                            id="extra-filters"
+                                            v-show="advanced"
+                                            class="mt-4 grid gap-4 @min-[30rem]:grid-cols-2"
+                                        >
+                                            <FormField
+                                                for="report-establishment"
+                                                label="Estabelecimento"
+                                            >
+                                                <SelectInput
+                                                    id="report-establishment"
+                                                    v-model="form.establishment"
+                                                    :options="allEstablishments"
+                                                />
+                                            </FormField>
+                                            <FormField
+                                                for="report-method"
+                                                label="Meio de pagamento"
+                                                ><SelectInput
+                                                    id="report-method"
+                                                    v-model="
+                                                        form.payment_method
+                                                    "
+                                                    :options="allMethods"
+                                            /></FormField>
+                                            <FormField
+                                                for="report-currency"
+                                                label="Moeda"
+                                                :error="currencyError"
+                                                error-id="currency-error"
+                                                ><input
+                                                    id="report-currency"
+                                                    :value="form.currency"
+                                                    class="form-input"
+                                                    :aria-invalid="
+                                                        !!currencyError
+                                                    "
+                                                    :aria-describedby="
+                                                        currencyError
+                                                            ? 'currency-error'
+                                                            : undefined
+                                                    "
+                                                    maxlength="3"
+                                                    placeholder="Todas · AOA, USD, EUR…"
+                                                    @input="
+                                                        form.currency = (
+                                                            $event.target as HTMLInputElement
+                                                        ).value.toUpperCase()
+                                                    "
+                                            /></FormField>
+                                            <fieldset class="col-span-full">
+                                                <legend class="field-label">
+                                                    Estado do documento
+                                                    <span
+                                                        class="font-normal text-[var(--ui-ink-3)]"
+                                                        v-if="
+                                                            !form.statuses
+                                                                .length
+                                                        "
+                                                        >· Todos incluídos</span
+                                                    >
+                                                </legend>
+                                                <div class="option-grid mt-2">
+                                                    <label
+                                                        v-for="status in statuses"
+                                                        :key="status.value"
+                                                        class="check-option"
+                                                        ><input
+                                                            v-model="
+                                                                form.statuses
+                                                            "
+                                                            type="checkbox"
+                                                            class="form-checkbox"
+                                                            :value="
+                                                                status.value
+                                                            "
+                                                        />{{
+                                                            status.label
+                                                        }}</label
+                                                    >
+                                                </div>
+                                            </fieldset>
+                                        </div>
+                                        <p
+                                            v-if="!advanced && extraFilters"
+                                            class="hint"
+                                        >
+                                            {{ extraSummary }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div v-else class="space-y-5 pt-5">
+                                    <fieldset>
+                                        <legend
+                                            class="text-[0.9375rem] font-semibold"
+                                        >
+                                            Folhas adicionais
+                                        </legend>
+                                        <div class="mt-2">
+                                            <label class="check-option"
+                                                ><input
+                                                    v-model="form.include_lines"
+                                                    type="checkbox"
+                                                    class="form-checkbox"
+                                                />Artigos, quantidades,
+                                                descontos e impostos</label
+                                            >
+                                            <label class="check-option"
+                                                ><input
+                                                    v-model="
+                                                        form.include_payments
+                                                    "
+                                                    type="checkbox"
+                                                    class="form-checkbox"
+                                                />Liquidações e documentos de
+                                                origem</label
+                                            >
+                                        </div>
+                                    </fieldset>
+                                    <div
+                                        class="border-t border-[var(--ui-hairline)] pt-5"
+                                    >
+                                        <h2
+                                            class="text-[0.9375rem] font-semibold"
+                                        >
+                                            Ordem das colunas
+                                        </h2>
+                                        <p class="hint mt-1.5">
+                                            Use as setas para mudar a posição.
+                                            Documento, Data e Moeda são
+                                            obrigatórias.
+                                        </p>
+                                        <div
+                                            class="mt-4 flex flex-wrap items-center gap-2"
+                                            v-if="availableColumns.length"
+                                        >
+                                            <SelectInput
+                                                v-model="columnToAdd"
+                                                class="min-w-0 flex-1"
+                                                :options="
+                                                    availableColumns.map(
+                                                        (key) => ({
+                                                            value: key,
+                                                            label: columns[key]
+                                                                .label,
+                                                        }),
+                                                    )
+                                                "
+                                                placeholder="Escolher uma coluna"
+                                                aria-label="Colunas disponíveis"
+                                            />
+                                            <AppButton
+                                                :disabled="!columnToAdd"
+                                                @click="
+                                                    addColumn(columnToAdd);
+                                                    columnToAdd = '';
+                                                "
+                                                ><Plus
+                                                    class="size-4"
+                                                    aria-hidden="true"
+                                                />Adicionar</AppButton
+                                            >
+                                        </div>
+                                        <p v-else class="hint mt-3">
+                                            Todas as colunas estão incluídas.
+                                        </p>
+                                        <ol
+                                            class="mt-4 divide-y divide-[var(--ui-hairline)] border-y border-[var(--ui-hairline)]"
+                                        >
+                                            <li
+                                                v-for="(
+                                                    key, index
+                                                ) in form.columns"
+                                                :key="key"
+                                                class="flex items-center gap-1 py-1.5 sm:gap-2"
+                                            >
+                                                <span
+                                                    class="w-6 shrink-0 text-xs text-[var(--ui-ink-3)] tabular-nums"
+                                                    >{{ index + 1 }}</span
+                                                >
+                                                <span
+                                                    class="min-w-0 flex-1 text-[0.84375rem] font-medium [overflow-wrap:anywhere]"
+                                                    >{{
+                                                        columns[key].label
+                                                    }}</span
+                                                >
+                                                <button
+                                                    class="icon-button"
+                                                    type="button"
+                                                    :disabled="index === 0"
+                                                    :aria-label="
+                                                        'Subir ' +
+                                                        columns[key].label
+                                                    "
+                                                    @click="
+                                                        moveColumn(index, -1)
+                                                    "
+                                                >
+                                                    <ArrowUp
+                                                        class="size-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                </button>
+                                                <button
+                                                    class="icon-button"
+                                                    type="button"
+                                                    :disabled="
+                                                        index ===
+                                                        form.columns.length - 1
+                                                    "
+                                                    :aria-label="
+                                                        'Descer ' +
+                                                        columns[key].label
+                                                    "
+                                                    @click="
+                                                        moveColumn(index, 1)
+                                                    "
+                                                >
+                                                    <ArrowDown
+                                                        class="size-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="icon-button enabled:hover:text-[var(--ui-critical)]"
+                                                    :disabled="
+                                                        requiredColumns.includes(
+                                                            key,
+                                                        )
+                                                    "
+                                                    :aria-label="
+                                                        (requiredColumns.includes(
+                                                            key,
+                                                        )
+                                                            ? 'Coluna obrigatória '
+                                                            : 'Remover ') +
+                                                        columns[key].label
+                                                    "
+                                                    @click="removeColumn(key)"
+                                                >
+                                                    <LockKeyhole
+                                                        v-if="
+                                                            requiredColumns.includes(
+                                                                key,
+                                                            )
+                                                        "
+                                                        class="size-3.5"
+                                                        aria-hidden="true"
+                                                    /><Trash2
+                                                        v-else
+                                                        class="size-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                </button>
+                                            </li>
+                                        </ol>
+                                    </div>
+                                </div>
+                            </section>
                         </div>
-                        <div class="report-grid">
-                            <label class="report-field"
-                                ><span class="field-label"
-                                    >Título do relatório</span
-                                ><input
-                                    v-model="form.title"
-                                    class="form-input"
-                                    maxlength="100"
-                                    required
-                            /></label>
-                            <label class="report-field"
-                                ><span class="field-label">Cliente ou NIF</span
-                                ><input
-                                    v-model="form.customer"
-                                    class="form-input"
-                                    maxlength="100"
-                                    placeholder="Todos os clientes"
-                            /></label>
-                            <FormField
-                                class="report-field"
-                                for="report-from"
-                                label="Data inicial"
-                                ><DateInput
-                                    id="report-from"
-                                    v-model="form.from"
-                                    :clearable="false"
-                                    required
-                            /></FormField>
-                            <FormField
-                                class="report-field"
-                                for="report-to"
-                                label="Data final"
-                                ><DateInput
-                                    id="report-to"
-                                    v-model="form.to"
-                                    :min-date="form.from ?? undefined"
-                                    :clearable="false"
-                                    required
-                            /></FormField>
-                            <FormField
-                                class="report-field"
-                                for="report-establishment"
-                                label="Estabelecimento"
-                                ><SelectInput
-                                    id="report-establishment"
-                                    v-model="form.establishment"
-                                    :options="allEstablishments"
-                            /></FormField>
-                            <FormField
-                                class="report-field"
-                                for="report-method"
-                                label="Meio de pagamento"
-                                ><SelectInput
-                                    id="report-method"
-                                    v-model="form.payment_method"
-                                    :options="allMethods"
-                            /></FormField>
-                            <label class="report-field"
-                                ><span class="field-label">Moeda</span
-                                ><input
-                                    v-model="form.currency"
-                                    class="form-input"
-                                    maxlength="3"
-                                    pattern="[A-Z]{3}"
-                                    placeholder="Todas · AOA, USD, EUR…"
-                                    @input="
-                                        form.currency =
-                                            form.currency.toUpperCase()
+                        <aside
+                            aria-label="Ficheiro a exportar"
+                            class="contents lg:sticky lg:top-24 lg:block lg:min-w-0 lg:self-start lg:rounded-2xl lg:bg-[var(--surface-raised)] lg:shadow-[var(--ui-card-shadow)] [@media(max-height:44rem)]:static"
+                        >
+                            <div
+                                class="p-4 max-lg:rounded-2xl max-lg:shadow-[var(--ui-card-shadow)] sm:p-5"
+                            >
+                                <div class="flex items-center gap-3">
+                                    <div
+                                        class="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]"
+                                    >
+                                        <FileSpreadsheet
+                                            class="size-[1.375rem]"
+                                            aria-hidden="true"
+                                        />
+                                    </div>
+                                    <div class="min-w-0">
+                                        <h2
+                                            class="text-[0.9375rem] font-semibold"
+                                        >
+                                            Excel
+                                            <span
+                                                class="ms-1 text-[0.8125rem] font-medium text-[var(--ui-ink-3)]"
+                                                >.xlsx</span
+                                            >
+                                        </h2>
+                                        <p
+                                            class="hint [overflow-wrap:anywhere]"
+                                        >
+                                            {{ companyName }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <FormField
+                                    class="mt-5"
+                                    for="report-title"
+                                    label="Título do relatório"
+                                    :error="
+                                        form.title.trim()
+                                            ? ''
+                                            : 'Indique um título.'
                                     "
-                            /></label>
-                        </div>
-                        <div class="report-field">
-                            <span class="field-label">Começar com</span>
-                            <div class="button-row">
+                                    error-id="title-error"
+                                >
+                                    <input
+                                        id="report-title"
+                                        v-model="form.title"
+                                        class="form-input"
+                                        maxlength="100"
+                                        :aria-invalid="!form.title.trim()"
+                                        :aria-describedby="
+                                            form.title.trim()
+                                                ? undefined
+                                                : 'title-error'
+                                        "
+                                        required
+                                    />
+                                </FormField>
+                                <dl
+                                    class="mt-5 space-y-3 text-[0.8125rem] text-[var(--ui-ink-3)]"
+                                >
+                                    <div
+                                        class="flex items-baseline justify-between gap-3"
+                                    >
+                                        <dt>Emissão</dt>
+                                        <dd
+                                            class="text-end font-[550] text-[var(--ui-ink)]"
+                                        >
+                                            {{
+                                                !dateError &&
+                                                form.from &&
+                                                form.to
+                                                    ? displayDate(form.from) +
+                                                      ' – ' +
+                                                      displayDate(form.to)
+                                                    : 'Rever datas'
+                                            }}
+                                        </dd>
+                                    </div>
+                                    <div
+                                        class="flex items-baseline justify-between gap-3"
+                                    >
+                                        <dt>Documentos</dt>
+                                        <dd
+                                            class="text-end font-[550] text-[var(--ui-ink)]"
+                                        >
+                                            {{ selection }}
+                                        </dd>
+                                    </div>
+                                    <div
+                                        class="flex items-baseline justify-between gap-3"
+                                    >
+                                        <dt>Estrutura</dt>
+                                        <dd
+                                            class="text-end font-[550] text-[var(--ui-ink)]"
+                                        >
+                                            {{ form.columns.length }} colunas ·
+                                            {{ sheetCount }} folhas
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <div
+                                    class="my-4 flex flex-wrap gap-1.5"
+                                    aria-label="Folhas do livro"
+                                >
+                                    <span
+                                        v-for="sheet in sheetNames"
+                                        :key="sheet"
+                                        class="inline-flex items-center gap-1.5 rounded-md bg-[var(--ui-wash)] px-2 py-1 text-xs font-medium text-[var(--ui-ink-2)]"
+                                        ><Columns3
+                                            class="size-3"
+                                            aria-hidden="true"
+                                        />{{ sheet }}</span
+                                    >
+                                </div>
+                                <p class="hint">
+                                    Cada moeda aparece em separado. Os saldos
+                                    são os da data da exportação.
+                                </p>
+                                <p class="hint mt-2 lg:hidden">
+                                    Até
+                                    {{ maxDocuments.toLocaleString('pt-AO') }}
+                                    documentos e 20 000 linhas por folha de
+                                    detalhe.
+                                </p>
+                            </div>
+                            <div
+                                class="space-y-3 border-[var(--ui-hairline)] bg-[var(--surface-raised)] py-3 max-lg:sticky max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-lg:z-20 max-lg:border-t lg:rounded-b-2xl lg:border-t lg:px-5 lg:py-4"
+                            >
+                                <TransactionReportActions
+                                    :errors="errors"
+                                    :notice="notice"
+                                    :incomplete="incomplete"
+                                    :busy="busy"
+                                    :too-many="tooMany"
+                                    :showing-preview="showingPreview"
+                                    @edit="editFilters"
+                                    @download="run('download')"
+                                />
+                                <p class="hint max-lg:sr-only">
+                                    Até
+                                    {{ maxDocuments.toLocaleString('pt-AO') }}
+                                    documentos e 20 000 linhas por folha de
+                                    detalhe.
+                                </p>
+                            </div>
+                        </aside>
+                    </fieldset>
+                </form>
+                <RecordDialog
+                    :open="tools === 'models'"
+                    title="Modelos de relatório"
+                    description="Escolha os tipos de documento, as colunas e as folhas. As datas e os filtros de cliente ficam como estão."
+                    @close="tools = null"
+                >
+                    <div class="space-y-5">
+                        <section>
+                            <h3 class="field-label">Modelos do Facturac</h3>
+                            <div class="mt-2 grid gap-2 sm:grid-cols-3">
                                 <button
+                                    v-for="example in templates"
+                                    :key="example.key"
                                     type="button"
-                                    class="report-button"
-                                    @click="preset('sales')"
+                                    class="rounded-xl border border-[var(--ui-hairline)] p-3.5 text-start focus-ring hover:border-accent-400 hover:bg-[var(--ui-wash)]"
+                                    @click="
+                                        preset(example.key);
+                                        tools = null;
+                                    "
                                 >
-                                    Vendas e notas</button
-                                ><button
-                                    type="button"
-                                    class="report-button"
-                                    @click="preset('payments')"
-                                >
-                                    Pagamentos</button
-                                ><button
-                                    type="button"
-                                    class="report-button"
-                                    @click="preset('complete')"
-                                >
-                                    Relatório completo
+                                    <span
+                                        class="block text-[0.84375rem] font-semibold text-[var(--ui-ink)]"
+                                        >{{ example.name }}</span
+                                    >
+                                    <span class="hint mt-1 block">{{
+                                        example.detail
+                                    }}</span>
                                 </button>
                             </div>
-                        </div>
-                        <fieldset class="report-field">
-                            <legend class="field-label">
-                                Tipos de documento
-                                <span class="hint"
-                                    >· Nenhum seleccionado inclui todos</span
+                        </section>
+                        <section v-if="presets.length">
+                            <h3 class="field-label">Neste navegador</h3>
+                            <ul
+                                class="mt-2 divide-y divide-[var(--ui-hairline)]"
+                            >
+                                <li
+                                    v-for="entry in presets"
+                                    :key="entry.name"
+                                    class="flex items-center gap-3 py-1.5"
                                 >
-                            </legend>
-                            <div class="option-grid">
-                                <label
-                                    v-for="type in types"
-                                    :key="type.value"
-                                    class="check-option"
-                                    ><input
-                                        v-model="form.types"
-                                        type="checkbox"
-                                        class="form-checkbox"
-                                        :value="type.value"
-                                    /><span
-                                        >{{ type.label }}
-                                        <span class="hint">{{
-                                            type.value
-                                        }}</span></span
-                                    ></label
-                                >
-                            </div>
-                        </fieldset>
-                        <fieldset class="report-field">
-                            <legend class="field-label">
-                                Estado do documento
-                                <span class="hint"
-                                    >· Nenhum seleccionado inclui todos os
-                                    emitidos</span
-                                >
-                            </legend>
-                            <div class="option-grid">
-                                <label
-                                    v-for="status in statuses"
-                                    :key="status.value"
-                                    class="check-option"
-                                    ><input
-                                        v-model="form.statuses"
-                                        type="checkbox"
-                                        class="form-checkbox"
-                                        :value="status.value"
-                                    />{{ status.label }}</label
-                                >
-                            </div>
-                        </fieldset>
-                        <p class="hint">
-                            O período usa a data de emissão. Rascunhos,
-                            orçamentos e guias de transporte não entram nas
-                            transacções fiscais.
-                        </p>
-                    </fieldset>
-                    <fieldset :disabled="busy !== null" class="report-section">
-                        <div class="section-heading">
-                            <h2>2. Personalize o ficheiro</h2>
-                            <span>{{ form.columns.length }} colunas</span>
-                        </div>
-                        <div class="column-layout">
-                            <div class="report-field">
-                                <h3 class="field-label">
-                                    Colunas e ordem no Excel
-                                </h3>
-                                <ol class="column-list">
-                                    <li
-                                        v-for="(key, index) in form.columns"
-                                        :key="key"
-                                    >
-                                        <span class="column-number">{{
-                                            index + 1
-                                        }}</span
-                                        ><span class="column-label">{{
-                                            columns[key].label
-                                        }}</span
-                                        ><button
-                                            type="button"
-                                            class="icon-button"
-                                            :disabled="index === 0"
-                                            :aria-label="`Subir ${columns[key].label}`"
-                                            @click="moveColumn(index, -1)"
-                                        >
-                                            <ArrowUp :size="15" /></button
-                                        ><button
-                                            type="button"
-                                            class="icon-button"
-                                            :disabled="
-                                                index ===
-                                                form.columns.length - 1
-                                            "
-                                            :aria-label="`Descer ${columns[key].label}`"
-                                            @click="moveColumn(index, 1)"
-                                        >
-                                            <ArrowDown :size="15" /></button
-                                        ><button
-                                            type="button"
-                                            class="icon-button"
-                                            :disabled="
-                                                requiredColumns.includes(key)
-                                            "
-                                            :aria-label="`Remover ${columns[key].label}`"
-                                            @click="
-                                                form.columns =
-                                                    form.columns.filter(
-                                                        (item) => item !== key,
-                                                    )
-                                            "
-                                        >
-                                            <Trash2 :size="15" />
-                                        </button>
-                                    </li>
-                                </ol>
-                            </div>
-                            <div class="report-field column-options">
-                                <h3 class="field-label">Adicionar colunas</h3>
-                                <div class="button-row">
                                     <button
-                                        v-for="key in availableColumns"
-                                        :key="key"
+                                        class="flex min-w-0 flex-1 items-baseline justify-between gap-2 rounded-md py-2 text-start text-sm font-medium focus-ring hover:underline"
                                         type="button"
-                                        class="report-button"
-                                        @click="form.columns.push(key)"
+                                        @click="loadPreset(entry.name)"
                                     >
-                                        + {{ columns[key].label }}
-                                    </button>
-                                    <p
-                                        v-if="availableColumns.length === 0"
-                                        class="hint"
-                                    >
-                                        Todas as colunas estão incluídas.
-                                    </p>
-                                </div>
-                                <div class="report-field">
-                                    <h3 class="field-label">
-                                        Folhas adicionais
-                                    </h3>
-                                    <label class="check-option"
-                                        ><input
-                                            v-model="form.include_lines"
-                                            type="checkbox"
-                                            class="form-checkbox"
-                                        />Artigos, quantidades, descontos e
-                                        impostos</label
-                                    ><label class="check-option"
-                                        ><input
-                                            v-model="form.include_payments"
-                                            type="checkbox"
-                                            class="form-checkbox"
-                                        />Liquidações: recibos e facturas que
-                                        liquidam</label
-                                    >
-                                    <p class="hint">
-                                        Resumo, transacções e totais por mês
-                                        incluídos. As moedas ficam separadas; as
-                                        notas de crédito reduzem a facturação.
-                                        Os saldos reflectem a data da
-                                        exportação.
-                                    </p>
-                                </div>
-                                <div class="saved-model report-field">
-                                    <h3 class="field-label">
-                                        Reutilizar esta configuração
-                                    </h3>
-                                    <div
-                                        v-if="presets.length"
-                                        class="button-row"
-                                    >
-                                        <SelectInput
-                                            v-model="selectedPreset"
-                                            :options="
-                                                presets.map((item) => ({
-                                                    value: item.name,
-                                                    label: item.name,
-                                                }))
-                                            "
-                                            placeholder="Escolher modelo guardado"
-                                            aria-label="Modelo guardado"
-                                            @update:model-value="loadPreset"
-                                        /><button
-                                            type="button"
-                                            class="icon-button"
-                                            :disabled="!selectedPreset"
-                                            aria-label="Eliminar modelo guardado"
-                                            @click="removePreset"
+                                        <span
+                                            class="[overflow-wrap:anywhere]"
+                                            >{{ entry.name }}</span
                                         >
-                                            <Trash2 :size="16" />
-                                        </button>
-                                    </div>
-                                    <label class="report-field"
-                                        ><span class="hint">Nome do modelo</span
-                                        ><input
-                                            v-model="presetName"
-                                            class="form-input"
-                                            maxlength="60"
-                                            placeholder="Ex.: Fecho mensal" /></label
-                                    ><button
-                                        type="button"
-                                        class="report-button"
-                                        @click="savePreset"
-                                    >
-                                        <Save :size="16" />Guardar modelo
+                                        <span class="hint shrink-0"
+                                            >{{
+                                                entry.columns.length
+                                            }}
+                                            colunas</span
+                                        >
                                     </button>
-                                    <p class="hint">
-                                        Guarda colunas, tipos e folhas neste
-                                        navegador. As datas e os filtros de
-                                        cliente mantêm-se independentes.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </fieldset>
-                    <section
-                        class="report-section"
-                        aria-labelledby="preview-heading"
-                    >
-                        <div class="section-heading">
-                            <h2 id="preview-heading">
-                                3. Pré-visualize e descarregue
-                            </h2>
-                            <FileSpreadsheet :size="23" />
-                        </div>
-                        <p class="hint">
-                            Excel editável (.xlsx), com tabelas filtráveis,
-                            cabeçalhos fixos e valores numéricos prontos para
-                            fórmulas e tabelas dinâmicas. Até
-                            {{ maxDocuments.toLocaleString('pt-AO') }}
-                            documentos e 20 000 linhas de detalhe por
-                            exportação.
-                        </p>
-                        <div
-                            v-if="errors.length"
-                            role="alert"
-                            class="report-error"
+                                    <AppButton
+                                        v-if="removing === entry.name"
+                                        size="sm"
+                                        variant="danger"
+                                        @click="
+                                            selectedPreset = entry.name;
+                                            removePreset();
+                                        "
+                                        >Remover modelo</AppButton
+                                    >
+                                    <button
+                                        v-else
+                                        type="button"
+                                        class="icon-button"
+                                        :aria-label="
+                                            'Remover modelo ' + entry.name
+                                        "
+                                        @click="removing = entry.name"
+                                    >
+                                        <Trash2
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                </li>
+                            </ul>
+                        </section>
+                        <form
+                            class="border-t border-[var(--ui-hairline)] pt-4"
+                            @submit.prevent="savePreset"
                         >
-                            <p v-for="error in errors" :key="error">
-                                {{ error }}
-                            </p>
-                        </div>
-                        <p v-if="notice" role="status" class="hint">
-                            {{ notice }}
-                        </p>
-                        <div class="button-row">
-                            <button
-                                type="submit"
-                                class="report-button"
-                                :disabled="busy !== null"
+                            <label for="preset-name" class="field-label"
+                                >Guardar a configuração actual</label
                             >
-                                <LoaderCircle
-                                    v-if="busy === 'preview'"
-                                    :size="17"
-                                    class="motion-safe:animate-spin"
-                                />Pré-visualizar</button
-                            ><button
-                                type="button"
-                                class="report-button primary"
-                                :disabled="busy !== null || tooMany"
-                                @click="run('download')"
-                            >
-                                <LoaderCircle
-                                    v-if="busy === 'download'"
-                                    :size="17"
-                                    class="motion-safe:animate-spin"
-                                /><Download v-else :size="17" />{{
-                                    busy === 'download'
-                                        ? 'A preparar Excel…'
-                                        : 'Descarregar Excel'
-                                }}
-                            </button>
-                        </div>
-                        <template v-if="result"
-                            ><p class="hint" aria-live="polite">
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                <input
+                                    id="preset-name"
+                                    v-model="presetName"
+                                    maxlength="60"
+                                    placeholder="Nome do modelo"
+                                    class="form-input min-w-0 sm:flex-1"
+                                    @input="modelMessage = ''"
+                                />
+                                <AppButton
+                                    type="submit"
+                                    variant="ink"
+                                    :disabled="!presetName.trim()"
+                                    class="max-sm:grow"
+                                    ><Save
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />{{
+                                        existingModel
+                                            ? 'Actualizar modelo'
+                                            : 'Guardar modelo'
+                                    }}</AppButton
+                                >
+                            </div>
+                            <p class="hint mt-2" role="status">
                                 {{
-                                    previewStale
-                                        ? 'Os filtros mudaram. Actualize a pré-visualização; o download usará a configuração actual.'
-                                        : `${result.count.toLocaleString('pt-AO')} documentos encontrados · primeiros 10 abaixo.`
+                                    modelMessage ||
+                                    'Pode guardar até 10 modelos neste navegador.'
                                 }}
                             </p>
-                            <p v-if="tooMany" role="alert" class="report-error">
-                                Reduza o período ou aplique mais filtros para
-                                descarregar.
-                            </p>
-                            <div
-                                v-if="result.rows.length"
-                                class="report-table"
-                                tabindex="0"
-                                aria-label="Pré-visualização das transacções"
-                            >
-                                <DataTable
-                                    ><template #head>
-                                        <th
-                                            v-for="key in form.columns"
-                                            :key="key"
-                                        >
-                                            {{ columns[key].label }}
-                                        </th>
-                                    </template>
-                                    <tr
-                                        v-for="(row, index) in result.rows"
-                                        :key="index"
-                                    >
-                                        <td
-                                            v-for="key in form.columns"
-                                            :key="key"
-                                            :class="{
-                                                numeric:
-                                                    columns[key].format ===
-                                                    'money',
-                                            }"
-                                        >
-                                            {{ cell(row[key], key) }}
-                                        </td>
-                                    </tr>
-                                </DataTable>
-                            </div>
-                            <p v-else class="hint">
-                                Sem movimentos para os filtros seleccionados.
-                                Pode descarregar o ficheiro com os cabeçalhos.
-                            </p></template
+                        </form>
+                    </div>
+                </RecordDialog>
+                <RecordDialog
+                    :open="tools === 'history'"
+                    title="Relatórios em segundo plano"
+                    description="Os ficheiros preparados em segundo plano ficam disponíveis para si durante 24 horas. Horas de Luanda."
+                    @close="tools = null"
+                >
+                    <div>
+                        <p v-if="historyError" role="status" class="hint">
+                            {{ historyError }}
+                        </p>
+                        <ul
+                            v-if="exports.length"
+                            class="divide-y divide-[var(--ui-hairline)]"
                         >
-                    </section>
-                </form>
+                            <li
+                                v-for="item in exports"
+                                :key="item.id"
+                                class="flex flex-wrap items-center justify-between gap-3 py-4"
+                            >
+                                <div
+                                    class="min-w-[min(100%,14rem)] flex-1 text-[0.84375rem]"
+                                >
+                                    <h3
+                                        class="font-semibold [overflow-wrap:anywhere]"
+                                    >
+                                        {{ item.title }}
+                                    </h3>
+                                    <p class="hint mt-1">
+                                        Pedido em
+                                        {{ dateTime(item.created_at) }}
+                                    </p>
+                                    <p
+                                        class="mt-1 text-[0.8125rem] font-medium"
+                                        :class="
+                                            item.status === 'ready'
+                                                ? 'text-[var(--ui-positive)]'
+                                                : 'text-[var(--ui-ink-2)]'
+                                        "
+                                        role="status"
+                                    >
+                                        {{ statusLabels[item.status] }}
+                                        <template
+                                            v-if="item.status === 'processing'"
+                                            >· {{ item.processed }} /
+                                            {{ item.total
+                                            }}<template
+                                                v-if="
+                                                    item.processed ===
+                                                    item.total
+                                                "
+                                            >
+                                                · A finalizar o
+                                                ficheiro</template
+                                            ></template
+                                        >
+                                    </p>
+                                    <div
+                                        v-if="item.status === 'processing'"
+                                        class="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--ui-wash)]"
+                                        role="progressbar"
+                                        :aria-valuenow="item.processed"
+                                        :aria-valuemax="Math.max(item.total, 1)"
+                                        :aria-label="
+                                            'Preparação de ' + item.title
+                                        "
+                                    >
+                                        <div
+                                            class="h-full rounded-full bg-accent-400"
+                                            :style="{
+                                                width:
+                                                    Math.min(
+                                                        100,
+                                                        (item.processed * 100) /
+                                                            Math.max(
+                                                                1,
+                                                                item.total,
+                                                            ),
+                                                    ) + '%',
+                                            }"
+                                        ></div>
+                                    </div>
+                                    <p
+                                        class="hint"
+                                        v-if="item.status === 'failed'"
+                                    >
+                                        {{ item.failure }} Crie uma nova
+                                        exportação para tentar novamente.
+                                    </p>
+                                    <p
+                                        class="hint"
+                                        v-if="item.status === 'ready'"
+                                    >
+                                        Disponível até
+                                        {{ dateTime(item.expires_at) }}
+                                    </p>
+                                </div>
+                                <AppButton
+                                    v-if="item.status === 'ready'"
+                                    :href="file.url(item.id)"
+                                    external
+                                    :aria-label="'Descarregar ' + item.title"
+                                    ><Download
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />Descarregar Excel</AppButton
+                                >
+                                <LoaderCircle
+                                    v-if="
+                                        ['queued', 'processing'].includes(
+                                            item.status,
+                                        )
+                                    "
+                                    class="size-5 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                />
+                            </li>
+                        </ul>
+                        <p v-else class="hint">
+                            Ainda não há relatórios em segundo plano.
+                        </p>
+                    </div></RecordDialog
+                >
             </div>
         </div>
     </AppLayout>
 </template>
-
 <style scoped>
-.export-list {
-    display: grid;
-    gap: 1rem;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-}
-.export-entry {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-}
-.export-details {
-    display: grid;
-    gap: 0.25rem;
-    flex: 1 1 18rem;
-    min-inline-size: 0;
-    overflow-wrap: break-word;
-}
-.export-details progress {
-    inline-size: min(100%, 24rem);
-    accent-color: var(--color-primary);
-}
-
-.report-page,
-.report-form,
-.report-section,
-.report-field {
-    display: grid;
-    gap: 1.25rem;
-}
-.report-page {
-    max-inline-size: 100rem;
-    margin-inline: auto;
-}
-.report-section {
-    border: 1px solid light-dark(var(--color-zinc-200), var(--color-zinc-700));
-    border-radius: 1.5rem;
-    padding: clamp(1rem, 2vw, 1.75rem);
-    background: light-dark(var(--color-white), #1c1c1e);
-}
-.report-field {
-    gap: 0.6rem;
-}
-.report-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-    gap: 1.25rem;
-}
-.section-heading,
-.button-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-.section-heading {
-    justify-content: space-between;
-}
-.section-heading h2 {
-    font-size: 1.2rem;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-}
-.hint,
-.section-heading > span {
-    color: light-dark(var(--color-zinc-500), var(--color-zinc-400));
+.hint {
+    color: var(--ui-ink-3);
     font-size: 0.8125rem;
-    line-height: 1.6;
-    font-weight: 400;
+    line-height: 1.55;
 }
 .option-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: 0.25rem 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.25rem), 1fr));
+    column-gap: 1rem;
 }
 .check-option {
     display: flex;
-    gap: 0.6rem;
     align-items: center;
-    font-size: 0.875rem;
-    padding-block: 0.5rem;
+    gap: 0.625rem;
+    min-height: 2.375rem;
+    font-size: 0.84375rem;
+    line-height: 1.25rem;
+    color: var(--ui-ink-2);
     cursor: pointer;
 }
-.column-layout {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2rem;
-    align-items: start;
+.check-option:has(input:checked) {
+    color: var(--ui-ink);
+    font-weight: 550;
 }
-.column-layout > * {
-    flex: 1 1 22rem;
-    min-inline-size: 0;
-}
-.column-options {
-    gap: 1.75rem;
-}
-.column-list {
-    display: grid;
-    gap: 0.35rem;
-}
-.column-list li {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-    border-block-end: 1px solid
-        light-dark(var(--color-zinc-100), var(--color-zinc-800));
-    padding-block: 0.25rem;
-}
-.column-number {
-    min-inline-size: 1.75rem;
-    color: var(--color-zinc-400);
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-}
-.column-label {
-    flex: 1;
-    font-size: 0.875rem;
-}
-.report-button,
-.icon-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    min-block-size: 2.5rem;
-    border: 1px solid light-dark(var(--color-zinc-200), var(--color-zinc-700));
-    border-radius: 0.625rem;
-    padding-inline: 0.875rem;
-    font-size: 0.8125rem;
-    cursor: pointer;
-    background: light-dark(var(--color-white), var(--color-zinc-900));
-}
-.icon-button {
-    padding-inline: 0.5rem;
-    min-inline-size: 2.5rem;
-}
-.report-button.primary {
-    background: light-dark(var(--color-zinc-900), var(--color-white));
-    color: light-dark(var(--color-white), var(--color-zinc-900));
-    border-color: light-dark(var(--color-zinc-900), var(--color-white));
-}
-:is(.report-button, .icon-button):disabled {
-    opacity: 0.4;
-    cursor: default;
-}
-:is(.report-button, .icon-button):focus-visible,
-.report-table:focus-visible {
-    outline: 2px solid var(--color-zinc-600);
-    outline-offset: 3px;
-}
-:is(.report-button, .icon-button):active:not(:disabled) {
-    opacity: 0.75;
-}
-@media (hover: hover) and (pointer: fine) {
-    :is(.report-button, .icon-button):hover:not(:disabled) {
-        border-color: var(--color-zinc-500);
+@media (pointer: coarse) {
+    .check-option {
+        min-height: 2.75rem;
     }
 }
-.saved-model {
-    border-block-start: 1px solid
-        light-dark(var(--color-zinc-200), var(--color-zinc-700));
-    padding-block-start: 1.25rem;
-}
-.report-error {
-    color: light-dark(var(--color-red-700), var(--color-red-400));
-    font-size: 0.875rem;
-}
-.report-table {
-    overflow: auto;
-    max-block-size: 30rem;
-    border: 1px solid light-dark(var(--color-zinc-200), var(--color-zinc-700));
+.icon-button {
     border-radius: 0.5rem;
+    color: var(--ui-ink-2);
 }
-.report-table table {
-    inline-size: 100%;
-    border-collapse: collapse;
-    font-size: 0.8125rem;
+.icon-button:focus-visible {
+    outline: 2px solid var(--color-accent-400);
 }
-.report-table :is(th, td) {
-    padding: 0.75rem;
-    text-align: start;
-    white-space: nowrap;
-    border-block-end: 1px solid
-        light-dark(var(--color-zinc-200), var(--color-zinc-700));
+.icon-button:not(:disabled):hover {
+    background-color: var(--ui-wash);
 }
-.report-table th {
-    background: light-dark(var(--color-zinc-100), var(--color-zinc-800));
-    font-weight: 600;
-}
-.report-table .numeric {
-    text-align: end;
-    font-variant-numeric: tabular-nums;
+.icon-button:disabled {
+    opacity: 0.5;
 }
 </style>

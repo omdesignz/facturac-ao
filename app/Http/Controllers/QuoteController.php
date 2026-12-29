@@ -42,29 +42,52 @@ class QuoteController extends Controller
         Gate::authorize('viewAny', Customer::class);
 
         $status = (string) $request->string('status', 'open');
+        if (! in_array($status, ['all', 'open'], true) && QuoteStatus::tryFrom($status) === null) {
+            $status = 'open';
+        }
+        $search = (string) $request->string('search')->trim()->substr(0, 120);
+        $open = array_column(QuoteStatus::open(), 'value');
 
-        $quotes = Quote::query()
-            ->with(['customer', 'convertedDocument'])
+        // Match Quote::effectiveStatus() before counting or paginating. A lapsed draft or
+        // unanswered proposal appears only under "Expirado", even before a scheduled job.
+        $now = now()->toImmutable();
+        $cutoff = $now->isStartOfDay(true) ? $now : $now->addDay();
+        $matching = Quote::query()
+            ->where('workspace_id', $legalEntity->workspace_id)
             ->where('legal_entity_id', $legalEntity->id)
-            ->when($status === 'open', fn ($query) => $query->open())
-            ->when(
-                $status !== 'open' && $status !== 'all',
-                fn ($query) => $query->where('status', $status),
-            )
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($nested) use ($search): void {
+                    $nested->whereSearchLike('reference', "%{$search}%")
+                        ->orWhereSearchLike('customer_name', "%{$search}%")
+                        ->orWhereSearchLike('customer_tax_identification_number', "%{$search}%");
+                });
+            })
+            ->select('quotes.*')
+            ->selectRaw('case when status in (?, ?) and valid_until < ? then ? else status end as visible_status', [
+                QuoteStatus::Draft->value, QuoteStatus::Sent->value, $cutoff->toDateString(), QuoteStatus::Expired->value,
+            ]);
+        $quotes = Quote::query()->fromSub($matching, 'quotes');
+        $counts = array_fill_keys(['all', 'open', ...array_column(QuoteStatus::cases(), 'value')], 0);
+        $totals = (clone $quotes)->toBase()->selectRaw('visible_status, count(*) as total')->groupBy('visible_status')->get();
+        foreach ($totals as $row) {
+            $counts[$row->visible_status] = (int) $row->total;
+            $counts['all'] += (int) $row->total;
+            if (in_array($row->visible_status, $open, true)) {
+                $counts['open'] += (int) $row->total;
+            }
+        }
+
+        $register = $quotes->with(['customer', 'convertedDocument'])
+            ->when($status !== 'all', fn ($query) => $query->whereIn('visible_status', $status === 'open' ? $open : [$status]))
             ->latest('issue_date')
             ->latest('id')
-            ->paginate(20)
+            ->paginate(20, total: $counts[$status])
             ->withQueryString();
 
         return Inertia::render('Quotes/Index', [
-            'quotes' => [
-                'data' => array_values($quotes->getCollection()
-                    ->map(fn (Quote $quote): array => $this->present($quote))
-                    ->all()),
-                'links' => $quotes->linkCollection()->all(),
-                'total' => $quotes->total(),
-            ],
-            'filters' => ['status' => $status],
+            'quotes' => $register->through(fn (Quote $quote): array => $this->present($quote)),
+            'counts' => $counts,
+            'filters' => ['status' => $status, 'search' => $search],
             'statuses' => array_map(
                 fn (QuoteStatus $value): array => [
                     'value' => $value->value,

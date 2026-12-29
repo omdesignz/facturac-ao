@@ -3,7 +3,6 @@ import { Head, router, useForm, useHttp } from '@inertiajs/vue3';
 import { LoaderCircle, Pencil, Plus, TicketPercent, Trash2 } from '@lucide/vue';
 import { computed, nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
-import DataTable from '@/components/DataTable.vue';
 import DateInput from '@/components/DateInput.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
@@ -14,7 +13,7 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { confirmAction } from '@/lib/confirm';
+import { confirmAction, createConfirmScope } from '@/lib/confirm';
 import { formatMinor, minorToInputText, parseAmount } from '@/lib/packages';
 import { buttonGold, currencyLabel, wellSection } from '@/lib/pos-ui';
 import {
@@ -54,6 +53,7 @@ const props = defineProps<{
 }>();
 
 const managing = ref('');
+const assignmentConfirm = createConfirmScope();
 const selected = computed(() =>
     props.coupons.find((row) => row.public_id === managing.value),
 );
@@ -106,7 +106,7 @@ async function setCompany(
 
     if (
         action === 'revoke' &&
-        !(await confirmAction({
+        !(await assignmentConfirm.confirmAction({
             title: 'Retirar o cupão?',
             message:
                 company.name + ' deixará de poder usar ' + coupon.code + '.',
@@ -310,13 +310,13 @@ async function remove(row: CouponRow): Promise<void> {
         <Head title="Códigos de desconto" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="max-w-5xl space-y-6">
+            <div class="page-shell space-y-6">
                 <FlashBanner />
 
                 <PageHeader
-                    eyebrow="Apoio · Comercial"
+                    eyebrow="Comercial"
                     title="Códigos de desconto"
-                    description="Códigos que os clientes escrevem em «Plano e cobrança» antes de pagar. Cada empresa usa cada código uma vez; um pagamento que falha devolve a utilização."
+                    description="Cada empresa pode usar o código uma vez em «Plano e cobrança». Se o pagamento falhar, pode voltar a usá-lo."
                 >
                     <template #actions>
                         <button
@@ -350,94 +350,90 @@ async function remove(row: CouponRow): Promise<void> {
                     </p>
                 </div>
 
-                <DataTable
-                    v-else
-                    caption="Códigos de desconto"
-                    table-class="min-w-[44rem]"
-                    edge
-                >
-                    <template #head>
-                        <th scope="col">Código</th>
-                        <th scope="col">Desconto</th>
-                        <th scope="col">Utilizações</th>
-                        <th scope="col">Válido até</th>
-                        <th scope="col">Estado</th>
-                        <th scope="col" class="text-right">
-                            <span class="sr-only">Acções</span>
-                        </th>
-                    </template>
-                    <tr v-for="row in coupons" :key="row.public_id">
-                        <td class="text-sm">
-                            <p
-                                class="font-mono font-semibold text-[var(--ui-ink)]"
+                <ul v-else class="grid gap-3" aria-label="Códigos de desconto">
+                    <li
+                        v-for="row in coupons"
+                        :key="row.public_id"
+                        class="grid min-w-0 items-center gap-5 rounded-2xl surface p-4 text-[0.8125rem] sm:p-5 md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(13rem,1fr)_minmax(0,1.35fr)_auto]"
+                    >
+                        <div class="flex min-w-0 items-start gap-3">
+                            <span
+                                class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
                             >
-                                {{ row.code }}
-                            </p>
-                            <p
-                                v-if="row.description"
-                                class="mt-0.5 max-w-[16rem] truncate text-xs text-[var(--ui-ink-3)]"
-                            >
-                                {{ row.description }}
-                            </p>
-                        </td>
-                        <td class="numeric text-sm whitespace-nowrap">
-                            {{ discountLabel(row) }}
-                        </td>
-                        <td
-                            class="numeric text-sm whitespace-nowrap text-[var(--ui-ink-2)]"
-                        >
-                            {{ usageLabel(row) }}
-                        </td>
-                        <td
-                            class="text-sm whitespace-nowrap text-[var(--ui-ink-2)]"
-                        >
-                            {{ formatDate(row.expires_on) }}
-                        </td>
-                        <td class="text-sm whitespace-nowrap">
-                            <StatusBadge
-                                :label="statusOf(row).label"
-                                :tone="statusOf(row).tone"
-                            />
-                        </td>
-                        <td class="text-right whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1">
-                                <AppButton
-                                    v-if="row.discount_type === 'assigned_days'"
-                                    size="sm"
-                                    variant="ink"
-                                    @click="manage(row.public_id)"
-                                    >Empresas ({{
-                                        row.companies.length
-                                    }})</AppButton
-                                >
-                                <AppButton
-                                    variant="outline"
-                                    size="sm"
-                                    @click="openEdit(row)"
-                                >
-                                    <Pencil
-                                        class="size-3.5"
-                                        aria-hidden="true"
+                                <TicketPercent
+                                    class="size-5"
+                                    :stroke-width="1.7"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2
+                                        class="font-mono text-[0.9375rem] font-semibold wrap-anywhere text-[var(--ui-ink)]"
+                                    >
+                                        {{ row.code }}
+                                    </h2>
+                                    <StatusBadge
+                                        :label="statusOf(row).label"
+                                        :tone="statusOf(row).tone"
                                     />
-                                    Editar<span class="sr-only">
-                                        {{ row.code }}</span
-                                    >
-                                </AppButton>
-                                <button
-                                    v-if="row.can_delete"
-                                    type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                                    @click="remove(row)"
+                                </div>
+                                <p
+                                    v-if="row.description"
+                                    class="mt-1 wrap-anywhere text-[var(--ui-ink-3)]"
                                 >
-                                    <span class="sr-only"
-                                        >Apagar {{ row.code }}</span
-                                    >
-                                    <Trash2 class="size-4" aria-hidden="true" />
-                                </button>
+                                    {{ row.description }}
+                                </p>
                             </div>
-                        </td>
-                    </tr>
-                </DataTable>
+                        </div>
+                        <dl
+                            class="flex flex-wrap justify-between gap-3 text-[var(--ui-ink-3)] md:col-span-2 md:row-start-2 xl:col-span-1 xl:row-start-auto xl:justify-around [&_dd]:mt-1 [&_dd]:font-medium [&_dd]:text-[var(--ui-ink)] [&_dd]:tabular-nums"
+                        >
+                            <div>
+                                <dt>Desconto</dt>
+                                <dd>{{ discountLabel(row) }}</dd>
+                            </div>
+                            <div>
+                                <dt>Utilizações</dt>
+                                <dd>{{ usageLabel(row) }}</dd>
+                            </div>
+                            <div>
+                                <dt>Válido até</dt>
+                                <dd>{{ formatDate(row.expires_on) }}</dd>
+                            </div>
+                        </dl>
+                        <div
+                            class="flex flex-wrap items-center gap-2 max-md:border-t max-md:border-[var(--ui-line)] max-md:pt-4"
+                        >
+                            <AppButton
+                                v-if="row.discount_type === 'assigned_days'"
+                                size="sm"
+                                variant="ink"
+                                @click="manage(row.public_id)"
+                                >Empresas ({{
+                                    row.companies.length
+                                }})</AppButton
+                            >
+                            <AppButton size="sm" @click="openEdit(row)">
+                                <Pencil class="size-3.5" aria-hidden="true" />
+                                Editar<span class="sr-only">
+                                    {{ row.code }}</span
+                                >
+                            </AppButton>
+                            <button
+                                v-if="row.can_delete"
+                                type="button"
+                                class="icon-button rounded-lg text-[var(--ui-ink-3)] focus-ring transition hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                @click="remove(row)"
+                            >
+                                <span class="sr-only"
+                                    >Apagar {{ row.code }}</span
+                                >
+                                <Trash2 class="size-4" aria-hidden="true" />
+                            </button>
+                        </div>
+                    </li>
+                </ul>
             </div>
         </div>
 
@@ -445,6 +441,7 @@ async function remove(row: CouponRow): Promise<void> {
             :open="!!selected"
             :title="selected?.code ?? 'Empresas'"
             eyebrow="Empresas autorizadas"
+            :confirmation="assignmentConfirm"
             @close="manage('')"
         >
             <section v-if="selected" class="mt-4 space-y-4 text-sm">
@@ -458,28 +455,38 @@ async function remove(row: CouponRow): Promise<void> {
                     class="space-y-2"
                     @submit.prevent="findCompany"
                 >
-                    <label class="block font-medium" for="client-nif"
-                        >NIF da empresa</label
-                    >
-                    <div class="flex gap-2">
-                        <input
-                            id="client-nif"
-                            v-model="lookup.nif"
-                            class="form-input min-w-0 flex-1"
-                            autocomplete="off"
-                            maxlength="32"
-                            required
-                            :disabled="lookup.processing || change.processing"
-                            @input="match = null"
-                        />
-                        <AppButton
-                            type="submit"
-                            :disabled="lookup.processing || change.processing"
-                            >{{
-                                lookup.processing ? 'A procurar…' : 'Procurar'
-                            }}</AppButton
-                        >
-                    </div>
+                    <FormField
+                        for="client-nif"
+                        label="NIF da empresa"
+                        :error="lookup.errors.nif"
+                        #default="{ validation }"
+                        ><div class="flex gap-2">
+                            <input
+                                v-bind="validation"
+                                id="client-nif"
+                                v-model="lookup.nif"
+                                class="form-input min-w-0 flex-1"
+                                autocomplete="off"
+                                maxlength="32"
+                                required
+                                :disabled="
+                                    lookup.processing || change.processing
+                                "
+                                @input="match = null"
+                            />
+                            <AppButton
+                                type="submit"
+                                :disabled="
+                                    lookup.processing || change.processing
+                                "
+                                >{{
+                                    lookup.processing
+                                        ? 'A procurar…'
+                                        : 'Procurar'
+                                }}</AppButton
+                            >
+                        </div>
+                    </FormField>
                 </form>
                 <p v-else>
                     Active o código e confirme a validade para atribuir a outras
@@ -498,17 +505,11 @@ async function remove(row: CouponRow): Promise<void> {
                     >
                 </div>
                 <p
-                    v-if="
-                        lookup.errors.nif || assignmentError || change.hasErrors
-                    "
+                    v-if="assignmentError || change.hasErrors"
                     role="alert"
                     class="text-red-700 dark:text-red-300"
                 >
-                    {{
-                        lookup.errors.nif ||
-                        assignmentError ||
-                        Object.values(change.errors)[0]
-                    }}
+                    {{ assignmentError || Object.values(change.errors)[0] }}
                 </p>
                 <p
                     v-if="!selected.companies.length"

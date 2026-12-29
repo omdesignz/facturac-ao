@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { Head, router, useForm, InfiniteScroll } from '@inertiajs/vue3';
 import {
-    Archive,
+    BriefcaseBusiness,
     LoaderCircle,
     Package,
-    Pencil,
     Plus,
     ScanBarcode,
 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
+import DecimalInput from '@/components/DecimalInput.vue';
 import EmptyState from '@/components/EmptyState.vue';
-import FormError from '@/components/FormError.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
 import LoadMore from '@/components/LoadMore.vue';
+import RecordActions from '@/components/RecordActions.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
@@ -23,11 +24,13 @@ import TitleBar from '@/components/TitleBar.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
+import { focusFirstInvalid } from '@/lib/focus';
 import { withRecordInactive } from '@/lib/optimistic';
 import { currencyLabel } from '@/lib/pos-ui';
+import { useRecordDialog } from '@/lib/use-record-dialog';
 import { selectedVat, vatFields, vatForKind } from '@/lib/vat';
 import type { VatTreatment } from '@/lib/vat';
-import { destroy, store, update } from '@/routes/catalogue';
+import { destroy, index, store, update } from '@/routes/catalogue';
 import type { SelectOption } from '@/types/select';
 
 interface CatalogueItem {
@@ -58,6 +61,7 @@ const props = defineProps<{
         total: number;
     };
     filters: { search: string; type: string };
+    counts: Record<string, number>;
     types: { value: string; label: string }[];
     currencyCode: string;
     canManage: boolean;
@@ -65,12 +69,20 @@ const props = defineProps<{
 
 const search = ref(props.filters.search);
 const typeFilter = ref(props.filters.type || 'all');
-const dialogOpen = ref(false);
 const editing = ref<CatalogueItem | null>(null);
 
-const typeFilterOptions = computed<SelectOption[]>(() => [
-    { value: 'all', label: 'Todos os tipos' },
-    ...props.types.map((type) => ({ value: type.value, label: type.label })),
+const typeFilterOptions = computed(() => [
+    { value: 'all', label: 'Todos', count: props.counts.all },
+    ...props.types.map(({ value, label }) => ({
+        value,
+        label:
+            value === 'service'
+                ? 'Serviços'
+                : value === 'product'
+                  ? 'Produtos'
+                  : label,
+        count: props.counts[value],
+    })),
 ]);
 
 const typeOptions = computed<SelectOption[]>(() =>
@@ -80,8 +92,9 @@ const typeOptions = computed<SelectOption[]>(() =>
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function reload(): void {
+    clearTimeout(searchTimer);
     router.get(
-        '/catalogue',
+        index.url(),
         {
             search: search.value || undefined,
             type: typeFilter.value === 'all' ? undefined : typeFilter.value,
@@ -89,7 +102,7 @@ function reload(): void {
         {
             preserveState: true,
             replace: true,
-            only: ['items', 'filters'],
+            only: ['items', 'filters', 'counts'],
             reset: ['items'],
         },
     );
@@ -101,6 +114,15 @@ watch(search, () => {
 });
 
 watch(typeFilter, reload);
+const stopWatchingVisits = router.on('before', (event) => {
+    if (event.detail.visit.url.pathname !== index.url()) {
+        clearTimeout(searchTimer);
+    }
+});
+onBeforeUnmount(() => {
+    clearTimeout(searchTimer);
+    stopWatchingVisits();
+});
 
 function applyVat(value: string) {
     const tax = props.taxTreatments.find((option) => option.value === value);
@@ -110,7 +132,7 @@ function applyVat(value: string) {
     }
 }
 
-const form = useForm({
+const freshRecord = () => ({
     code: '',
     barcode: '',
     type: 'service',
@@ -123,6 +145,9 @@ const form = useForm({
     tracks_stock: false,
     reorder_level: '',
 });
+const form = useForm(freshRecord());
+const { dialogOpen, confirmation, openRecord, closeDialog, markSave } =
+    useRecordDialog(form, freshRecord);
 
 function formatMoney(minor: number): string {
     return new Intl.NumberFormat('pt-AO', {
@@ -133,34 +158,36 @@ function formatMoney(minor: number): string {
 
 function openCreate(): void {
     editing.value = null;
-    form.reset();
-    form.clearErrors();
-    dialogOpen.value = true;
+    openRecord();
 }
 
 function openEdit(item: CatalogueItem): void {
     editing.value = item;
-    form.clearErrors();
-    form.code = item.code;
-    form.barcode = item.barcode ?? '';
-    form.type = item.type;
-    form.name = item.name;
-    form.description = item.description ?? '';
-    form.unit_of_measure = item.unit_of_measure;
-    form.unit_price = item.unit_price;
-    form.tax_type = item.tax_type;
-    form.tax_code = item.tax_code ?? '';
-    form.tax_percentage = item.tax_percentage;
-    form.tax_exemption_code = item.tax_exemption_code ?? '';
-    form.is_active = item.is_active;
-    form.tracks_stock = item.tracks_stock;
-    form.reorder_level = item.reorder_level;
-    dialogOpen.value = true;
+    openRecord({
+        code: item.code,
+        barcode: item.barcode ?? '',
+        type: item.type,
+        name: item.name,
+        description: item.description ?? '',
+        unit_of_measure: item.unit_of_measure,
+        unit_price: item.unit_price,
+        tax_type: item.tax_type,
+        tax_code: item.tax_code ?? '',
+        tax_percentage: item.tax_percentage,
+        tax_exemption_code: item.tax_exemption_code ?? '',
+        is_active: item.is_active,
+        tracks_stock: item.tracks_stock,
+        reorder_level: item.reorder_level,
+    });
 }
 
 function submit(): void {
     const options = {
+        onBefore: markSave,
         preserveScroll: true,
+        onError: () => {
+            void focusFirstInvalid();
+        },
         onSuccess: () => {
             dialogOpen.value = false;
         },
@@ -204,61 +231,47 @@ async function deactivate(item: CatalogueItem): Promise<void> {
         <Head title="Artigos e serviços" />
 
         <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
-            <TitleBar section="Registos" title="Artigos e serviços">
-                <template #meta>
-                    <span class="ms-1 numeric text-xs text-[var(--ui-ink-3)]">{{
-                        items.total
-                    }}</span>
-                </template>
+            <TitleBar register section="Registos" title="Artigos e serviços">
                 <template #actions>
                     <SearchField
+                        class="register-search"
                         v-model="search"
                         label="Procurar artigos"
                         placeholder="Nome, código ou descrição"
                     />
                     <AppButton
                         v-if="canManage"
-                        variant="gold"
-                        size="sm"
-                        class="h-[1.875rem] ps-2.5"
+                        variant="ink"
                         @click="openCreate"
                     >
                         <Plus
-                            class="size-3.5"
+                            class="size-4"
                             :stroke-width="2.2"
                             aria-hidden="true"
                         />
-                        Novo artigo
+                        Novo<span class="max-sm:sr-only"> artigo</span>
                     </AppButton>
                 </template>
             </TitleBar>
 
             <div
-                class="flex min-h-11 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-b border-[var(--ui-line)] px-4 py-1.5 sm:px-6"
-                role="group"
-                aria-label="Filtrar por tipo"
+                class="mx-4 -mt-1 flex min-w-0 items-center gap-4 border-b border-[var(--ui-hairline)] sm:mx-6 lg:mx-8"
             >
-                <button
-                    v-for="option in typeFilterOptions"
-                    :key="String(option.value)"
-                    type="button"
-                    :aria-pressed="typeFilter === option.value"
-                    class="inline-flex h-[1.625rem] shrink-0 items-center rounded-md px-2 text-[0.78125rem] focus-ring transition-colors pointer-coarse:h-9"
-                    :class="
-                        typeFilter === option.value
-                            ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
-                            : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
-                    "
-                    @click="typeFilter = String(option.value)"
-                >
-                    {{ option.value === 'all' ? 'Todos' : option.label }}
-                </button>
+                <FilterTabs
+                    v-model="typeFilter"
+                    class="flex-1"
+                    :options="typeFilterOptions"
+                    label="Filtrar por tipo"
+                />
             </div>
 
             <EmptyState
                 v-if="items.data.length === 0"
                 bare
                 class="flex-1 justify-center"
+                :illustration="
+                    filters.search || filters.type ? undefined : 'box'
+                "
                 :icon="Package"
                 :title="
                     filters.search || filters.type
@@ -277,7 +290,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                     size="sm"
                     @click="openCreate"
                 >
-                    <Plus class="size-3.5" aria-hidden="true" />
+                    <Plus class="size-4" aria-hidden="true" />
                     Novo artigo
                 </AppButton>
             </EmptyState>
@@ -298,7 +311,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             :manual-mode="scroll.manualMode"
                             :fetch="scroll.fetch"
                     /></template>
-                    <DataTable body-id="items-rows" edge
+                    <DataTable interactive body-id="items-rows" edge
                         ><template #head>
                             <th>Artigo</th>
                             <th class="hidden sm:table-cell">Tipo</th>
@@ -315,35 +328,68 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             class="hover:bg-[var(--ui-wash)]"
                         >
                             <td>
-                                <p
-                                    class="text-[0.8125rem] font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
-                                >
-                                    {{ item.name }}
-                                </p>
-                                <p
-                                    class="mt-px numeric text-xs text-[var(--ui-ink-3)]"
-                                >
-                                    {{ item.code }} ·
-                                    {{ item.unit_of_measure }}
-                                    <span class="sm:hidden">
-                                        ·
-                                        {{
-                                            item.is_active
-                                                ? 'Activo'
-                                                : 'Inactivo'
-                                        }}</span
-                                    >
-                                </p>
-                                <p
-                                    v-if="item.barcode"
-                                    class="mt-px flex items-center gap-1 numeric text-xs text-[var(--ui-ink-3)]"
-                                >
-                                    <ScanBarcode
-                                        class="size-3 shrink-0"
+                                <div class="flex items-center gap-3">
+                                    <span
+                                        :class="[
+                                            'grid size-9 shrink-0 place-items-center rounded-[10px] max-md:hidden',
+                                            item.type === 'service'
+                                                ? 'bg-[#eeeaff] text-[#6754ae] dark:bg-violet-400/15 dark:text-violet-200'
+                                                : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
+                                        ]"
                                         aria-hidden="true"
-                                    />
-                                    {{ item.barcode }}
-                                </p>
+                                    >
+                                        <component
+                                            :is="
+                                                item.type === 'service'
+                                                    ? BriefcaseBusiness
+                                                    : Package
+                                            "
+                                            class="size-[1.125rem]"
+                                            :stroke-width="1.75"
+                                        />
+                                    </span>
+                                    <div class="min-w-0">
+                                        <button
+                                            v-if="canManage"
+                                            type="button"
+                                            data-nav-row
+                                            class="rounded text-start text-sm font-semibold wrap-anywhere text-[var(--ui-ink)] focus-ring hover:underline hover:underline-offset-2"
+                                            @click="openEdit(item)"
+                                        >
+                                            {{ item.name }}
+                                        </button>
+                                        <p
+                                            v-else
+                                            class="text-sm font-semibold wrap-anywhere text-[var(--ui-ink)]"
+                                        >
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            class="mt-0.5 numeric text-xs wrap-anywhere text-[var(--ui-ink-3)]"
+                                        >
+                                            {{ item.code }} ·
+                                            {{ item.unit_of_measure }}
+                                            <span class="sm:hidden">
+                                                ·
+                                                {{
+                                                    item.is_active
+                                                        ? 'Activo'
+                                                        : 'Inactivo'
+                                                }}</span
+                                            >
+                                        </p>
+                                        <p
+                                            v-if="item.barcode"
+                                            class="mt-px flex items-center gap-1 numeric text-xs text-[var(--ui-ink-3)]"
+                                        >
+                                            <ScanBarcode
+                                                class="size-3 shrink-0"
+                                                aria-hidden="true"
+                                            />
+                                            {{ item.barcode }}
+                                        </p>
+                                    </div>
+                                </div>
                             </td>
                             <td
                                 class="hidden text-[0.8125rem] text-[var(--ui-ink-2)] sm:table-cell"
@@ -351,7 +397,7 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                 {{ item.type_label }}
                             </td>
                             <td
-                                class="text-right numeric text-[0.8125rem] font-semibold whitespace-nowrap text-[var(--ui-ink)]"
+                                class="text-right numeric text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)] max-sm:text-[0.8125rem]"
                             >
                                 {{ formatMoney(item.unit_price_minor) }}
                                 <span
@@ -373,44 +419,19 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                                     :label="
                                         item.is_active ? 'Activo' : 'Inactivo'
                                     "
-                                    :tone="item.is_active ? 'neutral' : 'draft'"
+                                    :tone="
+                                        item.is_active ? 'active' : 'neutral'
+                                    "
                                 />
                             </td>
-                            <td class="text-right">
-                                <div
+                            <td class="w-12 text-right">
+                                <RecordActions
                                     v-if="canManage"
-                                    data-row-actions
-                                    class="flex flex-col items-end justify-end gap-0.5 sm:flex-row"
-                                >
-                                    <button
-                                        data-nav-row
-                                        type="button"
-                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink)] pointer-coarse:size-11"
-                                        @click="openEdit(item)"
-                                    >
-                                        <span class="sr-only"
-                                            >Editar {{ item.name }}</span
-                                        >
-                                        <Pencil
-                                            class="size-3.5"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                    <button
-                                        v-if="item.is_active"
-                                        type="button"
-                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] pointer-coarse:size-11"
-                                        @click="deactivate(item)"
-                                    >
-                                        <span class="sr-only"
-                                            >Desactivar {{ item.name }}</span
-                                        >
-                                        <Archive
-                                            class="size-3.5"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                </div>
+                                    :name="item.name"
+                                    :active="item.is_active"
+                                    @edit="openEdit(item)"
+                                    @deactivate="deactivate(item)"
+                                />
                             </td>
                         </tr>
                     </DataTable>
@@ -421,9 +442,10 @@ async function deactivate(item: CatalogueItem): Promise<void> {
         <RecordDialog
             eyebrow="Artigos e serviços"
             :open="dialogOpen"
+            :confirmation="confirmation"
             :title="editing ? 'Editar artigo' : 'Novo artigo'"
-            description="O código identifica o artigo internamente e nas importações."
-            @close="dialogOpen = false"
+            description="Use um código único para encontrar o artigo e importar actualizações."
+            @close="closeDialog"
         >
             <form class="space-y-5" @submit.prevent="submit">
                 <div class="grid gap-5 sm:grid-cols-6">
@@ -432,7 +454,9 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                         for="item-code"
                         label="Código"
                         :error="form.errors.code"
+                        #default="{ validation }"
                         ><input
+                            v-bind="validation"
                             id="item-code"
                             v-model="form.code"
                             type="text"
@@ -471,7 +495,9 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                         for="item-unit"
                         label="Unidade"
                         :error="form.errors.unit_of_measure"
+                        #default="{ validation }"
                         ><input
+                            v-bind="validation"
                             id="item-unit"
                             v-model="form.unit_of_measure"
                             type="text"
@@ -485,7 +511,9 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                         for="item-name"
                         label="Designação"
                         :error="form.errors.name"
+                        #default="{ validation }"
                         ><input
+                            v-bind="validation"
                             id="item-name"
                             v-model="form.name"
                             type="text"
@@ -493,22 +521,26 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                             class="block form-input"
                     /></FormField>
 
-                    <div class="sm:col-span-3">
-                        <label for="item-price" class="field-label"
-                            >Preço unitário ({{
-                                currencyLabel(currencyCode)
-                            }})</label
-                        >
-                        <input
+                    <FormField
+                        class="sm:col-span-3"
+                        for="item-price"
+                        :label="
+                            'Preço unitário (' +
+                            currencyLabel(currencyCode) +
+                            ')'
+                        "
+                        :error="form.errors.unit_price"
+                        #default="{ validation }"
+                        ><DecimalInput
+                            v-bind="validation"
+                            :scale="2"
+                            fixed
                             id="item-price"
                             v-model="form.unit_price"
-                            type="text"
-                            inputmode="decimal"
                             required
-                            class="mt-2 block form-input text-right numeric"
+                            class="block text-right"
                         />
-                        <FormError :message="form.errors.unit_price" />
-                    </div>
+                    </FormField>
 
                     <FormField
                         class="sm:col-span-3"
@@ -608,13 +640,11 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                         label="Nível mínimo"
                         optional
                         :error="form.errors.reorder_level"
-                        ><input
+                        ><DecimalInput
+                            :scale="3"
                             id="item-reorder"
                             v-model="form.reorder_level"
-                            type="text"
-                            inputmode="decimal"
                             placeholder="0,000"
-                            class="form-input numeric"
                         />
                         <p class="field-hint">
                             Avisamos quando o saldo chegar a este valor.
@@ -622,8 +652,12 @@ async function deactivate(item: CatalogueItem): Promise<void> {
                     >
                 </div>
 
-                <div class="flex justify-end gap-3 pt-2">
-                    <AppButton variant="outline" @click="dialogOpen = false">
+                <div class="record-actions">
+                    <AppButton
+                        variant="outline"
+                        @click="closeDialog"
+                        :disabled="form.processing"
+                    >
                         Cancelar
                     </AppButton>
                     <AppButton

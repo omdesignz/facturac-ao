@@ -2,6 +2,7 @@
 
 use App\Actions\CreateMobileInvoice;
 use App\Actions\SignInMobileDevice;
+use App\AgtEnvironment;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
 use App\FiscalOperationType;
@@ -11,6 +12,8 @@ use App\Models\Customer;
 use App\Models\CustomerPrice;
 use App\Models\FiscalDocument;
 use App\Models\MobileInvoice;
+use App\Models\SubscriptionPlan;
+use App\Models\WorkspaceSubscription;
 use App\WorkspaceRole;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
@@ -270,6 +273,45 @@ test('a retry with the same key answers with the invoice already made', function
         ->and(MobileInvoice::query()->count())->toBe(1)
         ->and($company['invoiceSeries']->fresh()->next_number)->toBe(2);
 
+    Queue::assertPushed(SubmitAgtDocument::class, 1);
+});
+
+test('at the monthly limit a phone can replay and save drafts but cannot issue a second invoice', function () {
+    config(['agt.environments.production.enabled' => true]);
+    $company = phoneInvoiceCompany();
+    $production = $company['connection']->replicate();
+    $production->environment = AgtEnvironment::Production;
+    $production->save();
+    $series = posSeries($company['legalEntity'], $company['establishment'], $production, [
+        'series_code' => 'FT01', 'document_type' => FiscalDocumentType::Invoice,
+    ]);
+    $plan = SubscriptionPlan::factory()->create(['limits' => ['entitlement_version' => 1, 'feature_invoicing' => true, 'monthly_document_limit' => 1]]);
+    WorkspaceSubscription::factory()->create(['workspace_id' => $company['legalEntity']->workspace_id, 'subscription_plan_id' => $plan->id]);
+    $payload = phoneInvoicePayload($company, ['expected_environment' => 'production']);
+    $url = route('mobile.v1.invoices.store');
+    $this->withToken($company['token'])->postJson($url, $payload)->assertCreated()->assertJsonPath('data.environment', 'production');
+    $this->getJson(route('mobile.v1.invoices.setup'))->assertOk()
+        ->assertJsonPath('data.can_create', true)->assertJsonPath('data.can_issue', false)
+        ->assertJsonPath('data.reason', fn (string $reason): bool => str_contains($reason, 'limite mensal'));
+    $invoice = FiscalDocument::sole();
+    recordAuthoritativeAgtAcceptance($invoice);
+    foreach ([FiscalDocumentType::Receipt, FiscalDocumentType::CreditNote] as $type) {
+        posSeries($company['legalEntity'], $company['establishment'], $production, [
+            'series_code' => $type->value.'01', 'document_type' => $type,
+        ]);
+    }
+    foreach ([route('mobile.v1.payments.show', $company['customer']->public_id), route('mobile.v1.credit-notes.show', $invoice->public_id)] as $setup) {
+        $this->getJson($setup)->assertOk()->assertJsonPath('data.can_issue', false)
+            ->assertJsonPath('data.reason', fn (string $reason): bool => str_contains($reason, 'limite mensal'));
+    }
+    $this->postJson($url, $payload)->assertOk()->assertJsonPath('data.replayed', true);
+    $this->postJson($url, phoneInvoicePayload($company))->assertConflict()
+        ->assertJsonPath('error.code', 'INVOICE_BLOCKED')->assertJsonPath('error.message', fn (string $message): bool => str_contains($message, 'limite mensal'));
+    $this->postJson($url, phoneInvoicePayload($company, ['issue' => false, 'password' => null]))->assertCreated()->assertJsonPath('data.is_issued', false);
+    expect(FiscalDocument::count())->toBe(2)->and(MobileInvoice::count())->toBe(2)
+        ->and($series->fresh()->next_number)->toBe(2);
+    $series->update(['next_number' => $series->last_authorized_number + 1]);
+    $this->getJson(route('mobile.v1.invoices.setup'))->assertOk()->assertJsonPath('data.can_issue', true);
     Queue::assertPushed(SubmitAgtDocument::class, 1);
 });
 

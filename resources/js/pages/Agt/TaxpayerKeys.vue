@@ -13,6 +13,7 @@ import DeviceApproval from '@/components/DeviceApproval.vue';
 import DeviceKeyManager from '@/components/DeviceKeyManager.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import SeriesFields from '@/components/SeriesFields.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -255,7 +256,7 @@ async function verify(): Promise<void> {
 <template>
     <AppLayout>
         <Head title="Chaves do contribuinte" />
-        <div class="px-4 pt-6 pb-10 sm:px-6">
+        <div class="px-4 pt-6 pb-10 sm:px-6 lg:px-8 lg:pt-7">
             <div class="page-shell space-y-6">
                 <PageHeader
                     eyebrow="Configuração · AGT"
@@ -282,7 +283,7 @@ async function verify(): Promise<void> {
                 >
                     <section
                         v-if="editing"
-                        class="min-w-0 rounded-xl surface p-5 sm:p-6"
+                        class="min-w-0 rounded-2xl surface p-5 sm:p-6"
                         aria-labelledby="portal-steps"
                     >
                         <h2 id="portal-steps" class="text-base font-semibold">
@@ -295,7 +296,7 @@ async function verify(): Promise<void> {
                         />
                     </section>
                     <section
-                        class="min-w-0 rounded-xl surface p-5 sm:p-6"
+                        class="min-w-0 rounded-2xl surface p-5 sm:p-6"
                         aria-labelledby="business-name"
                         :aria-busy="busy"
                     >
@@ -388,21 +389,12 @@ async function verify(): Promise<void> {
                                     tipo de documento tem numeração própria e
                                     cada série só é válida no respectivo ano.
                                 </p>
-                                <label class="block text-sm font-medium"
-                                    >Tipo de documento
-                                    <select
-                                        v-model="documentType"
-                                        class="mt-1 form-input w-full"
-                                    >
-                                        <option
-                                            v-for="item in seriesTypes"
-                                            :key="item.value"
-                                            :value="item.value"
-                                        >
-                                            {{ item.value }} · {{ item.label }}
-                                        </option>
-                                    </select></label
-                                >
+                                <SeriesFields
+                                    v-model:document-type="documentType"
+                                    v-model:year="year"
+                                    :types="seriesTypes"
+                                    :years="seriesYears"
+                                />
                                 <p
                                     v-if="documentType !== 'FT'"
                                     class="text-sm/6"
@@ -411,21 +403,6 @@ async function verify(): Promise<void> {
                                     {{ documentType }}. Cada emissão exige uma
                                     nova aprovação do representante.
                                 </p>
-                                <label class="block text-sm font-medium"
-                                    >Ano da série
-                                    <select
-                                        v-model="year"
-                                        class="mt-1 form-input w-full"
-                                    >
-                                        <option
-                                            v-for="y in seriesYears"
-                                            :key="y"
-                                            :value="y"
-                                        >
-                                            {{ y }}
-                                        </option>
-                                    </select></label
-                                >
                                 <p
                                     v-if="seriesYears.length > 1"
                                     class="text-sm text-[var(--ui-ink-2)]"
@@ -573,7 +550,7 @@ async function verify(): Promise<void> {
                                     <input
                                         v-model="confirmed"
                                         type="checkbox"
-                                        class="mt-1 size-4 shrink-0 rounded focus-ring"
+                                        class="form-checkbox mt-0.5"
                                         :disabled="busy"
                                     />
                                     <span

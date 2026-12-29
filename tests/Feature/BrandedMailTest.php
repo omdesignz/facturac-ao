@@ -61,7 +61,9 @@ test('welcome is queued after commit and replies reach the monitored inbox', fun
     expect($email->getReplyTo()[0]->getAddress())->toBe('geral@vapsolucoes.ao')
         ->and($email->getSubject())->toBe('Boas-vindas ao facturac.ao')
         ->and($email->getHtmlBody())->toContain(route('onboarding'), route('settings.security'), route('agt.connection.show'), 'href="'.url(config('user-guide.quick_start')).'"')
-        ->and($email->getTextBody())->toContain(url(config('user-guide.quick_start')));
+        ->and($email->getTextBody())->toContain(url(config('user-guide.quick_start')))
+        ->and($email->getHtmlBody())->toContain('cinco etapas', 'Dados fiscais da empresa', 'Estabelecimento', 'Autenticação em dois passos', 'Chave do representante', 'Série de facturas')
+        ->and(preg_match_all('/<li\b/i', $email->getHtmlBody()))->toBe(5);
 
     $pdf = collect($email->getAttachments())->sole();
     expect($pdf->getFilename())->toBe('facturac-primeiros-passos.pdf')
@@ -74,7 +76,8 @@ test('welcome keeps its online link if the worker has no local guide', function 
     app(MailChannel::class)->send(User::factory()->create(), new WelcomeToFacturac);
     $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
     expect($email->getAttachments())->toBeEmpty()
-        ->and($email->getHtmlBody())->toContain('href="'.url('/missing-local-guide.pdf').'"');
+        ->and($email->getHtmlBody())->toContain('href="'.url('/missing-local-guide.pdf').'"')
+        ->and($email->getTextBody())->toContain(url('/missing-local-guide.pdf'));
 });
 
 test('registration waits for verification and repeated verification does not repeat the welcome', function () {

@@ -259,7 +259,7 @@ defineExpose({ prepare });
                 <input
                     v-model="optIn"
                     type="checkbox"
-                    class="mt-1 size-4 rounded focus-ring"
+                    class="form-checkbox mt-0.5"
                     :disabled="busy"
                 />
                 Guardar neste dispositivo após confirmação da AGT

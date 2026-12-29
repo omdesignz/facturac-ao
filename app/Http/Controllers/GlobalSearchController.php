@@ -5,16 +5,18 @@ namespace App\Http\Controllers;
 use App\Fiscal\Documents\AgtStatusPresentation;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\Models\Customer;
+use App\Models\Expense;
 use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
+use App\Models\Supplier;
 use App\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The header search: documents by number, customer or NIF, and customers by
- * name, NIF or email, only ever inside the company the user is working in.
+ * Search is restricted to the active company. Never expose private expense
+ * notes or material used to approve the original AGT query.
  */
 class GlobalSearchController extends Controller
 {
@@ -32,9 +34,10 @@ class GlobalSearchController extends Controller
         $user = $request->user();
 
         if (! $legalEntity instanceof LegalEntity || $user === null) {
-            return response()->json(['documents' => [], 'customers' => []]);
+            return response()->json(['documents' => [], 'customers' => [], 'suppliers' => [], 'expenses' => []]);
         }
 
+        $purchases = $user->can('viewPurchases', $legalEntity);
         $pattern = '%'.addcslashes(trim($validated['q']), '%_\\').'%';
 
         return response()->json([
@@ -44,6 +47,8 @@ class GlobalSearchController extends Controller
             'customers' => $user->can('viewAny', Customer::class)
                 ? $this->customers($legalEntity, $pattern)
                 : [],
+            'suppliers' => $purchases ? $this->suppliers($legalEntity, $pattern) : [],
+            'expenses' => $purchases ? $this->expenses($legalEntity, $pattern) : [],
         ]);
     }
 
@@ -117,6 +122,38 @@ class GlobalSearchController extends Controller
                 'is_active' => $customer->is_active,
             ])
             ->all());
+    }
+
+    /** @return list<array{id: string, name: string|null, nif: string}> */
+    private function suppliers(LegalEntity $company, string $pattern): array
+    {
+        return array_values($company->suppliers()->where('workspace_id', $company->workspace_id)
+            ->where(function ($query) use ($pattern): void {
+                $query->whereSearchLike('name', $pattern)->orWhereSearchLike('tax_identification_number', $pattern);
+            })
+            ->orderBy('name')->orderBy('id')->limit(self::CUSTOMER_LIMIT)
+            ->get(['public_id', 'name', 'tax_identification_number'])
+            ->map(fn (Supplier $supplier): array => [
+                'id' => $supplier->public_id, 'name' => $supplier->name, 'nif' => $supplier->tax_identification_number,
+            ])->all());
+    }
+
+    /** @return list<array{id:string, number:string, type:string, date:string, supplier:string, gross:int, currency:string}> */
+    private function expenses(LegalEntity $company, string $pattern): array
+    {
+        return array_values($company->expenses()->where('workspace_id', $company->workspace_id)
+            ->where(function ($query) use ($pattern): void {
+                $query->whereSearchLike('document_no', $pattern)->orWhereSearchLike('document_key', $pattern);
+            })
+            ->with('supplier:id,name,tax_identification_number')
+            ->latest('document_date')->latest('id')->limit(self::DOCUMENT_LIMIT)
+            ->get(['public_id', 'document_no', 'document_type', 'document_date', 'supplier_id', 'gross_total_minor', 'currency_code'])
+            ->map(fn (Expense $expense): array => [
+                'id' => $expense->public_id, 'number' => $expense->document_no, 'type' => $expense->document_type,
+                'date' => $expense->document_date->toDateString(),
+                'supplier' => $expense->supplier->name ?? 'NIF '.$expense->supplier->tax_identification_number,
+                'gross' => $expense->gross_total_minor, 'currency' => $expense->currency_code,
+            ])->all());
     }
 
     private function legalEntity(Request $request): ?LegalEntity

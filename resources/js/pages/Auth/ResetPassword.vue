@@ -34,15 +34,15 @@ defineProps<{
                 label="Email"
                 :error="errors.email"
                 error-id="email-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="email"
                     name="email"
                     type="email"
                     autocomplete="username"
                     required
                     readonly
-                    :aria-invalid="errors.email ? 'true' : undefined"
-                    :aria-describedby="errors.email ? 'email-error' : undefined"
                     :value="email"
                     class="block form-input"
             /></FormField>
@@ -52,24 +52,24 @@ defineProps<{
                 label="Nova palavra-passe"
                 :error="errors.password"
                 error-id="password-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="password"
                     name="password"
                     type="password"
                     autocomplete="new-password"
                     required
                     data-auth-autofocus
-                    :aria-invalid="errors.password ? 'true' : undefined"
-                    :aria-describedby="
-                        errors.password ? 'password-error' : undefined
-                    "
                     class="block form-input"
             /></FormField>
 
             <FormField
                 for="password-confirmation"
                 label="Confirmar palavra-passe"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="password-confirmation"
                     name="password_confirmation"
                     type="password"

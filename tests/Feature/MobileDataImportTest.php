@@ -5,6 +5,7 @@ use App\Models\Customer;
 use App\Models\DataImport;
 use App\WorkspaceRole;
 use Illuminate\Http\Testing\File;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -32,6 +33,16 @@ function phoneImportFile(string $content, string $key): array
 {
     return ['client_key' => $key, 'file' => File::createWithContent('clientes.csv', $content), 'file_sha256' => hash('sha256', $content), 'type' => 'customers', 'source' => 'csv'];
 }
+
+test('the import register can find Portuguese filenames', function (): void {
+    $file = phoneImportFile($this->csv, $this->key);
+    $file['file'] = File::createWithContent('compras-café.csv', $this->csv);
+    $batch = $this->post($this->base, $file)->assertOk()->json('data');
+    $term = DB::getDriverName() === 'pgsql' ? 'cafe' : 'café';
+    $this->getJson($this->base.'?q='.rawurlencode($term))->assertOk()
+        ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.public_id', $batch['public_id']);
+    $this->getJson($this->base.'?q=missing')->assertJsonPath('meta.total', 0);
+});
 
 test('recovered CSVs use the identical private file and only a confirmed mapping can be committed once', function () {
     $this->getJson($this->base.'/setup')->assertOk()->assertJsonPath('data.maximum_rows', 10000)->assertJsonCount(2, 'data.types')->assertJsonPath('data.mfa_enabled', true);

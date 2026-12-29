@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { Link, useForm } from '@inertiajs/vue3';
-import { LoaderCircle, LockKeyhole, Plus, Store } from '@lucide/vue';
+import { useForm } from '@inertiajs/vue3';
+import {
+    Clock3,
+    FilePlus2,
+    LoaderCircle,
+    LockKeyhole,
+    Plus,
+    ReceiptText,
+    Store,
+    Wallet,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -8,17 +17,13 @@ import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import TillIllustration from '@/components/pos/TillIllustration.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { minorToDecimalString, parseMoneyToMinor } from '@/lib/pos';
-import {
-    buttonGold,
-    currencyLabel,
-    formatClock,
-    wellItem,
-    wellSection,
-} from '@/lib/pos-ui';
+import { currencyLabel, formatClock, wellSection } from '@/lib/pos-ui';
 import { show as agtConnection } from '@/routes/agt/connection';
+import { create as createInvoice } from '@/routes/invoices';
 import { index as registersIndex } from '@/routes/pos/registers';
 import {
     index as sessionsIndex,
@@ -75,10 +80,21 @@ const floatError = computed(
 );
 const touchedFloat = ref(false);
 
+const selectedRegister = computed(() =>
+    freeRegisters.value.find(
+        (register) => register.public_id === form.pos_register_public_id,
+    ),
+);
+const seriesMissing = computed(() =>
+    visibleRegisters.value.some(
+        (register) => stateOf(register) === 'no-series',
+    ),
+);
+
 const canSubmit = computed(
     () =>
         props.canSell &&
-        form.pos_register_public_id !== '' &&
+        selectedRegister.value !== undefined &&
         floatMinor.value !== null &&
         !form.processing,
 );
@@ -109,24 +125,28 @@ function submit(): void {
 
 <template>
     <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-        <div class="max-w-3xl space-y-6">
+        <div class="@container/till mx-auto max-w-[82rem] space-y-6">
             <FlashBanner />
 
             <PageHeader
-                eyebrow="Vender · Ponto de venda"
+                eyebrow="Vendas"
                 title="Ponto de venda"
-                description="Abra uma caixa para começar a vender. Cada venda sai como factura-recibo por defeito, com envio para a AGT."
+                :description="
+                    canSell && freeRegisters.length
+                        ? 'Abra um turno para registar vendas e emitir facturas-recibo.'
+                        : undefined
+                "
             >
                 <template #actions>
                     <AppButton variant="outline" :href="sessionsIndex.url()">
-                        Turnos
+                        <Clock3 class="size-4" aria-hidden="true" />Turnos
                     </AppButton>
                     <AppButton
                         variant="outline"
                         v-if="canManageRegisters"
                         :href="registersIndex.url()"
                     >
-                        Caixas
+                        <Store class="size-4" aria-hidden="true" />Caixas
                     </AppButton>
                 </template>
             </PageHeader>
@@ -164,11 +184,12 @@ function submit(): void {
             <form
                 v-else
                 ref="formElement"
-                class="space-y-6"
+                class="grid items-start gap-5 @min-[49rem]/till:grid-cols-[minmax(0,1.35fr)_minmax(20rem,1fr)] @min-[60rem]/till:gap-6"
                 novalidate
                 @submit.prevent="submit"
             >
                 <fieldset
+                    class="min-w-0"
                     :aria-describedby="
                         form.errors.pos_register_public_id
                             ? 'register-error'
@@ -176,164 +197,263 @@ function submit(): void {
                     "
                 >
                     <legend
-                        class="mb-3 eyebrow text-zinc-500 dark:text-zinc-400"
+                        class="mb-4 flex w-full flex-wrap items-center justify-between gap-2"
                     >
-                        Escolha a caixa
+                        <span
+                            class="text-[0.9375rem] font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
+                            >{{
+                                freeRegisters.length
+                                    ? 'Escolha a caixa'
+                                    : 'Caixas da empresa'
+                            }}</span
+                        >
+                        <span
+                            class="text-[0.8125rem] text-[var(--ui-ink-3)] tabular-nums"
+                            >{{ freeRegisters.length }} de
+                            {{ visibleRegisters.length }}
+                            {{
+                                freeRegisters.length === 1 ? 'livre' : 'livres'
+                            }}</span
+                        >
                     </legend>
-
-                    <ul
-                        class="grid gap-2.5"
-                        role="radiogroup"
-                        aria-label="Caixa"
-                    >
+                    <ul class="grid gap-3" aria-label="Caixas da empresa">
                         <li
-                            v-for="(register, index) in visibleRegisters"
+                            v-for="register in visibleRegisters"
                             :key="register.public_id"
                         >
                             <label
                                 :class="[
-                                    wellItem,
-                                    'flex min-h-16 items-center gap-4 p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 dark:has-focus-visible:outline-brand-300',
+                                    'flex min-h-[5rem] items-center gap-3 rounded-2xl bg-[var(--surface-raised)] p-4 shadow-[var(--ui-card-shadow)] transition sm:gap-4 sm:p-5',
                                     stateOf(register) === 'free'
-                                        ? 'cursor-pointer has-checked:bg-white has-checked:ring-2 has-checked:ring-brand-950 dark:has-checked:bg-white/[0.08] dark:has-checked:ring-zinc-200'
-                                        : 'cursor-not-allowed',
+                                        ? 'cursor-pointer hover:bg-[var(--ui-wash)] has-checked:bg-[var(--ui-select)] has-checked:ring-1 has-checked:ring-accent-400 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent-500'
+                                        : 'cursor-default',
                                 ]"
                             >
                                 <input
+                                    v-if="stateOf(register) === 'free'"
                                     v-model="form.pos_register_public_id"
                                     type="radio"
                                     name="pos_register_public_id"
                                     :value="register.public_id"
-                                    :disabled="stateOf(register) !== 'free'"
                                     :aria-invalid="
-                                        form.errors.pos_register_public_id &&
-                                        index === 0
+                                        form.errors.pos_register_public_id
                                             ? 'true'
                                             : undefined
                                     "
-                                    class="form-radio"
+                                    class="form-radio shrink-0"
                                 />
                                 <span
-                                    :class="[
-                                        'min-w-0 flex-1',
-                                        stateOf(register) === 'free'
-                                            ? ''
-                                            : 'opacity-70',
-                                    ]"
-                                >
-                                    <span
-                                        class="block font-semibold [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
-                                        >{{ register.name }}</span
-                                    >
-                                    <span
-                                        class="mt-0.5 block text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
-                                        >{{ register.establishment.name }}</span
-                                    >
-                                </span>
-                                <StatusBadge
-                                    v-if="stateOf(register) === 'free'"
-                                    label="Livre"
-                                    tone="success"
-                                />
-                                <StatusBadge
-                                    v-else-if="register.open_session"
-                                    class="shrink-0"
-                                    :label="`Em uso por ${register.open_session.opened_by_name} desde ${formatClock(register.open_session.opened_at)}`"
-                                    tone="neutral"
-                                />
-                                <StatusBadge
                                     v-else
-                                    class="shrink-0"
-                                    label="Sem série FR"
-                                    tone="warning"
-                                />
-                            </label>
-                            <p
-                                v-if="stateOf(register) === 'no-series'"
-                                class="mt-1.5 ps-4 text-sm/6 text-zinc-600 dark:text-zinc-400"
-                            >
-                                Esta caixa não pode vender até a AGT atribuir
-                                uma série de Factura/Recibo.
-                                <Link
-                                    :href="agtConnection.url()"
-                                    class="rounded font-semibold text-zinc-900 underline underline-offset-4 focus-ring dark:text-white"
-                                    >Pedir ou sincronizar séries</Link
+                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-well)] text-[var(--ui-ink-3)]"
                                 >
-                            </p>
+                                    <Store
+                                        class="size-[1.125rem]"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                                <span
+                                    class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2"
+                                >
+                                    <span class="min-w-[7rem] flex-1">
+                                        <span
+                                            class="block text-[0.90625rem] font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
+                                            >{{ register.name }}</span
+                                        >
+                                        <span
+                                            class="mt-1 block text-[0.8125rem] [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
+                                            >{{
+                                                register.establishment.name
+                                            }}</span
+                                        >
+                                        <span
+                                            v-if="register.open_session"
+                                            class="mt-1 block text-[0.8125rem] [overflow-wrap:anywhere] text-[var(--ui-ink-2)]"
+                                            >{{
+                                                register.open_session
+                                                    .opened_by_name
+                                            }}
+                                            · Desde as
+                                            {{
+                                                formatClock(
+                                                    register.open_session
+                                                        .opened_at,
+                                                )
+                                            }}</span
+                                        >
+                                    </span>
+                                    <StatusBadge
+                                        v-if="stateOf(register) === 'free'"
+                                        label="Livre"
+                                        tone="success"
+                                    />
+                                    <StatusBadge
+                                        v-else-if="register.open_session"
+                                        label="Em uso"
+                                        tone="info"
+                                    />
+                                    <StatusBadge
+                                        v-else
+                                        label="Sem série FR"
+                                        tone="warning"
+                                    />
+                                </span>
+                            </label>
                         </li>
                     </ul>
                     <FormError
                         id="register-error"
                         :message="form.errors.pos_register_public_id"
                     />
-                    <p
-                        v-if="
-                            freeRegisters.length === 0 &&
-                            visibleRegisters.every(
-                                (register) => stateOf(register) === 'busy',
-                            )
-                        "
-                        class="mt-3 text-sm/6 text-zinc-600 dark:text-zinc-400"
-                        role="status"
-                    >
-                        Nenhuma caixa está livre neste momento.
-                    </p>
                 </fieldset>
-
-                <FormField
-                    :class="[wellSection, 'p-5 sm:p-6']"
-                    for="pos-opening-float"
-                    label="Fundo de caixa"
-                    :error="floatError"
-                    error-id="pos-opening-float-error"
-                    ><div class="relative max-w-xs">
-                        <input
-                            id="pos-opening-float"
-                            v-model="form.opening_float"
-                            type="text"
-                            inputmode="decimal"
-                            autocomplete="off"
-                            spellcheck="false"
-                            class="block form-input h-12 pe-12 text-end numeric text-lg"
-                            :aria-invalid="floatError ? 'true' : undefined"
-                            :aria-describedby="
-                                floatError
-                                    ? 'pos-opening-float-hint pos-opening-float-error'
-                                    : 'pos-opening-float-hint'
-                            "
-                            @blur="touchedFloat = true"
-                            @focus="
-                                ($event.target as HTMLInputElement).select()
-                            "
-                        />
-                        <span
-                            class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
-                            aria-hidden="true"
-                            >{{ currencyLabel(currencyCode) }}</span
-                        >
-                    </div>
-                    <p
-                        id="pos-opening-float-hint"
-                        class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
-                    >
-                        O dinheiro que já está na gaveta ao abrir.
-                    </p></FormField
+                <div
+                    v-if="freeRegisters.length"
+                    :class="[
+                        wellSection,
+                        'min-w-0 space-y-5 p-5 sm:p-6 @min-[49rem]/till:sticky @min-[49rem]/till:top-20',
+                    ]"
                 >
+                    <div class="flex items-center gap-3">
+                        <span
+                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
+                            ><Wallet class="size-5" aria-hidden="true"
+                        /></span>
+                        <div class="min-w-0">
+                            <h2
+                                class="text-[1.0625rem] font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
+                            >
+                                Abrir turno
+                            </h2>
+                            <p
+                                aria-live="polite"
+                                class="mt-0.5 truncate text-[0.8125rem] text-[var(--ui-ink-3)]"
+                            >
+                                {{
+                                    selectedRegister?.name ??
+                                    'Escolha uma caixa livre.'
+                                }}
+                            </p>
+                        </div>
+                    </div>
+                    <FormField
+                        for="pos-opening-float"
+                        label="Fundo de caixa"
+                        :error="floatError"
+                        error-id="pos-opening-float-error"
+                        ><div class="relative">
+                            <input
+                                id="pos-opening-float"
+                                v-model="form.opening_float"
+                                type="text"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                spellcheck="false"
+                                class="block form-input h-12 pe-12 text-end numeric text-lg"
+                                :aria-invalid="floatError ? 'true' : undefined"
+                                :aria-describedby="
+                                    floatError
+                                        ? 'pos-opening-float-hint pos-opening-float-error'
+                                        : 'pos-opening-float-hint'
+                                "
+                                @blur="touchedFloat = true"
+                                @focus="
+                                    ($event.target as HTMLInputElement).select()
+                                "
+                            />
+                            <span
+                                class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
+                                aria-hidden="true"
+                                >{{ currencyLabel(currencyCode) }}</span
+                            >
+                        </div>
+                        <p
+                            id="pos-opening-float-hint"
+                            class="mt-2 text-[0.8125rem] leading-5 text-[var(--ui-ink-3)]"
+                        >
+                            O dinheiro que já está na gaveta ao abrir.
+                        </p></FormField
+                    >
 
-                <div class="flex justify-end">
-                    <button
+                    <AppButton
                         type="submit"
+                        variant="ink"
+                        class="w-full"
                         :disabled="!canSubmit"
-                        :class="[buttonGold, 'w-full sm:w-auto sm:min-w-44']"
                     >
                         <LoaderCircle
                             v-if="form.processing"
                             class="size-4 animate-spin-delayed"
                             aria-hidden="true"
                         />
-                        Abrir caixa
-                    </button>
+                        {{ form.processing ? 'A abrir caixa…' : 'Abrir caixa' }}
+                    </AppButton>
                 </div>
+                <aside
+                    v-else-if="!seriesMissing"
+                    :class="[wellSection, 'space-y-3 p-6']"
+                >
+                    <Clock3
+                        class="size-6 text-[var(--ui-ink-3)]"
+                        aria-hidden="true"
+                    />
+                    <h2 class="font-semibold">Todas as caixas estão em uso</h2>
+                    <p class="text-[0.84375rem]/6 text-[var(--ui-ink-2)]">
+                        Aguarde o fecho de um turno para abrir uma caixa.
+                    </p>
+                    <AppButton :href="sessionsIndex.url()"
+                        >Ver turnos</AppButton
+                    >
+                </aside>
+                <aside
+                    v-if="seriesMissing"
+                    :class="[
+                        wellSection,
+                        'min-w-0 p-5 sm:p-6',
+                        freeRegisters.length
+                            ? '@min-[49rem]/till:col-start-1'
+                            : '',
+                    ]"
+                >
+                    <TillIllustration
+                        v-if="!freeRegisters.length"
+                        class="mx-auto mb-4 w-44"
+                    />
+                    <h2
+                        class="flex items-start gap-2.5 text-[1.0625rem] font-semibold tracking-[-0.025em] text-[var(--ui-ink)]"
+                    >
+                        <ReceiptText
+                            v-if="freeRegisters.length"
+                            class="mt-0.5 size-5 shrink-0"
+                            aria-hidden="true"
+                        />Série para o ponto de venda
+                    </h2>
+                    <p class="mt-2 text-[0.84375rem]/6 text-[var(--ui-ink-2)]">
+                        Cada caixa precisa de uma série de factura-recibo (FR)
+                        compatível com este estabelecimento e o ano em curso.
+                    </p>
+                    <p class="mt-2 text-[0.84375rem]/6 text-[var(--ui-ink-2)]">
+                        Se a sua empresa assina no dispositivo, prepare a
+                        factura-recibo no editor. A caixa ainda não aceita esse
+                        método de assinatura.
+                    </p>
+                    <div class="mt-5 flex flex-wrap items-center gap-3">
+                        <AppButton
+                            variant="ink"
+                            :href="createInvoice.url({ query: { type: 'FR' } })"
+                            class="max-sm:w-full"
+                            ><FilePlus2
+                                class="size-4"
+                                aria-hidden="true"
+                            />Preparar factura-recibo</AppButton
+                        >
+                        <AppButton
+                            v-if="canManageRegisters"
+                            :href="agtConnection.url()"
+                            variant="quiet"
+                            class="max-sm:w-full"
+                            >Ver ligação AGT</AppButton
+                        >
+                    </div>
+                </aside>
             </form>
         </div>
     </div>

@@ -119,6 +119,7 @@ class StockController extends Controller
         $origin = $this->findEstablishment($legalEntity, (string) $request->validated('establishment'));
         $type = StockMovementType::from((string) $request->validated('type'));
 
+        $request->validatePrecision($item->stock_scale);
         $quantity = $this->toScaledUnits((string) $request->validated('quantity'), $item->stock_scale);
         $unitCost = $type->carriesCost()
             ? $this->toMicros((string) ($request->validated('unit_cost') ?? '0'))
@@ -269,7 +270,7 @@ class StockController extends Controller
     }
 
     /**
-     * @return list<array{value: string, label: string}>
+     * @return list<array{value: string, label: string, scale: int}>
      */
     private function trackedItems(LegalEntity $legalEntity): array
     {
@@ -282,6 +283,7 @@ class StockController extends Controller
             ->map(fn (CatalogueItem $item): array => [
                 'value' => $item->public_id,
                 'label' => "{$item->code} — {$item->name}",
+                'scale' => $item->stock_scale,
             ])
             ->all());
     }

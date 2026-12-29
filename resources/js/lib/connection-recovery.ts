@@ -12,11 +12,11 @@ export function connectionRecovery(
     }
 
     if (check.error_codes.some((code) => code.startsWith('LOCAL_'))) {
-        return 'Conclua os requisitos assinalados abaixo. Se faltar uma chave ou a configuração do produtor, peça a revisão ao apoio Facturac.';
+        return 'Conclua os requisitos assinalados. Confira as referências das chaves e os dados do produtor em Acesso.';
     }
 
     if (check.http_status === 401 || check.http_status === 403) {
-        return 'O acesso foi recusado. Peça ao apoio Facturac para rever as credenciais API e a associação ao NIF. Não altere a palavra-passe do Portal do Contribuinte.';
+        return 'O acesso foi recusado. Reveja as credenciais da API e a associação ao NIF. Não altere a palavra-passe do Portal do Contribuinte.';
     }
 
     if (
@@ -24,8 +24,8 @@ export function connectionRecovery(
         check.http_status === 429 ||
         check.http_status >= 500
     ) {
-        return 'A AGT não confirmou a consulta. Aguarde um minuto e use Verificar ligação AGT novamente. Se persistir, contacte o apoio com a hora e o código da verificação, sem enviar segredos.';
+        return 'A AGT não confirmou a consulta. Aguarde um minuto e use Verificar ligação AGT novamente. Se o erro persistir, consulte a hora e o código da última tentativa no Histórico.';
     }
 
-    return 'A AGT não aceitou a verificação. Confira o NIF e peça ao apoio Facturac que reveja a associação. Não volte a guardar credenciais sem indicação do apoio.';
+    return 'A AGT não aceitou a verificação. Confira o NIF e a associação ao ambiente de testes antes de alterar as credenciais.';
 }

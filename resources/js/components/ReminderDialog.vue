@@ -1,12 +1,27 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { LoaderCircle } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import {
+    ArrowUpRight,
+    ChevronDown,
+    LoaderCircle,
+    Mail,
+    MessageCircle,
+    RefreshCw,
+    Send,
+} from '@lucide/vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
-
-import { canGoByWhatsApp, whatsAppUrl } from '@/lib/reminder-draft';
+import { createConfirmScope } from '@/lib/confirm';
+import { displayMoney } from '@/lib/purchases';
+import {
+    canGoByWhatsApp,
+    fetchReminderDraft,
+    isSendable,
+    whatsAppUrl,
+} from '@/lib/reminder-draft';
 import type { ReminderDraft } from '@/lib/reminder-draft';
 import {
     show as showReminder,
@@ -20,104 +35,140 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ close: [] }>();
-
-/**
- * A reminder for a customer who is late, written for you and sent only when you
- * say so. The words are yours to change: they go out under the company's name.
- */
+const confirmation = createConfirmScope();
 const draft = ref<ReminderDraft | null>(null);
 const loading = ref(false);
 const failed = ref(false);
-
+const retry = ref(0);
+const expanded = ref(false);
+const channel = ref<'email' | 'whatsapp'>('email');
+const channels = [
+    { value: 'email' as const, label: 'Email' },
+    { value: 'whatsapp' as const, label: 'WhatsApp' },
+];
 const form = useForm({ subject: '', body: '' });
-
-/**
- * WhatsApp cannot say whether the person pressed send, so after opening it the
- * dialog asks, and only a yes is recorded as a reminder. One key per opening of
- * the dialog, so a second click records nothing twice.
- */
 const whatsAppForm = useForm({ client_key: '' });
 const asksWhetherSent = ref(false);
-
-const whatsAppable = computed(
-    () => canGoByWhatsApp(draft.value) && form.body.trim().length >= 20,
+const question = ref<HTMLElement | null>(null);
+const busy = computed(() => form.processing || whatsAppForm.processing);
+const hasEmail = computed(() => isSendable(draft.value));
+const hasPhone = computed(
+    () => canGoByWhatsApp(draft.value) && Boolean(whatsAppForm.client_key),
 );
-
+const validBody = computed(
+    () => form.body.trim().length >= 20 && form.body.length <= 4000,
+);
+const canSend = computed(
+    () =>
+        props.open && !busy.value && !asksWhetherSent.value && validBody.value,
+);
 const whatsAppLink = computed(() =>
-    draft.value && whatsAppable.value
+    draft.value &&
+    channel.value === 'whatsapp' &&
+    hasPhone.value &&
+    canSend.value
         ? whatsAppUrl(draft.value, form.body)
         : null,
 );
-
-const sendable = computed(
-    () =>
-        draft.value !== null &&
-        draft.value.to !== null &&
-        draft.value.documents.length > 0,
+const lastSent = computed(() =>
+    draft.value?.last_sent_at
+        ? new Intl.DateTimeFormat('pt-AO', {
+              dateStyle: 'medium',
+              timeZone: 'Africa/Luanda',
+          }).format(new Date(draft.value.last_sent_at))
+        : null,
 );
 
-async function load(publicId: string): Promise<void> {
+/** Closing or switching customers invalidates even a response already being parsed. */
+async function load(publicId: string, signal: AbortSignal): Promise<void> {
     loading.value = true;
     failed.value = false;
+    expanded.value = false;
     draft.value = null;
-    form.reset();
-    form.clearErrors();
+    form.resetAndClearErrors();
+    whatsAppForm.resetAndClearErrors();
     asksWhetherSent.value = false;
-    whatsAppForm.client_key = crypto.randomUUID();
 
     try {
-        const response = await fetch(showReminder.url(publicId), {
-            headers: {
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-            credentials: 'same-origin',
-        });
+        const prepared = await fetchReminderDraft(
+            showReminder.url(publicId),
+            signal,
+        );
 
-        if (!response.ok) {
-            throw new Error(String(response.status));
+        if (
+            signal.aborted ||
+            publicId !== props.customer?.public_id ||
+            !props.open
+        ) {
+            return;
         }
 
-        draft.value = (await response.json()) as ReminderDraft;
-        form.subject = draft.value.subject;
-        form.body = draft.value.body;
+        form.subject = prepared.subject;
+        form.body = prepared.body;
+        whatsAppForm.client_key = prepared.client_key;
+        channel.value = isSendable(prepared) ? 'email' : 'whatsapp';
+        draft.value = prepared;
     } catch {
-        failed.value = true;
+        if (!signal.aborted) {
+            failed.value = true;
+        }
     } finally {
-        loading.value = false;
+        if (!signal.aborted) {
+            loading.value = false;
+        }
     }
 }
 
 watch(
-    () => [props.open, props.customer?.public_id] as const,
-    ([open, publicId]) => {
+    [() => props.open, () => props.customer?.public_id, retry],
+    ([open, publicId], _previous, onCleanup) => {
         if (open && publicId) {
-            void load(publicId);
+            const controller = new AbortController();
+            onCleanup(() => controller.abort());
+            void load(publicId, controller.signal);
         }
     },
+    { immediate: true },
 );
 
-function money(minor: number): string {
-    return new Intl.NumberFormat('pt-AO', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    }).format(minor / 100);
+async function close(): Promise<void> {
+    if (busy.value || confirmation.pending.value) {
+        return;
+    }
+
+    if (
+        draft.value &&
+        (form.subject !== draft.value.subject ||
+            form.body !== draft.value.body) &&
+        !(await confirmation.confirmAction({
+            title: 'Descartar as alterações?',
+            message: 'Ao fechar, perderá as alterações que fez ao lembrete.',
+            confirmLabel: 'Descartar',
+            cancelLabel: 'Continuar a editar',
+            tone: 'danger',
+        }))
+    ) {
+        return;
+    }
+
+    emit('close');
 }
 
-const currency = computed(() =>
-    draft.value?.currency_code === 'AOA' ? 'Kz' : draft.value?.currency_code,
-);
-
-const lastSent = computed(() =>
-    draft.value?.last_sent_at
-        ? new Intl.DateTimeFormat('pt-AO', { dateStyle: 'medium' }).format(
-              new Date(draft.value.last_sent_at),
-          )
-        : null,
-);
+/** Opening a chat alone is never evidence that a reminder was sent. */
+async function askWhetherSent(): Promise<void> {
+    asksWhetherSent.value = true;
+    await nextTick();
+    question.value?.focus();
+}
 
 function recordWhatsApp(): void {
-    if (!props.customer) {
+    if (
+        !props.customer ||
+        !props.open ||
+        busy.value ||
+        !hasPhone.value ||
+        !asksWhetherSent.value
+    ) {
         return;
     }
 
@@ -128,7 +179,13 @@ function recordWhatsApp(): void {
 }
 
 function send(): void {
-    if (!props.customer || !sendable.value) {
+    if (
+        !props.customer ||
+        !canSend.value ||
+        channel.value !== 'email' ||
+        !hasEmail.value ||
+        !form.subject.trim()
+    ) {
         return;
     }
 
@@ -141,197 +198,314 @@ function send(): void {
 
 <template>
     <RecordDialog
-        eyebrow="Cobrança"
+        eyebrow="Lembrete de pagamento"
         :open="open"
-        :title="`Lembrete para ${customer?.name ?? ''}`"
-        description="Escrevemos o lembrete por si. Nada é enviado até confirmar."
-        @close="emit('close')"
+        :title="customer?.name ?? 'Lembrete'"
+        :confirmation="confirmation"
+        @close="close"
     >
         <div
             v-if="loading"
-            class="space-y-3 py-2"
+            class="space-y-4 py-1 motion-safe:animate-pulse"
             role="status"
             aria-label="A preparar o lembrete"
         >
-            <div class="h-4 w-2/3 rounded bg-zinc-900/[0.06]" />
-            <div class="h-32 rounded-xl bg-zinc-900/[0.06]" />
+            <div class="h-16 rounded-xl bg-[var(--ui-wash)]" />
+            <div class="h-4 w-2/3 rounded bg-[var(--ui-wash)]" />
+            <div class="h-40 rounded-xl bg-[var(--ui-wash)]" />
         </div>
 
-        <p
+        <div
             v-else-if="failed"
-            class="text-sm/6 text-rose-700 dark:text-rose-300"
-            role="alert"
+            class="flex flex-wrap items-center justify-between gap-3"
         >
-            Não conseguimos preparar o lembrete. Feche e tente outra vez.
-        </p>
+            <p class="text-sm/6 text-[var(--ui-critical)]" role="alert">
+                Não foi possível preparar o lembrete.
+            </p>
+            <AppButton @click="retry++"
+                ><RefreshCw class="size-4" aria-hidden="true" />Tentar de
+                novo</AppButton
+            >
+        </div>
 
-        <form v-else-if="draft" class="space-y-5" @submit.prevent="send">
+        <div v-else-if="draft" class="space-y-5">
             <p
                 v-if="draft.documents.length === 0"
-                class="rounded-lg bg-[var(--ui-positive-wash)] p-3 text-sm/6 text-[var(--ui-positive)]"
+                class="rounded-xl bg-[var(--ui-positive-wash)] p-4 text-sm/6 text-[var(--ui-positive)]"
+                role="status"
             >
-                Este cliente já não tem nada vencido.
+                Este cliente já não tem valores em atraso.
             </p>
-
             <p
-                v-else-if="draft.to === null && !canGoByWhatsApp(draft)"
-                class="rounded-xl bg-[#fde7ea] p-3 text-sm/6 text-[#9a1b30]"
+                v-else-if="!hasPhone && !hasEmail"
+                class="rounded-xl bg-[var(--ui-wash)] p-4 text-sm/6 text-[var(--ui-ink-2)]"
                 role="alert"
             >
-                Este cliente não tem email nem telemóvel registado. Adicione um
-                na ficha do cliente para poder enviar.
+                Adicione um email ou um telemóvel à ficha do cliente para poder
+                enviar o lembrete.
             </p>
-
-            <dl v-else class="grid gap-1 text-sm/6">
-                <div v-if="draft.to === null" class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
-                        Para
-                    </dt>
-                    <dd>Sem email registado: envie pelo WhatsApp.</dd>
-                </div>
-                <div v-else class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
-                        Para
-                    </dt>
-                    <dd class="font-medium">{{ draft.to }}</dd>
-                </div>
-                <div class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
-                        Em atraso
-                    </dt>
-                    <dd class="numeric font-medium">
-                        {{ money(draft.total_minor) }} {{ currency }}
+            <template v-else>
+                <div class="rounded-xl bg-[var(--ui-head)]">
+                    <button
+                        type="button"
+                        class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left focus-ring"
+                        aria-controls="reminder-documents"
+                        :aria-expanded="expanded"
+                        @click="expanded = !expanded"
+                    >
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-xs/5 text-[var(--ui-ink-2)]"
+                                >{{ draft.documents.length }}
+                                {{
+                                    draft.documents.length === 1
+                                        ? 'documento em atraso'
+                                        : 'documentos em atraso'
+                                }}</span
+                            >
+                            <span
+                                class="block text-lg/6 font-semibold tracking-[-0.025em] [overflow-wrap:anywhere] tabular-nums"
+                                >{{
+                                    displayMoney(
+                                        draft.total_minor,
+                                        draft.currency_code,
+                                    )
+                                }}</span
+                            >
+                        </span>
                         <span
-                            class="font-normal text-zinc-500 dark:text-zinc-400"
-                            >·
-                            {{ draft.documents.length }}
-                            {{
-                                draft.documents.length === 1
-                                    ? 'documento'
-                                    : 'documentos'
-                            }}</span
+                            class="text-xs font-medium text-[var(--ui-ink-2)] max-sm:sr-only"
+                            >{{ expanded ? 'Ocultar' : 'Ver documentos' }}</span
                         >
-                    </dd>
-                </div>
-                <div v-if="lastSent" class="flex gap-2">
-                    <dt class="w-20 shrink-0 text-zinc-500 dark:text-zinc-400">
-                        Antes
-                    </dt>
-                    <dd>Último lembrete a {{ lastSent }}.</dd>
-                </div>
-            </dl>
-
-            <template v-if="draft.documents.length > 0">
-                <FormField
-                    v-if="draft.to !== null"
-                    for="reminder-subject"
-                    label="Assunto"
-                    :error="form.errors.subject"
-                    ><input
-                        id="reminder-subject"
-                        v-model="form.subject"
-                        type="text"
-                        maxlength="150"
-                        class="form-input"
-                        :aria-invalid="
-                            form.errors.subject ? 'true' : undefined
-                        "
-                /></FormField>
-
-                <FormField
-                    for="reminder-body"
-                    label="Mensagem"
-                    :error="form.errors.body"
-                >
-                    <textarea
-                        id="reminder-body"
-                        v-model="form.body"
-                        rows="10"
-                        maxlength="4000"
-                        class="form-input"
-                        :aria-invalid="form.errors.body ? 'true' : undefined"
-                    />
-                </FormField>
-            </template>
-
-            <div
-                v-if="asksWhetherSent"
-                class="rounded-xl bg-[var(--surface-raised)] p-4 shadow-[var(--ui-card-shadow)]"
-                role="group"
-                aria-labelledby="reminder-whatsapp-question"
-            >
-                <p
-                    id="reminder-whatsapp-question"
-                    class="text-sm/6 font-medium text-zinc-950 dark:text-white"
-                >
-                    Enviou a mensagem no WhatsApp?
-                </p>
-                <p class="text-sm/6 text-zinc-500 dark:text-zinc-400">
-                    Assim fica registado que {{ customer?.name }} foi lembrado.
-                </p>
-                <p
-                    v-if="whatsAppForm.errors.client_key"
-                    class="mt-2 text-sm/6 text-rose-700 dark:text-rose-300"
-                    role="alert"
-                >
-                    {{ whatsAppForm.errors.client_key }}
-                </p>
-                <div
-                    class="mt-3 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"
-                >
-                    <AppButton
-                        variant="outline"
-                        @click="asksWhetherSent = false"
-                    >
-                        Não enviei
-                    </AppButton>
-                    <AppButton
-                        variant="gold"
-                        :disabled="whatsAppForm.processing"
-                        @click="recordWhatsApp"
-                    >
-                        <LoaderCircle
-                            v-if="whatsAppForm.processing"
-                            class="size-4 animate-spin"
+                        <ChevronDown
+                            class="size-4 shrink-0 text-[var(--ui-ink-2)] motion-safe:transition-transform"
+                            :class="expanded && 'rotate-180'"
                             aria-hidden="true"
                         />
-                        Sim, enviei
-                    </AppButton>
+                    </button>
+                    <ul
+                        v-show="expanded"
+                        id="reminder-documents"
+                        class="px-4 pb-1"
+                    >
+                        <li
+                            v-for="document in draft.documents"
+                            :key="document.document_no"
+                            class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-[var(--ui-hairline)] py-2.5 text-[0.8125rem] tabular-nums"
+                        >
+                            <div class="min-w-0">
+                                <p class="font-medium [overflow-wrap:anywhere]">
+                                    {{ document.document_no }}
+                                </p>
+                                <p
+                                    class="mt-0.5 text-xs text-[var(--ui-ink-2)]"
+                                >
+                                    Venceu a
+                                    {{
+                                        document.due_date
+                                            .split('-')
+                                            .reverse()
+                                            .join('/')
+                                    }}
+                                </p>
+                            </div>
+                            <span class="font-semibold">{{
+                                displayMoney(
+                                    document.outstanding_minor,
+                                    draft.currency_code,
+                                )
+                            }}</span>
+                        </li>
+                    </ul>
                 </div>
-            </div>
-
-            <div
-                v-else
-                class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"
-            >
-                <AppButton variant="outline" @click="emit('close')">
-                    Cancelar
-                </AppButton>
-                <AppButton
-                    v-if="whatsAppLink"
-                    :variant="draft.to === null ? 'gold' : 'outline'"
-                    :href="whatsAppLink"
-                    external
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    @click="asksWhetherSent = true"
+                <p v-if="lastSent" class="text-xs/5 text-[var(--ui-ink-2)]">
+                    Último lembrete a {{ lastSent }}.
+                </p>
+                <div
+                    v-if="asksWhetherSent"
+                    role="group"
+                    aria-labelledby="reminder-whatsapp-question"
                 >
-                    Abrir no WhatsApp
-                </AppButton>
-                <AppButton
-                    v-if="draft.to !== null"
-                    variant="gold"
-                    type="submit"
-                    :disabled="!sendable || form.processing"
-                >
-                    <LoaderCircle
-                        v-if="form.processing"
-                        class="size-4 animate-spin"
-                        aria-hidden="true"
+                    <p
+                        ref="question"
+                        id="reminder-whatsapp-question"
+                        tabindex="-1"
+                        class="font-semibold outline-none"
+                    >
+                        Enviou a mensagem no WhatsApp?
+                    </p>
+                    <p class="mt-1 text-sm/6 text-[var(--ui-ink-2)]">
+                        Só registamos o envio depois da sua confirmação.
+                    </p>
+                    <p
+                        v-if="whatsAppForm.errors.client_key"
+                        class="mt-2 text-sm/6 text-[var(--ui-critical)]"
+                        role="alert"
+                    >
+                        {{ whatsAppForm.errors.client_key }}
+                    </p>
+                    <div class="record-actions mt-5">
+                        <AppButton
+                            :disabled="busy"
+                            @click="asksWhetherSent = false"
+                            >Não enviei</AppButton
+                        >
+                        <AppButton
+                            variant="ink"
+                            :disabled="busy"
+                            @click="recordWhatsApp"
+                        >
+                            <LoaderCircle
+                                v-if="busy"
+                                class="size-4 animate-spin"
+                                aria-hidden="true"
+                            />Sim, enviei
+                        </AppButton>
+                    </div>
+                </div>
+                <div v-else class="space-y-4">
+                    <FilterTabs
+                        v-if="hasEmail && hasPhone"
+                        v-model="channel"
+                        class="border-b border-[var(--ui-hairline)]"
+                        label="Canal do lembrete"
+                        :options="channels"
                     />
-                    Enviar por email
-                </AppButton>
-            </div>
-        </form>
+                    <p
+                        class="flex min-w-0 items-center gap-2 text-sm text-[var(--ui-ink-2)]"
+                    >
+                        <Mail
+                            v-if="channel === 'email'"
+                            class="size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <MessageCircle
+                            v-else
+                            class="size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        Para
+                        <span
+                            class="font-medium [overflow-wrap:anywhere] text-[var(--ui-ink)]"
+                            >{{
+                                channel === 'email'
+                                    ? draft.to
+                                    : '+' + draft.whatsapp_to
+                            }}</span
+                        >
+                    </p>
+                    <FormField
+                        v-if="channel === 'email'"
+                        for="reminder-subject"
+                        label="Assunto"
+                        :error="form.errors.subject"
+                        error-id="reminder-subject-error"
+                    >
+                        <input
+                            id="reminder-subject"
+                            v-model="form.subject"
+                            type="text"
+                            maxlength="150"
+                            class="form-input"
+                            :disabled="busy"
+                            :aria-invalid="
+                                form.errors.subject ? 'true' : undefined
+                            "
+                            :aria-describedby="
+                                form.errors.subject
+                                    ? 'reminder-subject-error'
+                                    : undefined
+                            "
+                        />
+                    </FormField>
+                    <FormField
+                        for="reminder-body"
+                        label="Mensagem"
+                        :error="form.errors.body"
+                        error-id="reminder-body-error"
+                    >
+                        <textarea
+                            id="reminder-body"
+                            v-model="form.body"
+                            rows="8"
+                            maxlength="4000"
+                            class="form-input min-h-32 resize-y scroll-mb-28 leading-6 max-sm:max-h-[22dvh]"
+                            :disabled="busy"
+                            :aria-invalid="
+                                form.errors.body ? 'true' : undefined
+                            "
+                            :aria-describedby="
+                                form.errors.body
+                                    ? 'reminder-body-error'
+                                    : 'reminder-length'
+                            "
+                        />
+                    </FormField>
+                    <p
+                        id="reminder-length"
+                        class="flex items-start justify-between gap-3 text-xs/5 text-[var(--ui-ink-2)] tabular-nums"
+                    >
+                        <span
+                            v-if="!validBody"
+                            class="text-[var(--ui-critical)]"
+                            >Use entre 20 e 4 000 caracteres.</span
+                        >
+                        <span
+                            v-else-if="
+                                channel === 'email' && !form.subject.trim()
+                            "
+                            class="text-[var(--ui-critical)]"
+                            >Indique o assunto do email.</span
+                        >
+                        <span v-else>{{
+                            channel === 'email'
+                                ? 'Reveja o email antes de enviar.'
+                                : 'Confirme o envio no WhatsApp.'
+                        }}</span>
+                        <span class="shrink-0"
+                            >{{ form.body.length }} / 4 000</span
+                        >
+                    </p>
+                    <div class="record-actions">
+                        <AppButton :disabled="busy" @click="close"
+                            >Cancelar</AppButton
+                        >
+                        <AppButton
+                            v-if="channel === 'email'"
+                            variant="ink"
+                            :disabled="!canSend || !form.subject.trim()"
+                            @click="send"
+                        >
+                            <LoaderCircle
+                                v-if="busy"
+                                class="size-4 animate-spin"
+                                aria-hidden="true"
+                            />
+                            <Send
+                                v-else
+                                class="size-4 max-[400px]:hidden"
+                                aria-hidden="true"
+                            />Enviar por email
+                        </AppButton>
+                        <AppButton
+                            v-else-if="whatsAppLink"
+                            variant="ink"
+                            :href="whatsAppLink"
+                            external
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            @click="askWhetherSent"
+                        >
+                            Abrir WhatsApp<ArrowUpRight
+                                class="size-4 max-[400px]:hidden"
+                                aria-hidden="true"
+                            />
+                        </AppButton>
+                        <AppButton v-else variant="ink" disabled
+                            >Abrir WhatsApp</AppButton
+                        >
+                    </div>
+                </div>
+            </template>
+        </div>
     </RecordDialog>
 </template>

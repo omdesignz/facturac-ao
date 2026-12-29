@@ -9,12 +9,15 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { update } from '@/routes/support/complaints';
+import { plural } from '@/lib/plural';
+import { index as complaintsIndex, update } from '@/routes/support/complaints';
 import type { SelectOption } from '@/types/select';
 
 interface Complaint {
@@ -67,8 +70,8 @@ const statusOptions = computed<SelectOption[]>(() =>
     })),
 );
 
-const filterOptions = computed<SelectOption[]>(() => [
-    { value: 'open', label: 'Por resolver' },
+const filterOptions = computed(() => [
+    { value: 'open', label: 'Por resolver', count: props.openCount },
     { value: 'all', label: 'Todas' },
     ...props.statuses.map((status) => ({
         value: status.value,
@@ -81,9 +84,13 @@ const statusFilter = ref(props.filters.status);
 function changeFilter(value: string): void {
     statusFilter.value = value;
     router.get(
-        '/support/reclamacoes',
+        complaintsIndex.url(),
         { status: value },
-        { preserveState: true, replace: true, only: ['complaints', 'filters'] },
+        {
+            preserveState: true,
+            replace: true,
+            only: ['complaints', 'filters', 'openCount', 'overdueCount'],
+        },
     );
 }
 
@@ -140,42 +147,17 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
             <div class="page-shell space-y-6">
-                <header
-                    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
-                >
-                    <div>
-                        <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                            Interno
-                        </p>
-                        <h1
-                            class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                        >
-                            Livro de reclamações
-                        </h1>
-                        <p
-                            class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            {{ openCount }} por resolver.
-                            <span
-                                v-if="overdueCount > 0"
-                                class="font-semibold text-rose-700 dark:text-rose-300"
-                            >
-                                {{ overdueCount }} fora do prazo.
-                            </span>
-                        </p>
-                    </div>
-
-                    <div class="w-full sm:max-w-[14rem]">
-                        <SelectInput
-                            :model-value="statusFilter"
-                            :options="filterOptions"
-                            @update:model-value="
-                                (value) => changeFilter(String(value))
-                            "
-                        />
-                    </div>
-                </header>
-
+                <PageHeader
+                    eyebrow="Atendimento"
+                    title="Livro de reclamações"
+                    description="Acompanhe os prazos e registe a resposta a cada cliente."
+                />
+                <FilterTabs
+                    label="Filtrar por estado"
+                    :model-value="statusFilter"
+                    :options="filterOptions"
+                    @update:model-value="changeFilter"
+                />
                 <div
                     v-if="overdueCount > 0"
                     class="flex items-start gap-3 rounded-2xl bg-rose-50 p-4 text-sm/6 text-rose-900 ring-1 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-200 dark:ring-rose-400/20"
@@ -185,9 +167,9 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                         aria-hidden="true"
                     />
                     <p>
-                        Há reclamações por responder além do prazo que assumimos
-                        publicamente. Um cliente nesta situação pode recorrer ao
-                        INADEC.
+                        {{ plural(overdueCount, 'reclamação', 'reclamações') }}
+                        por responder além do prazo que assumimos publicamente.
+                        Um cliente nesta situação pode recorrer ao INADEC.
                     </p>
                 </div>
 
@@ -196,7 +178,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                     class="flex flex-col items-center gap-2 rounded-2xl surface px-4 py-16 text-center"
                 >
                     <ClipboardList
-                        class="size-8 text-zinc-300 dark:text-zinc-600"
+                        class="mb-2 size-12 rounded-2xl bg-[var(--ui-gold-wash)] p-3 text-[var(--ui-gold-ink)]"
                         aria-hidden="true"
                     />
                     <p class="text-sm/6 text-zinc-500 dark:text-zinc-400">
@@ -329,9 +311,13 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
             @close="dialogOpen = false"
         >
             <form class="space-y-5" @submit.prevent="submit">
-                <FormField label="Estado" :error="form.errors.status"
+                <FormField
+                    for="complaint-status"
+                    label="Estado"
+                    :error="form.errors.status"
                     ><div>
                         <SelectInput
+                            id="complaint-status"
                             v-model="form.status"
                             :options="statusOptions"
                         /></div
@@ -346,7 +332,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                         id="complaint-resolution"
                         v-model="form.resolution"
                         rows="5"
-                        class="w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset dark:bg-white/5 dark:text-white dark:ring-white/10"
+                        class="block form-input"
                     />
                 </FormField>
 

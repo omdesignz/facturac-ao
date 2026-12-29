@@ -1,8 +1,22 @@
 <script setup lang="ts">
 import { router, useHttp, usePage } from '@inertiajs/vue3';
-import { CheckCircle2, Fingerprint, LoaderCircle } from '@lucide/vue';
+import {
+    ArrowRight,
+    CheckCircle2,
+    ChevronDown,
+    Clock3,
+    Eye,
+    Fingerprint,
+    FlaskConical,
+    KeyRound,
+    LoaderCircle,
+    LockKeyhole,
+    ShieldCheck,
+    TriangleAlert,
+} from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import DeviceReviewSummary from '@/components/DeviceReviewSummary.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
 import type { InboxResult } from '@/lib/agt-inbox';
@@ -105,11 +119,6 @@ const finish = useHttp<Record<string, never>, Result>({});
 let attempt = 0;
 let expiry: number | undefined;
 let reviewContext: Record<string, string | number> = {};
-const amount = (minor: number) =>
-    new Intl.NumberFormat('pt-AO', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    }).format(minor / 100) + ' Kz';
 function clearFields() {
     if (keyField.value) {
         keyField.value.value = '';
@@ -448,12 +457,12 @@ defineExpose({ start });
         </div>
         <label
             v-else-if="purpose === 'series'"
-            class="mb-3 flex items-start gap-2 text-sm/6"
+            class="mb-4 flex items-start gap-2.5 text-[0.84375rem]/5"
         >
             <input
                 v-model="migrating"
                 type="checkbox"
-                class="mt-1 size-4 rounded focus-ring"
+                class="form-checkbox mt-0.5 shrink-0 self-start"
                 :disabled="visible"
             />
             Já emiti documentos {{ context.document_type ?? 'FT' }} nesse ano
@@ -485,31 +494,94 @@ defineExpose({ start });
             "
             @close="close"
         >
-            <div class="mt-4 space-y-4 text-sm/6" :aria-busy="busy">
-                <div v-if="result" role="status" class="space-y-4">
-                    <CheckCircle2
-                        class="size-7 text-emerald-600"
-                        aria-hidden="true"
-                    />
-                    <p v-if="result.simulation">
-                        Assinatura verificada. Nenhum documento foi emitido ou
-                        enviado à AGT. O próximo número continua a ser
-                        {{ result.next }}.
-                    </p>
-                    <p v-else-if="result.series">
-                        A série <strong>{{ result.series }}</strong> foi
-                        confirmada pela AGT para {{ result.year }}. A numeração
-                        começa em {{ result.next }}.
-                    </p>
-                    <p v-else-if="result.issued">
-                        Documento emitido. A entrega à AGT prossegue em segundo
-                        plano.
-                    </p>
-                    <p v-else>
-                        Consulta concluída. Consulte o resultado actualizado na
-                        lista de pedidos.
-                    </p>
-                    <div class="flex flex-wrap gap-2">
+            <template #context>
+                <div
+                    class="flex flex-wrap items-center gap-x-2 gap-y-1 pe-10 text-[0.8125rem]/5 font-medium text-[var(--ui-ink-2)]"
+                >
+                    <template v-if="purpose === 'simulation'">
+                        <FlaskConical
+                            class="size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        Simulação · Sem valor fiscal
+                    </template>
+                    <template
+                        v-else-if="purpose === 'inbox' || purpose === 'status'"
+                    >
+                        <Eye class="size-4 shrink-0" aria-hidden="true" />
+                        AGT · Produção · Só leitura
+                    </template>
+                    <template v-else>
+                        <ShieldCheck
+                            class="size-4 shrink-0 text-[var(--ui-gold-ink)]"
+                            aria-hidden="true"
+                        />
+                        AGT · Produção
+                    </template>
+                </div>
+            </template>
+            <div
+                class="space-y-4 text-sm/5 text-[var(--ui-ink)]"
+                :aria-busy="busy"
+            >
+                <template v-if="result">
+                    <div
+                        role="status"
+                        class="flex items-start gap-3 rounded-xl bg-[var(--ui-positive-wash)] p-4 text-[var(--ui-positive)]"
+                    >
+                        <CheckCircle2
+                            class="size-5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <div class="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                            <template v-if="result.simulation">
+                                <p class="font-semibold">
+                                    Assinatura verificada
+                                </p>
+                                <p>
+                                    Nenhum documento foi emitido ou enviado à
+                                    AGT. O próximo número continua a ser
+                                    <strong>{{ result.next }}</strong
+                                    >.
+                                </p>
+                            </template>
+                            <template v-else-if="result.series">
+                                <p class="font-semibold">
+                                    Série confirmada pela AGT
+                                </p>
+                                <p>
+                                    A série
+                                    <strong>{{ result.series }}</strong> é de
+                                    {{ result.year }}. O próximo número é
+                                    <strong>{{ result.next }}</strong
+                                    >.
+                                </p>
+                            </template>
+                            <template v-else-if="result.issued">
+                                <p class="font-semibold">Documento emitido</p>
+                                <p>
+                                    A entrega à AGT prossegue em segundo plano.
+                                </p>
+                            </template>
+                            <template v-else>
+                                <p class="font-semibold">Consulta concluída</p>
+                                <p>
+                                    Consulte o resultado actualizado na lista de
+                                    pedidos.
+                                </p>
+                            </template>
+                        </div>
+                    </div>
+                    <div
+                        class="flex flex-wrap items-center justify-end gap-2.5"
+                    >
+                        <AppButton
+                            :variant="
+                                result.series && result.live ? 'outline' : 'ink'
+                            "
+                            @click="close"
+                            >Concluir</AppButton
+                        >
                         <AppButton
                             v-if="result.series && result.live"
                             variant="ink"
@@ -520,204 +592,155 @@ defineExpose({ start });
                                     },
                                 })
                             "
-                            >Preparar
-                            {{ result.document_type ?? 'FT' }}</AppButton
-                        ><AppButton @click="close">Concluir</AppButton>
-                    </div>
-                </div>
-                <template v-else-if="review">
-                    <div class="rounded-xl bg-[var(--ui-well)] p-4">
-                        <p class="font-semibold break-words">
-                            {{ review.company }}
-                        </p>
-                        <p>NIF {{ review.nif }}</p>
-                        <template v-if="purpose === 'inbox'">
-                            <p class="mt-3 font-semibold">
-                                {{
-                                    review.direction === 'BOTH'
-                                        ? 'Facturas emitidas e recebidas'
-                                        : review.direction === 'EMITIDAS'
-                                          ? 'Facturas emitidas'
-                                          : 'Facturas recebidas'
-                                }}
-                            </p>
-                            <p>
-                                {{ review.start }} a {{ review.end }} · Página
-                                {{ (review.page ?? 0) + 1 }}
-                            </p>
-                            <p class="mt-3">
-                                Apenas leitura. A consulta não emite, confirma,
-                                rejeita nem altera documentos. Os resultados
-                                ficam nesta página.
-                            </p>
-                            <p
-                                v-if="review.direction !== 'EMITIDAS'"
-                                class="mt-2"
-                            >
-                                Nas recebidas, a Facturac consulta os NIF dos
-                                fornecedores na AGT para mostrar os nomes
-                                registados.
-                            </p>
-                        </template>
-                        <template v-else-if="purpose === 'series'">
-                            <p class="mt-3 font-semibold">
-                                {{ review.document_label ?? 'Factura' }} ·
-                                {{ review.document_type ?? 'FT' }} ·
-                                {{ review.year }} ·
-                                {{ review.office }}
-                            </p>
-                            <p v-if="review.migration" class="mt-2 font-medium">
-                                Mudança de programa. A nova série terá numeração
-                                própria. Os documentos anteriores ficam no
-                                programa de origem.
-                            </p>
-                            <p>
-                                {{
-                                    review.resume
-                                        ? 'A AGT já recebeu este pedido. Vamos confirmar o resultado sem pedir outra série.'
-                                        : 'Vai consultar as séries, pedir uma série normal à AGT e confirmar a autorização. O pedido não emite documentos.'
-                                }}
-                            </p>
-                        </template>
-                        <template v-else-if="purpose === 'status'"
-                            ><p class="mt-3 font-semibold">
-                                {{ review.number }}
-                            </p>
-                            <p>
-                                Apenas consulta do pedido {{ review.request }}.
-                            </p></template
                         >
-                        <template v-else>
-                            <p class="mt-3 font-semibold">
-                                {{ review.document_label }} ·
-                                {{ review.office }}
-                            </p>
-                            <p>{{ review.number }} · {{ review.date }}</p>
-                            <p>
-                                {{ review.customer }} ·
-                                {{ review.customer_nif }} · {{ review.country }}
-                            </p>
-                            <p v-if="review.payment" class="mt-2">
-                                Pagamento · {{ review.payment.method }} ·
-                                {{ review.payment.date }}
-                            </p>
-                            <p v-if="review.reference" class="mt-2 break-words">
-                                Original · {{ review.reference }}<br />{{
-                                    review.reason
-                                }}
-                            </p>
-                            <ul
-                                v-if="review.settlements?.length"
-                                class="mt-2 space-y-1"
-                            >
-                                <li
-                                    v-for="row in review.settlements"
-                                    :key="row.number"
-                                    class="flex flex-wrap justify-between gap-2"
-                                >
-                                    <span>{{ row.number }}</span
-                                    ><span>{{ amount(row.amount) }}</span>
-                                </li>
-                            </ul>
-                            <div
-                                class="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--ui-line)] pt-3 tabular-nums"
-                            >
-                                <span v-if="review.net !== undefined"
-                                    >Líquido {{ amount(review.net) }}</span
-                                >
-                                <span>IVA {{ amount(review.tax ?? 0) }}</span
-                                ><strong
-                                    >Total
-                                    {{ amount(review.gross ?? 0) }}</strong
-                                >
-                            </div>
-                        </template>
+                            Preparar {{ result.document_type ?? 'FT' }}
+                            <ArrowRight class="size-4" aria-hidden="true" />
+                        </AppButton>
                     </div>
-                    <p v-if="purpose === 'issue'" class="font-medium">
-                        Ao aprovar, emite um documento real e autoriza o envio à
-                        AGT. Esta acção é definitiva.
-                    </p>
-                    <p v-if="purpose === 'simulation'">
-                        Apenas uma prova de assinatura. Não emite documentos,
-                        não reserva número e não contacta a AGT.
-                    </p>
+                </template>
+                <template v-else-if="review">
+                    <DeviceReviewSummary :review="review" />
                     <div
                         v-if="deviceKey"
-                        class="flex flex-wrap items-center justify-between gap-2"
+                        class="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--ui-line)] pt-4"
                     >
-                        <span>Chave temporária para este pedido de série.</span
-                        ><AppButton size="sm" @click="emit('forget')"
+                        <p
+                            class="flex items-center gap-2 text-[0.8125rem] font-semibold"
+                        >
+                            <KeyRound
+                                class="size-4 shrink-0 text-[var(--ui-ink-2)]"
+                                aria-hidden="true"
+                            />
+                            Chave temporária para este pedido de série.
+                        </p>
+                        <AppButton
+                            size="sm"
+                            :disabled="busy"
+                            @click="emit('forget')"
                             >Esquecer chave temporária</AppButton
                         >
                     </div>
                     <div
                         v-else-if="stored"
-                        class="rounded-xl border border-[var(--ui-line)] p-3"
+                        class="flex items-start gap-3 rounded-xl bg-[var(--ui-head)] p-4"
                     >
-                        <p class="flex items-center gap-2 font-semibold">
-                            <Fingerprint
-                                class="size-5"
-                                aria-hidden="true"
-                            />Chave guardada neste dispositivo
-                        </p>
-                        <p class="mt-1 text-[var(--ui-ink-2)]">
-                            Ao aprovar, confirme com Face ID, Touch ID ou o
-                            desbloqueio do dispositivo. A confirmação vale só
-                            para esta operação.
-                        </p>
+                        <Fingerprint
+                            class="size-5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <div>
+                            <p class="font-semibold">
+                                Chave guardada neste dispositivo
+                            </p>
+                            <p
+                                class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                            >
+                                Ao aprovar, confirme com Face ID, Touch ID ou o
+                                desbloqueio do dispositivo. A confirmação vale
+                                só para esta operação.
+                            </p>
+                        </div>
                     </div>
-                    <label v-else class="block font-medium"
-                        >Chave privada do representante
-                        <input
-                            ref="keyField"
-                            type="password"
-                            class="mt-2 form-input w-full"
-                            autocomplete="off"
-                            :spellcheck="false"
-                            autocapitalize="off"
-                            data-1p-ignore
-                            data-lpignore="true"
-                            maxlength="10000"
-                            :disabled="busy"
-                            placeholder="Cole a chave do Portal do Contribuinte"
-                    /></label>
-                    <details v-if="!deviceKey && !stored" class="text-sm">
-                        <summary
-                            class="cursor-pointer rounded font-medium focus-ring"
-                        >
-                            Onde encontro a chave no Portal?
-                        </summary>
-                        <TaxpayerKeyGuide class="mt-3" :nif="review.nif" />
-                    </details>
-                    <p class="text-xs text-zinc-600 dark:text-zinc-400">
-                        A chave privada fica neste dispositivo. A aprovação
-                        expira em 3 minutos.
-                        <template v-if="!stored && purpose !== 'series'"
-                            >Para evitar colar a chave em cada aprovação, pode
-                            guardá-la em Ligação à AGT.</template
+                    <div
+                        v-else
+                        class="space-y-1 border-t border-[var(--ui-line)] pt-4"
+                    >
+                        <label class="block text-[0.8125rem] font-semibold">
+                            Chave privada do representante
+                            <input
+                                ref="keyField"
+                                type="password"
+                                class="mt-2 form-input w-full font-normal"
+                                autocomplete="off"
+                                :spellcheck="false"
+                                autocapitalize="off"
+                                data-1p-ignore
+                                data-lpignore="true"
+                                maxlength="10000"
+                                :disabled="busy"
+                                placeholder="Cole a chave do Portal do Contribuinte"
+                            />
+                        </label>
+                        <details class="group text-[0.8125rem]">
+                            <summary
+                                class="flex min-h-9 w-fit cursor-pointer items-center gap-1.5 rounded font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
+                            >
+                                Onde encontro a chave no Portal?
+                                <ChevronDown
+                                    class="size-3.5 shrink-0 group-open:rotate-180"
+                                    aria-hidden="true"
+                                />
+                            </summary>
+                            <TaxpayerKeyGuide class="mt-2" :nif="review.nif" />
+                        </details>
+                    </div>
+                    <p
+                        class="flex items-start gap-2 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                    >
+                        <Clock3
+                            class="mt-0.5 size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <span
+                            >A aprovação expira em 3 minutos. A chave privada
+                            fica neste dispositivo.
+                            <template v-if="!stored && purpose !== 'series'">
+                                Pode guardá-la em Ligação à AGT para evitar
+                                colá-la em cada aprovação.</template
+                            ></span
                         >
                     </p>
                 </template>
-                <label v-else-if="passwordNeeded" class="block font-medium"
-                    >Palavra-passe da Facturac
-                    <input
-                        ref="password"
-                        class="mt-2 form-input w-full"
-                        type="password"
-                        autocomplete="current-password"
-                        @keydown.enter.prevent="start"
-                    />
-                </label>
+                <div v-else-if="passwordNeeded">
+                    <label class="block text-[0.8125rem] font-semibold">
+                        Palavra-passe da Facturac
+                        <input
+                            ref="password"
+                            class="mt-2 form-input w-full font-normal"
+                            type="password"
+                            autocomplete="current-password"
+                            :disabled="busy"
+                            @keydown.enter.prevent="start"
+                        />
+                    </label>
+                    <p
+                        class="mt-2 flex items-center gap-2 text-[0.8125rem] text-[var(--ui-ink-2)]"
+                    >
+                        <LockKeyhole
+                            class="size-4 shrink-0"
+                            aria-hidden="true"
+                        />Use a palavra-passe com que entra na Facturac.
+                    </p>
+                </div>
+                <div
+                    v-else-if="busy"
+                    role="status"
+                    class="flex items-center gap-2.5 rounded-xl bg-[var(--ui-head)] px-4 py-5 text-[var(--ui-ink-2)]"
+                >
+                    <LoaderCircle
+                        class="size-4 motion-safe:animate-spin"
+                        aria-hidden="true"
+                    />A preparar os dados para revisão…
+                </div>
                 <p
                     v-if="error"
                     role="alert"
-                    class="text-red-700 dark:text-red-300"
+                    class="flex items-start gap-2.5 rounded-xl bg-[var(--ui-critical-wash)] p-3.5 text-[0.8125rem]/5 [overflow-wrap:anywhere] text-[var(--ui-critical)]"
                 >
+                    <TriangleAlert
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />
                     {{ error }}
                 </p>
-                <div v-if="!result" class="flex flex-wrap justify-end gap-2">
+                <div
+                    v-if="!result"
+                    class="flex flex-col-reverse gap-2.5 border-t border-[var(--ui-line)] pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
+                >
                     <AppButton
                         v-if="stored"
+                        class="sm:me-auto"
+                        variant="quiet"
                         :disabled="busy"
                         @click="pasteInstead"
                         >Colar chave em alternativa</AppButton
@@ -727,20 +750,28 @@ defineExpose({ start });
                     >
                     <AppButton
                         variant="ink"
+                        class="min-h-11 whitespace-normal"
                         :disabled="busy"
                         @click="review ? confirm() : start()"
-                        ><LoaderCircle
+                    >
+                        <LoaderCircle
                             v-if="busy"
-                            class="size-4 animate-spin"
+                            class="size-4 motion-safe:animate-spin"
                             aria-hidden="true"
-                        />{{
+                        />
+                        <Fingerprint
+                            v-else-if="review"
+                            class="size-4"
+                            aria-hidden="true"
+                        />
+                        {{
                             busy
                                 ? 'A verificar…'
                                 : review
                                   ? action
                                   : 'Continuar'
-                        }}</AppButton
-                    >
+                        }}
+                    </AppButton>
                 </div>
             </div>
         </RecordDialog>

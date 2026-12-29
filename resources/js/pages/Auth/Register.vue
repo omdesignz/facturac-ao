@@ -63,7 +63,9 @@ function checkConfirmation(report = false): void {
                 label="O seu nome"
                 :error="errors.name"
                 error-id="name-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="name"
                     name="name"
                     type="text"
@@ -71,8 +73,6 @@ function checkConfirmation(report = false): void {
                     data-auth-autofocus
                     enterkeyhint="next"
                     required
-                    :aria-invalid="errors.name ? 'true' : undefined"
-                    :aria-describedby="errors.name ? 'name-error' : undefined"
                     class="block form-input"
             /></FormField>
 
@@ -81,19 +81,15 @@ function checkConfirmation(report = false): void {
                 label="Nome do negócio"
                 :error="errors.workspace_name"
                 error-id="workspace-name-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="workspace-name"
                     name="workspace_name"
                     type="text"
                     autocomplete="organization"
                     enterkeyhint="next"
                     required
-                    :aria-invalid="errors.workspace_name ? 'true' : undefined"
-                    :aria-describedby="
-                        errors.workspace_name
-                            ? 'workspace-name-error'
-                            : undefined
-                    "
                     class="block form-input"
                     placeholder="Ex.: Kwanza Mercantil"
             /></FormField>
@@ -103,7 +99,9 @@ function checkConfirmation(report = false): void {
                 label="Email profissional"
                 :error="errors.email"
                 error-id="email-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="email"
                     name="email"
                     type="email"
@@ -113,8 +111,6 @@ function checkConfirmation(report = false): void {
                     autocapitalize="none"
                     spellcheck="false"
                     required
-                    :aria-invalid="errors.email ? 'true' : undefined"
-                    :aria-describedby="errors.email ? 'email-error' : undefined"
                     class="block form-input"
                     placeholder="nome@empresa.ao"
             /></FormField>
@@ -127,7 +123,10 @@ function checkConfirmation(report = false): void {
                     label="Palavra-passe"
                     :error="errors.password"
                     error-id="password-error"
+                    #default="{ validation }"
+                    hint-id="password-hint"
                     ><input
+                        v-bind="validation"
                         id="password"
                         ref="passwordInput"
                         name="password"
@@ -138,12 +137,6 @@ function checkConfirmation(report = false): void {
                         spellcheck="false"
                         enterkeyhint="next"
                         required
-                        :aria-invalid="errors.password ? 'true' : undefined"
-                        :aria-describedby="
-                            errors.password
-                                ? 'password-error password-hint'
-                                : 'password-hint'
-                        "
                         class="block form-input"
                         @input="checkConfirmation()"
                         @change="checkConfirmation(true)"
@@ -187,7 +180,9 @@ function checkConfirmation(report = false): void {
                     label="Confirmar"
                     :error="confirmationError"
                     error-id="password-confirmation-error"
+                    #default="{ validation }"
                     ><input
+                        v-bind="validation"
                         id="password-confirmation"
                         ref="confirmationInput"
                         name="password_confirmation"
@@ -198,12 +193,6 @@ function checkConfirmation(report = false): void {
                         spellcheck="false"
                         enterkeyhint="done"
                         required
-                        :aria-invalid="confirmationError ? 'true' : undefined"
-                        :aria-describedby="
-                            confirmationError
-                                ? 'password-confirmation-error'
-                                : undefined
-                        "
                         class="block form-input"
                         @input="checkConfirmation()"
                         @change="checkConfirmation(true)"

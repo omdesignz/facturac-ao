@@ -3,19 +3,24 @@ import { Head, Link, router, useForm, InfiniteScroll } from '@inertiajs/vue3';
 import {
     LoaderCircle,
     Mail,
-    Pencil,
     Phone,
     Plus,
-    UserRoundX,
+    ChevronDown,
+    FileUp,
     Users,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import CountInput from '@/components/CountInput.vue';
 import DataTable from '@/components/DataTable.vue';
+import DecimalInput from '@/components/DecimalInput.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import EntityAvatar from '@/components/EntityAvatar.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import LoadMore from '@/components/LoadMore.vue';
+import RecordActions from '@/components/RecordActions.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
@@ -25,8 +30,9 @@ import TitleBar from '@/components/TitleBar.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
-import { initials } from '@/lib/initials';
+import { focusFirstInvalid } from '@/lib/focus';
 import { withRecordInactive } from '@/lib/optimistic';
+import { useRecordDialog } from '@/lib/use-record-dialog';
 import { destroy, index, show, store, update } from '@/routes/customers';
 import { index as importsIndex } from '@/routes/imports';
 import { index as priceListsIndex } from '@/routes/price-lists';
@@ -54,7 +60,8 @@ const props = defineProps<{
         data: Customer[];
         total: number;
     };
-    filters: { search: string };
+    filters: { search: string; status: string };
+    counts: { all: number; active: number; inactive: number };
     priceLists: { value: string; label: string }[];
     withholdingTypes: {
         value: string;
@@ -80,7 +87,13 @@ const withholdingTypeOptions = computed<SelectOption[]>(() => [
 ]);
 
 const search = ref(props.filters.search);
-const dialogOpen = ref(false);
+const status = ref(props.filters.status);
+const statusOptions = computed(() => [
+    { value: 'all', label: 'Todos', count: props.counts.all },
+    { value: 'active', label: 'Activos', count: props.counts.active },
+    { value: 'inactive', label: 'Inactivos', count: props.counts.inactive },
+]);
+const accountOpen = ref(false);
 const editing = ref<Customer | null>(null);
 
 const searchInput = ref<InstanceType<typeof SearchField> | null>(null);
@@ -88,28 +101,34 @@ const searching = ref(false);
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-watch(search, (value) => {
+function applyFilters() {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-        router.get(
-            index.url(),
-            { search: value || undefined },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                replace: true,
-                only: ['customers', 'filters'],
-                reset: ['customers'],
-                onStart: () => {
-                    searching.value = true;
-                },
-                onFinish: () => {
-                    searching.value = false;
-                },
+    router.get(
+        index.url(),
+        {
+            search: search.value || undefined,
+            status: status.value === 'all' ? undefined : status.value,
+        },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            only: ['customers', 'filters', 'counts'],
+            reset: ['customers'],
+            onStart: () => {
+                searching.value = true;
             },
-        );
-    }, 300);
+            onFinish: () => {
+                searching.value = false;
+            },
+        },
+    );
+}
+watch(search, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 300);
 });
+watch(status, applyFilters);
 
 /**
  * A pending search must not fire after the user has gone elsewhere, either
@@ -132,7 +151,7 @@ function clearSearch(): void {
     searchInput.value?.focus();
 }
 
-const form = useForm({
+const freshRecord = () => ({
     name: '',
     tax_identification_number: '',
     country_code: 'AO',
@@ -140,13 +159,16 @@ const form = useForm({
     email: '',
     phone: '',
     is_active: true,
-    payment_terms_days: 0,
+    payment_terms_days: 0 as number | string | null,
     credit_limit: '',
     price_list: '',
     auto_send_documents: false,
     withholding_type: '',
     withholding_rate: '',
 });
+const form = useForm(freshRecord());
+const { dialogOpen, confirmation, openRecord, closeDialog, markSave } =
+    useRecordDialog(form, freshRecord);
 
 /**
  * Fills in the customary rate when a tax is chosen and none is set.
@@ -154,6 +176,12 @@ const form = useForm({
  * Leaves a rate already typed alone — what was agreed with this buyer beats
  * what is usual.
  */
+const termsError = computed(() =>
+    typeof form.payment_terms_days === 'string'
+        ? 'Indique um número inteiro de 0 a 365 dias.'
+        : form.errors.payment_terms_days,
+);
+
 watch(
     () => form.withholding_type,
     (value) => {
@@ -169,6 +197,7 @@ watch(
                     ?.suggested_rate ?? '';
         }
     },
+    { flush: 'sync' },
 );
 
 const countryOptions = [
@@ -182,33 +211,63 @@ const countryOptions = [
 
 function openCreate(): void {
     editing.value = null;
-    form.reset();
-    form.clearErrors();
-    dialogOpen.value = true;
+    accountOpen.value = false;
+    openRecord();
 }
 
 function openEdit(customer: Customer): void {
     editing.value = customer;
-    form.clearErrors();
-    form.name = customer.name;
-    form.tax_identification_number = customer.tax_identification_number;
-    form.country_code = customer.country_code;
-    form.address_line = customer.address_line ?? '';
-    form.email = customer.email ?? '';
-    form.phone = customer.phone ?? '';
-    form.is_active = customer.is_active;
-    form.payment_terms_days = customer.payment_terms_days;
-    form.credit_limit = customer.credit_limit;
-    form.price_list = customer.price_list;
-    form.auto_send_documents = customer.auto_send_documents;
-    form.withholding_type = customer.withholding_type;
-    form.withholding_rate = customer.withholding_rate;
-    dialogOpen.value = true;
+    accountOpen.value = false;
+    openRecord({
+        name: customer.name,
+        tax_identification_number: customer.tax_identification_number,
+        country_code: customer.country_code,
+        address_line: customer.address_line ?? '',
+        email: customer.email ?? '',
+        phone: customer.phone ?? '',
+        is_active: customer.is_active,
+        payment_terms_days: customer.payment_terms_days,
+        credit_limit: customer.credit_limit,
+        price_list: customer.price_list,
+        auto_send_documents: customer.auto_send_documents,
+        withholding_type: customer.withholding_type,
+        withholding_rate: customer.withholding_rate,
+    });
 }
 
 function submit(): void {
+    if (typeof form.payment_terms_days !== 'number') {
+        form.setError(
+            'payment_terms_days',
+            'Indique um número inteiro de 0 a 365 dias.',
+        );
+        accountOpen.value = true;
+        void focusFirstInvalid();
+
+        return;
+    }
+
     const options = {
+        onBefore: markSave,
         preserveScroll: true,
+        onError: () => {
+            if (
+                Object.keys(form.errors).some((field) =>
+                    [
+                        'payment_terms_days',
+                        'credit_limit',
+                        'price_list',
+                        'withholding_type',
+                        'withholding_rate',
+                        'auto_send_documents',
+                    ].includes(field),
+                )
+            ) {
+                accountOpen.value = true;
+            }
+
+            void focusFirstInvalid();
+        },
         onSuccess: () => {
             dialogOpen.value = false;
         },
@@ -255,16 +314,10 @@ async function deactivate(customer: Customer): Promise<void> {
         <Head title="Clientes" />
 
         <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
-            <TitleBar section="Cobrar" title="Clientes">
-                <template #meta>
-                    <span
-                        class="ms-1 numeric text-xs text-[var(--ui-ink-3)]"
-                        aria-live="polite"
-                        >{{ customers.total }}</span
-                    >
-                </template>
+            <TitleBar register section="Cobrar" title="Clientes">
                 <template #actions>
                     <SearchField
+                        class="register-search"
                         ref="searchInput"
                         v-model="search"
                         label="Procurar clientes"
@@ -272,13 +325,11 @@ async function deactivate(customer: Customer): Promise<void> {
                     />
                     <AppButton
                         v-if="canManage"
-                        variant="gold"
-                        size="sm"
-                        class="h-[1.875rem] ps-2.5"
+                        variant="ink"
                         @click="openCreate"
                     >
                         <Plus
-                            class="size-3.5"
+                            class="size-4"
                             :stroke-width="2.2"
                             aria-hidden="true"
                         />
@@ -286,22 +337,52 @@ async function deactivate(customer: Customer): Promise<void> {
                     </AppButton>
                 </template>
             </TitleBar>
+            <div
+                class="mx-4 -mt-1 flex min-w-0 items-center gap-4 border-b border-[var(--ui-hairline)] sm:mx-6 lg:mx-8"
+            >
+                <FilterTabs
+                    v-model="status"
+                    class="flex-1"
+                    :options="statusOptions"
+                    label="Filtrar clientes por estado"
+                />
+                <AppButton
+                    v-if="canManage"
+                    class="max-md:hidden"
+                    variant="quiet"
+                    size="sm"
+                    :href="importsIndex.url()"
+                    ><FileUp class="size-4" aria-hidden="true" />Importar
+                    clientes</AppButton
+                >
+            </div>
 
             <EmptyState
                 v-if="customers.data.length === 0"
                 bare
                 class="flex-1 justify-center"
+                :illustration="
+                    filters.search || status !== 'all' ? undefined : 'book'
+                "
                 :icon="Users"
-                :role="filters.search ? 'status' : undefined"
+                :role="
+                    filters.search || status !== 'all' ? 'status' : undefined
+                "
                 :title="
                     filters.search
                         ? 'Nenhum cliente corresponde à procura'
-                        : 'Ainda não guardou nenhum cliente'
+                        : status === 'inactive'
+                          ? 'Não há clientes inactivos'
+                          : status === 'active'
+                            ? 'Não há clientes activos'
+                            : 'Ainda não guardou nenhum cliente'
                 "
                 :description="
                     filters.search
                         ? 'Tente outro nome ou NIF.'
-                        : 'Guarde um cliente uma vez e escolha-o na factura, sem voltar a escrever o NIF. Também pode importar a sua lista a partir do Excel.'
+                        : status !== 'all'
+                          ? 'Seleccione Todos para ver a lista completa.'
+                          : 'Guarde um cliente uma vez e escolha-o na factura, sem voltar a escrever o NIF. Também pode importar a sua lista a partir do Excel.'
                 "
             >
                 <div class="flex flex-wrap items-center justify-center gap-2">
@@ -313,6 +394,11 @@ async function deactivate(customer: Customer): Promise<void> {
                     >
                         Limpar procura
                     </AppButton>
+                    <AppButton
+                        v-else-if="status !== 'all'"
+                        @click="status = 'all'"
+                        >Ver todos</AppButton
+                    >
                     <template v-else>
                         <AppButton
                             v-if="canManage"
@@ -320,7 +406,7 @@ async function deactivate(customer: Customer): Promise<void> {
                             size="sm"
                             @click="openCreate"
                         >
-                            <Plus class="size-3.5" aria-hidden="true" />
+                            <Plus class="size-4" aria-hidden="true" />
                             Novo cliente
                         </AppButton>
                         <AppButton
@@ -355,7 +441,7 @@ async function deactivate(customer: Customer): Promise<void> {
                             :manual-mode="scroll.manualMode"
                             :fetch="scroll.fetch"
                     /></template>
-                    <DataTable body-id="customers-rows" edge
+                    <DataTable interactive body-id="customers-rows" edge
                         ><template #head>
                             <th>Cliente</th>
                             <th class="hidden sm:table-cell">NIF</th>
@@ -372,16 +458,15 @@ async function deactivate(customer: Customer): Promise<void> {
                         >
                             <td>
                                 <span class="flex items-center gap-2.5">
-                                    <span
-                                        class="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--ui-well)] text-[0.65625rem] font-bold text-[var(--ui-ink-2)]"
-                                        aria-hidden="true"
-                                        >{{ initials(customer.name) }}</span
-                                    >
+                                    <EntityAvatar
+                                        :name="customer.name"
+                                        class="max-[330px]:hidden"
+                                    />
                                     <span class="min-w-0">
                                         <Link
                                             data-nav-row
                                             :href="show.url(customer.public_id)"
-                                            class="rounded text-[0.8125rem] font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)] focus-ring hover:underline hover:decoration-[var(--ui-line-strong)] hover:underline-offset-2"
+                                            class="rounded text-sm font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)] focus-ring hover:underline hover:decoration-[var(--ui-line-strong)] hover:underline-offset-2"
                                         >
                                             {{ customer.name }}
                                         </Link>
@@ -394,7 +479,7 @@ async function deactivate(customer: Customer): Promise<void> {
                                         </span>
                                         <span
                                             v-if="customer.address_line"
-                                            class="mt-px block max-w-[20rem] truncate text-xs text-[var(--ui-ink-3)]"
+                                            class="mt-0.5 block max-w-[min(24vw,22rem)] truncate text-[0.78125rem] text-[var(--ui-ink-3)] max-sm:hidden"
                                         >
                                             {{ customer.address_line }} ·
                                             {{ customer.country_code }}
@@ -410,26 +495,40 @@ async function deactivate(customer: Customer): Promise<void> {
                             <td
                                 class="hidden text-xs text-[var(--ui-ink-2)] lg:table-cell"
                             >
-                                <span
+                                <a
                                     v-if="customer.email"
-                                    class="flex items-center gap-1.5"
+                                    :href="
+                                        'mailto:' +
+                                        encodeURIComponent(
+                                            customer.email,
+                                        ).replace('%40', '@')
+                                    "
+                                    class="flex w-fit max-w-[min(21vw,21rem)] items-center gap-2 rounded text-[0.8125rem] focus-ring hover:text-[var(--ui-ink)] hover:underline"
                                 >
                                     <Mail
                                         class="size-3.5 shrink-0 text-[var(--ui-ink-3)]"
                                         aria-hidden="true"
                                     />
-                                    {{ customer.email }}
-                                </span>
-                                <span
+                                    <span
+                                        class="truncate"
+                                        :title="customer.email"
+                                        >{{ customer.email }}</span
+                                    >
+                                </a>
+                                <a
                                     v-if="customer.phone"
-                                    class="mt-1 flex items-center gap-1.5 numeric"
+                                    :href="
+                                        'tel:' +
+                                        customer.phone.replace(/[^+0-9]/g, '')
+                                    "
+                                    class="mt-1 flex w-fit items-center gap-2 rounded numeric text-[0.8125rem] focus-ring hover:underline"
                                 >
                                     <Phone
                                         class="size-3.5 shrink-0 text-[var(--ui-ink-3)]"
                                         aria-hidden="true"
                                     />
                                     {{ customer.phone }}
-                                </span>
+                                </a>
                                 <span
                                     v-if="!customer.email && !customer.phone"
                                     class="text-[var(--ui-ink-3)]"
@@ -444,47 +543,20 @@ async function deactivate(customer: Customer): Promise<void> {
                                             : 'Inactivo'
                                     "
                                     :tone="
-                                        customer.is_active ? 'neutral' : 'draft'
+                                        customer.is_active
+                                            ? 'active'
+                                            : 'neutral'
                                     "
                                 />
                             </td>
-                            <td class="text-right">
-                                <div
+                            <td class="w-12 text-right">
+                                <RecordActions
                                     v-if="canManage"
-                                    data-row-actions
-                                    class="flex justify-end gap-0.5"
-                                >
-                                    <button
-                                        type="button"
-                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-well)] hover:text-[var(--ui-ink)] pointer-coarse:size-11"
-                                        :title="`Editar ${customer.name}`"
-                                        @click="openEdit(customer)"
-                                    >
-                                        <span class="sr-only"
-                                            >Editar {{ customer.name }}</span
-                                        >
-                                        <Pencil
-                                            class="size-3.5"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                    <button
-                                        v-if="customer.is_active"
-                                        type="button"
-                                        class="grid size-7 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] pointer-coarse:size-11"
-                                        :title="`Desactivar ${customer.name}`"
-                                        @click="deactivate(customer)"
-                                    >
-                                        <span class="sr-only"
-                                            >Desactivar
-                                            {{ customer.name }}</span
-                                        >
-                                        <UserRoundX
-                                            class="size-3.5"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                </div>
+                                    :name="customer.name"
+                                    :active="customer.is_active"
+                                    @edit="openEdit(customer)"
+                                    @deactivate="deactivate(customer)"
+                                />
                             </td>
                         </tr>
                     </DataTable>
@@ -495,9 +567,10 @@ async function deactivate(customer: Customer): Promise<void> {
         <RecordDialog
             eyebrow="Clientes"
             :open="dialogOpen"
+            :confirmation="confirmation"
             :title="editing ? 'Editar cliente' : 'Novo cliente'"
-            description="O NIF identifica o cliente na AGT e não pode repetir-se."
-            @close="dialogOpen = false"
+            description="Cada NIF identifica um único cliente na sua empresa."
+            @close="closeDialog"
         >
             <form class="space-y-5" @submit.prevent="submit">
                 <div class="grid gap-5 sm:grid-cols-2">
@@ -506,7 +579,9 @@ async function deactivate(customer: Customer): Promise<void> {
                         label="NIF"
                         :error="form.errors.tax_identification_number"
                         error-id="customer-nif-error"
+                        #default="{ validation }"
                         ><input
+                            v-bind="validation"
                             id="customer-nif"
                             v-model="form.tax_identification_number"
                             type="text"
@@ -515,16 +590,6 @@ async function deactivate(customer: Customer): Promise<void> {
                             autocapitalize="characters"
                             spellcheck="false"
                             class="block form-input font-mono uppercase"
-                            :aria-invalid="
-                                form.errors.tax_identification_number
-                                    ? 'true'
-                                    : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.tax_identification_number
-                                    ? 'customer-nif-error'
-                                    : undefined
-                            "
                     /></FormField>
 
                     <FormField
@@ -555,308 +620,321 @@ async function deactivate(customer: Customer): Promise<void> {
                     <FormField
                         class="sm:col-span-2"
                         for="customer-name"
+                        :filled="!!form.name"
                         label="Nome ou denominação"
                         :error="form.errors.name"
                         error-id="customer-name-error"
+                        #default="{ validation }"
                         ><input
+                            v-bind="validation"
                             id="customer-name"
                             v-model="form.name"
                             type="text"
                             required
                             autocomplete="off"
                             class="block form-input"
-                            :aria-invalid="
-                                form.errors.name ? 'true' : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.name
-                                    ? 'customer-name-error'
-                                    : undefined
-                            "
                     /></FormField>
 
-                    <div class="sm:col-span-2">
-                        <label for="customer-address" class="field-label"
-                            >Morada
-                            <span class="text-zinc-500 dark:text-zinc-400"
-                                >(opcional)</span
-                            ></label
-                        >
-                        <input
+                    <FormField
+                        class="sm:col-span-2"
+                        for="customer-address"
+                        label="Morada"
+                        optional
+                        :error="form.errors.address_line"
+                        error-id="customer-address-error"
+                        #default="{ validation }"
+                        ><input
+                            v-bind="validation"
                             id="customer-address"
                             v-model="form.address_line"
                             type="text"
                             autocomplete="off"
-                            class="mt-2 block form-input"
-                            :aria-invalid="
-                                form.errors.address_line ? 'true' : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.address_line
-                                    ? 'customer-address-error'
-                                    : undefined
-                            "
+                            class="block form-input"
                         />
-                        <FormError
-                            id="customer-address-error"
-                            :message="form.errors.address_line"
-                        />
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <label for="customer-email" class="field-label"
-                            >Email
-                            <span class="text-zinc-500 dark:text-zinc-400"
-                                >(opcional)</span
-                            ></label
-                        >
-                        <input
+                    <FormField
+                        for="customer-email"
+                        label="Email"
+                        optional
+                        :error="form.errors.email"
+                        error-id="customer-email-error"
+                        #default="{ validation }"
+                        ><input
+                            v-bind="validation"
                             id="customer-email"
                             v-model="form.email"
                             type="email"
                             autocomplete="off"
                             autocapitalize="none"
                             spellcheck="false"
-                            class="mt-2 block form-input"
-                            :aria-invalid="
-                                form.errors.email ? 'true' : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.email
-                                    ? 'customer-email-error'
-                                    : undefined
-                            "
+                            class="block form-input"
                         />
-                        <FormError
-                            id="customer-email-error"
-                            :message="form.errors.email"
-                        />
-                    </div>
+                    </FormField>
 
-                    <div>
-                        <label for="customer-phone" class="field-label"
-                            >Telefone
-                            <span class="text-zinc-500 dark:text-zinc-400"
-                                >(opcional)</span
-                            ></label
-                        >
-                        <input
+                    <FormField
+                        for="customer-phone"
+                        label="Telefone"
+                        optional
+                        :error="form.errors.phone"
+                        error-id="customer-phone-error"
+                        #default="{ validation }"
+                        ><input
+                            v-bind="validation"
                             id="customer-phone"
                             v-model="form.phone"
                             type="tel"
                             autocomplete="off"
-                            class="mt-2 block form-input"
-                            :aria-invalid="
-                                form.errors.phone ? 'true' : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.phone
-                                    ? 'customer-phone-error'
-                                    : undefined
-                            "
+                            class="block form-input"
                         />
-                        <FormError
-                            id="customer-phone-error"
-                            :message="form.errors.phone"
-                        />
-                    </div>
+                    </FormField>
                 </div>
 
-                <div class="rounded-xl bg-zinc-50 p-4 dark:bg-white/5">
-                    <p
-                        class="text-sm font-medium text-zinc-900 dark:text-zinc-100"
+                <div class="rounded-xl bg-[var(--ui-head)]">
+                    <button
+                        type="button"
+                        class="flex min-h-14 w-full items-center gap-3 rounded-xl p-4 text-start focus-ring transition-colors hover:bg-[var(--ui-wash)]"
+                        :aria-expanded="accountOpen"
+                        aria-controls="customer-account"
+                        @click="accountOpen = !accountOpen"
                     >
-                        Conta corrente
-                    </p>
-                    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                        O que foi acordado com este cliente sobre pagar mais
-                        tarde. O vencimento das facturas passa a sair daqui.
-                    </p>
-
-                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                        <FormField
-                            for="customer-terms"
-                            label="Prazo de pagamento"
-                            :error="form.errors.payment_terms_days"
-                            error-id="customer-terms-error"
-                            ><div class="flex items-center gap-2">
-                                <input
-                                    id="customer-terms"
-                                    v-model.number="form.payment_terms_days"
-                                    type="number"
-                                    min="0"
-                                    max="365"
-                                    class="form-input w-24! numeric"
-                                    :aria-invalid="
-                                        form.errors.payment_terms_days
-                                            ? 'true'
-                                            : undefined
-                                    "
-                                    :aria-describedby="
-                                        form.errors.payment_terms_days
-                                            ? 'customer-terms-error'
-                                            : undefined
-                                    "
-                                />
-                                <span
-                                    class="text-sm text-zinc-500 dark:text-zinc-400"
-                                    >dias</span
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-semibold"
+                                >Condições comerciais</span
+                            >
+                            <span
+                                class="mt-0.5 block text-[0.8125rem] text-[var(--ui-ink-3)]"
+                            >
+                                {{
+                                    typeof form.payment_terms_days !== 'number'
+                                        ? 'Rever prazo de pagamento'
+                                        : form.payment_terms_days
+                                          ? 'Pagamento em ' +
+                                            form.payment_terms_days +
+                                            ' ' +
+                                            (form.payment_terms_days === 1
+                                                ? 'dia'
+                                                : 'dias')
+                                          : 'Pronto pagamento'
+                                }}
+                                ·
+                                {{
+                                    form.credit_limit
+                                        ? 'Com limite de crédito'
+                                        : 'Sem limite de crédito'
+                                }}
+                                <template v-if="form.withholding_type">
+                                    · Com retenção</template
                                 >
-                            </div>
-                            <p class="field-hint">
-                                Zero significa pronto pagamento.
-                            </p></FormField
-                        >
-
-                        <div>
-                            <label for="customer-limit" class="field-label">
-                                Limite de crédito
-                                <span class="text-zinc-500 dark:text-zinc-400"
-                                    >(opcional)</span
+                                <template v-if="form.auto_send_documents">
+                                    · Envio automático</template
                                 >
-                            </label>
-                            <input
-                                id="customer-limit"
-                                v-model="form.credit_limit"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="Sem limite"
-                                class="mt-2 block form-input numeric"
-                                :aria-invalid="
-                                    form.errors.credit_limit
-                                        ? 'true'
-                                        : undefined
-                                "
-                                :aria-describedby="
-                                    form.errors.credit_limit
-                                        ? 'customer-limit-error'
-                                        : undefined
-                                "
-                            />
-                            <p class="field-hint">
-                                Avisamos quando a dívida se aproximar deste
-                                valor.
-                            </p>
-                            <FormError
-                                id="customer-limit-error"
-                                :message="form.errors.credit_limit"
-                            />
-                        </div>
-
-                        <FormField
-                            class="sm:col-span-2"
-                            for="customer-price-list"
-                            label="Tabela de preços"
-                            :error="form.errors.price_list"
-                            error-id="customer-price-list-error"
-                            ><div>
-                                <SelectInput
-                                    id="customer-price-list"
-                                    v-model="form.price_list"
-                                    :options="priceListOptions"
-                                    placeholder="Preço do catálogo"
-                                    :invalid="!!form.errors.price_list"
-                                    :describedby="
-                                        form.errors.price_list
-                                            ? 'customer-price-list-error'
-                                            : undefined
-                                    "
-                                />
-                            </div>
-                            <p class="field-hint">
-                                <template v-if="priceLists.length === 0">
-                                    Ainda não há tabelas.
-                                    <Link
-                                        :href="priceListsIndex.url()"
-                                        class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
-                                        >Crie uma</Link
+                            </span>
+                        </span>
+                        <ChevronDown
+                            class="size-4 shrink-0 text-[var(--ui-ink-3)] motion-safe:transition-transform"
+                            :class="{ 'rotate-180': accountOpen }"
+                            aria-hidden="true"
+                        />
+                    </button>
+                    <div
+                        v-show="accountOpen"
+                        id="customer-account"
+                        class="border-t border-[var(--ui-hairline)] px-4 pb-4"
+                    >
+                        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                            <FormField
+                                for="customer-terms"
+                                label="Prazo de pagamento"
+                                :error="termsError"
+                                error-id="customer-terms-error"
+                                ><div class="flex items-center gap-2">
+                                    <CountInput
+                                        id="customer-terms"
+                                        v-model="form.payment_terms_days"
+                                        @update:model-value="
+                                            form.clearErrors(
+                                                'payment_terms_days',
+                                            )
+                                        "
+                                        label="prazo de pagamento"
+                                        :max="365"
+                                        class="w-14!"
+                                        :aria-invalid="
+                                            termsError ? 'true' : undefined
+                                        "
+                                        :aria-describedby="
+                                            termsError
+                                                ? 'customer-terms-error'
+                                                : undefined
+                                        "
+                                    />
+                                    <span
+                                        class="text-sm text-zinc-500 dark:text-zinc-400"
+                                        >dias</span
                                     >
-                                    para praticar o mesmo preço com um grupo de
-                                    clientes.
-                                </template>
-                                <template v-else>
-                                    O que combinar só com este cliente vale
-                                    sempre mais que a tabela.
-                                </template>
-                            </p></FormField
-                        >
+                                </div>
+                                <p class="field-hint">
+                                    Zero significa pronto pagamento.
+                                </p></FormField
+                            >
 
-                        <div class="sm:col-span-2">
-                            <label
-                                for="customer-withholding"
-                                class="field-label"
-                            >
-                                Retenção habitual
-                            </label>
-                            <div
-                                class="mt-2 grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]"
-                            >
-                                <SelectInput
-                                    id="customer-withholding"
-                                    v-model="form.withholding_type"
-                                    :options="withholdingTypeOptions"
-                                    placeholder="Não retém"
-                                    :invalid="!!form.errors.withholding_type"
-                                    :describedby="
-                                        form.errors.withholding_type
-                                            ? 'customer-withholding-error'
-                                            : undefined
-                                    "
-                                />
-                                <input
-                                    v-model="form.withholding_rate"
-                                    type="text"
-                                    inputmode="decimal"
-                                    :disabled="form.withholding_type === ''"
-                                    placeholder="%"
-                                    aria-label="Taxa de retenção em percentagem"
-                                    class="block form-input text-right numeric"
+                            <div>
+                                <label for="customer-limit" class="field-label">
+                                    Limite de crédito
+                                    <span
+                                        class="text-zinc-500 dark:text-zinc-400"
+                                        >(opcional)</span
+                                    >
+                                </label>
+                                <DecimalInput
+                                    :scale="2"
+                                    fixed
+                                    id="customer-limit"
+                                    v-model="form.credit_limit"
+                                    placeholder="Sem limite"
+                                    class="mt-2 block"
                                     :aria-invalid="
-                                        form.errors.withholding_rate
+                                        form.errors.credit_limit
                                             ? 'true'
                                             : undefined
                                     "
                                     :aria-describedby="
-                                        form.errors.withholding_rate
-                                            ? 'customer-withholding-rate-error'
+                                        form.errors.credit_limit
+                                            ? 'customer-limit-error'
                                             : undefined
                                     "
                                 />
+                                <p class="field-hint">
+                                    Avisamos quando a dívida se aproximar deste
+                                    valor.
+                                </p>
+                                <FormError
+                                    id="customer-limit-error"
+                                    :message="form.errors.credit_limit"
+                                />
                             </div>
-                            <p class="field-hint">
-                                Para clientes que entregam o imposto
-                                directamente à AGT — o Estado, grandes
-                                contribuintes, bancos. Fica sugerida em cada
-                                documento.
-                            </p>
-                            <FormError
-                                id="customer-withholding-error"
-                                :message="form.errors.withholding_type"
-                            />
-                            <FormError
-                                id="customer-withholding-rate-error"
-                                :message="form.errors.withholding_rate"
-                            />
-                        </div>
-                    </div>
 
-                    <ToggleSwitch
-                        v-model="form.auto_send_documents"
-                        class="mt-4"
-                    >
-                        <template #label
-                            >Enviar os documentos por email assim que forem
-                            emitidos</template
+                            <FormField
+                                class="sm:col-span-2"
+                                for="customer-price-list"
+                                label="Tabela de preços"
+                                :error="form.errors.price_list"
+                                error-id="customer-price-list-error"
+                                ><div>
+                                    <SelectInput
+                                        id="customer-price-list"
+                                        v-model="form.price_list"
+                                        :options="priceListOptions"
+                                        placeholder="Preço do catálogo"
+                                        :invalid="!!form.errors.price_list"
+                                        :describedby="
+                                            form.errors.price_list
+                                                ? 'customer-price-list-error'
+                                                : undefined
+                                        "
+                                    />
+                                </div>
+                                <p class="field-hint">
+                                    <template v-if="priceLists.length === 0">
+                                        Ainda não há tabelas.
+                                        <Link
+                                            :href="priceListsIndex.url()"
+                                            class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
+                                            >Crie uma</Link
+                                        >
+                                        para praticar o mesmo preço com um grupo
+                                        de clientes.
+                                    </template>
+                                    <template v-else>
+                                        O que combinar só com este cliente vale
+                                        sempre mais que a tabela.
+                                    </template>
+                                </p></FormField
+                            >
+
+                            <div class="sm:col-span-2">
+                                <label
+                                    for="customer-withholding"
+                                    class="field-label"
+                                >
+                                    Retenção habitual
+                                </label>
+                                <div
+                                    class="mt-2 grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]"
+                                >
+                                    <SelectInput
+                                        id="customer-withholding"
+                                        v-model="form.withholding_type"
+                                        :options="withholdingTypeOptions"
+                                        placeholder="Não retém"
+                                        :invalid="
+                                            !!form.errors.withholding_type
+                                        "
+                                        :describedby="
+                                            form.errors.withholding_type
+                                                ? 'customer-withholding-error'
+                                                : undefined
+                                        "
+                                    />
+                                    <DecimalInput
+                                        :scale="2"
+                                        v-model="form.withholding_rate"
+                                        :disabled="form.withholding_type === ''"
+                                        placeholder="%"
+                                        aria-label="Taxa de retenção em percentagem"
+                                        class="block text-right"
+                                        :aria-invalid="
+                                            form.errors.withholding_rate
+                                                ? 'true'
+                                                : undefined
+                                        "
+                                        :aria-describedby="
+                                            form.errors.withholding_rate
+                                                ? 'customer-withholding-rate-error'
+                                                : undefined
+                                        "
+                                    />
+                                </div>
+                                <p class="field-hint">
+                                    Para clientes que entregam o imposto
+                                    directamente à AGT — o Estado, grandes
+                                    contribuintes, bancos. Fica sugerida em cada
+                                    documento.
+                                </p>
+                                <FormError
+                                    id="customer-withholding-error"
+                                    :message="form.errors.withholding_type"
+                                />
+                                <FormError
+                                    id="customer-withholding-rate-error"
+                                    :message="form.errors.withholding_rate"
+                                />
+                            </div>
+                        </div>
+
+                        <ToggleSwitch
+                            v-model="form.auto_send_documents"
+                            class="mt-4"
                         >
-                    </ToggleSwitch>
+                            <template #label
+                                >Enviar os documentos por email assim que forem
+                                emitidos</template
+                            >
+                        </ToggleSwitch>
+                    </div>
                 </div>
 
                 <ToggleSwitch v-model="form.is_active">
                     <template #label>Disponível ao criar facturas</template>
                 </ToggleSwitch>
 
-                <div class="flex justify-end gap-3 pt-2">
-                    <AppButton variant="outline" @click="dialogOpen = false">
+                <div class="record-actions">
+                    <AppButton
+                        variant="outline"
+                        @click="closeDialog"
+                        :disabled="form.processing"
+                    >
                         Cancelar
                     </AppButton>
                     <AppButton

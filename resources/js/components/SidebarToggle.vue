@@ -1,14 +1,10 @@
 <script setup lang="ts">
+import { PanelLeft } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import { detectApplePlatform, keyCap } from '@/lib/keyboard';
 import { sidebarCompact, toggleSidebar } from '@/lib/sidebar';
 
-/**
- * Folds the desktop sidebar to its rail of icons and back. It sits in the bar
- * above the page rather than inside the sidebar, so it stays in the same spot
- * whichever width the sidebar has. The two strokes say which state it is in:
- * the lower one is short while the full list is open, long once it is folded.
- */
+/** Keeps the sidebar control in the same position in both modes. */
 const isApplePlatform = ref(false);
 
 onMounted(() => {
@@ -35,25 +31,11 @@ const shortcut = computed(() =>
         data-sidebar-toggle
         @click="toggleSidebar"
     >
-        <svg
-            viewBox="0 0 20 20"
+        <PanelLeft
             class="size-[1.125rem]"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
+            :stroke-width="1.75"
             aria-hidden="true"
-        >
-            <path d="M3.5 7h13" />
-            <path
-                d="M3.5 13h13"
-                :class="[
-                    'origin-[3.5px_13px] transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none',
-                    sidebarCompact ? 'scale-x-100' : 'scale-x-[0.54]',
-                ]"
-            />
-        </svg>
-
+        />
         <span
             class="pointer-events-none absolute start-0 top-full z-50 mt-2 flex items-center gap-2 rounded-md bg-white py-1.5 ps-2.5 pe-1.5 text-xs font-medium whitespace-nowrap text-zinc-900 opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/toggle:opacity-100 group-hover/toggle:delay-300 group-focus-visible/toggle:opacity-100 dark:bg-[#1a1a1e] dark:text-zinc-100"
             aria-hidden="true"

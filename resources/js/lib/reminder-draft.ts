@@ -4,6 +4,7 @@
  * dashboard and the reminder dialog read the draft one way.
  */
 export interface ReminderDraft {
+    client_key: string;
     customer_name: string;
     to: string | null;
     /** The customer's phone as WhatsApp wants it, when one can be opened. */
@@ -22,13 +23,18 @@ export interface ReminderDraft {
     last_sent_at: string | null;
 }
 
-export async function fetchReminderDraft(url: string): Promise<ReminderDraft> {
+export async function fetchReminderDraft(
+    url: string,
+    signal?: AbortSignal,
+): Promise<ReminderDraft> {
     const response = await fetch(url, {
         headers: {
             Accept: 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
         },
         credentials: 'same-origin',
+        cache: 'no-store',
+        signal,
     });
 
     if (!response.ok) {

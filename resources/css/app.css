@@ -58,7 +58,7 @@
     --color-accent-950: #451c03;
 
     /* Fluid type: page titles, stat values and the public pages' headlines. */
-    --text-page-title: clamp(1.375rem, 1.3rem + 0.35vw, 1.625rem);
+    --text-page-title: clamp(1.55rem, 1.4rem + 0.5vw, 1.875rem);
     --text-stat: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
     --text-hero: clamp(2.85rem, 1.87rem + 4.92vw, 5.25rem);
     --text-hero--line-height: 0.98;
@@ -109,9 +109,9 @@
     color-scheme: light;
     --fiscal-grid: color-mix(in srgb, var(--color-accent-400) 10%, transparent);
     /* Warm paper by day, near-black at night: the iPhone app's own ground. */
-    --surface-page: #f7f7f5;
+    --surface-page: #ffffff;
     --surface-raised: #ffffff;
-    --surface-side: #f1f1ee;
+    --surface-side: #fbfbfd;
 
     /* Durations for hand-written CSS; Tailwind's own come from duration-*. */
     --duration-instant: 75ms;
@@ -142,6 +142,20 @@ html {
     scrollbar-gutter: stable;
     overflow-wrap: break-word;
     scroll-padding-block-start: calc(4.5rem + var(--impersonation-bar, 0px));
+    scroll-padding-block-end: calc(
+        var(--mobile-clearance, 0px) + var(--selection-clearance, 0px)
+    );
+}
+
+/* Keyboard focus must scroll clear of both the tabs and a live batch. */
+@media (width < 64rem) {
+    html:has([data-mobile-navigation]) {
+        --mobile-clearance: calc(5rem + env(safe-area-inset-bottom));
+    }
+}
+
+html:has([data-selection-tray]) {
+    --selection-clearance: calc(6rem + env(safe-area-inset-bottom));
 }
 
 /* Checkboxes and radios take the brand colour instead of the browser's blue. */
@@ -251,17 +265,38 @@ input[type='search']::-webkit-search-decoration {
 [data-app-shell] h1 {
     font-family: var(--font-sans);
     font-size: var(--text-page-title);
-    line-height: 1.2;
-    font-weight: 650;
-    letter-spacing: -0.025em;
+    line-height: 1.18;
+    font-weight: 640;
+    letter-spacing: -0.038em;
 }
 
-/**
- * A part of the document on the invoice editor's paper: a hairline above it
- * instead of a card around it, so the page reads as one sheet.
- */
 @utility paper-block {
-    border-block-start: 1px solid var(--ui-line);
+    min-width: 0;
+    border-radius: 1rem;
+    background: var(--surface-raised);
+    box-shadow: var(--ui-card-shadow);
+    scroll-margin-top: 12rem;
+
+    & summary {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        list-style: none;
+        border-radius: 1rem;
+    }
+
+    & summary::-webkit-details-marker {
+        display: none;
+    }
+
+    & summary > svg {
+        transition: rotate 160ms ease;
+    }
+
+    &:is(details[open]) > summary > svg,
+    & details[open] > summary > svg {
+        rotate: 180deg;
+    }
 }
 
 @utility display {
@@ -380,11 +415,11 @@ input[type='search']::-webkit-search-decoration {
  * same soft-edged panel, so a confirmation and a form feel like one family.
  */
 @utility dialog-scrim {
-    @apply bg-zinc-950/40 backdrop-blur-[3px] dark:bg-black/60;
+    @apply bg-[#141c32]/35 dark:bg-black/60;
 }
 
 @utility dialog-panel {
-    @apply rounded-[1.625rem] bg-white shadow-[0_0_0_1px_rgb(23_23_22/0.06),0_30px_80px_-30px_rgb(23_23_22/0.45)] dark:bg-zinc-900 dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08),0_30px_80px_-20px_rgb(0_0_0/0.8)];
+    @apply rounded-[1.25rem] bg-white shadow-[0_0_0_1px_rgb(23_23_22/0.06),0_30px_80px_-30px_rgb(23_23_22/0.45)] dark:bg-zinc-900 dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08),0_30px_80px_-20px_rgb(0_0_0/0.8)];
 }
 
 /** Dropdowns and flyouts: the rail's menus, the bell, the account menu. */
@@ -432,21 +467,31 @@ input[type='search']::-webkit-search-decoration {
  * disabled is muted and not-allowed, read-only is quiet but still focusable.
  */
 @utility form-input {
+    appearance: none;
     width: 100%;
-    min-block-size: 2.5rem;
-    border-radius: 0.75rem;
-    padding-block: 0.625rem;
-    padding-inline: 0.75rem;
-    background-color: #fff;
-    color: var(--color-zinc-900);
+    min-block-size: 2.625rem;
+    border-radius: 0.625rem;
+    padding-block: 0.6875rem;
+    padding-inline: 0.875rem;
+    background-color: var(--surface-raised);
+    color: var(--ui-ink);
     font-size: 0.875rem;
     line-height: 1.25rem;
     color-scheme: light;
-    outline: 1px solid var(--color-zinc-300);
+    outline: 1px solid var(--ui-line-strong);
     outline-offset: -1px;
-    transition-property: outline-color, background-color;
+    box-shadow: 0 1px 2px rgb(23 34 56 / 0.035);
+    transition-property: outline-color, background-color, box-shadow;
     transition-duration: var(--duration-fast);
     transition-timing-function: var(--ease-out);
+
+    &:enabled:hover:not(:focus, [aria-invalid='true']) {
+        outline-color: color-mix(
+            in srgb,
+            var(--ui-ink-3) 38%,
+            var(--ui-line-strong)
+        );
+    }
 
     &::placeholder {
         color: var(--color-zinc-500);
@@ -617,11 +662,11 @@ input[type='search']::-webkit-search-decoration {
     display: block;
 
     &:has(> .field-adornment-start) > :is(.form-input, .form-search) {
-        padding-inline-start: var(--field-adorn-start, 2.25rem);
+        padding-inline-start: var(--field-adorn-start, 2.625rem);
     }
 
     &:has(> .field-adornment-end) > :is(.form-input, .form-search) {
-        padding-inline-end: var(--field-adorn-end, 2.5rem);
+        padding-inline-end: var(--field-adorn-end, 2.75rem);
     }
 }
 
@@ -959,10 +1004,10 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
  */
 @utility field-label {
     display: block;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     line-height: 1.25rem;
-    font-weight: 500;
-    color: var(--color-zinc-900);
+    font-weight: 575;
+    color: var(--ui-ink-2);
 
     @variant dark {
         color: #fff;
@@ -1586,6 +1631,7 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
 
     /* The previous period is the same measure earlier, not a second identity,
        so it takes a neutral rather than spending a categorical hue. */
+    --viz-column-before: #c9d2e0;
     --viz-comparison: #bcbcb6;
 
     --viz-good: #0ca30c;
@@ -1606,6 +1652,7 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
     --viz-series-4: #c98500;
     --viz-series-5: #d55181;
 
+    --viz-column-before: #475569;
     --viz-comparison: #575756;
 
     --viz-good: #0ca30c;
@@ -1685,48 +1732,43 @@ label:has(> :is(.form-checkbox, .form-radio):not(:disabled)) {
 }
 
 /*
- * The proposed UI layer.
- *
- * Unlayered on purpose: it sits above the utilities and refines them in one
- * place, so a page never has to know. White canvas, cards that are a hairline
- * and a whisper of shadow, a gold halo for keyboard focus, and the brand's gold
- * dot as the one flourish on anything that says "chosen".
+ * Shared surfaces, controls and status colours for the workspace.
  */
 :root {
-    --ui-halo: rgb(249 178 51 / 0.34);
-    --ui-halo-invalid: rgb(225 29 72 / 0.16);
-    --ui-hairline: #e7e7e3;
-    --ui-line: #ecece8;
-    --ui-line-strong: #d9d9d4;
+    --ui-halo: rgb(249 178 51 / 0.22);
+    --ui-halo-invalid: rgb(225 29 72 / 0.13);
+    --ui-hairline: #e5e7ec;
+    --ui-line: #ebedf1;
+    --ui-line-strong: #d7dbe2;
     --ui-card-shadow:
-        0 0 0 1px var(--ui-hairline), 0 1px 2px rgb(16 16 16 / 0.04),
-        0 4px 16px rgb(16 16 16 / 0.03);
+        0 0 0 1px var(--ui-hairline), 0 2px 4px rgb(23 34 56 / 0.025);
     --ui-control-shadow:
-        0 0 0 1px var(--ui-line-strong), 0 1px 2px rgb(16 16 16 / 0.05);
+        0 0 0 1px var(--ui-line-strong), 0 2px 3px rgb(23 34 56 / 0.04);
     --ui-pop-shadow:
-        0 0 0 1px var(--ui-hairline), 0 12px 32px rgb(16 16 16 / 0.12);
-    --ui-wash: #f2f2ef;
-    --ui-well: #f0f0ec;
-    --ui-head: #fafaf8;
+        0 0 0 1px var(--ui-hairline), 0 4px 10px rgb(23 34 56 / 0.05),
+        0 16px 40px rgb(23 34 56 / 0.11);
+    --ui-wash: #f5f6f9;
+    --ui-well: #eff1f5;
+    --ui-head: #f8f9fb;
     --ui-pop: #ffffff;
-    --ui-ink: #161616;
-    --ui-ink-2: #5c5c63;
-    --ui-ink-3: #717178;
-    --ui-gold-ink: #8a5a00;
-    --ui-gold-wash: #fef3dc;
-    --ui-positive: #0a7a43;
-    --ui-positive-wash: #e3f4ea;
-    --ui-critical: #b4123f;
-    --ui-critical-wash: #fce7ec;
-    --ui-warning: #b4521a;
-    --ui-chart-bar: #e0e0da;
-    --ui-chart-grid: rgb(16 16 16 / 0.05);
-    --ui-chart-column: rgb(16 16 16 / 0.035);
-    --ui-select: #fff8e8;
-    --ui-desk: #efefeb;
+    --ui-ink: #171b25;
+    --ui-ink-2: #494f60;
+    --ui-ink-3: #687082;
+    --ui-gold-ink: #925300;
+    --ui-gold-wash: #fff1d2;
+    --ui-positive: #067654;
+    --ui-positive-wash: #e2f7ee;
+    --ui-critical: #bc2948;
+    --ui-critical-wash: #ffedf0;
+    --ui-warning: #a9480c;
+    --ui-chart-bar: #dce1ea;
+    --ui-chart-grid: #edf0f4;
+    --ui-chart-column: rgb(46 64 92 / 0.03);
+    --ui-select: #fff9eb;
+    --ui-desk: #f6f7fa;
     --ui-paper-shadow:
-        0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04),
-        0 24px 64px rgb(0 0 0 / 0.07);
+        0 0 0 1px rgb(23 34 56 / 0.08), 0 2px 5px rgb(23 34 56 / 0.035),
+        0 16px 40px rgb(23 34 56 / 0.05);
 }
 
 .dark {
@@ -1788,11 +1830,50 @@ body {
     background-color: var(--surface-raised);
 }
 
-/* Fields: ink on focus, with a soft gold halo for the keyboard. */
+/* Form actions stay in reach when a section expands or the keyboard opens. */
+.record-actions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    display: flex;
+    gap: 0.75rem;
+    justify-content: flex-end;
+    margin-inline: -1.25rem;
+    padding: 1rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+    margin-bottom: calc(-1 * max(1.5rem, env(safe-area-inset-bottom)));
+    border-top: 1px solid var(--ui-hairline);
+    background-color: var(--surface-raised);
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+}
+@media (min-width: 40rem) {
+    .record-actions {
+        margin-inline: -1.75rem;
+        margin-bottom: -1.75rem;
+        padding: 1.25rem 1.75rem;
+        border-end-start-radius: 1.25rem;
+        border-end-end-radius: 1.25rem;
+    }
+}
+@media (max-width: 39.999rem) {
+    .record-actions > .btn {
+        flex: 1 1 0%;
+        min-width: 0;
+        height: auto;
+        padding-block: 0.5rem;
+        white-space: normal;
+        min-height: 2.75rem;
+    }
+    .data-table-edge :is(th, td) {
+        padding-inline: 0.5rem;
+    }
+}
+/* One inset edge and a soft halo keep focus visible at any zoom. */
 .form-input:focus,
 .form-input:is(button, [aria-haspopup='dialog'])[aria-expanded='true'] {
-    outline-color: var(--color-brand-950);
-    box-shadow: 0 0 0 4px var(--ui-halo);
+    outline: 1.5px solid var(--ui-gold-ink);
+    outline-offset: -1px;
+    box-shadow: 0 0 0 3px var(--ui-halo);
 }
 
 .dark .form-input:focus,
@@ -1804,31 +1885,11 @@ body {
     box-shadow: 0 0 0 4px var(--ui-halo-invalid);
 }
 
-/* Ticks: a little larger, and chosen carries the gold dot. */
 .form-checkbox {
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
     border-width: 1.5px;
-    border-radius: 0.4375rem;
-}
-
-.form-checkbox::before {
-    content: '';
-    position: absolute;
-    inset-block-start: -0.25rem;
-    inset-inline-end: -0.25rem;
-    inline-size: 0.6875rem;
-    block-size: 0.6875rem;
-    border-radius: 9999px;
-    background-color: var(--color-accent-400);
-    box-shadow: 0 0 0 2px var(--surface-page);
-    transform: scale(0);
-    pointer-events: none;
-    transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.6) 0.06s;
-}
-
-.form-checkbox:checked::before {
-    transform: scale(1);
+    border-radius: 0.34375rem;
 }
 
 .form-checkbox:focus-visible,
@@ -1843,12 +1904,6 @@ body {
     inline-size: 1.25rem;
     block-size: 1.25rem;
     border-width: 1.5px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .form-checkbox::before {
-        transition: none;
-    }
 }
 
 /* Tables: tabular figures, and a row that answers the pointer. */
@@ -1875,11 +1930,12 @@ tbody tr {
 }
 
 .data-table thead th {
-    padding-block: 0.625rem;
-    font-size: 0.75rem;
+    padding-block: 0.8125rem;
+    font-size: 0.78125rem;
     line-height: 1.2;
-    font-weight: 500;
-    color: var(--color-zinc-500);
+    font-weight: 550;
+    color: var(--ui-ink-2);
+    background: var(--ui-head);
 }
 
 .dark .data-table thead th {
@@ -1915,12 +1971,12 @@ tbody tr {
  * keeps its room, and a touch screen keeps its targets.
  */
 @media (hover: hover) and (pointer: fine) {
-    main tbody tr:not(:has(input, select, textarea)) > td {
-        padding-block: 0.5rem;
+    main .data-table tbody tr:not(:has(input, select, textarea)) > td {
+        padding-block: 0.875rem;
     }
 
     tbody tr [data-row-actions] {
-        opacity: 0;
+        opacity: 0.65;
         transition: opacity 0.12s var(--ease-out);
     }
 
@@ -1963,18 +2019,46 @@ tbody tr {
     margin: 0;
 }
 
-/*
- * A plain disclosure keeps the browser's marker but not its default look: quiet,
- * clearly clickable, and with the same focus ring as every other control. The
- * ones that draw their own chevron hide the marker and are untouched.
- */
+/* Leave existing icon slots alone. Plain disclosures share the chevron of our pickers. */
 summary {
     cursor: pointer;
 }
 
-summary::marker {
-    color: var(--color-zinc-400);
-    font-size: 0.75em;
+:is(.app-shell, .dialog-panel) details > summary {
+    list-style: none;
+}
+
+:is(.app-shell, .dialog-panel) summary::-webkit-details-marker {
+    display: none;
+}
+
+:is(.app-shell, .dialog-panel) details > summary:not(:has(svg)) {
+    display: flex;
+    align-items: center;
+    column-gap: 0.625rem;
+    min-height: 2rem;
+}
+
+:is(.app-shell, .dialog-panel) details > summary:not(:has(svg))::after {
+    content: '';
+    flex: none;
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-inline-end: 0.25rem;
+    border-inline-end: 1.5px solid currentColor;
+    border-block-end: 1.5px solid currentColor;
+    transform: translateY(-20%) rotate(45deg);
+    color: var(--ui-ink-3);
+}
+
+:is(.app-shell, .dialog-panel) details[open] > summary:not(:has(svg))::after {
+    transform: translateY(20%) rotate(225deg);
+}
+
+@media (pointer: coarse) {
+    :is(.app-shell, .dialog-panel) details > summary:not(:has(svg)) {
+        min-height: 2.75rem;
+    }
 }
 
 summary:focus-visible {
@@ -2240,4 +2324,162 @@ summary:focus-visible {
 .device-android .device-volume {
     inset-block-start: calc(300 * var(--u));
     block-size: calc(120 * var(--u));
+}
+
+/* Keep the expanded and compact navigation usable on shorter screens. */
+.rail-links {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+}
+
+.rail-links:hover,
+.rail-links:focus-within {
+    scrollbar-color: var(--ui-line-strong) transparent;
+}
+
+@media (max-height: 930px) {
+    .rail-section {
+        gap: 1px;
+    }
+    .rail-section:not(:first-child) {
+        padding-top: 0.75rem;
+    }
+    .rail-entry {
+        height: 2.1875rem;
+    }
+}
+@media (max-height: 880px) {
+    .rail-brand {
+        height: 3.5rem;
+    }
+    .rail-company {
+        height: 3rem;
+    }
+    .rail-links {
+        margin-top: 0.75rem;
+    }
+    .rail-section:not(:first-child) {
+        padding-top: 0.625rem;
+    }
+    .rail-entry {
+        height: 2.125rem;
+        flex-shrink: 0;
+    }
+}
+@media (max-height: 825px) {
+    .rail-section {
+        gap: 0;
+    }
+    .rail-section:not(:first-child) {
+        padding-top: 0.5rem;
+    }
+    .rail-label {
+        height: 1.25rem;
+        margin-bottom: 0;
+    }
+    .rail-entry {
+        height: 2rem;
+    }
+    .rail-account {
+        margin-top: 0.25rem;
+        padding-top: 0.375rem;
+    }
+    .rail-connection {
+        margin-top: 0.25rem;
+    }
+}
+@media (max-height: 760px) {
+    .rail-brand {
+        height: 3.125rem;
+    }
+    .rail-links {
+        margin-top: 0.5rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .rail-section:not(:first-child) {
+        padding-top: 0.25rem;
+    }
+    .rail-entry {
+        height: 1.9375rem;
+    }
+}
+
+.app-shell,
+.dialog-panel,
+.menu-panel {
+    font-feature-settings:
+        'cv11' 0,
+        'ss01' 1;
+    letter-spacing: -0.01em;
+}
+
+.app-shell input[type='number'],
+.dialog-panel input[type='number'] {
+    appearance: textfield;
+}
+:is(.app-shell, .dialog-panel) input[type='number']::-webkit-inner-spin-button,
+:is(.app-shell, .dialog-panel) input[type='number']::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+}
+
+:is(.app-shell, .dialog-panel, .menu-panel) .btn > svg {
+    flex-shrink: 0;
+}
+
+@media (pointer: coarse) {
+    :is(.app-shell, .dialog-panel)
+        :is(input, textarea):not(
+            [type='checkbox'],
+            [type='radio'],
+            [type='file']
+        ) {
+        font-size: max(1rem, 16px);
+    }
+}
+
+.staff-sales-chart.viz {
+    --sales-line: #d58303;
+    --sales-bars: #80a5e8;
+    --viz-grid: var(--ui-hairline);
+}
+
+.staff-plan-chart.viz,
+.revenue-sources {
+    --viz-series-1: #4278d7;
+    --viz-series-2: #f0a524;
+    --revenue-plan: #4579d8;
+    --revenue-extra: #f2aa26;
+    --viz-grid: var(--ui-hairline);
+}
+.dark .staff-sales-chart.viz {
+    --sales-line: #ffcd73;
+    --sales-bars: #548de4;
+}
+
+.dark .staff-plan-chart.viz,
+.dark .revenue-sources {
+    --viz-series-1: #77a6f5;
+    --viz-series-2: #ffbd4a;
+    --revenue-plan: #77a6f5;
+    --revenue-extra: #ffbd4a;
+}
+
+.dash-chart.viz {
+    border-radius: 1rem;
+    --viz-primary: #ed990a;
+    --viz-comparison: #9faabd;
+    --viz-grid: var(--ui-chart-grid);
+    --viz-axis: var(--ui-hairline);
+    --viz-ink-muted: var(--ui-ink-3);
+}
+.dash-chart.viz [data-comparison='true'] {
+    background: transparent !important;
+    border-radius: 0;
+    border-block-start: 2px dashed var(--viz-comparison);
+}
+.dark .dash-chart.viz {
+    --viz-primary: #ffc054;
+    --viz-comparison: #818ba0;
 }

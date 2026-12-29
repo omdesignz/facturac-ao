@@ -4,6 +4,7 @@ import { FileText, LoaderCircle, UserRound, X } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AssistantPrivacyNotice from '@/components/AssistantPrivacyNotice.vue';
 import AssistantResultCard from '@/components/AssistantResultCard.vue';
+import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import {
@@ -556,30 +557,33 @@ const suggestionClasses =
 
                 <form class="space-y-6" @submit.prevent="submit">
                     <div class="space-y-2">
-                        <label
-                            class="block text-sm font-semibold text-zinc-950 dark:text-white"
+                        <FormField
                             for="assistant-question"
-                            >Pergunta</label
-                        >
-                        <textarea
-                            id="assistant-question"
-                            ref="questionField"
-                            v-model="http.question"
-                            :maxlength="QUESTION_MAX_LENGTH"
-                            required
-                            rows="3"
-                            enterkeyhint="enter"
-                            autocomplete="off"
-                            :aria-describedby="
+                            label="Pergunta"
+                            :filled="!!http.question"
+                            :hint-id="
                                 showQuestionCount
                                     ? 'assistant-question-count'
                                     : undefined
                             "
-                            placeholder="Por exemplo: Quanto facturei este mês?"
-                            class="form-input field-sizing-content max-h-[12lh] min-h-[3lh] resize-none"
-                            @keydown.meta.enter.prevent="submitFromKeyboard"
-                            @keydown.ctrl.enter.prevent="submitFromKeyboard"
-                        />
+                            #default="{ validation }"
+                        >
+                            <textarea
+                                v-bind="validation"
+                                id="assistant-question"
+                                ref="questionField"
+                                v-model="http.question"
+                                :maxlength="QUESTION_MAX_LENGTH"
+                                required
+                                rows="3"
+                                enterkeyhint="enter"
+                                autocomplete="off"
+                                placeholder="Por exemplo: Quanto facturei este mês?"
+                                class="form-input field-sizing-content max-h-[12lh] min-h-[3lh] resize-none"
+                                @keydown.meta.enter.prevent="submitFromKeyboard"
+                                @keydown.ctrl.enter.prevent="submitFromKeyboard"
+                            />
+                        </FormField>
                         <p
                             v-if="showQuestionCount"
                             id="assistant-question-count"

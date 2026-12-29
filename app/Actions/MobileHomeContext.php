@@ -70,13 +70,14 @@ final readonly class MobileHomeContext
     public function invoice(LegalEntity $legalEntity, User $user): array
     {
         $canCreate = Gate::forUser($user)->allows('create', FiscalDocument::class);
-        $invoicing = $canCreate && $this->subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Invoicing);
+        $access = $canCreate ? $this->subscription->status($legalEntity->workspace_id) : null;
+        $invoicing = $access['features'][SubscriptionFeature::Invoicing->value] ?? false;
         $reason = match (true) {
             ! $canCreate => 'A sua função nesta empresa não permite criar facturas.',
             ! $invoicing => 'O plano actual não inclui facturação. Veja a assinatura em facturac.ao.',
             ! IssuingVerification::satisfiedBy($user, $legalEntity->workspace_id) => 'Para emitir, active a autenticação em dois passos em facturac.ao. Pode guardar rascunhos.',
-            ! $this->invoices->canBeNumbered($legalEntity) => 'Não há série de Factura disponível. Pode guardar rascunhos.',
-            default => null,
+            ($environment = $this->invoices->issuingEnvironment($legalEntity)) === null => 'Não há série de Factura disponível. Pode guardar rascunhos.',
+            default => $this->subscription->issuanceLimitReason($environment, $access['document_usage']),
         };
 
         return ['can_create' => $invoicing, 'can_issue' => $reason === null, 'reason' => $reason];

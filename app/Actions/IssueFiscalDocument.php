@@ -40,6 +40,7 @@ use App\Models\FiscalDocumentLine;
 use App\Models\FiscalDocumentLineTax;
 use App\Models\FiscalSeries;
 use App\Models\User;
+use App\Notifications\MonthlyDocumentLimitReached;
 use App\Notifications\PaymentReceived;
 use App\SubscriptionFeature;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -53,6 +54,7 @@ final readonly class IssueFiscalDocument
 {
     public function __construct(
         private InvoiceApproval $approval,
+        private SubscriptionAccess $subscriptions,
         private FiscalCalculator $calculator,
         private FiscalDocumentNumber $documentNumber,
         private ApplyFiscalDocumentStockMovements $applyStockMovements,
@@ -68,6 +70,7 @@ final readonly class IssueFiscalDocument
         private CreditNoteAllowance $creditNoteAllowance,
     ) {}
 
+    /** @param  array<string, mixed>|null  $deviceApproval */
     public function execute(
         FiscalDocument $draft,
         User $issuer,
@@ -75,9 +78,9 @@ final readonly class IssueFiscalDocument
         int $expectedRevision,
         #[\SensitiveParameter] ?array $deviceApproval = null,
     ): AgtSubmission {
-        app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Invoicing);
+        $this->subscriptions->require($draft->workspace_id, SubscriptionFeature::Invoicing);
         if ($draft->document_type === FiscalDocumentType::SalesTicket) {
-            app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Pos);
+            $this->subscriptions->require($draft->workspace_id, SubscriptionFeature::Pos);
         }
 
         try {
@@ -99,11 +102,11 @@ final readonly class IssueFiscalDocument
     /** @return array<string,mixed> */
     public function review(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $revision, bool $simulation = false): array
     {
-        app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Invoicing);
+        $this->subscriptions->require($draft->workspace_id, SubscriptionFeature::Invoicing);
 
         return DB::transaction(function () use ($draft, $issuer, $seriesPublicId, $revision, $simulation): array {
             $document = $this->lockedDraft($draft);
-            $series = $this->prepare($document, $issuer, $seriesPublicId, $revision, true);
+            [$series] = $this->prepare($document, $issuer, $seriesPublicId, $revision, true, simulation: $simulation);
 
             return $this->approval->review($document, $series, $simulation);
         });
@@ -115,14 +118,21 @@ final readonly class IssueFiscalDocument
         if ($fixture->exists || $fixture->getKey() !== null) {
             throw new \LogicException('A simulação exige um exemplo sem registo.');
         }
-        $this->prepare($fixture, null, $series->public_id, 1, true, $series);
+        $this->prepare($fixture, null, $series->public_id, 1, true, $series, simulation: true);
 
         return $this->approval->review($fixture, $series, true);
     }
 
-    private function prepare(FiscalDocument $document, ?User $issuer, string $seriesPublicId, int $expectedRevision, bool $device, ?FiscalSeries $sample = null): FiscalSeries
-    {
-
+    /** @return array{FiscalSeries, MonthlyDocumentLimitReached|null} */
+    private function prepare(
+        FiscalDocument $document,
+        ?User $issuer,
+        string $seriesPublicId,
+        int $expectedRevision,
+        bool $device,
+        ?FiscalSeries $sample = null,
+        bool $simulation = false,
+    ): array {
         if ($document->revision !== $expectedRevision) {
             throw FiscalFinalizationBlocked::because(
                 'O rascunho foi alterado noutra sessão. Recarregue a página antes de emitir.',
@@ -157,7 +167,9 @@ final readonly class IssueFiscalDocument
         $this->assertDocumentCanBeIssued($document, $series, $connection, $sample !== null);
         $this->assertCalculationIntegrity($document);
 
-        $issuedAt = now('Africa/Luanda');
+        [$issuedAt, $limitAlert] = $simulation
+            ? [now('Africa/Luanda'), null]
+            : $this->subscriptions->authorizeIssuance($document);
         $sequence = $series->next_number;
         $documentNo = $this->documentNumber->compose(
             $document->document_type,
@@ -205,19 +217,20 @@ final readonly class IssueFiscalDocument
             $this->canonicalJson->encode($signableObject),
         );
 
-        return $series;
+        return [$series, $limitAlert];
     }
 
+    /** @param  array<string, mixed>|null  $deviceApproval */
     private function issue(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $expectedRevision, #[\SensitiveParameter] ?array $deviceApproval): AgtSubmission
     {
-        $submission = DB::transaction(function () use (
+        [$submission, $limitAlert] = DB::transaction(function () use (
             $draft,
             $issuer,
             $seriesPublicId,
             $expectedRevision, $deviceApproval,
-        ): AgtSubmission {
+        ): array {
             $document = $this->lockedDraft($draft);
-            $series = $this->prepare($document, $issuer, $seriesPublicId, $expectedRevision, $deviceApproval !== null);
+            [$series, $limitAlert] = $this->prepare($document, $issuer, $seriesPublicId, $expectedRevision, $deviceApproval !== null);
             $connection = $series->agtConnection;
             $issuedAt = $document->issued_at;
             $sequence = $document->issue_sequence;
@@ -323,10 +336,14 @@ final readonly class IssueFiscalDocument
                 ])
                 ->log('Documento fiscal emitido e transmissão AGT agendada.');
 
-            return $submission;
+            return [$submission, $limitAlert];
         }, 5);
 
         SubmitAgtDocument::dispatch($submission->id)->afterCommit();
+
+        if ($limitAlert !== null) {
+            DB::afterCommit(fn () => rescue(fn () => $limitAlert->sendToAdministrators()));
+        }
 
         DB::afterCommit(fn () => $this->sendToCustomerIfConfigured($draft->fresh(), $issuer));
         DB::afterCommit(fn () => $this->tellColleaguesOfPayment($draft->fresh(), $issuer));

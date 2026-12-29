@@ -20,6 +20,7 @@ import {
     LayoutDashboard,
     LifeBuoy,
     Package,
+    ReceiptText,
     ScanBarcode,
     Settings2,
     ShieldCheck,
@@ -45,6 +46,7 @@ import { index as customersIndex } from '@/routes/customers';
 import { index as debtsIndex } from '@/routes/debts';
 import { index as documentsIndex } from '@/routes/documents';
 import { index as establishmentsIndex } from '@/routes/establishments';
+import { index as expensesIndex } from '@/routes/expenses';
 import { index as helpIndex } from '@/routes/help';
 import { index as userGuideIndex } from '@/routes/help/guide';
 import { index as importIndex } from '@/routes/imports';
@@ -55,11 +57,14 @@ import { index as recurringIndex } from '@/routes/recurring';
 import { index as saftIndex } from '@/routes/saft';
 import { account as accountSettings, security } from '@/routes/settings';
 import { index as stockIndex } from '@/routes/stock';
+import { index as suppliersIndex } from '@/routes/suppliers';
 import { index as supportIndex } from '@/routes/support';
 import { show as supportAgt } from '@/routes/support/agt';
 import { index as supportComplaints } from '@/routes/support/complaints';
 import { index as supportCoupons } from '@/routes/support/coupons';
+import { index as supportDocumentPacks } from '@/routes/support/document-packs';
 import { index as supportPackages } from '@/routes/support/packages';
+import { index as supportRevenue } from '@/routes/support/revenue';
 import { edit as supportSettings } from '@/routes/support/settings';
 import { index as transactionReports } from '@/routes/transaction-reports';
 import { index as transportDocumentsIndex } from '@/routes/transport-documents';
@@ -67,6 +72,7 @@ import { index as transportDocumentsIndex } from '@/routes/transport-documents';
 export interface NavigationItem {
     name: string;
     href: string;
+    staffSection?: 'Atendimento' | 'Comercial' | 'Plataforma';
     /** The URL prefix that belongs to this page. The longest match wins. */
     match: string;
     icon: Component;
@@ -193,6 +199,36 @@ const baseGroups: NavigationGroup[] = [
         ],
     },
     {
+        key: 'purchases',
+        name: 'Compras',
+        icon: ReceiptText,
+        href: expensesIndex.url(),
+        prefetch: false,
+        items: [
+            {
+                name: 'Caixa AGT',
+                href: inbox.url(),
+                match: '/agt/inbox',
+                icon: Inbox,
+                prefetch: false,
+            },
+            {
+                name: 'Despesas',
+                href: expensesIndex.url(),
+                match: '/despesas',
+                icon: ReceiptText,
+                prefetch: false,
+            },
+            {
+                name: 'Fornecedores',
+                href: suppliersIndex.url(),
+                match: '/fornecedores',
+                icon: Store,
+                prefetch: false,
+            },
+        ],
+    },
+    {
         key: 'agt',
         name: 'AGT',
         icon: Landmark,
@@ -203,12 +239,6 @@ const baseGroups: NavigationGroup[] = [
                 href: agtSubmissions.url(),
                 match: '/agt/submissions',
                 icon: FileClock,
-            },
-            {
-                name: 'Caixa AGT',
-                href: inbox.url(),
-                match: '/agt/inbox',
-                icon: Inbox,
             },
             {
                 name: 'Ligação AGT',
@@ -313,36 +343,64 @@ const internalGroup: NavigationGroup = {
         {
             name: 'Apoio ao cliente',
             href: supportIndex.url(),
+            staffSection: 'Atendimento',
+            prefetch: false,
             match: '/support',
             icon: LifeBuoy,
         },
         {
             name: 'Reclamações',
             href: supportComplaints.url(),
+            staffSection: 'Atendimento',
+            prefetch: false,
             match: '/support/reclamacoes',
             icon: ClipboardList,
         },
         {
+            name: 'Receita da Facturac',
+            href: supportRevenue.url(),
+            staffSection: 'Comercial',
+            match: '/support/receitas',
+            icon: ChartLine,
+            prefetch: false,
+        },
+        {
             name: 'Pacotes',
             href: supportPackages.url(),
+            staffSection: 'Comercial',
+            prefetch: false,
             match: '/support/pacotes',
             icon: Layers,
         },
         {
+            name: 'Documentos extra',
+            href: supportDocumentPacks.url(),
+            staffSection: 'Comercial',
+            prefetch: false,
+            match: '/support/documentos-extra',
+            icon: Files,
+        },
+        {
             name: 'Homologação AGT',
             href: supportAgt.url(),
+            staffSection: 'Plataforma',
+            prefetch: false,
             match: '/support/agt',
             icon: Settings2,
         },
         {
             name: 'Códigos de desconto',
             href: supportCoupons.url(),
+            staffSection: 'Comercial',
+            prefetch: false,
             match: '/support/cupoes',
             icon: TicketPercent,
         },
         {
             name: 'Definições',
             href: supportSettings.url(),
+            staffSection: 'Plataforma',
+            prefetch: false,
             match: '/support/definicoes',
             icon: SlidersHorizontal,
         },
@@ -379,7 +437,7 @@ function assistantGroup(url: string): NavigationGroup {
 const DOCUMENT_COMPOSER_PREFIX = '/documents/invoices';
 
 function pathOf(url: string): string {
-    return url.split('?')[0] ?? url;
+    return url.split(/[?#]/, 1)[0] ?? url;
 }
 
 /**
@@ -390,9 +448,12 @@ export function currentItem(
     groups: NavigationGroup[],
     url: string,
 ): NavigationItem | null {
-    const path = pathOf(url).startsWith(DOCUMENT_COMPOSER_PREFIX)
+    const current = pathOf(url);
+    const path = current.startsWith(DOCUMENT_COMPOSER_PREFIX)
         ? '/documentos'
-        : pathOf(url);
+        : current === '/agt/taxpayer-keys'
+          ? '/agt/connection'
+          : current;
     let best: NavigationItem | null = null;
 
     for (const group of groups) {
@@ -427,6 +488,7 @@ export function useNavigation(): {
     groups: ComputedRef<NavigationGroup[]>;
     activeItem: ComputedRef<NavigationItem | null>;
     activeGroup: ComputedRef<NavigationGroup | null>;
+    staffSections: ComputedRef<NavigationGroup[] | null>;
 } {
     const page = usePage();
 
@@ -445,29 +507,53 @@ export function useNavigation(): {
                   ];
 
         const role = page.props.auth.workspaces.find((w) => w.current)?.role;
-        const allowed =
-            role === 'owner' || role === 'administrator'
-                ? visible
-                : visible.map((group) =>
-                      group.key === 'agt'
-                          ? {
-                                ...group,
-                                items: group.items.filter(
-                                    (item) => item.match !== '/agt/inbox',
-                                ),
-                            }
-                          : group,
-                  );
+        const manager = role === 'owner' || role === 'administrator';
+        const purchases =
+            !page.props.impersonation && (manager || role === 'accountant');
+        const allowed = visible
+            .filter((group) => group.key !== 'purchases' || purchases)
+            .map((group) =>
+                group.key === 'purchases' && !manager
+                    ? {
+                          ...group,
+                          items: group.items.filter(
+                              (item) => item.match !== '/agt/inbox',
+                          ),
+                      }
+                    : group,
+            );
 
         return page.props.auth.user?.is_support_staff === true
             ? [...allowed, internalGroup]
             : allowed;
     });
 
+    const activeGroup = computed(() => currentGroup(groups.value, page.url));
+    const staffSections = computed(() => {
+        if (activeGroup.value?.key !== 'internal') {
+            return null;
+        }
+
+        const items = activeGroup.value.items;
+        const names = new Set(
+            items.map((item) => item.staffSection ?? 'Plataforma'),
+        );
+
+        return Array.from(names, (name) => ({
+            ...internalGroup,
+            key: name,
+            name,
+            items: items.filter(
+                (item) => (item.staffSection ?? 'Plataforma') === name,
+            ),
+        }));
+    });
+
     return {
         groups,
         activeItem: computed(() => currentItem(groups.value, page.url)),
-        activeGroup: computed(() => currentGroup(groups.value, page.url)),
+        activeGroup,
+        staffSections,
     };
 }
 

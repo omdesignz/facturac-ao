@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createInertiaApp } from '@inertiajs/vue3';
 import vue from '@vitejs/plugin-vue';
 import { renderToString } from '@vue/server-renderer';
 import { provideSSRWidth } from '@vueuse/core';
@@ -59,13 +58,14 @@ async function render(
     width,
     inspectSetup,
 ) {
+    const { createInertiaApp } = await server.ssrLoadModule('@inertiajs/vue3');
     const { default: Screen } = await server.ssrLoadModule(
         `/resources/js/${component}.vue`,
     );
     const warnings = [];
     const response = await createInertiaApp({
         page: {
-            component: 'Test',
+            component: component.replace(/^pages\//, ''),
             props: { ...shared, ...props },
             url,
             version: 'test',
@@ -104,6 +104,150 @@ async function render(
     return response.body;
 }
 
+test('field feedback replaces the popup on the first invalid control and keeps its hint', async () => {
+    let field;
+    await render(
+        'components/FormField',
+        { label: 'Email', for: 'email', hintId: 'example' },
+        '/login',
+        390,
+        (state) => {
+            field = state;
+        },
+    );
+    const validation = () => field.validation.value;
+    const calls = [];
+    const control = {
+        isConnected: true,
+        type: 'email',
+        validity: { typeMismatch: true },
+        focus: () => calls.push('focus'),
+        scrollIntoView: () => calls.push('scroll'),
+        form: {
+            querySelector() {
+                return control;
+            },
+        },
+    };
+    const event = {
+        currentTarget: control,
+        preventDefault: () => calls.push('prevent'),
+    };
+    assert.equal(validation()['aria-describedby'], 'example');
+    await validation().onInvalid(event);
+    assert.deepEqual(calls, ['prevent', 'focus', 'scroll']);
+    assert.equal(validation()['aria-describedby'], 'email-error example');
+    assert.equal(validation()['aria-invalid'], 'true');
+    assert.match(field.message.value, /nome@empresa.ao/);
+    validation().onInput();
+    assert.equal(validation()['aria-invalid'], undefined);
+    assert.equal(validation()['aria-describedby'], 'example');
+    control.form.querySelector = () => ({});
+    await validation().onInvalid(event);
+    assert.deepEqual(calls, ['prevent', 'focus', 'scroll', 'prevent']);
+    assert.equal(validation()['aria-invalid'], undefined);
+});
+
+test('inline validation leaves the error from a password comparison intact', async () => {
+    let field;
+    const message = 'As palavras-passe não coincidem.';
+    const html = await render(
+        'components/FormField',
+        {
+            label: 'Confirmar',
+            for: 'confirmation',
+            errorId: 'comparison-error',
+            error: message,
+        },
+        '/register',
+        390,
+        (state) => {
+            field = state;
+        },
+    );
+    assert.match(html, /id="comparison-error"/);
+    assert.equal((html.match(/role="alert"/g) ?? []).length, 1);
+    const control = { isConnected: false, validity: { customError: true } };
+    await field.validation.value.onInvalid({
+        currentTarget: control,
+        preventDefault() {},
+    });
+    assert.equal(field.message.value, message);
+    assert.equal(
+        field.validation.value['aria-describedby'],
+        'comparison-error',
+    );
+});
+
+test('field bindings expose a server error once alongside an existing hint', async () => {
+    const { default: Field } = await server.ssrLoadModule(
+        '/resources/js/components/FormField.vue',
+    );
+    const html = await renderToString(
+        h(
+            Field,
+            {
+                label: 'Palavra-passe',
+                for: 'password',
+                error: 'Escolha uma palavra-passe diferente.',
+                hintId: 'password-hint',
+            },
+            {
+                default: ({ validation }) =>
+                    h('input', {
+                        id: 'password',
+                        type: 'password',
+                        ...validation,
+                    }),
+            },
+        ),
+    );
+    assert.match(
+        html,
+        /<input[^>]*aria-describedby="password-error password-hint"[^>]*>/,
+    );
+    assert.match(html, /<input[^>]*aria-invalid="true"/);
+    assert.match(
+        html,
+        /<p[^>]*id="password-error"[^>]*>Escolha uma palavra-passe diferente\.<\/p>/,
+    );
+    assert.equal((html.match(/role="alert"/g) ?? []).length, 1);
+});
+
+test('registration keeps the password hint and the login actions remain associated with their fields', async () => {
+    const html = await render(
+        'pages/Auth/Register',
+        { googleEnabled: false },
+        '/register',
+        390,
+    );
+    assert.match(html, /<input[^>]*aria-describedby="password-hint"[^>]*>/);
+    const login = await render(
+        'pages/Auth/Login',
+        { canResetPassword: true, googleEnabled: false },
+        '/login',
+        390,
+    );
+    assert.match(login, /Esqueceu-se/);
+    assert.match(login, /<label[^>]*for="password"[^>]*>Palavra-passe/);
+    assert.match(login, /<input[^>]*autocomplete="current-password"[^>]*>/);
+    assert.match(login, /Abrir conta/);
+});
+
+test('the terms reminder uses the same clear choice for new and returning customers', async () => {
+    const current = await render('components/TermsReacceptanceNotice', {
+        legal: { ...shared.legal, terms_reacceptance_required: true },
+    });
+    assert.match(current, /Termos e Condições/);
+    assert.match(current, /href="\/termos"/);
+    assert.match(current, /Aceito/);
+    assert.doesNotMatch(current, /Actualizámos/);
+    assert.doesNotMatch(
+        await render('components/TermsReacceptanceNotice'),
+        /Aceito/,
+    );
+});
+
 test('large document counts remain exact while the decorative plot is bounded', async () => {
     const html = await render('components/dashboard/DocumentBalanceOverview', {
         summary: {
@@ -119,8 +263,11 @@ test('large document counts remain exact while the decorative plot is bounded', 
         period: 'novembro',
         href: '/documentos',
     });
-    assert.equal((html.match(/size-\[5px\]/g) ?? []).length, 320);
-    assert.match(html, /250 documentos/);
+    assert.equal((html.match(/data-sector="/g) ?? []).length, 4);
+    assert.doesNotMatch(html, /NaN|Infinity|<text\b/);
+    assert.match(html, /Rascunhos, 7, &lt;0,1%/);
+    assert.match(html, /30[\s\u00a0\u202f]?057/);
+    assert.match(html, /Em atraso/);
     assert.match(html, /<dt\b[^]*?Sem saldo/);
     assert.match(html, /20[\s\u00a0\u202f]?000/);
     assert.match(html, /href="\/documentos"/);
@@ -142,7 +289,99 @@ test('an empty document overview explains its zeros without inventing sales', as
         href: '/documentos',
     });
     assert.match(html, /Ainda não há documentos de venda neste mês/);
-    assert.doesNotMatch(html, /Cada ponto colorido corresponde/);
+    assert.doesNotMatch(
+        html,
+        /Cada ponto colorido corresponde|data-sector=|NaN|Infinity|%<\/text>/,
+    );
+});
+
+test('the Hoje ring preserves extremes and moves crowded percentage labels into the key', async () => {
+    const { chartShare } = await server.ssrLoadModule(
+        '/resources/js/lib/chart-axis.ts',
+    );
+    const { documentSectors } = await server.ssrLoadModule(
+        '/resources/js/lib/document-sectors.ts',
+    );
+    const plot = (...counts) =>
+        documentSectors(counts.map((count) => ({ count })));
+    assert.equal(chartShare(0, 0), '0%');
+    assert.equal(chartShare(9999, 10000), '>99,9%');
+    assert.equal(chartShare(1, 10000), '<0,1%');
+    assert.equal(chartShare(1, 1000), '0,1%');
+    assert.equal(chartShare(22, 64), '34,4%');
+    assert.equal(chartShare(1, 1), '100%');
+    assert.deepEqual(plot(0, 0, 0, 0).arcs, []);
+    const single = plot(0, 0, 1, 0);
+    assert.equal(single.arcs.length, 1);
+    assert.equal(single.arcs[0].y, 0);
+    assert.equal(single.arcs[0].path.match(/Z/g).length, 2);
+    const halves = plot(2, 0, 2, 0);
+    assert.deepEqual(
+        halves.arcs.map((arc) => arc.dot),
+        [
+            [90, 0],
+            [-90, 0],
+        ],
+    );
+    assert.equal(halves.labelsFit, true);
+    assert.equal(plot(22, 29, 7, 6).labelsFit, true);
+    assert.equal(plot(5, 5, 45, 45).labelsFit, false);
+    assert.equal(plot(5000, 1, 7, 19).labelsFit, false);
+
+    for (const counts of [
+        [1, 1, 1, 1],
+        [1, 999999, 0, 0],
+        [1, 10, 0, 1234],
+    ]) {
+        const { arcs } = plot(...counts);
+        assert.equal(arcs.length, counts.filter(Number).length);
+
+        for (const arc of arcs) {
+            assert.doesNotMatch(arc.path, /NaN|Infinity|undefined/);
+            assert.notDeepEqual(arc.from, arc.to);
+        }
+    }
+});
+
+test('Hoje offers the same sales figures to keyboard and touch users and restores a pinned selection', async () => {
+    let chart;
+    const html = await render(
+        'components/dashboard/DocumentBalanceOverview',
+        {
+            summary: {
+                from: '2026-12-01',
+                to: '2026-12-29',
+                cleared: 22,
+                current: 29,
+                overdue: 7,
+                drafts: 6,
+                issued: 58,
+                total: 64,
+            },
+            period: 'dezembro',
+            href: '/documentos',
+        },
+        '/dashboard',
+        390,
+        (state) => {
+            chart = state;
+        },
+    );
+    assert.equal((html.match(/data-sector="/g) ?? []).length, 4);
+    assert.equal((html.match(/<text\b/g) ?? []).length, 4);
+    assert.match(html, /aria-label="Por vencer, 29, 45,3%"/);
+    assert.match(html, /aria-label="Em atraso, 7, 10,9%"/);
+    assert.equal(chart.count.value, 64);
+    chart.toggle('overdue');
+    assert.equal(chart.count.value, 7);
+    chart.preview('drafts', { pointerType: 'touch' });
+    assert.equal(chart.count.value, 7);
+    chart.preview('current', { pointerType: 'mouse' });
+    assert.equal(chart.count.value, 29);
+    chart.hovered.value = null;
+    assert.equal(chart.count.value, 7);
+    chart.toggle('overdue');
+    assert.equal(chart.count.value, 64);
 });
 
 async function invoiceEditor(overrides = {}) {
@@ -275,6 +514,61 @@ async function invoiceEditor(overrides = {}) {
     return { ...editor, html };
 }
 
+test('links to sections keep the same page name and active navigation as the base URL', async () => {
+    for (const [url, label] of [
+        ['/onboarding#company-profile', 'Preparar empresa'],
+        ['/settings/security#passkeys', 'Conta e segurança'],
+        ['/despesas?category=travel#despesas', 'Despesas'],
+        ['/ajuda/guia#caixa-agt', 'Guia de utilização'],
+    ]) {
+        const html = await render('components/AppHeader', {}, url, 1440);
+        const match = html.match(
+            /aria-current="location"[^>]*>([^<]+)<\/span>/,
+        );
+        assert.equal(match?.[1]?.trim(), label, url);
+    }
+});
+
+test('the breadcrumb and heading follow the selected document and distinguish editing a saved draft', async () => {
+    const { props } = await invoiceEditor();
+    const documentTypes = [
+        ['FT', 'Factura', true],
+        ['FR', 'Factura/Recibo', true],
+        ['GF', 'Factura genérica', true],
+        ['TV', 'Talão de venda', false],
+        ['RG', 'Recibo', false],
+        ['NC', 'Nota de crédito', true],
+        ['ND', 'Nota de débito', true],
+    ].map(([value, label, is_feminine]) => ({
+        ...props.documentTypes[0],
+        value,
+        label,
+        is_feminine,
+    }));
+
+    for (const id of [null, 'draft']) {
+        const editor = await invoiceEditor({
+            documentTypes,
+            document: { ...props.document, public_id: id, document_type: 'RG' },
+        });
+        const expected = id ? 'Editar recibo' : 'Novo recibo';
+        assert.match(
+            editor.html,
+            new RegExp('aria-current="location"[^>]*>' + expected + '</span>'),
+        );
+        assert.match(editor.html, new RegExp('<h1[^>]*>' + expected + '</h1>'));
+
+        for (const type of documentTypes) {
+            editor.form.document_type = type.value;
+            const verb = id ? 'Editar' : type.is_feminine ? 'Nova' : 'Novo';
+            assert.equal(
+                editor.editorTitle.value,
+                verb + ' ' + type.label.toLowerCase(),
+            );
+        }
+    }
+});
+
 test('a saved production draft exposes rehearsal separately from issuance for each supported series', async () => {
     const base = await invoiceEditor();
 
@@ -320,6 +614,38 @@ test('a saved production draft exposes rehearsal separately from issuance for ea
 
     assert.doesNotMatch(base.html, /Simular assinatura/);
 });
+test('the composer distinguishes pre-discount value, discount, tax and converted amount in the correct currencies', async () => {
+    const { props } = await invoiceEditor();
+    const editor = await invoiceEditor({
+        currencies: ['AOA', 'USD'],
+        document: {
+            ...props.document,
+            currency_code: 'USD',
+            exchange_rate: '10',
+            lines: [
+                {
+                    ...props.document.lines[0],
+                    unit_price: '100',
+                    discount_percentage: '10',
+                },
+            ],
+        },
+    });
+    const summary = editor.html.match(
+        /<aside[^>]*aria-label="Totais e emissão"[\s\S]*?<\/aside>/,
+    )?.[0];
+    assert.ok(summary);
+    const text = summary.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(
+        text,
+        /Subtotal 100,00 USD Descontos − 10,00 USD Impostos 12,60 USD Total a receber 102,60 USD Equivalente em AOA 1 ?026,00 Kz/,
+    );
+    assert.equal((editor.html.match(/Guardar rascunho/g) ?? []).length, 1);
+    assert.match(editor.html, /aria-keyshortcuts="Control\+S Meta\+S"/);
+    assert.equal(editor.form.lines[0].discount_percentage, '10');
+    assert.doesNotMatch((await invoiceEditor()).html, /−\s*0,00\sKz/);
+});
+
 test('empty optional invoice sections start closed', async () => {
     const { html } = await invoiceEditor();
 
@@ -404,6 +730,134 @@ test('manual customer and article fields remain visible without opening disclosu
         )?.[0];
         assert.ok(fields);
         assert.doesNotMatch(fields, /display:none/);
+    }
+});
+
+test('the invoice table exposes the exact VAT rate or exemption without changing the full menu', async () => {
+    const { props } = await invoiceEditor();
+    const [normal] = props.taxTreatments;
+    const cases = [
+        ['14', null, 'IVA', 'IVA 14%'],
+        ['5', null, 'IVA', 'IVA 5%'],
+        ['7', null, 'IVA', 'IVA 7%'],
+        ['1', null, 'IVA', 'IVA 1%'],
+        ['0', 'M00', 'IVA', 'M00 · Isento'],
+        ['0', 'M04', 'IVA', 'M04 · Isento'],
+        ['0', 'M02', 'NS', 'M02 · Não sujeito'],
+    ];
+    const taxTreatments = cases.map(
+        ([percentage, exemption_code, type], i) => ({
+            ...normal,
+            percentage,
+            exemption_code,
+            type,
+            value: String(i),
+            label: 'Opção ' + i,
+        }),
+    );
+    const editor = await invoiceEditor({ taxTreatments });
+    const options = editor.taxTreatmentOptions(editor.form.lines[0]);
+    assert.deepEqual(
+        options.map((row) => row.compactLabel),
+        cases.map((row) => row[3]),
+    );
+    assert.deepEqual(
+        options.map((row) => row.label),
+        taxTreatments.map((row) => row.label),
+    );
+    assert.deepEqual(
+        options.map((row) => row.value),
+        taxTreatments.map((row) => row.value),
+    );
+});
+
+test('a short sale folds complete lines only, and the same money is visible before and after editing', async () => {
+    const editor = await invoiceEditor();
+    editor.typedSale.value = '2 café, 4 café';
+    editor.addTypedSale();
+    const [first, second] = editor.form.lines;
+    assert.equal(editor.form.lines.length, 2);
+    assert.equal(editor.foldedLines.value[first.key], true);
+    assert.equal(editor.foldedLines.value[second.key], true);
+    const summary = editor.mobileSummaries.value[0];
+    assert.match(summary.total, /10\s?260,00\sKz/);
+    assert.equal(summary.quantity, '2 UN');
+    assert.equal(summary.treatment, 'IVA 14%');
+    const before = editor.totals.value.gross;
+    editor.foldedLines.value[first.key] = false;
+    assert.equal(editor.totals.value.gross, before);
+    first.discount_percentage = '5';
+    assert.equal(editor.mobileSummaries.value[0].discount, '5');
+    assert.match(editor.mobileSummaries.value[0].total, /9\s?747,00\sKz/);
+    first.unit_price = '1,001';
+    assert.equal(editor.mobileSummaries.value[0], null);
+    editor.form.setError('lines.1.tax.percentage', 'Verifique a taxa.');
+    editor.revealFormProblems();
+    assert.equal(editor.mobileSummaries.value[1], null);
+    assert.equal(editor.foldedLines.value[second.key], false);
+    assert.equal(editor.lineDetailsOpen.value[second.key], true);
+    assert.equal('foldedLines' in editor.form.data(), false);
+});
+
+test('entering a sale never discards a partially written manual line', async () => {
+    const editor = await invoiceEditor();
+    const first = editor.form.lines[0];
+    first.product_code = 'ESCOLHIDO';
+    editor.typedSale.value = '3 café';
+    editor.addTypedSale();
+    assert.equal(editor.form.lines.length, 2);
+    assert.equal(editor.form.lines[0].product_code, 'ESCOLHIDO');
+    assert.equal(editor.mobileSummaries.value[0], null);
+    assert.equal(editor.form.lines[1].quantity, '3');
+});
+
+test('undo puts the exact draft item and each indexed validation message back on its own line', async () => {
+    const editor = await invoiceEditor();
+    editor.typedSale.value = '2 café, 4 café a 200, 1 café';
+    editor.addTypedSale();
+    const before = JSON.parse(JSON.stringify(editor.form.data()));
+    const gross = editor.totals.value.gross;
+    const original = {
+        'customer.name': 'Nome',
+        'lines.0': 'Rever a primeira linha',
+        'lines.1.product_description': 'Texto em falta',
+        'lines.2.tax.percentage': 'Taxa inválida',
+    };
+    editor.form.setError({ ...original });
+    const previousDocument = globalThis.document;
+
+    try {
+        globalThis.document = { getElementById: () => null };
+        await editor.removeLine(1);
+        assert.equal(editor.form.lines.length, 2);
+        assert.equal(editor.form.lines[1].quantity, '1');
+        assert.equal(
+            editor.form.errors['lines.1.tax.percentage'],
+            'Taxa inválida',
+        );
+        assert.equal(
+            editor.form.errors['lines.1.product_description'],
+            undefined,
+        );
+        assert.equal(editor.form.errors['customer.name'], 'Nome');
+        assert.equal(editor.form.errors['lines.0'], 'Rever a primeira linha');
+        assert.equal('removedLine' in editor.form.data(), false);
+        editor.form.processing = true;
+        await editor.restoreLine();
+        assert.equal(editor.form.lines.length, 2);
+        editor.form.processing = false;
+        await editor.restoreLine();
+        await editor.restoreLine();
+        assert.equal(editor.totals.value.gross, gross);
+        assert.deepEqual(editor.form.data(), before);
+        assert.deepEqual(editor.form.errors, original);
+        assert.equal(editor.removedLine.value, null);
+    } finally {
+        if (previousDocument === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = previousDocument;
+        }
     }
 });
 
@@ -499,7 +953,7 @@ test('a catalogue selection clears only errors for fields it fills and keeps exa
     );
 });
 
-test('daily navigation keeps a rare active destination open under More', async () => {
+test('the secondary menu groups operations and company controls while naming the active location', async () => {
     const html = await render('components/AppSidebar', {}, '/orcamentos');
     assert.match(
         html,
@@ -518,6 +972,38 @@ test('daily navigation keeps a rare active destination open under More', async (
     }
 
     assert.doesNotMatch(html, /href="\/support"/);
+    assert.match(html, /Mais opções, Orçamentos/);
+    assert.match(html, /Operações/);
+    assert.match(html, /Empresa e conta/);
+});
+
+test('purchase navigation follows the active role and stays private during support access', async () => {
+    for (const [role, canRead, canImport] of [
+        ['owner', true, true],
+        ['administrator', true, true],
+        ['accountant', true, false],
+        ['billing', false, false],
+        ['viewer', false, false],
+    ]) {
+        const html = await render('components/AppSidebar', {
+            auth: {
+                ...shared.auth,
+                workspaces: [{ ...shared.auth.workspaces[0], role }],
+            },
+            currentWorkspace: { ...shared.currentWorkspace, role },
+        });
+        assert.equal(html.includes('href="/agt/inbox"'), canImport);
+        assert.equal(html.includes('href="/despesas"'), canRead);
+        assert.equal(html.includes('href="/fornecedores"'), canRead);
+    }
+
+    const support = await render('components/AppSidebar', {
+        impersonation: { name: 'Conta de teste' },
+    });
+    assert.doesNotMatch(
+        support,
+        /href="\/despesas"|href="\/fornecedores"|href="\/agt\/inbox"/,
+    );
 });
 
 test('a viewer cannot see an invoice creation shortcut', async () => {
@@ -529,6 +1015,53 @@ test('a viewer cannot see an invoice creation shortcut', async () => {
         currentWorkspace: { ...shared.currentWorkspace, role: 'viewer' },
     });
     assert.doesNotMatch(html, /href="\/documents\/invoices\/create"/);
+});
+
+test('staff menus keep the active support tool clear on desktop, mobile and in the drawer', async () => {
+    const props = {
+        auth: {
+            ...shared.auth,
+            user: { ...shared.auth.user, is_support_staff: true },
+        },
+    };
+
+    for (const component of [
+        'AppSidebar',
+        'MobileTabBar',
+        'SidebarNavigation',
+    ]) {
+        const html = await render(
+            'components/' + component,
+            props,
+            '/support/pacotes',
+        );
+        assert.match(html, /href="\/support\/pacotes"/);
+        assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+        assert.doesNotMatch(
+            html,
+            /Nova factura|href="\/despesas"|Mudar de empresa|Mudar de espaço|href="\/dividas"/,
+        );
+
+        if (component !== 'MobileTabBar') {
+            for (const title of [
+                'Equipa Facturac',
+                'Atendimento',
+                'Comercial',
+                'Plataforma',
+                'Área de cliente',
+            ]) {
+                assert.ok(html.includes(title), title);
+            }
+
+            assert.match(html, /href="\/support\/cupoes"/);
+            assert.match(html, /href="\/support\/agt"/);
+        }
+    }
+
+    const standard = await render('components/AppSidebar', props, '/dashboard');
+    assert.match(standard, /Nova factura/);
+    assert.match(standard, /Mais opções/);
+    assert.match(standard, /href="\/support"/);
 });
 
 test('support staff retain access to the internal destinations under More', async () => {
@@ -544,6 +1077,347 @@ test('support staff retain access to the internal destinations under More', asyn
     );
     assert.match(html, /href="\/support\/reclamacoes"/);
     assert.match(html, /href="\/support\/pacotes"/);
+    assert.match(html, /href="\/support\/receitas"/);
+    assert.match(html, /href="\/support\/documentos-extra"/);
+});
+
+test('the support workspace explains disclosure before offering any real account action', async () => {
+    const auth = {
+        ...shared.auth,
+        user: { ...shared.auth.user, is_support_staff: true },
+    };
+    const html = await render(
+        'pages/Support/Index',
+        {
+            auth,
+            filters: { search: 'rui' },
+            results: [
+                {
+                    name: 'Rui Faria',
+                    workspace: 'Kwanza',
+                    id: 55,
+                    email: 'rui@example.test',
+                    last_impersonated_at: null,
+                },
+            ],
+            sessions: [],
+            reasonMinLength: 12,
+            maxMinutes: 25,
+        },
+        '/support',
+    );
+    assert.match(html, /25 minutos/);
+    assert.match(html, /email com o motivo/);
+    assert.match(html, /ficam bloqueados/);
+    assert.match(html, /rui@example.test/);
+    assert.match(html, /Diagnosticar/);
+    assert.doesNotMatch(html, /Começar sessão/);
+});
+
+test('staff can compare subscription prices, see the discount and distinguish an inactive period', async () => {
+    const html = await render(
+        'pages/Support/Packages',
+        {
+            auth: {
+                ...shared.auth,
+                user: { ...shared.auth.user, is_support_staff: true },
+            },
+            packages: [
+                {
+                    public_id: 'pack1',
+                    name: 'Plano de teste',
+                    code: 'teste',
+                    currency_code: 'AOA',
+                    is_active: true,
+                    trial_days: 14,
+                    subscribers_count: 2,
+                    is_featured: true,
+                    can_delete: false,
+                    entitlements: [],
+                    features: ['A', 'B', 'C', 'D', 'E'],
+                    periods: [
+                        {
+                            interval: 'monthly',
+                            interval_label: 'Mensal',
+                            is_active: true,
+                            months: 1,
+                            amount_minor: 100000,
+                        },
+                        {
+                            interval: 'quarterly',
+                            interval_label: 'Trimestral',
+                            is_active: true,
+                            months: 3,
+                            amount_minor: 255000,
+                        },
+                        {
+                            interval: 'annual',
+                            interval_label: 'Anual',
+                            is_active: false,
+                            months: 12,
+                            amount_minor: 600000,
+                        },
+                    ],
+                },
+            ],
+            intervals: [],
+            currencies: ['AOA'],
+            featureOptions: [],
+            trialDays: 14,
+        },
+        '/support/pacotes',
+    );
+    assert.match(html, /2 subscritores activos/);
+    assert.match(html, /Em destaque/);
+    assert.match(html, /−15%/);
+    assert.match(html, /inactivo/);
+    assert.match(html, /Ver mais 1/);
+    assert.doesNotMatch(html, /−50%|Apagar Plano de teste/);
+});
+
+test('the company assignment stays visible on staff coupons and the complaints filter shows the queue', async () => {
+    const auth = {
+        ...shared.auth,
+        user: { ...shared.auth.user, is_support_staff: true },
+    };
+    const html = await render(
+        'pages/Support/Coupons',
+        {
+            auth,
+            coupons: [
+                {
+                    public_id: 'coupon_1',
+                    code: 'DEMO90',
+                    discount_type: 'assigned_days',
+                    free_days: 90,
+                    is_active: true,
+                    is_expired: false,
+                    used_count: 0,
+                    max_redemptions: null,
+                    expires_on: null,
+                    companies: [{ id: 'one' }],
+                },
+            ],
+            discountTypes: [],
+            currencies: ['AOA'],
+            maxFreeDays: 30,
+            maxAssignedDays: 90,
+        },
+        '/support/cupoes',
+    );
+    assert.match(html, /Empresas \(1\)/);
+    assert.match(html, /90 dias grátis/);
+    const queue = await render(
+        'pages/Support/Complaints',
+        {
+            auth,
+            complaints: { data: [], links: [], total: 0 },
+            filters: { status: 'open' },
+            openCount: 0,
+            overdueCount: 0,
+            statuses: [{ label: 'Resolvida', value: 'resolved' }],
+        },
+        '/support/reclamacoes',
+    );
+    assert.match(queue, /Filtrar por estado/);
+    assert.match(queue, /Resolvida/);
+    const settings = await render(
+        'pages/Support/Settings',
+        {
+            auth,
+            settings: { contact: '' },
+            fields: [
+                {
+                    key: 'contact',
+                    label: 'Email',
+                    multiline: false,
+                    help: 'Ajuda',
+                },
+            ],
+        },
+        '/support/definicoes',
+    );
+    assert.match(settings, /aria-describedby="help-contact"/);
+});
+
+test('a skipped reminder never selects a different customer and search limits the queue to visible recipients', async () => {
+    const debtors = ['Óptica', 'Figueira'].map((name, index) => ({
+        customer_public_id: 'p' + index,
+        name,
+        oldest_days_past_due: 5,
+        document_count: 1,
+        outstanding_minor: 5000,
+        overdue_minor: 5000,
+        over_limit: false,
+        buckets: { d1_30: 5000 },
+        payment_terms_days: 30,
+        credit_limit_minor: null,
+    }));
+    const props = {
+        customers: debtors,
+        followUps: [],
+        totals: [{ key: 'd1_30', label: '1–30', total_minor: 10000 }],
+        buckets: [{ key: 'd1_30', label: '1–30' }],
+        preselected: [],
+        preselectedSkipped: 1,
+        currencyCode: 'AOA',
+        summary: {
+            outstanding_minor: 10000,
+            overdue_minor: 10000,
+            customer_count: 2,
+            over_limit_count: 0,
+        },
+    };
+    const screen = async (extra, check) =>
+        render(
+            'pages/Debts/Index',
+            { ...props, ...extra },
+            '/dividas',
+            1280,
+            check,
+        );
+    const skipped = await screen({}, ({ selected }) =>
+        assert.deepEqual(selected.value, []),
+    );
+    assert.match(skipped, /cliente escolhido não tem/);
+    await screen({ preselectedSkipped: 0 }, ({ selected }) =>
+        assert.deepEqual(selected.value, ['p0']),
+    );
+    const filtered = await screen(
+        { preselected: ['p0', 'p1'], preselectedSkipped: 0 },
+        (state) => {
+            for (const [id, index] of [
+                ['p0', 0],
+                ['p1', 1],
+            ]) {
+                state.drafts[id] = {
+                    customer_name: debtors[index].name,
+                    to: id + '@example.test',
+                    whatsapp_to: null,
+                    subject: 'Lembrete',
+                    body: 'Texto',
+                    tone: 'cordial',
+                    documents: [{}],
+                    total_minor: 5000,
+                    currency_code: 'AOA',
+                    last_sent_at: null,
+                };
+            }
+
+            assert.equal(state.toSend.value.length, 2);
+            state.search.value = 'optica';
+            assert.deepEqual(
+                state.toSend.value.map((entry) => entry.id),
+                ['p0'],
+            );
+            state.toggleVisible();
+            assert.equal(state.toSend.value.length, 0);
+            state.search.value = '';
+            assert.deepEqual(
+                state.toSend.value.map((entry) => entry.id),
+                ['p1'],
+            );
+        },
+    );
+    assert.match(filtered, /p1@example.test/);
+    assert.doesNotMatch(filtered, /p0@example.test/);
+});
+
+test('batch classification fills only unclassified expenses and uses the earliest approved Luanda deadline', async () => {
+    const rows = [1, 2, 3].map((n) => ({
+        supplier: '5000000018',
+        supplierName: 'Loja',
+        number: 'FT LOJA/' + n,
+        date: '2026-09-10',
+        currency: 'AOA',
+        type: 'FT',
+        gross: 1000,
+        expense: {
+            state: 'ready',
+            newSupplier: true,
+            token: 'never-render-this',
+            expiresAt: Date.parse('2026-09-11T22:15:00Z') / 1000 + n * 60,
+        },
+    }));
+    const html = await render(
+        'components/ExpenseReview',
+        {
+            rows,
+            categories: [{ value: 'uncategorised', label: 'Por classificar' }],
+        },
+        '/agt/inbox',
+        375,
+        (state) => {
+            assert.equal(state.newSuppliers.value, 1);
+            assert.equal(state.groups.value.length, 1);
+            assert.deepEqual(
+                state.groups.value[0].entries.map(({ i }) => i),
+                [0, 1, 2],
+            );
+            assert.equal(state.expiresAt.value, '23:16');
+            assert.equal(state.canFillCategories.value, false);
+            state.chosen.value = ['bank', 'other', 'uncategorised'];
+            assert.equal(state.canFillCategories.value, true);
+            state.fillCategories();
+            assert.deepEqual(state.chosen.value, ['bank', 'other', 'bank']);
+        },
+    );
+    // These are direct component props in this SSR harness. The actual inbox receives them after device approval.
+    assert.doesNotMatch(
+        html.slice(html.indexOf('</script>') + 9),
+        /never-render-this/,
+    );
+});
+
+test('company search opens the supplier register or the exact expense only for eligible roles', async () => {
+    for (const role of ['owner', 'viewer', 'accountant']) {
+        await render(
+            'components/GlobalSearch',
+            {
+                auth: {
+                    ...shared.auth,
+                    workspaces: [{ ...shared.auth.workspaces[0], role }],
+                },
+            },
+            '/dashboard',
+            1440,
+            (state) => {
+                state.query.value = 'teste';
+                state.expenses.value = [
+                    {
+                        id: 'one',
+                        number: 'FT TESTE/1',
+                        date: '2026-12-05',
+                        supplier: 'Teste',
+                        gross: 1000,
+                        currency: 'AOA',
+                    },
+                ];
+                state.suppliers.value = [
+                    { id: 'two', name: 'Teste', nif: '5000000001' },
+                ];
+                const hits = state.resultGroups.value.flatMap((g) => g.results);
+                const expense = hits.find((item) => item.key === 'expense:one');
+                const supplier = hits.find(
+                    (item) => item.key === 'supplier:two',
+                );
+
+                if (role === 'viewer') {
+                    assert.equal(expense, undefined);
+                    assert.equal(supplier, undefined);
+                } else {
+                    assert.equal(expense.href, '/despesas?expense=one');
+                    assert.equal(supplier.href, '/despesas?supplier=two');
+                }
+
+                state.resetResults();
+                assert.equal(
+                    state.suppliers.value.length + state.expenses.value.length,
+                    0,
+                );
+            },
+        );
+    }
 });
 
 test('appearance choices and account navigation expose named keyboard controls', async () => {
@@ -560,8 +1434,1004 @@ test('appearance choices and account navigation expose named keyboard controls',
     assert.match(nav, /href="\/settings\/billing"/);
 });
 
+test('the package editor can change a monthly limit or leave it unlimited', async () => {
+    const row = {
+        public_id: 'basic',
+        code: 'essencial',
+        name: 'Essencial',
+        features: [],
+        entitlements: ['invoicing'],
+        monthly_document_limit: 100,
+        currency_code: 'AOA',
+        is_active: true,
+        is_featured: false,
+        sort_order: 1,
+        subscribers_count: 0,
+        periods: [
+            {
+                interval: 'monthly',
+                amount_minor: 450000,
+                interval_label: 'Mensal',
+                is_active: true,
+            },
+        ],
+    };
+    let editor;
+    const html = await render(
+        'pages/Support/Packages',
+        {
+            packages: [row],
+            intervals: [{ value: 'monthly', label: 'Mensal', months: 1 }],
+            currencies: ['AOA'],
+            featureOptions: [{ value: 'invoicing', label: 'Facturação' }],
+            trialDays: 14,
+        },
+        '/support/pacotes',
+        390,
+        (state) => {
+            editor = state;
+        },
+    );
+    assert.match(html, /100 documentos fiscais por mês/);
+    editor.openEdit(row);
+    assert.equal(editor.form.monthly_document_limit, '100');
+    editor.form.monthly_document_limit = '0';
+    assert.equal(editor.validate(), false);
+    assert.match(editor.form.errors.monthly_document_limit, /número inteiro/);
+    editor.form.monthly_document_limit = '';
+    assert.equal(editor.validate(), true);
+    editor.form.monthly_document_limit = '200';
+    assert.equal(editor.validate(), true);
+});
+
+const packTrend = {
+    granularity: 'day',
+    points: [
+        {
+            from: '2026-12-01T00:00:00+01:00',
+            to: '2026-12-01T23:59:59+01:00',
+            sales_count: 2,
+            revenue_minor: 300000,
+        },
+        {
+            from: '2026-12-02T00:00:00+01:00',
+            to: '2026-12-02T23:59:59+01:00',
+            sales_count: 0,
+            revenue_minor: 0,
+        },
+        {
+            from: '2026-12-03T00:00:00+01:00',
+            to: '2026-12-03T23:59:59+01:00',
+            sales_count: 1,
+            revenue_minor: 190055,
+        },
+    ],
+};
+
+const subscriptionTrend = {
+    granularity: 'day',
+    points: packTrend.points.map(({ from, to }, index) => ({
+        from,
+        to,
+        new_revenue_minor: index === 0 ? 249945 : 0,
+        renewal_revenue_minor: index === 2 ? 750000 : 0,
+    })),
+};
+
+test('the subscription chart switches plans, keeps both amounts, quiet days and an empty selection', async () => {
+    let chart;
+    const newOnly = {
+        ...subscriptionTrend,
+        points: subscriptionTrend.points.map((point) => ({
+            ...point,
+            renewal_revenue_minor: 0,
+        })),
+    };
+    const html = await render(
+        'components/billing/SubscriptionRevenueChart',
+        {
+            trend: subscriptionTrend,
+            plans: [
+                { public_id: 'basic', name: 'Essencial', trend: newOnly },
+                { public_id: 'inactive', name: 'Avançado', trend: null },
+            ],
+        },
+        '/support/receitas',
+        390,
+        (state) => {
+            chart = state;
+        },
+    );
+    assert.match(html, /Todos os planos/);
+    assert.match(html, /Por dia · 01\/12\/2026 – 03\/12\/2026/);
+    assert.match(html, /Novas subscrições · 2\s499,45 Kz/);
+    assert.match(html, /Renovações · 7\s500 Kz/);
+    assert.match(html, /Ver tabela/);
+    assert.deepEqual(chart.rows.value[1], ['02/12/2026', '0 Kz', '0 Kz']);
+    chart.planId.value = 'basic';
+    assert.equal(chart.rows.value[2][2], '0 Kz');
+    assert.equal(chart.points.value[0].value, 249945);
+    chart.planId.value = 'inactive';
+    assert.deepEqual(chart.rows.value, []);
+    chart.planId.value = 'all';
+    assert.equal(chart.points.value[2].comparison, 750000);
+});
+
+test('the pack chart pairs counts and exact Kz amounts, keeps empty days and offers a table', async () => {
+    let chart;
+    const html = await render(
+        'components/billing/SalesChart',
+        { trend: packTrend },
+        '/support/documentos-extra',
+        390,
+        (state) => {
+            chart = state;
+        },
+    );
+    assert.match(html, /Vendas e receita bruta/);
+    assert.match(html, /Por dia · 01\/12\/2026 – 03\/12\/2026/);
+    assert.match(html, /Ver tabela/);
+    assert.match(html, /3 vendas/);
+    assert.match(html, /4[\s\u00a0\u202f]900,55 Kz/);
+    assert.match(html, /role="slider"/);
+    assert.match(html, /aria-valuemax="3"/);
+    assert.match(
+        html,
+        /aria-valuetext="03\/12\/2026, 1 venda, 1[\s\u00a0\u202f]900,55 Kz"/,
+    );
+    assert.doesNotMatch(html, /NaN|Infinity/);
+    assert.equal(chart.plot.value.length, 3);
+
+    for (const { x, y } of chart.plot.value) {
+        assert.ok(chart.line.value.includes(x.toFixed(2) + ',' + y.toFixed(2)));
+    }
+
+    assert.equal(chart.plot.value[1].bar, 0);
+    assert.equal(chart.plot.value[0].bar, 2 * chart.plot.value[2].bar);
+    assert.equal(chart.rows.value[1].join(' '), '02/12/2026 0 0 Kz');
+    const step = (key) => chart.step({ key, preventDefault() {} });
+    step('Home');
+    assert.equal(chart.current.value[0], '01/12/2026');
+    step('ArrowRight');
+    assert.equal(chart.current.value[2], '0 Kz');
+    step('End');
+    assert.equal(chart.current.value[1], '1');
+    assert.match(chart.current.value[2], /900,55 Kz/);
+    step('Escape');
+    assert.equal(chart.current.value, null);
+    const empty = await render('components/billing/SalesChart', {
+        trend: null,
+    });
+    assert.match(empty, /Sem vendas no período seleccionado/);
+    assert.doesNotMatch(empty, /role="slider"|Ver tabela/);
+});
+
+test('the pack chart names Luanda hours and grouped years without relying on the browser time zone', async () => {
+    const chart = (granularity, from, to) =>
+        render('components/billing/SalesChart', {
+            trend: {
+                granularity,
+                points: [{ ...packTrend.points[0], from, to }],
+            },
+        });
+    const hourly = await chart(
+        'hour',
+        '2026-12-01T00:00:00+01:00',
+        '2026-12-01T00:59:59+01:00',
+    );
+    assert.match(hourly, /Por hora · 01\/12\/2026/);
+    assert.match(hourly, /00:00 – 00:59, 2 vendas/);
+    const years = await chart(
+        'year',
+        '2023-01-01T00:00:00+01:00',
+        '2025-12-31T23:59:59+01:00',
+    );
+    assert.match(years, /A cada 3 anos · 01\/01\/2023 – 31\/12\/2025/);
+});
+
+const recentPeriod = { from: '2026-11-16', to: '2026-12-15' };
+const changeFigures = {
+    sales_count: 3,
+    previous_sales_count: 2,
+    revenue_minor: 490055,
+    previous_revenue_minor: 600000,
+    sales_change_percent: 50,
+    revenue_change_percent: -18.32416666666667,
+};
+const packComparison = {
+    from: '2026-11-23',
+    to: '2026-11-30',
+    total: changeFigures,
+    packs: { pack1: changeFigures },
+};
+
+test('staff can distinguish increases, declines, unchanged sales and first sales without a misleading percentage', async () => {
+    const renderChange = (percent) =>
+        render('components/billing/SalesChange', { percent });
+    assert.match(await renderChange(50), /\+50%/);
+    assert.match(await renderChange(-18.324), /−18,32%/);
+    assert.match(await renderChange(-100), /−100%/);
+    assert.match(await renderChange(0), /0%/);
+    assert.match(await renderChange(0.001), /↑ &lt;0,01%/);
+    const first = await renderChange(null);
+    assert.match(first, /Novo/);
+    assert.match(first, /Sem vendas no período anterior/);
+    assert.doesNotMatch(first, /NaN|Infinity|100%/);
+    const newActivity = await render('components/billing/SalesChange', {
+        percent: null,
+        noPreviousSalesLabel: 'Antes 0 Kz',
+    });
+    assert.match(newActivity, /Antes 0 Kz/);
+    assert.doesNotMatch(newActivity, /Novo/);
+});
+
+test('the revenue panel shows the combined trend, source shares and changes, and opens the pack report for the same dates', async () => {
+    const subscriptions = {
+        sales_count: 1,
+        revenue_minor: 367541,
+        previous_sales_count: 1,
+        previous_revenue_minor: 300000,
+        sales_change_percent: 0,
+        revenue_change_percent: 22.513666,
+    };
+    const document_packs = {
+        sales_count: 2,
+        revenue_minor: 122514,
+        previous_sales_count: 1,
+        previous_revenue_minor: 300000,
+        sales_change_percent: 100,
+        revenue_change_percent: -59.162,
+    };
+    const sources = { subscriptions, document_packs };
+    const subscriptionBreakdown = {
+        new: { sales_count: 0, revenue_minor: 0 },
+        renewals: { sales_count: 1, revenue_minor: 367541 },
+        comparison: {
+            new: {
+                previous_revenue_minor: 300000,
+                revenue_change_percent: -100,
+            },
+            renewals: {
+                previous_revenue_minor: 0,
+                revenue_change_percent: null,
+            },
+        },
+    };
+    const html = await render(
+        'pages/Support/Revenue',
+        {
+            sources,
+            subscriptionBreakdown,
+            subscriptionTrend,
+            plans: [
+                {
+                    public_id: 'p1',
+                    name: 'Essencial',
+                    periods: [],
+                    ...subscriptions,
+                    breakdown: subscriptionBreakdown,
+                    trend: subscriptionTrend,
+                    companies_count: 1,
+                    comparison: subscriptions,
+                },
+            ],
+            total: changeFigures,
+            filters: { from: '2026-12-01', to: '2026-12-03' },
+            recentPeriod,
+            comparison: {
+                from: '2026-11-28',
+                to: '2026-11-30',
+                total: changeFigures,
+                sources,
+            },
+            trend: packTrend,
+        },
+        '/support/receitas',
+        390,
+    );
+    assert.match(html, /Receita da Facturac/);
+    assert.match(html, /Receita por plano de subscrição/);
+    assert.match(html, /Receita de novas subscrições e renovações/);
+    assert.match(html, /Plano do gráfico de subscrições/);
+    assert.match(html, /primeira subscrição paga/);
+    assert.match(html, /Novas subscrições.*?0 Kz.*?0\s?%/s);
+    assert.match(html, /Renovações.*?3\s675,41 Kz.*?100\s?%/s);
+    assert.match(html, /Período anterior · 28\/11\/2026 – 30\/11\/2026/);
+    assert.match(html, /Novas subscrições.*?Antes 3\s000 Kz.*?−100%/s);
+    assert.match(
+        html,
+        /Renovações.*?Antes 0 Kz.*?Sem receita no período anterior/s,
+    );
+    assert.match(html, /Ver empresas de Essencial · 1 empresa/);
+    assert.match(
+        html,
+        /href="\/support\/receitas\/planos\/p1\?from=2026-12-01&amp;to=2026-12-03"/,
+    );
+    assert.match(html, /Subscrições/);
+    assert.match(html, /Documentos extra/);
+    assert.match(html, /75\s?% da receita/);
+    assert.match(html, /25\s?% da receita/);
+    assert.match(html.replace(/<[^>]+>/g, ''), /4[\s\u00a0\u202f]900,55 Kz/);
+    assert.match(html, /aria-controls="sales-period"/);
+    assert.match(html, /1–3 dez 2026/);
+    assert.match(html, /28\/11\/2026.*30\/11\/2026/);
+    assert.match(html, /−18,32%/);
+    assert.match(html, /\+22,51%/);
+    assert.match(html, /−59,16%/);
+    assert.match(html, /Vendas e receita bruta/);
+    assert.match(
+        html,
+        /href="\/support\/documentos-extra\?from=2026-12-01&amp;to=2026-12-03"/,
+    );
+    assert.match(html, /href="\/support\/receitas"/);
+    assert.match(html, /Exportar Excel/);
+    assert.match(
+        html,
+        /href="\/support\/receitas\/excel\?from=2026-12-01&amp;to=2026-12-03"/,
+    );
+    assert.doesNotMatch(html, /documentos-extra\/vendas\/excel/);
+    const none = { sales_count: 0, revenue_minor: 0 };
+    const empty = await render('pages/Support/Revenue', {
+        plans: [],
+        subscriptionTrend: null,
+        subscriptionBreakdown: { new: none, renewals: none, comparison: null },
+        sources: { subscriptions: none, document_packs: none },
+        total: none,
+        filters: { from: null, to: null },
+        recentPeriod,
+        comparison: null,
+        trend: null,
+    });
+    assert.match(empty, /Sem vendas no período seleccionado/);
+    assert.match(empty, /Ainda não há planos de subscrição/);
+    assert.match(empty, /Sem subscrições pagas nesta selecção/);
+    assert.match(
+        empty,
+        /href="\/support\/receitas\?from=2026-11-16&amp;to=2026-12-15"/,
+    );
+    assert.match(empty, /href="\/support\/receitas\/excel"/);
+    assert.doesNotMatch(
+        empty,
+        /NaN|Infinity|Comparação com o período anterior|Período anterior ·|Antes 0 Kz/,
+    );
+});
+
+test('subscription shares exclude packs and display the amounts paid by new and returning companies', async () => {
+    const breakdown = {
+        new: { sales_count: 1, revenue_minor: 249945 },
+        renewals: { sales_count: 4, revenue_minor: 1400055 },
+        comparison: {
+            new: {
+                previous_revenue_minor: 300000,
+                revenue_change_percent: -16.685,
+            },
+            renewals: {
+                previous_revenue_minor: 300000,
+                revenue_change_percent: 366.685,
+            },
+        },
+    };
+    const html = await render('components/billing/SubscriptionBreakdownPanel', {
+        breakdown,
+    });
+    assert.match(
+        html,
+        /Novas subscrições.*?2\s499,45 Kz.*?15,15\s?%.*?1 compra/s,
+    );
+    assert.match(html, /Renovações.*?14\s000,55 Kz.*?84,85\s?%.*?4 compras/s);
+    assert.match(
+        html,
+        /15,15\s?% da receita de subscrições.*?Antes 3\s000 Kz.*?−16,685%/s,
+    );
+    assert.match(
+        html,
+        /84,85\s?% da receita de subscrições.*?Antes 3\s000 Kz.*?\+366,685%/s,
+    );
+    const history = await render(
+        'components/billing/SubscriptionBreakdownPanel',
+        {
+            breakdown: { ...breakdown, comparison: null },
+        },
+    );
+    assert.doesNotMatch(history, /Antes |−16,685%|\+366,685%/);
+});
+
+test('a zero revenue baseline shows the amount without inventing a growth rate', async () => {
+    const change = await render('components/billing/RevenueChange', {
+        comparison: { previous_revenue_minor: 0, revenue_change_percent: null },
+    });
+    assert.match(change, /Antes 0 Kz/);
+    assert.doesNotMatch(change, /%|Novo|Infinity|NaN/);
+    const unchanged = await render('components/billing/RevenueChange', {
+        comparison: { previous_revenue_minor: 0, revenue_change_percent: 0 },
+    });
+    assert.match(unchanged, /Antes 0 Kz.*?0%/s);
+});
+
+test('staff can narrow plan buyers by payment interval and retain dates when paging, exporting or returning', async () => {
+    const monthly = {
+        public_id: 'monthly',
+        label: 'Mensal',
+        sales_count: 22,
+        trend: subscriptionTrend,
+        revenue_minor: 7250000,
+        companies_count: 21,
+        breakdown: {
+            new: { sales_count: 20, revenue_minor: 6500000 },
+            renewals: { sales_count: 2, revenue_minor: 750000 },
+            comparison: {
+                new: {
+                    previous_revenue_minor: 4800000,
+                    revenue_change_percent: 35.41666,
+                },
+                renewals: {
+                    previous_revenue_minor: 1000000,
+                    revenue_change_percent: -25,
+                },
+            },
+        },
+        comparison: {
+            ...changeFigures,
+            sales_count: 22,
+            revenue_minor: 7250000,
+            previous_sales_count: 20,
+            previous_revenue_minor: 5800000,
+            sales_change_percent: 10,
+            revenue_change_percent: 25,
+        },
+    };
+    const annual = {
+        public_id: 'annual',
+        label: 'Anual',
+        sales_count: 0,
+        trend: null,
+        revenue_minor: 0,
+        companies_count: 0,
+        breakdown: {
+            new: { sales_count: 0, revenue_minor: 0 },
+            renewals: { sales_count: 0, revenue_minor: 0 },
+            comparison: null,
+        },
+        comparison: null,
+    };
+    const plan = {
+        ...monthly,
+        name: 'Negócio',
+        public_id: 'p1',
+        periods: [monthly, annual],
+    };
+    const props = {
+        plan,
+        filters: { from: '2026-12-01', to: '2026-12-15' },
+        recentPeriod,
+        previousPeriod: { from: '2026-11-16', to: '2026-11-30' },
+        period: 'monthly',
+        companies: {
+            current_page: 1,
+            last_page: 2,
+            data: [
+                {
+                    public_id: 'company1',
+                    name: 'Comércio do Sul',
+                    last_paid_at: '2026-12-14T23:15:00Z',
+                    sales_count: 2,
+                    revenue_minor: 345055,
+                },
+            ],
+        },
+    };
+    const html = await render(
+        'pages/Support/SubscriptionPlanSales',
+        props,
+        '/support/receitas/planos/p1/monthly',
+        390,
+    );
+    assert.match(html, /Negócio/);
+    assert.match(html, /Negócio · Mensal · Por dia/);
+    assert.doesNotMatch(html, /Plano do gráfico de subscrições/);
+    assert.match(html, /Novas subscrições.*?65\s000 Kz.*?20 compras/s);
+    assert.match(html, /Renovações.*?7\s500 Kz.*?2 compras/s);
+    assert.match(html, /65\s000 Kz.*?Antes 48\s000 Kz.*?\+35,417%/s);
+    assert.match(html, /7\s500 Kz.*?Antes 10\s000 Kz.*?−25%/s);
+    assert.match(html, /Empresas compradoras/);
+    assert.match(html, /Procurar uma empresa compradora/);
+    assert.match(html, /· Mensal/);
+    assert.match(html, /16\/11\/2026.*30\/11\/2026/);
+    assert.match(html, /\+25%/);
+    assert.match(html, /Ver empresas de Anual · 0 empresas/);
+    assert.match(html, /Comércio do Sul/);
+    assert.match(html, /id="empresas" tabindex="-1"/);
+    assert.match(html, /15\/12\/2026/);
+    assert.match(html, /2 compras/);
+    assert.match(html, /3[\s\u00a0\u202f]450,55 Kz/);
+    assert.match(html, /Exportar relatório completo/);
+    assert.doesNotMatch(html, /NaN|undefined|>Documentos</);
+
+    for (const suffix of ['', '/excel', '/planos/p1', '/planos/p1/annual']) {
+        assert.ok(
+            html.includes(
+                'href="/support/receitas' +
+                    suffix +
+                    '?from=2026-12-01&amp;to=2026-12-15"',
+            ),
+        );
+    }
+
+    assert.match(
+        html,
+        /href="\/support\/receitas\/planos\/p1\/monthly\?from=2026-12-01&amp;to=2026-12-15&amp;page=2#empresas"/,
+    );
+    const empty = await render('pages/Support/SubscriptionPlanSales', {
+        ...props,
+        period: 'annual',
+        companies: { current_page: 1, last_page: 1, data: [] },
+    });
+    assert.match(empty, /Sem compras nesta selecção/);
+    assert.match(empty, /Sem subscrições pagas nesta selecção/);
+    assert.doesNotMatch(empty, /Comércio do Sul/);
+});
+
+test('staff can start a new offer or edit the document count, kwanza price and status', async () => {
+    const pack = {
+        public_id: 'pack1',
+        quantity: 75,
+        amount_minor: 195055,
+        revision: 3,
+        is_active: false,
+        can_delete: false,
+        sales_count: 3,
+        companies_count: 2,
+        documents_count: 175,
+        revenue_minor: 490055,
+    };
+    let editor;
+    const html = await render(
+        'pages/Support/DocumentPacks',
+        {
+            packs: [pack],
+            filters: { from: null, to: null },
+            trend: packTrend,
+            recentPeriod,
+            comparison: null,
+        },
+        '/support/documentos-extra',
+        390,
+        (state) => {
+            editor = state;
+        },
+    );
+    assert.match(html, /Novo pacote/);
+    assert.match(html, /Comparar os últimos 30 dias/);
+    assert.match(
+        html,
+        /href="\/support\/documentos-extra\?from=2026-11-16&amp;to=2026-12-15"/,
+    );
+    assert.doesNotMatch(html, /Comparação com o período anterior/);
+    assert.match(html, /Vendas e receita bruta/);
+    assert.match(html, /1[\s\u00a0\u202f]950,55 Kz/);
+    assert.match(html, /Inactivo/);
+    assert.match(html, /3 vendas/);
+    assert.match(html, /2 empresas/);
+    assert.match(html, /4[\s\u00a0\u202f]900,55 Kz/);
+    assert.match(html, /href="\/support\/documentos-extra\/pack1\/vendas"/);
+    assert.match(html, /href="\/support\/documentos-extra\/vendas\/excel"/);
+    assert.doesNotMatch(html, /Apagar pacote de/);
+    editor.openEditor(pack);
+    assert.equal(editor.form.quantity, '75');
+    assert.equal(editor.form.amount, '1950,55');
+    assert.equal(editor.form.is_active, false);
+    assert.equal(editor.form.revision, 3);
+    assert.equal(editor.unitPrice.value, '≈ 26,01 Kz');
+    editor.quantity.value = 50;
+    editor.form.amount = '1 500,00';
+    assert.equal(editor.unitPrice.value, '30 Kz');
+    editor.form.amount = '12,007';
+    assert.equal(editor.unitPrice.value, null);
+    editor.quantity.value = '9999999999';
+    assert.equal(editor.validOffer.value, false);
+    editor.openEditor(null);
+    assert.equal(editor.form.amount, '');
+    assert.equal(editor.form.revision, null);
+    assert.equal(editor.form.is_active, true);
+    const empty = await render('pages/Support/DocumentPacks', {
+        packs: [],
+        trend: null,
+        recentPeriod,
+        comparison: null,
+        filters: { from: null, to: null },
+    });
+    assert.match(empty, /Ainda não há pacotes/);
+    const filtered = await render('pages/Support/DocumentPacks', {
+        packs: [pack],
+        trend: packTrend,
+        recentPeriod,
+        comparison: packComparison,
+        filters: { from: '2026-12-01', to: '2026-12-08' },
+    });
+    assert.match(filtered, /value="01\/12\/2026"/);
+    assert.match(filtered, /Comparação com o período anterior/);
+    assert.match(filtered, /23\/11\/2026.*30\/11\/2026/);
+    assert.match(filtered, /Antes 2/);
+    assert.match(filtered, /Antes 6[\s\u00a0\u202f]000 Kz/);
+    assert.equal(filtered.match(/\+50%/g).length, 3);
+    assert.equal(filtered.match(/−18,32%/g).length, 3);
+    assert.match(filtered, /value="08\/12\/2026"/);
+    assert.match(
+        filtered,
+        /href="\/support\/documentos-extra\/pack1\/vendas\?from=2026-12-01&amp;to=2026-12-08"/,
+    );
+    assert.match(
+        filtered,
+        /href="\/support\/documentos-extra\/vendas\/excel\?from=2026-12-01&amp;to=2026-12-08"/,
+    );
+    assert.match(filtered, /Exportar Excel/);
+    assert.match(filtered, /Limpar/);
+});
+
+test('staff see historic quantities, payments and Luanda purchase dates by buyer, with pagination and an empty state', async () => {
+    const pack = {
+        public_id: 'pack1',
+        quantity: 75,
+        amount_minor: 195055,
+        revision: 3,
+        is_active: false,
+        sales_count: 23,
+        companies_count: 21,
+        documents_count: 1200,
+        revenue_minor: 3500055,
+    };
+    const company = {
+        public_id: 'company1',
+        name: 'Comércio do Sul',
+        last_paid_at: '2026-12-14T23:15:00Z',
+        sales_count: 2,
+        documents_count: 125,
+        revenue_minor: 345055,
+    };
+    const report = (
+        pack,
+        companies,
+        width,
+        filters = { from: null, to: null },
+    ) =>
+        render(
+            'pages/Support/DocumentPackSales',
+            {
+                pack,
+                companies,
+                filters,
+                recentPeriod,
+                comparison: filters.from ? packComparison : null,
+                trend: pack.sales_count ? packTrend : null,
+            },
+            '/support/documentos-extra/pack1/vendas',
+            width,
+        );
+    const html = await report(
+        pack,
+        { current_page: 1, last_page: 2, data: [company] },
+        390,
+    );
+    assert.match(html, /Vendas do pacote/);
+    assert.match(
+        html,
+        /href="\/support\/documentos-extra\/pack1\/vendas\?from=2026-11-16&amp;to=2026-12-15"/,
+    );
+    assert.match(html, /Vendas e receita bruta/);
+    assert.match(html, /Receita bruta/);
+    assert.match(html, /35[\s\u00a0\u202f]000,55/);
+    assert.match(html, /Comércio do Sul/);
+    assert.match(html, /id="empresas" tabindex="-1"/);
+    assert.match(html, /15\/12\/2026/);
+    assert.match(html, /2 compras/);
+    assert.match(html, /125 documentos/);
+    assert.match(html, /3[\s\u00a0\u202f]450,55 Kz/);
+    assert.match(
+        html,
+        /href="\/support\/documentos-extra\/pack1\/vendas\?page=2#empresas"/,
+    );
+    assert.doesNotMatch(html, />Anterior</);
+    const last = await report(
+        pack,
+        { current_page: 2, last_page: 2, data: [company] },
+        1440,
+    );
+    assert.match(
+        last,
+        /href="\/support\/documentos-extra\/pack1\/vendas\?page=1#empresas"/,
+    );
+    assert.doesNotMatch(last, />Seguinte</);
+    const filtered = await report(
+        pack,
+        { current_page: 2, last_page: 3, data: [company] },
+        390,
+        { from: '2026-12-01', to: '2026-12-15' },
+    );
+    assert.match(filtered, /Comparação com o período anterior/);
+    assert.match(filtered, /−18,32%/);
+    assert.match(
+        filtered,
+        /href="\/support\/documentos-extra\?from=2026-12-01&amp;to=2026-12-15"/,
+    );
+    assert.match(
+        filtered,
+        /href="\/support\/documentos-extra\/vendas\/excel\/pack1\?from=2026-12-01&amp;to=2026-12-15"/,
+    );
+    assert.match(
+        filtered,
+        /href="\/support\/documentos-extra\/pack1\/vendas\?from=2026-12-01&amp;to=2026-12-15&amp;page=3#empresas"/,
+    );
+    assert.match(
+        filtered,
+        /href="\/support\/documentos-extra\/pack1\/vendas\?from=2026-12-01&amp;to=2026-12-15&amp;page=1#empresas"/,
+    );
+    const periodWithoutSales = await report(
+        {
+            ...pack,
+            sales_count: 0,
+            companies_count: 0,
+            documents_count: 0,
+            revenue_minor: 0,
+        },
+        { current_page: 1, last_page: 1, data: [] },
+        320,
+        { from: null, to: '2026-11-30' },
+    );
+    assert.match(periodWithoutSales, /Sem vendas neste período/);
+    assert.match(
+        periodWithoutSales,
+        /href="\/support\/documentos-extra\/vendas\/excel\/pack1\?to=2026-11-30"/,
+    );
+    const empty = await report(
+        {
+            ...pack,
+            sales_count: 0,
+            companies_count: 0,
+            documents_count: 0,
+            revenue_minor: 0,
+        },
+        { current_page: 1, last_page: 1, data: [] },
+        390,
+    );
+    assert.match(empty, /Este pacote ainda não tem vendas/);
+    assert.match(empty, /href="\/support\/documentos-extra"/);
+    assert.doesNotMatch(empty, /Empresas compradoras/);
+});
+
+test('the buyer sees a reviewed offer and a changed pack cannot be submitted at the old price', async () => {
+    let state;
+    const packs = [
+        { public_id: 'pack1', revision: 1, quantity: 50, amount_minor: 150000 },
+        {
+            public_id: 'pack2',
+            revision: 6,
+            quantity: 100,
+            amount_minor: 270000,
+        },
+    ];
+    const html = await render(
+        'components/billing/DocumentPackCheckout',
+        {
+            packs,
+            canManage: true,
+            gatewayAvailable: true,
+            auth: {
+                ...shared.auth,
+                user: { ...shared.auth.user, two_factor_enabled: true },
+            },
+        },
+        '/settings/billing',
+        360,
+        (data) => {
+            state = data;
+        },
+    );
+    assert.match(html, /30 Kz por documento/);
+    assert.match(html, /27 Kz por documento/);
+    assert.match(html, /class="peer sr-only"/);
+    assert.equal(state.changed.value, false);
+    state.selectOffer(packs[1]);
+    assert.equal(state.form.pack_revision, 6);
+    state.form.pack_revision = 5;
+    assert.equal(state.changed.value, true);
+    state.checkout();
+    assert.equal(state.form.processing, false);
+    state.selectOffer(packs[1]);
+    assert.equal(state.changed.value, false);
+    state.form.customer_phone = '123';
+    state.checkout();
+    assert.match(state.form.errors.customer_phone, /9 algarismos/);
+    assert.equal(state.form.processing, false);
+});
+
+test('billing shows the purchased allowance separately from the price of a renewal', async () => {
+    const plan = {
+        public_id: 'annual',
+        name: 'Essencial',
+        amount_minor: 4500000,
+        currency_code: 'AOA',
+        interval: 'annual',
+        interval_label: 'Anual',
+        monthly_document_limit: 100,
+        features: [],
+    };
+    const props = {
+        plans: [plan],
+        packages: [],
+        subscription: {
+            public_id: 'sub',
+            status: 'active',
+            status_label: 'Activo',
+            period_started_at: '2026-01-01T00:00:00+01:00',
+            period_ends_at: '2027-01-01T00:00:00+01:00',
+            plan,
+        },
+        charges: [],
+        activePayment: null,
+        canManage: true,
+        gateway: {
+            available: true,
+            environment: 'production',
+            maximum_amount_minor: 3000000000,
+        },
+        auth: {
+            ...shared.auth,
+            user: { ...shared.auth.user, two_factor_enabled: true },
+        },
+        documentPacks: [
+            {
+                public_id: 'original',
+                revision: 1,
+                quantity: 50,
+                amount_minor: 150000,
+            },
+        ],
+    };
+    const billing = (limit, remaining, extras = 0, overrides = {}) =>
+        render('pages/Billing/Show', {
+            ...props,
+            ...overrides,
+            subscriptionAccess: {
+                status: 'active',
+                features: { invoicing: true },
+                document_usage: {
+                    used: 49,
+                    limit,
+                    remaining,
+                    extra_documents: extras,
+                    near_limit: remaining === 1,
+                    resets_at: '2026-12-01T00:00:00+01:00',
+                },
+            },
+        });
+    const html = await billing(50, 1);
+    assert.match(html, /1 disponível/);
+    assert.equal(html.match(/Perto do limite mensal/g)?.length, 1);
+    assert.match(html, /O limite renova-se em/);
+    assert.match(html, /100 documentos fiscais por mês/);
+    assert.doesNotMatch(html, /Pagar na WiPay/);
+    const full = await billing(49, 0);
+    assert.match(full, /Limite atingido/);
+    assert.match(full, /50 documentos extra por/);
+    assert.match(full, /1[\s\u00a0\u202f]500 Kz/);
+    assert.match(full, /fim do mês em que a WiPay confirmar/);
+    assert.match(full, /id="pack-phone"/);
+    assert.match(full, /Pagar na WiPay/);
+    const multiple = await billing(49, 0, 0, {
+        documentPacks: [
+            ...props.documentPacks,
+            {
+                public_id: 'large',
+                revision: 2,
+                quantity: 100,
+                amount_minor: 245075,
+            },
+        ],
+    });
+    assert.match(multiple, /100 documentos/);
+    assert.match(multiple, /2[\s\u00a0\u202f]450,75 Kz/);
+    assert.equal(multiple.match(/name="document-pack"/g)?.length, 2);
+    assert.match(multiple, /Pagar 1[\s\u00a0\u202f]500 Kz/);
+    const withdrawn = await billing(49, 0, 0, { documentPacks: [] });
+    assert.doesNotMatch(withdrawn, /id="pack-phone"|Comprar documentos extra/);
+    const added = await billing(99, 50, 50);
+    assert.match(added, /Inclui 50 documentos extra/);
+    assert.match(added, /50 disponíveis/);
+    assert.doesNotMatch(added, /id="pack-phone"/);
+    const staff = await billing(49, 0, 0, { canManage: false });
+    assert.match(staff, /Peça ao proprietário/);
+    assert.doesNotMatch(staff, /id="pack-phone"/);
+    const pending = await billing(49, 0, 0, {
+        activePayment: {
+            public_id: 'pack',
+            amount_minor: 150000,
+            currency_code: 'AOA',
+            status: 'pending',
+            status_label: 'Pendente',
+            can_resume: true,
+            extra_documents: 50,
+        },
+    });
+    assert.match(pending, /50 documentos extra/);
+    assert.match(pending, /Continuar na WiPay/);
+    assert.doesNotMatch(pending, /id="pack-phone"/);
+    const legacy = await billing(null, null);
+    assert.match(legacy, /Emissão ilimitada/);
+    assert.doesNotMatch(legacy, /O limite renova-se em|id="pack-phone"/);
+});
+
+function invoiceEditorWithAllowance(remaining, nearLimit) {
+    const series = {
+        establishment_public_id: 'head-office',
+        document_type: 'FT',
+        series_year: 2026,
+        next_number: 1,
+        remaining_numbers: 200,
+    };
+
+    return invoiceEditor({
+        permissions: { issue: true },
+        guardrails: { issuing_verified: true },
+        subscriptionAccess: {
+            status: 'active',
+            features: { invoicing: true },
+            document_usage: {
+                used: 100 - remaining,
+                limit: 100,
+                remaining,
+                near_limit: nearLimit,
+                resets_at: '2026-12-01T00:00:00+01:00',
+            },
+        },
+        eligibleSeries: [
+            {
+                ...series,
+                public_id: 'main',
+                series_code: 'FT26',
+                environment: 'production',
+            },
+            {
+                ...series,
+                public_id: 'test',
+                series_code: 'FT26T',
+                environment: 'homologation',
+            },
+        ],
+    });
+}
+
+test('the editor warns before the cap and still allows production issuance', async () => {
+    const editor = await invoiceEditorWithAllowance(1, true);
+    assert.match(editor.html, /Perto do limite mensal/);
+    assert.match(editor.html, /Resta 1 documento fiscal/);
+    assert.equal(editor.canStartIssue.value, true);
+});
+
+test('a full production allowance leaves drafts and test issuance available without switching series', async () => {
+    const editor = await invoiceEditorWithAllowance(0, false);
+    assert.equal(editor.issueForm.series_public_id, 'main');
+    assert.equal(editor.canStartIssue.value, false);
+    assert.match(editor.html, /Pode guardar este documento como rascunho/);
+    editor.issueForm.series_public_id = 'test';
+    assert.equal(editor.canStartIssue.value, true);
+});
+
+const firstInvoiceSteps = (next = 'draft') => {
+    const order = ['company', 'office', 'security', 'key', 'series'];
+
+    return {
+        production_ready: next === 'draft',
+        next_step: next,
+        items: order.map((key, i) => ({
+            key,
+            label: key,
+            done: next === 'draft' || i < order.indexOf(next),
+        })),
+    };
+};
 const dashboard = {
     simplifiedVat: null,
+    setupProgress: firstInvoiceSteps(),
     setupGuideUrl: null,
     companyReadiness: {
         configured: true,
@@ -593,6 +2463,60 @@ const dashboard = {
     canRemindCustomers: false,
 };
 
+test('the dashboard shows remaining documents and a single warning as the limit approaches', async () => {
+    const show = (used, limit, nearLimit, packsAvailable = true) =>
+        render(
+            'pages/Dashboard',
+            {
+                ...dashboard,
+                subscriptionAccess: {
+                    status: 'active',
+                    features: { invoicing: true },
+                    document_usage: {
+                        used,
+                        limit,
+                        packs_available: packsAvailable,
+                        remaining:
+                            limit === null ? null : Math.max(0, limit - used),
+                        near_limit: nearLimit,
+                        resets_at: '2026-12-01T00:00:00+01:00',
+                    },
+                },
+            },
+            '/dashboard',
+            390,
+        );
+    const normal = await show(89, 100, false);
+    assert.match(normal, /11 documentos disponíveis/);
+    assert.match(normal, /89 de 100 em produção/);
+    assert.match(normal, /1 de dezembro/i);
+    assert.match(normal, /aria-valuenow="89"/);
+    assert.doesNotMatch(normal, /Perto do limite mensal/);
+
+    const near = await show(450, 500, true);
+    assert.equal(near.match(/Perto do limite mensal/g)?.length, 1);
+    assert.match(near, /50 documentos disponíveis/);
+    assert.match(near, /href="\/settings\/billing"/);
+    assert.match(await show(99, 100, true), /1 documento disponível/);
+
+    const full = await show(101, 100, false);
+    assert.match(full, /Limite mensal atingido/);
+    assert.match(full, /Comprar documentos/);
+    assert.doesNotMatch(
+        await show(100, 100, false, false),
+        /Comprar documentos/,
+    );
+    assert.match(full, /href="\/settings\/billing#documentos-extra"/);
+    assert.match(full, /Pode guardar rascunhos/);
+    assert.match(full, /aria-valuenow="100"/);
+    assert.doesNotMatch(full, /Perto do limite mensal|Atingiu o limite mensal/);
+
+    const unlimited = await show(777, null, false);
+    assert.match(unlimited, /Emissão ilimitada/);
+    assert.match(unlimited, /777 documentos fiscais emitidos em produção/);
+    assert.doesNotMatch(unlimited, /Perto do limite mensal|role="meter"/);
+});
+
 test('the dashboard links to the PDF once throughout setup and retires it when ready', async () => {
     const setupGuideUrl = '/guia-primeiros-passos.pdf';
 
@@ -602,6 +2526,10 @@ test('the dashboard links to the PDF once throughout setup and retires it when r
             {
                 ...dashboard,
                 companyReadiness: { ...dashboard.companyReadiness, configured },
+                setupProgress: firstInvoiceSteps(
+                    configured ? 'key' : 'company',
+                ),
+                agtReadiness: { ...dashboard.agtReadiness, verified: false },
                 setupGuideUrl,
             },
             '/dashboard',
@@ -617,9 +2545,15 @@ test('the dashboard links to the PDF once throughout setup and retires it when r
         assert.match(links[0], /Guia ilustrado \(PDF\)/);
 
         if (configured) {
+            assert.match(html, /3 de 5 etapas concluídas/);
+            assert.match(html, /Obter e verificar chave/);
+            assert.doesNotMatch(html, /Ainda não emitiu nenhum documento/);
             assert.match(html, /Facturado hoje/);
             assert.match(html, /href="\/documents\/invoices\/create"/);
         } else {
+            assert.match(html, /0 de 5 etapas concluídas/);
+            assert.match(html, /Empresa e estabelecimento/);
+            assert.doesNotMatch(html, /Precisa de si|Nada para decidir/);
             assert.match(
                 html,
                 /<section[^>]*aria-labelledby="setup-title"[^>]*>.*?Guia ilustrado.*?<\/section>/s,
@@ -629,6 +2563,21 @@ test('the dashboard links to the PDF once throughout setup and retires it when r
 
     const ready = await render('pages/Dashboard', dashboard);
     assert.ok(!ready.includes(setupGuideUrl));
+    const series = await render('pages/Dashboard', {
+        ...dashboard,
+        setupProgress: firstInvoiceSteps('series'),
+        setupGuideUrl,
+    });
+    assert.match(series, /Ver séries e assinatura/);
+    assert.match(series, /4 de 5 etapas concluídas/);
+    const established = await render('pages/Dashboard', {
+        ...dashboard,
+        focus: { reason: 'latest' },
+        setupProgress: firstInvoiceSteps('key'),
+        setupGuideUrl,
+    });
+    assert.doesNotMatch(established, /id="setup-title"/);
+    assert.match(established, /Guia ilustrado/);
 });
 
 test('the first-use dashboard gives a viewer no write actions', async () => {
@@ -646,6 +2595,7 @@ test('the first-use dashboard gives a viewer no write actions', async () => {
 });
 
 test('the document register preserves cents and currency beside independent collection and AGT states', async () => {
+    let screen;
     const html = await render(
         'pages/Documents/Index',
         {
@@ -697,7 +2647,41 @@ test('the document register preserves cents and currency beside independent coll
             selected: null,
         },
         '/documentos',
+        390,
+        (state) => {
+            screen = state;
+        },
     );
+    assert.match(html, /id="choose-documents"/);
+    assert.ok(screen.hasPrintable.value);
+    assert.equal(screen.selecting.value, false);
+    screen.togglePicking();
+    assert.ok(screen.choosingOnPhone.value);
+    const printable = screen.props.documents.data[0];
+    let prevented = 0;
+    const event = {
+        preventDefault() {
+            prevented++;
+        },
+    };
+    screen.onRowClick(event, printable);
+    assert.deepEqual(screen.chosen.value, ['doc_1']);
+    screen.onRowClick(event, {
+        ...printable,
+        public_id: 'draft',
+        can_print: false,
+    });
+    screen.onRowClick({ ...event, metaKey: true }, printable);
+    assert.deepEqual(screen.chosen.value, ['doc_1']);
+    assert.equal(prevented, 1);
+    const download = new URL(
+        screen.downloadChosenUrl.value,
+        'https://example.test',
+    );
+    assert.deepEqual([...download.searchParams.values()], ['doc_1']);
+    screen.clearChoice();
+    assert.equal(screen.selecting.value, false);
+    assert.deepEqual(screen.chosen.value, []);
     assert.match(html, /1[\s\u00a0\u202f]?234,56/);
     assert.match(html, /USD/);
     assert.match(html, /Em atraso/);
@@ -709,7 +2693,7 @@ test('the document register preserves cents and currency beside independent coll
     )?.[0];
     assert.ok(register);
     assert.doesNotMatch(register, /overflow-[xy]?-?(?:auto|scroll)/);
-    assert.match(html, /<div class="overflow-x-auto rounded-xl">/);
+    assert.match(html, /<div class="overflow-x-auto rounded-2xl">/);
 });
 
 test('the POS catalogue keeps exact prices and full article names on keyboard-operable tiles', async () => {
@@ -736,6 +2720,111 @@ test('the POS catalogue keeps exact prices and full article names on keyboard-op
     assert.match(html, /<button\b/);
     assert.match(html, /Kz/);
     assert.match(html, /14,25/);
+});
+
+test('the compact till keeps selection, barcode matches and stock when switching layouts', async () => {
+    const item = {
+        public_id: 'p1',
+        name: 'Água mineral',
+        code: 'A001',
+        barcode: '78910012345',
+        type: 'product',
+        unit_price_minor: 15000,
+        tax_percentage: '14',
+        unit_of_measure: 'UN',
+        tracks_stock: true,
+        quantity_on_hand: '3',
+    };
+    const catalogue = {
+        items: [
+            item,
+            {
+                ...item,
+                public_id: 's1',
+                name: 'Instalação',
+                code: 'S001',
+                barcode: null,
+                type: 'service',
+                tracks_stock: false,
+            },
+        ],
+        quantities: { p1: '2' },
+        stock: { p1: '0' },
+        currencyCode: 'AOA',
+    };
+    const list = await render(
+        'components/pos/PosCatalogue',
+        catalogue,
+        '/ponto-de-venda',
+        320,
+        (setup) => {
+            setup.toggleView();
+            setup.query.value = item.barcode;
+            assert.equal(setup.matches.value.length, 1);
+            assert.equal(setup.matches.value[0].public_id, 'p1');
+        },
+    );
+    assert.match(list, /Mostrar artigos em grelha/);
+    assert.match(list, /Água mineral, 171,00 Kz, sem stock, 2 na venda/);
+    assert.match(list, /data-picked="true"/);
+    assert.doesNotMatch(list, /pos-tile-s1/);
+    const grid = await render(
+        'components/pos/PosCatalogue',
+        catalogue,
+        '/ponto-de-venda',
+        1280,
+    );
+    assert.match(grid, /Mostrar artigos em lista/);
+    assert.match(grid, /pos-tile-s1/);
+    assert.match(grid, /Tipo de artigo/);
+});
+
+test('the redesigned payment choices keep the tender and ticket safeguards before a sale', async () => {
+    await render(
+        'components/pos/PosPaymentDialog',
+        {
+            open: false,
+            sessionId: 'session',
+            totalMinor: 11400,
+            unitCount: 1,
+            customer: { kind: 'final' },
+            customerLabel: 'Consumidor final',
+            lines: [],
+            paymentMethods: [
+                { value: 'NU', label: 'Numerário' },
+                { value: 'CD', label: 'Cartão de débito' },
+            ],
+            currencyCode: 'AOA',
+            salesTicketSeriesAvailable: true,
+            salesTicketBases: [{ value: 'service', label: 'Bilhete' }],
+        },
+        '/ponto-de-venda',
+        390,
+        (setup) => {
+            setup.snapshot.value = {
+                total: 11400,
+                units: 1,
+                customerLabel: 'Consumidor final',
+            };
+            setup.tenderedText.value = '113,99';
+            assert.equal(setup.canConfirm.value, false);
+            setup.chooseTender(20000);
+            assert.equal(setup.changeMinor.value, 8600);
+            assert.equal(setup.canConfirm.value, true);
+            setup.chooseDocument('TV');
+            assert.equal(setup.canConfirm.value, false);
+            setup.tvBasis.value = 'service';
+            assert.equal(setup.canConfirm.value, false);
+            setup.tvConditionsConfirmed.value = true;
+            assert.equal(setup.canConfirm.value, true);
+            setup.chooseDocument('FR');
+            assert.equal(setup.tvConditionsConfirmed.value, false);
+            assert.equal(setup.tvBasis.value, null);
+            setup.chooseMethod('CD');
+            assert.equal(setup.isCash.value, false);
+            assert.equal(setup.confirmLabel.value, 'Emitir factura-recibo');
+        },
+    );
 });
 
 test('an unissued draft is not presented as money already owed in the inspector', async () => {
@@ -930,6 +3019,536 @@ test('received invoices display escaped supplier names and support accent-insens
     assert.equal(inbox.search.value, '');
 });
 
+const receivedInbox = {
+    company: 'workspace_1',
+    companyName: 'Fábrica',
+    nif: '5000000001',
+    start: '2026-09-01',
+    today: '2026-09-30',
+    connected: true,
+    receivedOnly: true,
+    categories: [{ label: 'Serviços', value: 'services' }],
+};
+
+const purchaseRow = (number, expense, overrides = {}) => ({
+    supplier: '5000000018',
+    supplierName: 'Fornecedor & <Exemplo>',
+    number: 'FT PORTO/' + number,
+    type: 'FT',
+    date: '2026-09-30',
+    net: 10000,
+    tax: 1400,
+    gross: 11400,
+    currency: 'AOA',
+    expense: expense ?? {
+        state: 'ready',
+        token: 'private-test-token-' + number,
+        newSupplier: true,
+        supplierLabel: null,
+    },
+    ...overrides,
+});
+
+async function previewReceipts(rows, total = rows.length, count = 0) {
+    let inbox;
+    const html = await render(
+        'pages/Agt/Inbox',
+        receivedInbox,
+        '/agt/inbox?recebidas=1',
+        390,
+        (state) => {
+            inbox = state;
+            state.receive({
+                start: receivedInbox.start,
+                end: receivedInbox.today,
+                page: 0,
+                lists: { RECEBIDAS: { rows, total, more: false } },
+            });
+            state.selected.value = state.selectable.value
+                .slice(0, count)
+                .map(({ key }) => key);
+        },
+    );
+
+    return { html, inbox };
+}
+
+test('the inbox counts the rows that need review and offers import only on eligible received invoices', async () => {
+    const { html, inbox } = await previewReceipts([
+        purchaseRow(1),
+        purchaseRow(2, { state: 'imported', id: 'purchase_2' }),
+        purchaseRow(3, {
+            state: 'conflict',
+            id: 'purchase_3',
+            reason: 'Valor diferente.',
+        }),
+        purchaseRow(4, {
+            state: 'unavailable',
+            reason: 'Sem dados suficientes.',
+        }),
+        purchaseRow(5),
+        purchaseRow(5),
+    ]);
+    assert.doesNotMatch(html, /private-test-token|<select\b/);
+    assert.deepEqual(html.match(/Importar despesa FT PORTO\/\d/g), [
+        'Importar despesa FT PORTO/1',
+    ]);
+    assert.match(html, /despesas\?expense=purchase_2/);
+    assert.match(html, /despesas\?expense=purchase_3/);
+    assert.equal(inbox.issued.value, false);
+    assert.equal(inbox.ready.value.length, 1);
+    assert.equal(inbox.importedCount.value, 1);
+    inbox.filter.value = 'review';
+    assert.equal(inbox.visible.value.length, 3);
+    assert.equal(
+        inbox.visible.value.length,
+        inbox.stats.value.find((row) => row.filter === 'review').count,
+    );
+    assert.equal(inbox.selectable.value.length, 0);
+    inbox.filter.value = 'ready';
+    assert.deepEqual(
+        inbox.visible.value.map((row) => row.row.number),
+        ['FT PORTO/1'],
+    );
+    inbox.filter.value = 'imported';
+    assert.deepEqual(
+        inbox.visible.value.map((row) => row.row.number),
+        ['FT PORTO/2'],
+    );
+});
+
+test('a pasted spreadsheet or an incomplete AGT listing cannot create import candidates', async () => {
+    const { html, inbox } = await previewReceipts([purchaseRow(1)], 2);
+    assert.doesNotMatch(html, /Importar despesa FT|private-test-token/);
+    assert.ok(inbox.listing.value.error);
+    assert.equal(inbox.selectable.value.length, 0);
+    const empty = (await previewReceipts([])).inbox;
+    empty.pasted.value = '5000000018;FT PORTO/9;2026-09-30;114,00';
+    empty.comparePurchases();
+    assert.equal(empty.imported.value.length, 1);
+    assert.equal(empty.selectable.value.length, 0);
+    empty.toggleAll();
+    assert.equal(empty.checked.value.length, 0);
+});
+
+test('starting a batch replaces individual imports with add and remove controls and keeps the ten-document limit', async () => {
+    const rows = Array.from({ length: 11 }, (_, i) => purchaseRow(i + 1));
+    const { html } = await previewReceipts(rows, rows.length, 1);
+    assert.match(html, /Retirar FT PORTO\/1 da selecção/);
+    assert.match(html, /Juntar FT PORTO\/2 à selecção/);
+    assert.doesNotMatch(html, /Importar despesa|private-test-token/);
+    const { html: full } = await previewReceipts(rows, rows.length, 10);
+    assert.match(
+        full,
+        /<button(?=[^>]+Juntar )(?=[^>]+\sdisabled(?:=|\s|>))[^>]*>/,
+    );
+    assert.doesNotMatch(
+        full,
+        /<button(?=[^>]+Retirar )(?=[^>]+\sdisabled(?:=|\s|>))[^>]*>/,
+    );
+    assert.equal(full.match(/Retirar FT PORTO\//g)?.length, 10);
+    assert.equal(full.match(/Juntar FT PORTO\//g)?.length, 1);
+    assert.match(full, /Rever selecção · 10/);
+});
+
+test('the review tray keeps invoices the buyer picked and never adds together different currencies', async () => {
+    const { inbox } = await previewReceipts(
+        Array.from({ length: 11 }, (_, i) => purchaseRow(i + 1)),
+    );
+    const last = inbox.selectable.value.at(-1);
+    inbox.selected.value = [last.key];
+    inbox.toggleAll();
+    assert.equal(inbox.checked.value.length, 10);
+    assert.ok(
+        inbox.checked.value.some((entry) => entry.number === last.row.number),
+    );
+    assert.equal(inbox.selectedAmount.value.replace(/\s/g, ''), '1140Kz');
+    const mixed = (
+        await previewReceipts([
+            purchaseRow(1),
+            purchaseRow(2, undefined, { currency: 'USD' }),
+        ])
+    ).inbox;
+    mixed.toggleAll();
+    assert.equal(mixed.selectedAmount.value, '2 moedas');
+});
+
+test('the review tray carries selections across searches, flags hidden items, and excludes only a deliberate removal', async () => {
+    const { inbox } = await previewReceipts([
+        purchaseRow(1, undefined, { supplierName: 'Alfa' }),
+        purchaseRow(2, undefined, {
+            supplierName: 'Beta',
+            supplier: '5000000019',
+            currency: 'USD',
+        }),
+        purchaseRow(3, undefined, { supplierName: 'Alfa' }),
+    ]);
+    inbox.search.value = 'alfa';
+    inbox.toggleAll();
+    assert.equal(inbox.checked.value.length, 2);
+    inbox.search.value = 'Beta';
+    assert.equal(inbox.hiddenRows.value.length, 2);
+    inbox.toggleAll();
+    assert.equal(inbox.selectedAmount.value, '2 moedas');
+    inbox.toggleAll();
+    assert.deepEqual(
+        inbox.checked.value.map((row) => row.supplierName),
+        ['Alfa', 'Alfa'],
+    );
+    inbox.toggleAll();
+    inbox.review(inbox.checked.value);
+    assert.equal(inbox.hiddenInReview.value, 2);
+    const remove = inbox.toReview.value.find(
+        (row) => row.supplierName === 'Beta',
+    );
+    inbox.excludeFromReview(remove);
+    assert.equal(inbox.checked.value.length, 2);
+    assert.equal(inbox.toReview.value.length, 2);
+    assert.ok(inbox.toReview.value.every((row) => row.supplierName === 'Alfa'));
+    inbox.showAllReceipts();
+    assert.equal(inbox.hiddenRows.value.length, 0);
+    inbox.filter.value = 'imported';
+    assert.equal(inbox.checked.value.length, 2);
+    assert.equal(inbox.hiddenRows.value.length, 2);
+    inbox.clearResults();
+    assert.equal(inbox.checked.value.length, 0);
+    assert.equal(inbox.selected.value.length, 0);
+});
+test('hidden selections count towards the batch cap, remain in the review and never survive a new query', async () => {
+    const { inbox } = await previewReceipts(
+        Array.from({ length: 15 }, (_, i) =>
+            purchaseRow(i + 1, undefined, {
+                supplierName: i < 8 ? 'Alfa' : 'Beta',
+            }),
+        ),
+    );
+    inbox.search.value = 'Alfa';
+    inbox.toggleAll();
+    inbox.search.value = 'Beta';
+    assert.equal(inbox.selectionLabel.value, 'Seleccionar 2');
+    inbox.toggleAll();
+    assert.equal(inbox.checked.value.length, 10);
+    assert.equal(inbox.hiddenRows.value.length, 8);
+    inbox.filter.value = 'review';
+    assert.equal(inbox.hiddenRows.value.length, 10);
+    assert.equal(inbox.capacity.value, 0);
+    inbox.toggleAll();
+    assert.equal(inbox.selected.value.length, 10);
+    inbox.receive({
+        start: receivedInbox.start,
+        end: receivedInbox.today,
+        page: 0,
+        lists: { RECEBIDAS: { rows: [purchaseRow(1)], total: 1, more: false } },
+    });
+    assert.equal(inbox.checked.value.length, 0);
+    assert.equal(inbox.selected.value.length, 0);
+});
+test('a separate single import only removes its own invoice from a pending selection', async () => {
+    const { inbox } = await previewReceipts([
+        purchaseRow(1),
+        purchaseRow(2),
+        purchaseRow(3),
+    ]);
+    inbox.toggleAll();
+    const [first, second, third] = inbox.checked.value;
+    inbox.review([second]);
+    inbox.importedExpenses([{ id: 'imported_2', created: true }]);
+    assert.deepEqual(
+        inbox.checked.value.map((row) => row.number),
+        [first.number, third.number],
+    );
+    assert.equal(inbox.importedCount.value, 1);
+    inbox.review([first]);
+    inbox.excludeFromReview(first);
+    assert.equal(inbox.toReview.value.length, 1);
+    assert.equal(inbox.selected.value.length, 2);
+});
+
+test('the receipt counts one new supplier per NIF and refreshes the other invoices with its saved name and category', async () => {
+    const { inbox } = await previewReceipts(
+        [1, 2, 3].map((i) => purchaseRow(i, undefined, { supplierName: null })),
+    );
+    inbox.toggleAll();
+    const [first, second, remaining] = inbox.checked.value;
+    inbox.review([first, second]);
+    const supplier = {
+        id: 'supplier-1',
+        name: 'Papelaria da Ilha',
+        recentCategory: 'supplies',
+        created: true,
+    };
+    inbox.importedExpenses([
+        { id: 'first', created: true, supplier },
+        {
+            id: 'second',
+            created: true,
+            supplier: { ...supplier, created: false },
+        },
+    ]);
+    assert.deepEqual(inbox.newSuppliers.value, [
+        { id: supplier.id, label: supplier.name },
+    ]);
+    const receiptUrl = new URL(inbox.receiptUrl.value, 'https://example.test');
+    assert.equal(receiptUrl.pathname, '/despesas');
+    assert.deepEqual(
+        [...receiptUrl.searchParams.entries()],
+        [
+            ['selection[]', 'first'],
+            ['selection[]', 'second'],
+        ],
+    );
+    assert.equal(first.supplierName, null);
+    assert.equal(first.expense.supplierLabel, supplier.name);
+    assert.equal(remaining.expense.newSupplier, false);
+    assert.equal(remaining.expense.recentCategory, 'supplies');
+    inbox.search.value = 'papelaria';
+    assert.equal(inbox.visible.value.length, 3);
+    inbox.review([remaining]);
+    inbox.importedExpenses([
+        {
+            id: 'third',
+            created: false,
+            supplier: { ...supplier, created: false },
+        },
+    ]);
+    assert.deepEqual(inbox.newSuppliers.value, []);
+    assert.match(inbox.outcome.value, /já estava registada/);
+    assert.equal(inbox.receiptUrl.value, '/despesas?expense=third');
+    inbox.clearResults();
+    assert.deepEqual(inbox.receiptIds.value, []);
+});
+
+test('one removal in the review keeps the remaining supplier groups in the same order', async () => {
+    const { inbox } = await previewReceipts([
+        purchaseRow(1),
+        purchaseRow(2, undefined, { supplier: '5000000019' }),
+        purchaseRow(3),
+    ]);
+    inbox.toggleAll();
+    inbox.review(inbox.checked.value);
+    const order = inbox.toReview.value.map((row) => row.supplier);
+    const remove = inbox.toReview.value[0];
+    inbox.excludeFromReview(remove);
+    assert.deepEqual(
+        inbox.toReview.value.map((row) => row.supplier),
+        order.slice(1),
+    );
+    inbox.importedExpenses(
+        inbox.toReview.value.map((row, i) => ({
+            id: 'expense-' + i,
+            created: true,
+            supplier: {
+                id: row.supplier,
+                name: null,
+                created: true,
+                recentCategory: null,
+            },
+        })),
+    );
+    assert.equal(inbox.newSuppliers.value.length, 2);
+    assert.equal(inbox.newSuppliers.value[0].label, 'NIF ' + order[0]);
+    inbox.clearResults();
+    assert.deepEqual(inbox.newSuppliers.value, []);
+});
+
+test('reviewing a batch caps selection and refreshes the supplier and receipt states without another query', async () => {
+    const { inbox } = await previewReceipts(
+        Array.from({ length: 11 }, (_, i) => purchaseRow(i + 1)),
+    );
+    inbox.toggleAll();
+    assert.equal(inbox.checked.value.length, 10);
+    inbox.toggleAll();
+    assert.equal(inbox.checked.value.length, 0);
+    inbox.toggleAll();
+    inbox.review(inbox.checked.value);
+    const reviewed = inbox.toReview.value;
+    inbox.importedExpenses(
+        reviewed.map((_, i) => ({ id: 'expense_' + i, created: i > 0 })),
+    );
+    assert.match(
+        inbox.outcome.value,
+        /9 despesas importadas.+restantes já estavam registadas/,
+    );
+    assert.equal(inbox.importedCount.value, 10);
+    assert.equal(inbox.checked.value.length, 0);
+    assert.equal(inbox.selectable.value.length, 1);
+    assert.equal(inbox.ready.value[0].agt.expense.newSupplier, false);
+    assert.ok(
+        reviewed.every(
+            (row) =>
+                row.expense.state === 'imported' && !('token' in row.expense),
+        ),
+    );
+    inbox.clearResults();
+    assert.deepEqual(inbox.lists.value, {});
+    assert.equal(inbox.outcome.value, '');
+});
+
+test('money keeps large totals precise and works across the dashboard and the expense register', async () => {
+    const { displayMoney } = await server.ssrLoadModule(
+        '/resources/js/lib/purchases.ts',
+    );
+    assert.equal(
+        displayMoney('16000000000000003', 'AOA').replace(/\s/g, ' '),
+        '160 000 000 000 000,03 Kz',
+    );
+    assert.equal(displayMoney(105000n, 'USD').replace(/\s/g, ' '), '1 050 USD');
+    assert.equal(displayMoney(-5005, 'EUR'), '−50,05 EUR');
+});
+test('the expense review counts each new supplier once and keeps totals separated by currency', async () => {
+    const rows = [
+        purchaseRow(1),
+        purchaseRow(2),
+        purchaseRow(3, undefined, { currency: 'USD', supplier: '5000000019' }),
+    ];
+    let dialog;
+    const html = await render(
+        'components/ExpenseReview',
+        { rows, categories: receivedInbox.categories },
+        '/agt/inbox',
+        390,
+        (state) => {
+            dialog = state;
+        },
+    );
+    // Inertia serialises the fixture props in its test page script.
+    assert.doesNotMatch(
+        html.slice(html.indexOf('<div data-server-rendered')),
+        /private-test-token/,
+    );
+    assert.equal(dialog.newSuppliers.value, 2);
+    assert.deepEqual(dialog.totals.value, [
+        ['AOA', 22800n],
+        ['USD', 11400n],
+    ]);
+    assert.deepEqual(dialog.chosen.value, Array(3).fill('uncategorised'));
+});
+
+test('purchases link to the right supplier and expose no import actions for a viewer of the registers', async () => {
+    const supplier = {
+        id: 'sup_1',
+        name: 'Fornecedor & <Exemplo>',
+        nif: '5000000018',
+    };
+    const register = {
+        total: 1,
+        from: 1,
+        to: 1,
+        current_page: 1,
+        last_page: 1,
+        prev_page_url: null,
+        next_page_url: null,
+    };
+    const totals = [
+        {
+            currency: 'AOA',
+            gross: 11400,
+            tax: 1400,
+            categories: [{ category: 'services', gross: 11400 }],
+        },
+    ];
+    const suppliers = await render(
+        'pages/Purchases/Suppliers',
+        {
+            suppliers: {
+                ...register,
+                data: [
+                    { ...supplier, count: 1, lastDate: '2026-09-30', totals },
+                ],
+            },
+            search: '',
+            canImport: true,
+        },
+        '/fornecedores',
+        390,
+    );
+    assert.match(suppliers, /despesas\?supplier=sup_1/);
+    assert.match(suppliers, /Fornecedor &amp; &lt;Exemplo&gt;/);
+    assert.match(suppliers, /recebidas=1/);
+    assert.match(suppliers, /Ordenar fornecedores/);
+    assert.match(suppliers, /Última factura/);
+    const page = await render(
+        'pages/Purchases/Expenses',
+        {
+            expenses: {
+                ...register,
+                data: [
+                    {
+                        ...purchaseRow(1),
+                        expense: undefined,
+                        id: 'exp_1',
+                        supplier,
+                        revision: 1,
+                        category: 'services',
+                        note: 'Nota de teste',
+                    },
+                ],
+            },
+            categories: receivedInbox.categories,
+            today: receivedInbox.today,
+            filters: { supplier: 'sup_1' },
+            supplier,
+            totals,
+            canImport: false,
+        },
+        '/despesas',
+        1440,
+    );
+    assert.match(page, /FT PORTO\/1/);
+    assert.match(page, /Total deste fornecedor/);
+    assert.match(page, /Serviços/);
+    assert.doesNotMatch(page, /Importar da AGT|recebidas=1|<select\b/);
+});
+
+test('filtering a receipt keeps the selection and lets the buyer return to the whole register', async () => {
+    const selection = ['expense-a', 'expense-b'];
+    const renderSelection = async (filters) => {
+        let state;
+        const html = await render(
+            'pages/Purchases/Expenses',
+            {
+                expenses: {
+                    total: 0,
+                    from: null,
+                    to: null,
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    data: [],
+                },
+                categories: receivedInbox.categories,
+                today: receivedInbox.today,
+                filters: { selection, ...filters },
+                supplier: null,
+                totals: [],
+                canImport: true,
+            },
+            '/despesas',
+            390,
+            (value) => {
+                state = value;
+            },
+        );
+
+        return { state, html };
+    };
+    const { state, html } = await renderSelection({ search: 'FT' });
+    assert.match(html, /Selecção da Caixa AGT/);
+    assert.match(html, /Ver todas as despesas/);
+    assert.match(html, /Limpar filtros/);
+    assert.equal(state.hasFilters.value, true);
+    const clear = new URL(state.clearUrl.value, 'https://example.test');
+    assert.deepEqual([...clear.searchParams.values()], selection);
+    const unavailable = await renderSelection({});
+    assert.equal(unavailable.state.hasFilters.value, false);
+    assert.match(unavailable.html, /não tem despesas disponíveis/);
+    assert.doesNotMatch(
+        unavailable.html,
+        /A sua primeira despesa|Limpar filtros/,
+    );
+});
+
 test('returning verified companies can go straight to an explicit series review', async () => {
     const html = await render(
         'pages/Agt/TaxpayerKeys',
@@ -1005,7 +3624,12 @@ test('the production connection stays free of internal checks even with multiple
                     { value: 'NC', label: 'Nota de crédito', years: [2027] },
                 ],
                 otherSeries: [
-                    { year: 2027, code: 'FT27NEXT' },
+                    {
+                        year: 2027,
+                        code: 'FT27NEXT',
+                        available: true,
+                        type: 'NC',
+                    },
                     {
                         year: 2026,
                         code: 'RG26LIVE',
@@ -1036,12 +3660,31 @@ test('the production connection stays free of internal checks even with multiple
     assert.match(html, /Preparar factura/);
     assert.match(html, /FT26LIVE/);
     assert.match(html, /FT27NEXT/);
+    assert.match(html, /1 de Janeiro de 2027/);
+    assert.doesNotMatch(html, /Preparar NC/);
     assert.match(html, /Preparar RG/);
     assert.doesNotMatch(html, /Preparar ND/);
     assert.match(html, /type=RG/);
     assert.doesNotMatch(html, /disponível apenas para FT/);
     assert.match(html, /Rever pedido de série FR · 2026/);
-    assert.match(html, /NC · Nota de crédito/);
+    assert.match(html, /FR · Factura\/Recibo/);
+    assert.doesNotMatch(html, /<select\b/);
+    const creditNote = await render('components/SeriesFields', {
+        documentType: 'NC',
+        year: 2027,
+        types: [
+            { value: 'FR', label: 'Factura/Recibo' },
+            { value: 'NC', label: 'Nota de crédito' },
+        ],
+        years: [2027],
+    });
+    assert.match(creditNote, /NC · Nota de crédito/);
+    assert.match(creditNote, /2027/);
+    assert.equal(
+        (creditNote.match(/aria-haspopup="listbox"/g) ?? []).length,
+        2,
+    );
+    assert.doesNotMatch(creditNote, /<select\b/);
     assert.doesNotMatch(html, /Rever pedido de série FT/);
     assert.match(html, /1 de Janeiro de 2027/);
     assert.match(html, /Simular assinatura/);
@@ -1061,7 +3704,7 @@ test('changing the VAT regime preserves the local company form until a successfu
         address_line: '',
     };
     let form;
-    await render(
+    const rendered = await render(
         'pages/Onboarding',
         {
             company,
@@ -1084,6 +3727,11 @@ test('changing the VAT regime preserves the local company form until a successfu
             form = state;
         },
     );
+    const html = rendered.split('</script>').pop();
+    assert.match(html, /<form[^>]+id="company-profile"[^>]+novalidate/);
+    assert.match(html, /<input[^>]+id="tax-id"[^>]+aria-invalid="false"/);
+    const cleared = [];
+    form.companyForm.value = { clearErrors: (key) => cleared.push(key) };
     const typed = {
         legal_name: 'Oficina',
         tax_identification_number: '000000001LA123',
@@ -1099,6 +3747,7 @@ test('changing the VAT regime preserves the local company form until a successfu
 
     assert.equal(company.legal_name, 'Original');
     form.applyRegime('simplified');
+    assert.deepEqual(cleared, ['tax_regime']);
     assert.equal(form.regimeConfirmed.value, false);
     assert.equal(form.profile.value.tax_regime, 'simplified');
     form.resetTaxpayer();
@@ -1134,6 +3783,204 @@ test('finishing a successful series request always loads fresh production status
         '/agt/connection',
         { fresh: true },
     ]);
+});
+
+test('the dashboard leads to the current purchase period before and after the first sale, and only flags outstanding classifications', async () => {
+    const monthlyExpenses = {
+        from: '2026-11-01',
+        to: '2026-11-07',
+        pending: 2,
+        totals: [
+            {
+                currency: 'AOA',
+                amount: '24000000000000003',
+                count: 3,
+                suppliers: 2,
+            },
+            { currency: 'EUR', amount: '11240', count: 1, suppliers: 1 },
+        ],
+    };
+
+    for (const focus of [
+        null,
+        { reason: 'latest', document_no: 'FT ONE/1', agt_message: null },
+    ]) {
+        const html = await render(
+            'pages/Dashboard',
+            { ...dashboard, focus, monthlyExpenses },
+            '/dashboard',
+            375,
+        );
+        assert.equal((html.match(/Despesas de novembro/g) || []).length, 1);
+        assert.match(html, /240\s000\s000\s000\s000,03 Kz/);
+        assert.match(html, /112,40 EUR/);
+        assert.match(html, /1 despesa · 1 fornecedor/);
+        assert.match(html, /3 despesas · 2 fornecedores/);
+        assert.match(html, /2 despesas por classificar/);
+        assert.match(
+            html,
+            /href="\/despesas\?from=2026-11-01&amp;to=2026-11-07"/,
+        );
+        assert.match(
+            html,
+            /href="\/despesas\?from=2026-11-01&amp;to=2026-11-07&amp;category=uncategorised"/,
+        );
+    }
+
+    const empty = await render('pages/Dashboard', {
+        ...dashboard,
+        monthlyExpenses: null,
+    });
+    assert.doesNotMatch(empty, /Despesas de novembro|A carregar despesas/);
+    const complete = await render('pages/Dashboard', {
+        ...dashboard,
+        monthlyExpenses: { ...monthlyExpenses, pending: 0 },
+    });
+    assert.doesNotMatch(complete, /por classificar|category=uncategorised/);
+});
+test('the statement keeps amounts, dates and reminders readable at narrow widths with the same role and recent-send checks', async () => {
+    const first = {
+        customer_public_id: 's1',
+        name: 'Mercearia do Cais',
+        outstanding_minor: 100235,
+        overdue_minor: 80500,
+        buckets: { current: 19735, d61_90: 73800, d90_plus: 6700 },
+        recently_reminded: false,
+    };
+    const collections = {
+        customer_count: 6,
+        customers: [
+            first,
+            {
+                ...first,
+                customer_public_id: 's2',
+                name: 'Hotel',
+                recently_reminded: true,
+            },
+            {
+                ...first,
+                customer_public_id: 's3',
+                name: 'Clínica',
+                overdue_minor: 0,
+            },
+            { ...first, customer_public_id: null, name: 'Loja' },
+        ],
+    };
+
+    for (const canRemind of [true, false]) {
+        const html = await render(
+            'components/dashboard/CustomerStatement',
+            { collections, currency: 'AOA', canRemind },
+            '/dashboard',
+            320,
+        );
+        assert.match(html, /4 de 6 clientes/);
+        assert.match(html, /Cliente.*?saldo/s);
+        assert.match(html, /1\s002,35 Kz/);
+        assert.match(html, /805 Kz em atraso/);
+        assert.match(html, /Mais de 60 dias/);
+        assert.match(html, />805<\/td>/);
+        assert.match(html, /href="\/customers\/s1"/);
+        assert.equal(
+            (html.match(/Preparar lembrete para/g) ?? []).length,
+            canRemind ? 1 : 0,
+        );
+
+        if (canRemind) {
+            assert.match(html, /Preparar lembrete para Mercearia do Cais/);
+            assert.match(html, /Lembrete enviado/);
+        }
+    }
+
+    const empty = await render('components/dashboard/CustomerStatement', {
+        collections: null,
+        currency: 'AOA',
+        canRemind: false,
+    });
+    assert.match(empty, /Nenhum cliente em dívida/);
+});
+
+test('payment reminder drafts bypass cache, ignore stale responses and require a deliberate send or WhatsApp acknowledgement', async (t) => {
+    const customer = { name: 'Mercearia do Cais', public_id: 'store-1' };
+    const prepared = {
+        customer_name: customer.name,
+        to: 'contas@example.test',
+        whatsapp_to: '244922000000',
+        client_key: 'test-key',
+        subject: 'Aviso de pagamento',
+        body: 'O pagamento continua em aberto.',
+        currency_code: 'AOA',
+        total_minor: 70004,
+        documents: [{ document_no: 'FT TEST/1', outstanding_minor: 70004 }],
+    };
+    const requests = [];
+    const respond = (json) => ({ ok: true, json: async () => json });
+    t.mock.method(
+        globalThis,
+        'fetch',
+        (url, options) =>
+            new Promise((resolve) => requests.push({ url, options, resolve })),
+    );
+    let dialog;
+    await render(
+        'components/ReminderDialog',
+        { open: true, customer },
+        '/dashboard',
+        390,
+        (state) => {
+            dialog = state;
+        },
+    );
+    assert.equal(requests[0].url, '/dividas/store-1/lembrete');
+    assert.equal(requests[0].options.cache, 'no-store');
+    assert.equal(requests[0].options.credentials, 'same-origin');
+    requests[0].resolve(respond(prepared));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const old = new AbortController();
+    const pending = dialog.load('store-1', old.signal);
+    old.abort();
+    const next = dialog.load('store-1', new AbortController().signal);
+    requests.at(-1).resolve(respond(prepared));
+    await next;
+    requests.at(-2).resolve(
+        respond({
+            ...prepared,
+            body: 'Rascunho antigo',
+            client_key: 'old',
+        }),
+    );
+    await pending;
+    assert.equal(dialog.form.body, prepared.body);
+    assert.equal(dialog.whatsAppForm.client_key, 'test-key');
+    assert.equal(dialog.whatsAppLink.value, null);
+    const email = t.mock.method(dialog.form, 'post', () => {});
+    const whatsapp = t.mock.method(dialog.whatsAppForm, 'post', () => {});
+    dialog.recordWhatsApp();
+    assert.equal(whatsapp.mock.callCount(), 0);
+    dialog.channel.value = 'whatsapp';
+    assert.equal(
+        dialog.whatsAppLink.value,
+        'https://wa.me/244922000000?text=' + encodeURIComponent(prepared.body),
+    );
+    dialog.send();
+    await dialog.askWhetherSent();
+    dialog.send();
+    assert.equal(email.mock.callCount(), 0);
+    assert.equal(whatsapp.mock.callCount(), 0);
+    dialog.recordWhatsApp();
+    assert.equal(
+        whatsapp.mock.calls[0].arguments[0],
+        '/dividas/store-1/lembrete/whatsapp',
+    );
+    dialog.asksWhetherSent.value = false;
+    dialog.channel.value = 'email';
+    dialog.form.body = 'curto';
+    dialog.send();
+    assert.equal(email.mock.callCount(), 0);
+    dialog.form.body = prepared.body;
+    dialog.send();
+    assert.equal(email.mock.calls[0].arguments[0], '/dividas/store-1/lembrete');
 });
 
 test('only simplified businesses see the monthly VAT estimate separately from the invoice total', async () => {
@@ -1407,6 +4254,11 @@ test('both inbox directions reconcile integer amounts, distinct suppliers, missi
 
     for (const invalid of [
         { rows: [a], total: 11, more: false },
+        {
+            rows: [{ ...a, number: 'EXEM/001', expenseKey: a.number }],
+            total: 11,
+            more: false,
+        },
         { error: 'indisponível' },
         { rows: [b], total: 12, more: false },
     ]) {
@@ -1422,4 +4274,1883 @@ test('both inbox directions reconcile integer amounts, distinct suppliers, missi
         ).label,
         'Só na Facturac',
     );
+});
+
+test('the till offers a safe FR draft path when only device approval is available and never opens an unavailable register', async () => {
+    const register = {
+        public_id: 'till-a',
+        name: 'Caixa central',
+        is_active: true,
+        establishment: { name: 'Luanda' },
+        has_series: false,
+        open_session: null,
+    };
+    const screen = (overrides = {}, canSell = true) =>
+        render('components/pos/PosOpenShift', {
+            registers: [{ ...register, ...overrides }],
+            canSell,
+            canManageRegisters: false,
+            currencyCode: 'AOA',
+        });
+    const blocked = await screen();
+    assert.match(blocked, /Sem série FR/);
+    assert.match(blocked, /assina no dispositivo/);
+    assert.match(blocked, /\/documents\/invoices\/create\?type=FR/);
+    assert.doesNotMatch(
+        blocked,
+        /Abrir caixa|pos-opening-float|Ver ligação AGT/,
+    );
+    const busy = await screen({
+        open_session: {
+            opened_at: '2026-03-01T10:00:00Z',
+            opened_by_name: 'Juliana',
+        },
+    });
+    assert.match(busy, /Todas as caixas estão em uso/);
+    assert.match(busy, /Juliana/);
+    assert.doesNotMatch(busy, /pos-opening-float|Preparar factura-recibo/);
+    const ready = await screen({ has_series: true });
+    assert.match(ready, /Abrir caixa/);
+    assert.match(ready, /pos-opening-float/);
+    assert.doesNotMatch(ready, /Sem série FR/);
+    assert.doesNotMatch(
+        await screen({}, false),
+        /Abrir caixa|pos-opening-float|Preparar factura-recibo/,
+    );
+});
+
+test('the AGT monitor keeps the filter and page on each delivery link and distinguishes an empty attention list', async () => {
+    const row = {
+        public_id: 'abc',
+        status: 'valid',
+        status_label: 'Validada',
+        document_no: 'FT T/24',
+        customer_name: 'Loja Sul',
+        gross_total: '400.15',
+        currency_code: 'AOA',
+        created_at: '2026-03-01T10:00:00Z',
+    };
+    const props = {
+        guardrails: {
+            raw_payloads_exposed: false,
+            maximum_visible_records: 25,
+        },
+        permissions: { refresh: true },
+        summary: { total: 26, valid: 26, attention: 0, active: 0 },
+        selected: null,
+        deviceStatus: null,
+        submissions: {
+            data: [row],
+            total: 26,
+            current_page: 2,
+            from: 26,
+            to: 26,
+            last_page: 2,
+            prev_page_url: '/agt/submissions?page=1',
+            next_page_url: null,
+        },
+        filters: { status: 'valid', search: 'Loja' },
+    };
+    const screen = await render(
+        'pages/Agt/Submissions/Index',
+        props,
+        '/agt/submissions?page=2',
+    );
+    assert.match(screen, /data-nav-row/);
+    assert.match(
+        screen,
+        /status=valid.*?search=Loja.*?page=2.*?submission=abc|search=Loja.*?status=valid.*?page=2.*?submission=abc/,
+    );
+    assert.match(screen, /Loja Sul/);
+    assert.match(screen, /400,15 Kz/);
+    assert.doesNotMatch(screen, /Actualizar estados/);
+    const empty = await render('pages/Agt/Submissions/Index', {
+        ...props,
+        filters: { status: 'attention', search: '' },
+        submissions: { ...props.submissions, data: [], total: 0, last_page: 1 },
+    });
+    assert.match(empty, /Nenhuma entrega por rever/);
+    assert.match(empty, /Ver todas as entregas/);
+    assert.doesNotMatch(empty, /data-nav-row/);
+});
+
+test('billing shows the assigned free period before checkout and respects management and payment status', async () => {
+    const plan = {
+        public_id: 'basic',
+        name: 'Plano base',
+        amount_minor: 1500000,
+        currency_code: 'AOA',
+        interval: 'monthly',
+        interval_label: 'Mensal',
+        months: 1,
+        period_label: 'por mês',
+        monthly_equivalent_minor: 1500000,
+        saving_percentage: null,
+    };
+    const props = {
+        auth: {
+            ...shared.auth,
+            user: { ...shared.auth.user, two_factor_enabled: true },
+        },
+        plans: [plan],
+        documentPacks: [],
+        packages: [
+            {
+                public_id: 'base',
+                name: 'Plano base',
+                summary: 'Uma empresa',
+                features: ['Facturas'],
+                trial_days: 0,
+                is_featured: true,
+                plans: [
+                    plan,
+                    {
+                        ...plan,
+                        public_id: 'annual',
+                        interval: 'annual',
+                        months: 12,
+                        interval_label: 'Anual',
+                        saving_percentage: 10,
+                    },
+                ],
+            },
+        ],
+        canManage: true,
+        subscription: null,
+        activePayment: null,
+        charges: [],
+        gateway: { available: false },
+        assignedCoupons: [{ code: 'DEMO-SAMPLE', days: 90 }],
+    };
+    const billing = (data) =>
+        render('pages/Billing/Show', data, '/settings/billing', 1440);
+    const screen = (await billing(props)).replace(/\s+/g, ' ');
+    assert.match(screen, /Tem um código de 90 dias grátis\./);
+    assert.match(screen, /Pagamentos temporariamente indisponíveis/);
+    assert.match(screen, /role="radiogroup"/);
+    assert.match(screen, /Mensal/);
+    assert.match(screen, /Anual/);
+    assert.match(screen, /15 000/);
+    assert.match(screen, /Escolher plano/);
+    assert.doesNotMatch(screen, /Tentar novamente/);
+    const viewer = await billing({
+        ...props,
+        canManage: false,
+        assignedCoupons: [],
+        gateway: {
+            available: true,
+            provider: 'WiPay',
+            method: 'Online',
+            environment: 'sandbox',
+        },
+    });
+    assert.match(viewer, /Só o dono ou um administrador/);
+    assert.match(viewer, /Ambiente de testes/);
+    assert.doesNotMatch(
+        viewer,
+        /Tem um código de |Pagamentos temporariamente indisponíveis/,
+    );
+});
+
+test('decimal inputs show local prices and preserve exact typed values for validation', async () => {
+    const { canonicalDecimal, parseScaled, displayDecimal } =
+        await server.ssrLoadModule('/resources/js/lib/decimal.ts');
+
+    for (const raw of [
+        '9 800,50',
+        '9\u00a0800,50',
+        '9\u202f800,50',
+        '9800.50',
+    ]) {
+        assert.equal(canonicalDecimal(raw), '9800.50');
+        assert.equal(parseScaled(canonicalDecimal(raw), 2), 980050n);
+    }
+
+    assert.equal(displayDecimal('1.000', 3), '1');
+    assert.equal(displayDecimal('0.0350', 4), '0,035');
+    assert.equal(displayDecimal('5', 2, true), '5,00');
+    assert.equal(
+        displayDecimal('99999999999999999.99', 2, true).replace(/\s/g, ''),
+        '99999999999999999,99',
+    );
+
+    for (const bad of ['1,999', '5E3', '4.3.2', 'abc', '', '00.32', '1,']) {
+        assert.equal(parseScaled(canonicalDecimal(bad), 2), null);
+        assert.equal(displayDecimal(bad, 2, true), bad);
+    }
+
+    const { default: DecimalInput } = await server.ssrLoadModule(
+        '/resources/js/components/DecimalInput.vue',
+    );
+    const html = await renderToString(
+        h(DecimalInput, {
+            modelValue: '4999.20',
+            fixed: true,
+            scale: 2,
+            'aria-label': 'Preço',
+        }),
+    );
+    assert.match(html, /inputmode="decimal"/);
+    assert.match(html, /aria-label="Preço"/);
+    assert.match(html, /value="4\s999,20"/);
+});
+
+test('count controls expose range, labels and preserve malformed pastes for correction', async () => {
+    const { countValue } = await server.ssrLoadModule(
+        '/resources/js/lib/decimal.ts',
+    );
+    assert.equal(countValue('', 365), null);
+    assert.equal(countValue('0', 365), 0);
+    assert.equal(countValue('005', 365), 5);
+    assert.equal(countValue('365', 365), 365);
+
+    for (const input of ['366', '-1', '1,5', '1e2', '3 dias', '1.000']) {
+        assert.equal(countValue(input, 365), input);
+    }
+
+    const { default: CountInput } = await server.ssrLoadModule(
+        '/resources/js/components/CountInput.vue',
+    );
+    const html = await renderToString(
+        h(CountInput, {
+            modelValue: 365,
+            label: 'prazo',
+            max: 365,
+            id: 'terms',
+        }),
+    );
+    assert.match(html, /id="terms"/);
+    assert.match(html, /role="spinbutton"/);
+    assert.match(html, /aria-valuenow="365"/);
+    assert.match(html, /aria-valuemax="365"/);
+    assert.match(html, /aria-label="Diminuir prazo"/);
+    assert.match(html, /<button[^>]+disabled[^>]+aria-label="Aumentar prazo"/);
+});
+
+test('SAF-T only offers the file reviewed and keeps a blocked file unavailable', async () => {
+    const props = {
+        today: '2027-01-03',
+        summary: {
+            period: {
+                from: '2026-12-01',
+                to: '2026-12-30',
+                establishment: null,
+                scope_label: 'Todas',
+            },
+            counts: {
+                sales_invoices: 5,
+                working_documents: 2,
+                payments: 3,
+                customers: 4,
+                products: 2,
+            },
+            readiness: [
+                {
+                    key: 'producer',
+                    label: 'Produtor',
+                    detail: 'A confirmar',
+                    ready: false,
+                    blocking: false,
+                },
+            ],
+            ready: false,
+            exportable: true,
+        },
+        schema: { version: '1.01_01', namespace: '', scope: 'Facturação' },
+        establishments: [
+            { value: '', label: 'Todos' },
+            { value: 'exemplo', label: 'Sede' },
+        ],
+    };
+    let controls;
+    const html = await render(
+        'pages/Saft/Index',
+        props,
+        '/saft',
+        1024,
+        (state) => (controls = state),
+    );
+    assert.match(html, /Descarregar para testes/);
+    assert.match(html, /Pedir apoio/);
+    assert.match(controls.downloadUrl.value, /from=2026-12-01&to=2026-12-30/);
+    controls.setPeriod('2026-12-31', '2027-01-01');
+    assert.match(controls.problem.value, /mesmo ano/);
+    assert.equal(controls.downloadUrl.value, null);
+    controls.setPeriod('2026-12-01', '2026-12-03');
+    assert.equal(controls.problem.value, '');
+    assert.equal(controls.downloadUrl.value, null);
+    controls.resetFilters();
+    controls.establishment.value = 'exemplo';
+    assert.equal(controls.downloadUrl.value, null);
+    controls.resetFilters();
+    assert.match(controls.downloadUrl.value, /from=2026-12-01&to=2026-12-30/);
+    const blocked = await render(
+        'pages/Saft/Index',
+        { ...props, summary: { ...props.summary, exportable: false } },
+        '/saft',
+    );
+    assert.match(blocked, /Exportação bloqueada/);
+    assert.doesNotMatch(blocked, /Descarregar para testes|href="\/saft\//);
+});
+
+test('quick periods stay within the fiscal year and calculate February in a leap year', async () => {
+    let periods;
+    await render(
+        'components/PeriodShortcuts',
+        {
+            today: '2028-03-01',
+            start: '2028-02-01',
+            end: '2028-02-29',
+            fiscalYear: true,
+        },
+        '/saft',
+        320,
+        (state) => (periods = state.periods),
+    );
+    assert.deepEqual(
+        periods.value.map(({ start, end }) => [start, end]),
+        [
+            ['2028-03-01', '2028-03-01'],
+            ['2028-02-01', '2028-02-29'],
+            ['2028-01-01', '2028-03-01'],
+        ],
+    );
+    await render(
+        'components/PeriodShortcuts',
+        { today: '2027-01-04', start: null, end: null, fiscalYear: true },
+        '/saft',
+        320,
+        (state) => (periods = state.periods),
+    );
+    assert.equal(periods.value.length, 2);
+    assert.equal(periods.value[1].start, '2026-12-01');
+});
+
+test('empty registers have an illustrated next step and filter misses stay compact', async () => {
+    const { default: EmptyState } = await server.ssrLoadModule(
+        '/resources/js/components/EmptyState.vue',
+    );
+    const { Plus } = await server.ssrLoadModule('@lucide/vue');
+
+    for (const illustration of [
+        'calendar',
+        'truck',
+        'book',
+        'box',
+        'receipt',
+        'bell',
+        undefined,
+    ]) {
+        const html = await renderToString(
+            h(
+                EmptyState,
+                {
+                    illustration,
+                    icon: Plus,
+                    title: 'Ainda vazio',
+                    description: 'Experimente outro filtro.',
+                },
+                () => h('button', 'Ver tudo'),
+            ),
+        );
+        assert.equal(html.includes('register-art'), !!illustration);
+        assert.match(html, /Ainda vazio/);
+        assert.match(html, /Ver tudo/);
+        assert.match(html, /aria-hidden="true"/);
+    }
+});
+
+test('security prioritises the missing second factor or registered device and gives notifications and sessions their own address', async () => {
+    const props = {
+        workSessionPreference: {
+            minutes: 90,
+            min_minutes: 15,
+            max_minutes: 240,
+            enabled: true,
+        },
+        passkeys: [],
+        socialConnections: { google: false },
+        notificationTopics: [
+            {
+                value: 'vat',
+                label: 'Regime de IVA',
+                description: 'Verificar o regime',
+                database: true,
+                mail: false,
+            },
+        ],
+        sessions: [
+            {
+                id: 'one',
+                browser: 'Chrome',
+                platform: 'iOS',
+                ip_address: null,
+                last_active_at: null,
+                is_current: true,
+            },
+        ],
+        issuingVerification: { required: true, can_change: false },
+        twoFactor: {
+            enabled: false,
+            confirmed: false,
+            required_for_role: true,
+        },
+    };
+    const screen = (url = '', current = props) =>
+        render(
+            'pages/Settings/Security',
+            current,
+            '/settings/security' + url,
+            1440,
+        );
+    const first = await screen();
+    assert.match(first, /Activar MFA/);
+    assert.doesNotMatch(first, /Continuar na Ligação AGT/);
+    const setupProps = {
+        ...props,
+        currentWorkspace: {
+            ...shared.currentWorkspace,
+            legal_entity: { status: 'configured', agt: { verified: false } },
+        },
+        twoFactor: { enabled: true, confirmed: true, required_for_role: true },
+    };
+    const afterMfa = await screen('', setupProps);
+    assert.match(afterMfa, /Continuar na Ligação AGT/);
+
+    for (const override of [
+        {
+            currentWorkspace: {
+                ...setupProps.currentWorkspace,
+                role: 'accountant',
+            },
+        },
+        {
+            currentWorkspace: {
+                ...setupProps.currentWorkspace,
+                legal_entity: { status: 'configured', agt: { verified: true } },
+            },
+        },
+        { twoFactor: { ...props.twoFactor, confirmed: false } },
+    ]) {
+        assert.doesNotMatch(
+            await screen('', { ...setupProps, ...override }),
+            /Continuar na Ligação AGT/,
+        );
+    }
+
+    assert.ok(first.indexOf('Activar MFA') < first.indexOf('id="passkeys"'));
+    assert.doesNotMatch(first, /Regime de IVA na aplicação|Sessões abertas/);
+    assert.match(first, /href="\/settings\/security\?area=notificacoes"/);
+    const ready = await screen('?area=other', {
+        ...props,
+        twoFactor: { enabled: true, confirmed: true, required_for_role: true },
+    });
+    assert.ok(
+        ready.indexOf('id="passkeys"') <
+            ready.indexOf('Mostrar códigos de recuperação'),
+    );
+    const devices = await screen('?area=sessoes');
+    assert.match(devices, /1 hora e 30 min/);
+    assert.match(devices, /Este dispositivo/);
+    assert.doesNotMatch(devices, /Activar MFA|Guardar preferências/);
+    const notifications = await screen('?area=notificacoes');
+    assert.match(notifications, /Regime de IVA na aplicação/);
+    assert.match(notifications, /Regime de IVA por email/);
+    assert.match(notifications, /Guardar preferências/);
+    assert.doesNotMatch(
+        notifications,
+        /id="passkeys"|Activar MFA|Sessões abertas/,
+    );
+});
+
+test('the guide shows the full next chapter, an accessible search and direct purchase help', async () => {
+    const chapters = Array.from({ length: 6 }, (_, i) => ({
+        id: i === 5 ? 'caixa-agt' : 'part-' + i,
+        category: 'Primeiros passos',
+        title: 'Este título continua até ao capítulo ' + i,
+        summary: 'Resumo do capítulo ' + i,
+        minutes: 3,
+        steps: [],
+        checklist: [],
+        tip: '',
+        question: '',
+        answer: '',
+        related: [],
+    }));
+    const html = await render(
+        'pages/Help/Guide',
+        {
+            guide: {
+                edition: '1',
+                quick_start: '/primeiros.pdf',
+                updated_at: '2026',
+                title: 'Guia de utilização',
+                subtitle: 'Guia',
+                chapters,
+                categories: { 'Primeiros passos': 'Como começar' },
+                popular: [{ label: 'Importar despesas', chapter: 'caixa-agt' }],
+            },
+            selectedChapter: null,
+            progressKey: 'guide-test',
+        },
+        '/ajuda/guia',
+        1440,
+    );
+    assert.match(html, /Procurar no guia/);
+    assert.match(html, /href="\/ajuda\/guia\?chapter=caixa-agt"/);
+    assert.match(html, /Importar despesas/);
+    assert.match(html, /Resumo do capítulo 5/);
+    assert.match(html, /18 min/);
+    assert.match(html, /aria-valuenow="0"/);
+    assert.doesNotMatch(html, /truncate[^>]*>[^<]*Começar/);
+});
+test('theme previews keep their accessible names and light is selected by default', async () => {
+    const html = await render('components/AppearancePicker');
+    assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 1);
+    assert.match(html, /aria-pressed="true"[^]*?Claro/);
+    assert.match(html, /Escuro/);
+    assert.match(html, /Sistema/);
+});
+
+test('purchase guidance only offers links available to that member', async () => {
+    const chapter = {
+        id: 'caixa-agt',
+        title: 'Compras',
+        summary: 'Como importar',
+        category: 'Compras',
+        url: '/agt/inbox',
+        minutes: 3,
+        steps: [],
+        checklist: [],
+        tip: '',
+        question: '',
+        answer: '',
+        related: [],
+    };
+    const screen = async (role) => {
+        const html = await render(
+            'pages/Help/Guide',
+            {
+                guide: {
+                    edition: '1',
+                    quick_start: '/primeiros.pdf',
+                    updated_at: '2026',
+                    title: 'Guia',
+                    subtitle: 'Guia',
+                    chapters: [chapter],
+                    categories: { Compras: 'Facturas' },
+                    popular: [],
+                },
+                selectedChapter: 'caixa-agt',
+                progressKey: 'demo',
+                auth: {
+                    ...shared.auth,
+                    workspaces: [{ ...shared.auth.workspaces[0], role }],
+                },
+            },
+            '/ajuda/guia?chapter=caixa-agt',
+            1366,
+        );
+
+        return html.slice(html.indexOf('<article'), html.indexOf('</article>'));
+    };
+    const owner = await screen('owner');
+    assert.match(owner, /href="\/agt\/inbox"/);
+    const accountant = await screen('accountant');
+    assert.match(accountant, /href="\/despesas"/);
+    assert.match(accountant, /href="\/fornecedores"/);
+    assert.doesNotMatch(accountant, /href="\/agt\/inbox"/);
+    assert.doesNotMatch(
+        await screen('operator'),
+        /href="\/(agt\/inbox|despesas|fornecedores)"/,
+    );
+});
+
+test('spreadsheet selection previews the matching source and separates AGT receipts from files', async () => {
+    const props = {
+        company: { legal_name: 'Kianda', tax_identification_number: null },
+        selected: null,
+        types: [
+            {
+                label: 'Clientes',
+                value: 'customers',
+                template_url: '/template.csv',
+            },
+        ],
+        sources: [
+            { label: 'Excel', value: 'excel' },
+            { label: 'CSV', value: 'csv' },
+            { label: 'Outra', value: 'other_application' },
+        ],
+        imports: [],
+        permissions: { create: true },
+        guardrails: {
+            maximum_file_size_mb: 25,
+            maximum_rows: 10000,
+            accepted_extensions: ['.xlsx', '.xls', '.csv'],
+            source_files_private: true,
+            source_deleted_after_commit: true,
+            mfa_enabled: true,
+            saft_available: false,
+        },
+    };
+    let setup;
+    const html = await render(
+        'pages/Imports/Index',
+        props,
+        '/imports',
+        1240,
+        (value) => {
+            setup = value;
+        },
+    );
+    assert.match(html, /href="\/agt\/inbox\?recebidas=1"/);
+    assert.match(html, /Arraste o ficheiro/);
+    const choose = (name) =>
+        setup.chooseFile({
+            target: {
+                files: [new File(['sample'], name, { type: 'text/csv' })],
+            },
+        });
+    choose('Pessoas.CSV');
+    assert.equal(setup.uploadForm.source, 'csv');
+    assert.equal(setup.fileIssue.value, '');
+    choose('Produtos.xlsx');
+    assert.equal(setup.uploadForm.source, 'excel');
+    choose('Registo.pdf');
+    assert.match(setup.fileIssue.value, /Escolha/);
+    setup.uploadForm.source = 'other_application';
+    choose('Pessoas.csv');
+    assert.equal(setup.uploadForm.source, 'other_application');
+    setup.chooseFile({ target: { files: [new File([], 'vazio.csv')] } });
+    assert.match(setup.fileIssue.value, /vazio/);
+    setup.removeFile();
+    assert.equal(setup.fileIssue.value, '');
+    assert.equal(setup.uploadForm.file, null);
+    const accountant = await render(
+        'pages/Imports/Index',
+        {
+            ...props,
+            auth: {
+                ...shared.auth,
+                workspaces: [
+                    { ...shared.auth.workspaces[0], role: 'accountant' },
+                ],
+            },
+        },
+        '/imports',
+        1240,
+    );
+    assert.doesNotMatch(accountant, /recebidas=1/);
+});
+
+test('closing a register dialog protects its edits and a new record never reuses saved values', async () => {
+    let editor;
+    await render(
+        'pages/Establishments/Index',
+        { establishments: [], provinces: [], canManage: true },
+        '/estabelecimentos',
+        1200,
+        (state) => {
+            editor = state;
+        },
+    );
+    editor.openCreate();
+    const empty = editor.form.data();
+    editor.form.code = 'FIL1';
+    editor.form.name = 'Filial';
+    editor.form.address_line = 'Rua do Comércio';
+    editor.form.province_code = 'LDA';
+    editor.form.defaults();
+    editor.dialogOpen.value = false;
+    editor.openCreate();
+    assert.deepEqual(editor.form.data(), empty);
+    assert.equal(editor.form.isDirty, false);
+    editor.form.processing = true;
+    await editor.closeDialog();
+    assert.equal(editor.dialogOpen.value, true);
+    editor.form.processing = false;
+    await editor.closeDialog();
+    assert.equal(editor.dialogOpen.value, false);
+    editor.openEdit({ ...empty, name: 'Sede', is_head_office: true });
+    assert.equal(editor.form.name, 'Sede');
+    assert.equal(editor.form.isDirty, false);
+    editor.form.name = 'Sede provisória';
+    editor.form.isDirty = true;
+    const keep = editor.closeDialog();
+    assert.equal(
+        editor.confirmation.pending.value.cancelLabel,
+        'Continuar a editar',
+    );
+    editor.confirmation.answer(false);
+    await keep;
+    assert.equal(editor.dialogOpen.value, true);
+    assert.equal(editor.form.name, 'Sede provisória');
+    const discard = editor.closeDialog();
+    editor.confirmation.answer(true);
+    await discard;
+    assert.equal(editor.dialogOpen.value, false);
+    editor.openCreate();
+    assert.deepEqual(editor.form.data(), empty);
+});
+
+test('a fresh recurring profile never inherits a saved automatic issue setting, dates or lines', async () => {
+    let editor;
+    await render(
+        'pages/Recurring/Index',
+        {
+            taxTreatments: [
+                {
+                    value: 'IVA_NOR_14',
+                    label: 'IVA 14%',
+                    operation: null,
+                    operations: ['TB', 'SG'],
+                    type: 'IVA',
+                    code: 'NOR',
+                    percentage: '14',
+                    exemption_code: null,
+                },
+            ],
+            profiles: [],
+            customers: [{ value: 'c1', label: 'Casa Sol' }],
+            establishments: [{ value: 'e1', label: 'Loja' }],
+            catalogueItems: [],
+            frequencies: [],
+            documentTypes: [],
+            currencyCode: 'AOA',
+        },
+        '/avencas',
+        1100,
+        (state) => {
+            editor = state;
+        },
+    );
+    editor.openCreate();
+    const empty = JSON.parse(JSON.stringify(editor.form.data()));
+    Object.assign(editor.form, {
+        name: 'Água',
+        notes: 'Exemplo',
+        auto_issue: true,
+        starts_on: '2026-09-10',
+        ends_on: '2026-10-10',
+        customer_public_id: 'c2',
+    });
+    editor.form.lines[0].product_description = 'Assinatura';
+    editor.form.defaults();
+    editor.form.setError('name', 'Verifique o nome.');
+    editor.dialogOpen.value = false;
+    editor.openCreate();
+    assert.equal(editor.form.auto_issue, false);
+    assert.equal(editor.form.customer_public_id, 'c1');
+    assert.equal(editor.form.lines[0].product_description, '');
+    assert.deepEqual(editor.form.data(), empty);
+    assert.equal(editor.form.hasErrors, false);
+});
+
+test('each establishment and register has one named actions menu and the empty registers give one first action', async () => {
+    const office = {
+        public_id: 'e-1',
+        code: 'SEDE',
+        name: 'Sede',
+        address_line: 'Rua Nova, Luanda',
+        municipality: 'Luanda',
+        province_label: 'Luanda',
+        province_code: 'LDA',
+        is_head_office: true,
+        is_active: true,
+        series_count: 0,
+        document_count: 0,
+        stock_count: 0,
+        can_delete: false,
+    };
+    const places = await render(
+        'pages/Establishments/Index',
+        { establishments: [office], provinces: [], canManage: true },
+        '/estabelecimentos',
+        1200,
+    );
+    assert.match(places, /Acções de Sede/);
+    assert.match(places, /Ver séries e pedidos/);
+    assert.doesNotMatch(places, /Luanda · Luanda|Sincronize as séries/);
+    const tills = await render(
+        'pages/Pos/Registers/Index',
+        {
+            registers: [
+                {
+                    public_id: 'r-1',
+                    name: 'Balcão',
+                    establishment: office,
+                    is_active: true,
+                    sessions_count: 0,
+                    open_session: null,
+                },
+            ],
+            establishments: [office],
+            canManage: true,
+        },
+        '/ponto-de-venda/caixas',
+        1200,
+    );
+    assert.match(tills, /Acções de Balcão/);
+    const shifts = await render(
+        'pages/Pos/Sessions/Index',
+        {
+            sessions: { data: [], links: [], total: 0, from: null, to: null },
+            currencyCode: 'AOA',
+            canManage: true,
+        },
+        '/ponto-de-venda/turnos',
+        1200,
+    );
+    assert.match(shifts, /Ainda não há turnos/);
+    const lists = await render(
+        'pages/PriceLists/Index',
+        { lists: [], selected: null, currencyCode: 'AOA', canManage: true },
+        '/tabelas-de-precos',
+        1200,
+    );
+    assert.match(lists, /Criar a primeira tabela/);
+    assert.doesNotMatch(lists, /Nova tabela/);
+});
+
+async function priceEditor(count = 3, canManage = true, tables = 1) {
+    const list = {
+        public_id: 'table-1',
+        name: 'Revenda',
+        description: 'Preço acordado em lote',
+        is_default: true,
+        is_active: true,
+        item_count: 1,
+        customer_count: 0,
+    };
+    const rows = Array.from({ length: count }, (_, i) => ({
+        catalogue_item: 'item-' + i,
+        code: 'COD-' + i,
+        name: i === 0 ? 'Café em grão' : i === 1 ? 'Café moído' : 'Arroz ' + i,
+        unit_of_measure: 'UN',
+        list_price_minor: i === 0 ? 105 : i === 1 ? 10000 : 3210,
+        unit_price: i === 0 ? '1.05' : '',
+        note: i === 0 ? 'Acordo vigente' : null,
+    }));
+    let editor;
+    const html = await render(
+        'pages/PriceLists/Index',
+        {
+            lists: Array.from({ length: tables }, (_, index) => ({
+                ...list,
+                public_id: 'table-' + (index + 1),
+                name: index ? 'Revenda ' + (index + 1) : list.name,
+            })),
+            selected: { ...list, rows, customers: [] },
+            currencyCode: 'AOA',
+            canManage,
+        },
+        '/tabelas-de-precos',
+        1440,
+        (setup) => {
+            editor = setup;
+        },
+    );
+
+    return { html, editor };
+}
+
+test('list prices preview a local discount on matching articles with exact rounding and reversible edits', async () => {
+    const { html, editor } = await priceEditor();
+    assert.match(html, /Desconto sobre o catálogo/);
+    assert.match(html, /Preço de Café em grão nesta tabela/);
+    assert.equal(editor.hasChanges.value, false);
+    editor.query.value = 'cafe';
+    assert.equal(editor.visible.value.length, 2);
+
+    for (const invalid of ['0', '101', '0.001', '1e2', '-10', '10,555']) {
+        editor.bulkDiscount.value = invalid;
+        editor.applyBulkDiscount();
+        assert.equal(editor.hasChanges.value, false);
+    }
+
+    editor.bulkDiscount.value = '10,0';
+    editor.applyBulkDiscount();
+    assert.equal(editor.draft.value['item-0'], '0.95');
+    assert.equal(editor.draft.value['item-1'], '90.00');
+    assert.equal(editor.draft.value['item-2'], '');
+    assert.equal(editor.changed.value.length, 2);
+    editor.editPrice('item-1', '55.50');
+    editor.undoDiscount();
+    assert.equal(editor.draft.value['item-0'], '1.05');
+    assert.equal(editor.draft.value['item-1'], '55.50');
+    assert.equal(editor.changed.value.length, 1);
+    editor.editPrice('item-1', '');
+    assert.equal(editor.hasChanges.value, false);
+    editor.editPrice('item-0', '');
+    assert.equal(editor.canSave.value, true);
+    assert.equal(editor.changed.value[0].catalogue_item, 'item-0');
+    editor.editPrice('item-1', '0.00');
+    assert.equal(editor.changed.value.length, 2);
+    editor.editPrice('item-1', '111.555');
+    assert.equal(editor.invalidRows.value.length, 1);
+    assert.equal(editor.canSave.value, false);
+    editor.editPrice('item-1', '1000000000.01');
+    assert.equal(editor.canSave.value, false);
+    editor.editPrice('item-1', '1000000000');
+    assert.equal(editor.canSave.value, true);
+});
+
+test('large price lists change just the visible rows and never silently exceed the server batch limit', async () => {
+    const { html, editor } = await priceEditor(512);
+    assert.equal(editor.visible.value.length, 50);
+    assert.equal(editor.matches.value.length, 512);
+    assert.match(html, /Mostrar mais 50/);
+    assert.doesNotMatch(html, /Preço de Arroz 511/);
+    editor.bulkDiscount.value = '10.50';
+    editor.applyBulkDiscount();
+    assert.equal(editor.changed.value.length, 50);
+    assert.equal(editor.draft.value['item-1'], '89.50');
+    assert.equal(editor.draft.value['item-501'], '');
+    editor.shown.value = 512;
+    editor.bulkDiscount.value = '11.00';
+    assert.equal(editor.canApply.value, false);
+    editor.applyBulkDiscount();
+    assert.equal(editor.changed.value.length, 50);
+    editor.query.value = 'Arroz 511';
+    editor.applyBulkDiscount();
+    assert.equal(editor.changed.value.length, 51);
+    assert.equal(editor.canSave.value, true);
+});
+
+test('a read-only price list has no discount, deletion or editable price controls', async () => {
+    const { html, editor } = await priceEditor(3, false);
+    assert.match(html, /1,05\s*Kz/);
+    assert.doesNotMatch(
+        html,
+        /Desconto sobre o catálogo|Preço de Café em grão nesta tabela|Guardar preços|Remover tabela/,
+    );
+    editor.bulkDiscount.value = '10';
+    assert.equal(editor.canApply.value, false);
+    assert.equal(editor.canSave.value, false);
+});
+
+test('an invoice opened from a customer profile starts clean with the same terms and agreed prices as manual selection', async () => {
+    const editor = await invoiceEditor({ initialCustomerId: 'customer-1' });
+    assert.equal(editor.form.customer_public_id, 'customer-1');
+    assert.equal(editor.form.customer.name, 'Cliente guardado');
+    assert.equal(editor.form.customer.tax_identification_number, '5000000001');
+    assert.equal(editor.form.due_date, '2026-11-07');
+    assert.equal(editor.form.isDirty, false);
+    editor.applyCatalogueItem(editor.form.lines[0], 'article-1');
+    assert.equal(editor.form.lines[0].unit_price, '4123.45');
+});
+
+test('the client profile groups open amounts, separates the statement and offers an empty invoice only for active clients with permission', async () => {
+    const props = {
+        canUpdateFollowUp: true,
+        customer: {
+            public_id: 'customer-a',
+            name: 'Papelaria Teste',
+            tax_identification_number: '5000000000',
+            country_code: 'AO',
+            is_active: true,
+            email: 'teste@cliente.test',
+            created_at: '2026-10-12T08:30:00Z',
+            address_line: null,
+            phone: null,
+            payment_terms_days: 0,
+            credit_limit_minor: null,
+            price_list: null,
+            auto_send_documents: false,
+        },
+        agreedPrices: [],
+        catalogueOptions: [],
+        followUp: {
+            revision: 1,
+            next_contact_on: null,
+            promised_payment_on: null,
+            note: null,
+            completed: false,
+            next_action_on: null,
+            is_due: false,
+            updated_at: null,
+            updated_by: null,
+        },
+        statement: [],
+        trend: [],
+        typeMix: [],
+        currencyCode: 'AOA',
+        summary: {
+            billed_minor: 50000,
+            credited_minor: 0,
+            paid_minor: 20000,
+            outstanding_minor: 30000,
+            overdue_minor: 30000,
+            overdue_count: 1,
+            document_count: 1,
+            average_days_to_settle: 0,
+        },
+        documents: {
+            total: 1,
+            data: [
+                {
+                    public_id: 'doc-a',
+                    document_no: 'FT ABC/1',
+                    document_type: 'FT',
+                    document_type_label: 'Factura',
+                    document_date: '2026-12-01',
+                    due_date: '2026-12-02',
+                    status: 'valid',
+                    status_label: 'Válida',
+                    gross_total_minor: 50000,
+                    paid_minor: 20000,
+                    outstanding_minor: 30000,
+                    is_billable: true,
+                    is_credit: false,
+                    overdue: true,
+                    currency_code: 'AOA',
+                    can_send: true,
+                    sent_at: null,
+                    send_count: 0,
+                    opened_at: null,
+                },
+            ],
+            links: [],
+            from: 1,
+            to: 1,
+        },
+    };
+    let state;
+    await render(
+        'pages/Customers/Show',
+        props,
+        '/customers/customer-a',
+        375,
+        (setup) => {
+            state = setup;
+        },
+    );
+    state.priceForm.unit_price = '100.499';
+    assert.match(state.priceError.value, /duas casas/);
+    state.priceForm.unit_price = '0';
+    assert.ok(!state.priceError.value);
+    const screen = (custom) =>
+        render(
+            'pages/Customers/Show',
+            { ...props, ...custom },
+            '/customers/customer-a',
+            375,
+        );
+    const html = await screen({});
+    assert.match(html, /invoices\/create\?cliente=customer-a/);
+    assert.match(html, /documento=doc-a/);
+    assert.match(html, /Enviar FT ABC\/1/);
+    assert.match(html, /Ver seguimento/);
+    assert.match(html, /Conta corrente/);
+    assert.match(html, /Prazo médio inferior a um dia/);
+    assert.match(html, /follow-up-heading/);
+    assert.doesNotMatch(
+        html,
+        /overflow-x-auto overscroll-x-contain[^>]*><table/,
+    );
+    const hidden = await screen({
+        customer: { ...props.customer, is_active: false, email: null },
+    });
+    assert.doesNotMatch(hidden, /invoices\/create\?cliente=|Enviar FT ABC/);
+    const viewer = await screen({
+        canUpdateFollowUp: false,
+        auth: {
+            ...shared.auth,
+            workspaces: [{ ...shared.auth.workspaces[0], role: 'viewer' }],
+        },
+    });
+    assert.doesNotMatch(
+        viewer,
+        /invoices\/create\?cliente=|Guardar seguimento/,
+    );
+});
+
+test('keyboard shortcuts reach the price list tabs and the picker for longer sets', async () => {
+    const { html: few } = await priceEditor(1, true, 3);
+    const { html: many } = await priceEditor(1, true, 7);
+    assert.equal(few.match(/data-nav-row/g).length, 3);
+    assert.match(
+        few,
+        /<button[^>]*data-nav-row[^>]*aria-current="true"[^>]*>Revenda/,
+    );
+    assert.match(
+        many,
+        /<button[^>]*aria-label="Tabela de preços"[^>]*data-nav-row/,
+    );
+});
+
+const transactionColumns = Object.fromEntries(
+    [
+        'document_no',
+        'document_date',
+        'document_type',
+        'currency_code',
+        'customer_name',
+        'received',
+        'payment_method',
+        'payment_date',
+    ].map((key) => [
+        key,
+        {
+            label: key,
+            format: key.endsWith('date')
+                ? 'date'
+                : key === 'received'
+                  ? 'money'
+                  : 'text',
+            width: 20,
+        },
+    ]),
+);
+const reportFilters = {
+    from: '2026-09-01',
+    to: '2026-09-30',
+    columns: Object.keys(transactionColumns).slice(0, 5),
+    include_payments: '0',
+    include_lines: '1',
+};
+async function reportEditor() {
+    let editor;
+    const html = await render(
+        'pages/Analytics/Export',
+        {
+            today: '2026-12-29',
+            filters: reportFilters,
+            columns: transactionColumns,
+            companyName: 'Fictícia',
+            preferencesKey: 'demo',
+            types: [{ label: 'Factura', value: 'FT' }],
+            statuses: [{ label: 'Emitida', value: 'issued' }],
+            establishments: [{ label: 'Sede', value: 'main' }],
+            paymentMethods: [{ label: 'Numerário', value: 'NU' }],
+            maxDocuments: 5000,
+            exports: [],
+        },
+        '/relatorios/exportar',
+        1366,
+        (setup) => {
+            editor = setup;
+        },
+    );
+
+    return { html, editor };
+}
+
+test('the spreadsheet follows the chosen dates, filters, required columns, sheet selection and local templates', async () => {
+    const { html, editor: ed } = await reportEditor();
+    assert.match(html, /Colunas e folhas/);
+    assert.match(html, /Pré-visualizar/);
+    assert.doesNotMatch(html, /<select\b|type="date"/);
+    assert.equal(ed.form.from, '2026-09-01');
+    assert.equal(ed.sheetCount.value, 4);
+    assert.equal(ed.exportPayload().include_payments, 0);
+    assert.equal(ed.exportPayload().include_lines, 1);
+    ed.removeColumn('document_no');
+    ed.removeColumn('document_date');
+    ed.removeColumn('currency_code');
+    ed.addColumn('document_type');
+    ed.addColumn('constructor');
+    assert.deepEqual(ed.form.columns, reportFilters.columns);
+    ed.moveColumn(0, -1);
+    ed.moveColumn(0, 1);
+    assert.equal(ed.form.columns[0], 'document_date');
+    assert.equal(reportFilters.columns[0], 'document_no');
+    ed.removeColumn('customer_name');
+    ed.addColumn('payment_method');
+    assert.deepEqual(ed.form.columns.slice(-2), [
+        'currency_code',
+        'payment_method',
+    ]);
+    ed.form.establishment = 'main';
+    ed.form.currency = 'AO';
+    ed.form.statuses = ['issued'];
+    ed.form.payment_method = 'NU';
+    assert.equal(ed.incomplete.value, true);
+    ed.form.currency = 'AOA';
+    assert.equal(ed.incomplete.value, false);
+    assert.equal(ed.extraSummary.value, 'Sede · Numerário · AOA · Emitida');
+    ed.preset('complete');
+    assert.equal(ed.sheetCount.value, 5);
+    assert.deepEqual(ed.form.columns, Object.keys(transactionColumns));
+    ed.preset('sales');
+    assert.equal(ed.sheetCount.value, 3);
+    assert.equal(ed.form.types.includes('RG'), false);
+    ed.preset('payments');
+    assert.equal(ed.sheetCount.value, 4);
+    assert.equal(ed.form.columns.length, 7);
+    assert.deepEqual(ed.form.types, ['FR', 'TV', 'RG']);
+    assert.equal(ed.form.establishment, 'main');
+    ed.chooseDates('2026-01-02', '2026-01-01');
+    assert.equal(ed.incomplete.value, true);
+    ed.chooseDates('2026-02-29', '2026-05-01');
+    assert.equal(ed.incomplete.value, true);
+    ed.resetFilters();
+    assert.equal(ed.form.to, '2026-09-30');
+    assert.equal(ed.form.columns.length, 7);
+    assert.equal(ed.incomplete.value, false);
+    assert.equal(ed.extraFilters.value, 0);
+    assert.equal(ed.selection.value, 'Todos os tipos');
+    ed.form.title = ' ';
+    assert.equal(ed.incomplete.value, true);
+    ed.result.value = { count: 5001, rows: [] };
+    assert.equal(ed.tooMany.value, true);
+});
+
+test('the preview gives phones the same selected cells as the table and keeps dates local', async () => {
+    const props = {
+        columns: transactionColumns,
+        selected: [
+            'document_no',
+            'document_date',
+            'received',
+            'currency_code',
+            'payment_date',
+        ],
+        result: {
+            count: 25,
+            rows: [
+                {
+                    document_no: 'FT DEMO/01',
+                    document_date: '2026-08-31',
+                    received: 32.75,
+                    currency_code: 'AOA',
+                    customer_name: 'omit me',
+                    payment_date: null,
+                },
+                {
+                    document_no: 'FT DEMO/02',
+                    document_date: '2026-08-27',
+                    received: 1,
+                    currency_code: 'AOA',
+                    payment_date: null,
+                },
+            ],
+        },
+    };
+    const phone = await render(
+        'components/TransactionReportPreview',
+        props,
+        '/relatorios/exportar',
+        360,
+    );
+    const web = await render(
+        'components/TransactionReportPreview',
+        props,
+        '/relatorios/exportar',
+        1440,
+    );
+
+    for (const html of [phone, web]) {
+        assert.match(html, /Primeiros 2 de 25 documentos/);
+        assert.match(html, /FT DEMO\/01/);
+        assert.match(html, /31 ago 2026/);
+        assert.match(html, /32,75/);
+        assert.doesNotMatch(
+            html.split('</script>').pop(),
+            /omit me|2026-08-31/,
+        );
+    }
+
+    assert.match(phone, /Documento 1 de 2/);
+    assert.match(phone, /Ver em tabela/);
+    assert.doesNotMatch(phone.split('</script>').pop(), /FT DEMO\/02/);
+    assert.match(web, /<table/);
+    assert.match(web, /FT DEMO\/02/);
+});
+const staffChecks = [
+    { key: 'schema', label: 'Contrato AGT' },
+    { key: 'establishment', label: 'Estabelecimento' },
+    { key: 'credentials', label: 'Credenciais' },
+    { key: 'mfa', label: 'Conta protegida' },
+].map((o) => ({ ...o, done: true, detail: '' }));
+const staffProps = {
+    setupProgress: {
+        environment: 'homologation',
+        ready_for_draft: true,
+        production_ready: false,
+        next_step: 'draft',
+        items: [
+            {
+                key: 'company',
+                label: 'Dados da empresa',
+                detail: '',
+                done: true,
+            },
+            {
+                key: 'security',
+                label: 'Autenticação em dois passos',
+                detail: '',
+                done: true,
+            },
+        ],
+    },
+    associationAvailable: false,
+    legalEntity: {
+        legal_name: 'Ambiente de testes, Lda.',
+        tax_identification_number: '5000059827',
+        establishment_name: 'Sede',
+    },
+    connection: {
+        public_id: 'TEST',
+        environment: 'homologation',
+        environment_label: 'Homologação',
+        endpoint_host: 'teste.example',
+        schema_version: '2.0',
+        status: 'verified',
+        status_label: 'Verificada',
+        has_basic_credentials: true,
+        credential_identity: 'a***',
+        product_id: 'Facturac',
+        product_version: '1',
+        software_validation_number: '9999',
+        establishment_number: 'SEDE',
+        software_key_reference: 'test-software',
+        software_key_fingerprint: 'demo-1234',
+        taxpayer_key_reference: 'test-user',
+        taxpayer_key_fingerprint: 'demo-5678',
+        configured_at: '2026-12-29T01:00:00Z',
+        verified_at: '2026-12-29T02:00:00Z',
+    },
+    readiness: { complete: true, items: staffChecks },
+    checks: [
+        {
+            public_id: 'TEST-CHK',
+            operation_label: 'Consultar séries',
+            status: 'failed',
+            status_label: 'Falhou',
+            http_status: 401,
+            result_code: 'A12',
+            error_codes: ['INVALID_USER'],
+            safe_message: 'O pedido foi recusado.',
+            duration_ms: 201,
+            request_fingerprint: 'DEMO-1234',
+            started_at: '2026-12-29T02:00:00Z',
+        },
+    ],
+    series: [
+        {
+            public_id: 'TEST-SER',
+            series_code: 'FTDEMO2026',
+            series_year: 2026,
+            document_type: 'FT',
+            document_type_label: 'Factura',
+            status: 'U',
+            status_label: 'Em uso',
+            contingency: 'N',
+            contingency_label: 'Normal',
+            invoicing_method: 'FE',
+            next_number: 1200,
+            last_authorized_number: 120099,
+            remaining_numbers: 118900,
+            synchronized_at: '2026-12-29T02:00:00Z',
+        },
+    ],
+    seriesRequest: {
+        document_types: [
+            { value: 'FT', label: 'Factura' },
+            { value: 'FR', label: 'Factura/Recibo' },
+        ],
+        years: [2026, 2027],
+        default_document_type: 'FT',
+    },
+    permissions: {
+        manage: true,
+        manual_setup: true,
+        test: true,
+        request_series: true,
+        sync_series: true,
+    },
+    guardrails: {
+        production_enabled: true,
+        mfa_enabled: true,
+        private_keys_in_database: false,
+    },
+};
+test('staff have a separate diagnostics area with the complete testing controls and no customer upsell', async () => {
+    const auth = {
+        ...shared.auth,
+        user: { ...shared.auth.user, is_support_staff: true },
+    };
+    const trial = {
+        status: 'trial',
+        trial_ends_at: '2026-12-30T00:00:00Z',
+        features: {},
+    };
+    const html = (
+        await render(
+            'pages/Support/Agt',
+            { ...staffProps, auth, subscriptionAccess: trial },
+            '/support/agt',
+            1360,
+        )
+    )
+        .split('</script>')
+        .pop();
+    assert.match(html, /Verificação local/);
+    assert.match(html, /Não altere a palavra-passe do Portal/);
+    assert.match(html, /Histórico de verificações/);
+    assert.match(html, /DEMO-1234/);
+    assert.match(html, /FTDEMO2026/);
+    assert.match(html, /Pedir série de testes/);
+    assert.match(html, /Importar séries autorizadas/);
+    assert.match(html, /name="basic_auth_password"/);
+    assert.doesNotMatch(
+        html,
+        /Ver planos|Acesso da assinatura|Contactos de apoio/,
+    );
+    const restricted = (
+        await render(
+            'pages/Support/Agt',
+            {
+                ...staffProps,
+                auth,
+                guardrails: { ...staffProps.guardrails, mfa_enabled: false },
+                permissions: { ...staffProps.permissions, manual_setup: false },
+            },
+            '/support/agt',
+            360,
+        )
+    )
+        .split('</script>')
+        .pop();
+    assert.doesNotMatch(
+        restricted,
+        /name="basic_auth_password"|Pedir série de testes|Importar séries autorizadas|Verificar ligação AGT/,
+    );
+    assert.match(restricted, /Activar MFA/);
+    const customer = (
+        await render(
+            'components/SubscriptionNotice',
+            { subscriptionAccess: trial },
+            '/dashboard',
+            1360,
+        )
+    )
+        .split('</script>')
+        .pop();
+    assert.match(customer, /Acesso da assinatura/);
+    assert.match(customer, /Experiência gratuita/);
+    assert.match(customer, /30.*2026/);
+    assert.match(customer, /Ver planos/);
+});
+
+test('applying a supplier suggestion is optional and cannot replace classifications or affect another supplier', async () => {
+    const existing = {
+        state: 'ready',
+        token: 'fake',
+        newSupplier: false,
+        supplierLabel: 'Fábrica',
+        recentCategory: 'services',
+    };
+    const rows = [
+        purchaseRow(1, existing),
+        purchaseRow(2, existing),
+        purchaseRow(
+            3,
+            { ...existing, recentCategory: 'unknown' },
+            { supplier: '5000000017' },
+        ),
+        purchaseRow(
+            4,
+            { ...existing, newSupplier: true },
+            { supplier: '5000000021' },
+        ),
+    ];
+    let dialog;
+    await render(
+        'components/ExpenseReview',
+        { rows, categories: receivedInbox.categories },
+        '/agt/inbox',
+        390,
+        (setup) => {
+            dialog = setup;
+        },
+    );
+    const [first, other, fresh] = dialog.groups.value;
+    assert.equal(first.suggestion.value, 'services');
+    assert.equal(other.suggestion, null);
+    assert.equal(fresh.suggestion, null);
+    assert.deepEqual(dialog.chosen.value, Array(4).fill('uncategorised'));
+    dialog.chosen.value[0] = 'rent';
+    dialog.usePreviousCategory(first);
+    dialog.usePreviousCategory(other);
+    assert.deepEqual(dialog.chosen.value, [
+        'rent',
+        'services',
+        'uncategorised',
+        'uncategorised',
+    ]);
+    assert.equal(dialog.hasUnclassified(first), false);
+});
+test('expense review keeps the supplier when clearing a period and moves between the visible purchases', async () => {
+    const supplier = { id: 'sup_2', name: 'Livraria', nif: '5000000022' };
+    const rows = [1, 2].map((n) => ({
+        ...purchaseRow(n),
+        id: 'exp_' + n,
+        supplier,
+        expense: undefined,
+        category: 'services',
+        note: null,
+        revision: n,
+    }));
+    let state;
+    const html = await render(
+        'pages/Purchases/Expenses',
+        {
+            expenses: {
+                data: rows,
+                total: 2,
+                from: 1,
+                to: 2,
+                current_page: 1,
+                last_page: 1,
+                prev_page_url: null,
+                next_page_url: null,
+            },
+            filters: {
+                supplier: supplier.id,
+                from: '2026-09-01',
+                to: '2026-09-30',
+            },
+            today: '2026-09-30',
+            supplier,
+            totals: [],
+            categories: receivedInbox.categories,
+            canImport: true,
+        },
+        '/despesas',
+        1220,
+        (setup) => {
+            state = setup;
+        },
+    );
+    assert.match(html, /Copiar NIF do fornecedor/);
+    assert.match(html, /Períodos rápidos/);
+    assert.equal(state.clearUrl.value, '/despesas?supplier=sup_2');
+    assert.doesNotMatch(state.allSuppliersUrl.value, /sup_2/);
+    assert.match(state.allSuppliersUrl.value, /from=2026-09-01/);
+    state.openExpense(rows[0]);
+    assert.equal(state.position.value, 0);
+    await state.adjacent(-1);
+    assert.equal(state.position.value, 0);
+    await state.adjacent(1);
+    assert.equal(state.position.value, 1);
+    assert.equal(state.form.revision, 2);
+    await state.adjacent(1);
+    assert.equal(state.position.value, 1);
+
+    state.form.note = 'Não perder';
+    const keep = state.adjacent(-1);
+    assert.equal(
+        state.expenseConfirm.pending.value.confirmLabel,
+        'Descartar alterações',
+    );
+    state.expenseConfirm.answer(false);
+    await keep;
+    assert.equal(state.position.value, 1);
+    assert.equal(state.form.note, 'Não perder');
+    assert.equal(state.detailsOpen.value, true);
+
+    const change = state.adjacent(-1);
+    state.expenseConfirm.answer(true);
+    await change;
+    assert.equal(state.detailsOpen.value, true);
+    assert.equal(state.position.value, 0);
+    assert.equal(state.form.note, '');
+    assert.equal(state.form.revision, 1);
+    state.togglePeriod();
+    state.quickPeriod('2026-08-01', '2026-08-31');
+    assert.equal(state.range.to, '2026-08-31');
+    state.togglePeriod();
+    state.togglePeriod();
+    assert.equal(state.range.to, '2026-09-30');
+});
+
+test('nested confirmations resolve only the action in their own dialog', async () => {
+    const { usePendingConfirm, createConfirmScope } =
+        await server.ssrLoadModule('/resources/js/lib/confirm.ts');
+    const page = usePendingConfirm();
+    const dialog = createConfirmScope();
+    const question = {
+        title: 'Retirar o cupão?',
+        message: 'Teste',
+        confirmLabel: 'Retirar cupão',
+    };
+    const global = page.confirmAction(question);
+    const first = dialog.confirmAction(question);
+    const second = dialog.confirmAction({ ...question, title: 'Descartar?' });
+    assert.equal(await first, false);
+    assert.equal(page.pending.value.title, 'Retirar o cupão?');
+    assert.equal(dialog.pending.value.title, 'Descartar?');
+    dialog.answer(true);
+    assert.equal(await second, true);
+    assert.equal(dialog.pending.value, null);
+    assert.equal(page.pending.value.title, 'Retirar o cupão?');
+    page.answer(false);
+    assert.equal(await global, false);
+    assert.equal(page.pending.value, null);
+});
+
+test('the purchase breakdown exposes category amounts and tiny nonzero shares without a false 100%', async () => {
+    const { chartShare } = await server.ssrLoadModule(
+        '/resources/js/lib/chart-axis.ts',
+    );
+    assert.equal(chartShare('0', '0'), '0%');
+    assert.equal(chartShare('50', '50'), '100%');
+    assert.equal(chartShare('1', '8'), '12,5%');
+    assert.equal(chartShare('1', '6'), '16,7%');
+    assert.equal(chartShare('9', '10'), '90%');
+    assert.equal(
+        chartShare('90071992547409930', '90071992547409931'),
+        '>99,9%',
+    );
+    assert.equal(chartShare('1', '90071992547409931'), '<0,1%');
+
+    const html = (
+        await render(
+            'components/ExpenseBreakdown',
+            {
+                filtered: true,
+                active: '',
+                total: {
+                    currency: 'AOA',
+                    gross: '2000001',
+                    tax: '22100',
+                    categories: [
+                        { category: 'services', gross: '2000000' },
+                        { category: 'bank', gross: '1' },
+                    ],
+                },
+                categories: [
+                    { value: 'services', label: 'Serviços' },
+                    { value: 'bank', label: 'Despesas bancárias' },
+                ],
+            },
+            '/despesas',
+            360,
+        )
+    )
+        .split('</script>')
+        .pop();
+    assert.match(html, /0,01 Kz/);
+    assert.match(html, /&lt;0,1%/);
+    assert.match(html, /&gt;99,9%/);
+    assert.match(html, /Total da selecção/);
+    assert.match(html, /Impostos · 221 Kz/);
+    assert.doesNotMatch(html, /\b100%|NaN|IVA/);
+});
+
+test('received invoices distinguish FT and FR with the same bare number and match the typed references in a spreadsheet', async () => {
+    const rows = ['FT', 'FR'].map((type, i) =>
+        purchaseRow(i + 1, undefined, {
+            number: 'PORTO/0007',
+            type,
+            expenseKey: type + ' PORTO/7',
+        }),
+    );
+    const { inbox, html } = await previewReceipts(rows);
+    assert.equal(inbox.ready.value.length, 2);
+    assert.match(html, /Seleccionar FT PORTO\/0007/);
+    assert.match(html, /Seleccionar FR PORTO\/0007/);
+    inbox.toggleAll();
+    assert.deepEqual(inbox.checked.value.map((row) => row.type).sort(), [
+        'FR',
+        'FT',
+    ]);
+    inbox.search.value = 'fr porto/0007';
+    assert.equal(inbox.visible.value.length, 1);
+    assert.equal(inbox.visible.value[0].row.type, 'FR');
+    inbox.search.value = '';
+    inbox.pasted.value =
+        '5000000018;FT PORTO/07;2026-09-30;114,00\n5000000018;FR PORTO/7;2026-09-30;114,00';
+    inbox.comparePurchases();
+    assert.equal(inbox.matched.value, 2);
+    assert.equal(inbox.visible.value.length, 2);
+    inbox.pasted.value =
+        '5000000018;FT PORTO/7;2026-09-30;114,00\n5000000018;FT PORTO/007;2026-09-30;114,00';
+    inbox.comparePurchases();
+    assert.equal(
+        inbox.visible.value.find((m) => m.row.type === 'FT').label,
+        'Duplicado',
+    );
+    assert.equal(
+        inbox.visible.value.find((m) => m.row.type === 'FR').label,
+        'Só na AGT',
+    );
+
+    inbox.review(rows);
+    inbox.selected.value = ['one', 'two'];
+    inbox.reopenQuery();
+    assert.equal(inbox.changingQuery.value, true);
+    assert.deepEqual(inbox.selected.value, []);
+    assert.deepEqual(inbox.toReview.value, []);
+    assert.equal(inbox.end.value, receivedInbox.today);
+    assert.equal(inbox.start.value, receivedInbox.start);
+    assert.equal(inbox.direction.value, 'RECEBIDAS');
+    assert.equal(inbox.imported.value.length, 2);
+});
+
+test('device review separates a read-only lookup and each series intent without showing signing material', async () => {
+    const common = {
+        company: 'Empresa do Mar',
+        nif: '5011111111',
+        proof_input: 'never-render-proof',
+        signing_input: 'never-render-signature',
+        nonce: 'never-render-challenge',
+        passkey: {
+            credential: 'never-render-credential',
+            fingerprint: 'never-render-fingerprint',
+            rp: 'never-render-host',
+        },
+    };
+    async function summary(data) {
+        const html = (
+            await render(
+                'components/DeviceReviewSummary',
+                { review: { ...common, ...data } },
+                '/agt/inbox',
+                320,
+            )
+        )
+            .split('</script>')
+            .pop();
+        assert.match(html, /Empresa do Mar/);
+        assert.match(html, /NIF 5011111111/);
+        assert.doesNotMatch(html, /never-render|emissão é definitiva|<button/);
+
+        return html;
+    }
+    const query = {
+        purpose: 'inbox',
+        direction: 'RECEBIDAS',
+        start: '2026-09-01',
+        end: '2026-09-30',
+        page: 2,
+    };
+    const inbox = await summary(query);
+    assert.match(inbox, /Recebidas/);
+    assert.match(inbox, /NIF dos fornecedores/);
+    assert.match(inbox, /não emite, confirma, rejeita nem altera documentos/);
+    assert.match(inbox, /Página<\/dt><dd[^>]*>3<\/dd>/);
+    assert.doesNotMatch(
+        await summary({ ...query, direction: 'EMITIDAS' }),
+        /NIF dos fornecedores/,
+    );
+    const series = {
+        purpose: 'series',
+        document_label: 'Nota de crédito',
+        document_type: 'NC',
+        year: 2027,
+        office: 'LUANDA',
+    };
+    const fresh = await summary({ ...series, migration: true });
+
+    for (const text of [
+        'Nota de crédito',
+        'NC',
+        'LUANDA',
+        '2027',
+        'Mudança de programa',
+        'não emite documentos',
+    ]) {
+        assert.ok(fresh.includes(text), text);
+    }
+
+    const retry = await summary({ ...series, resume: 'series-confirmation' });
+    assert.match(retry, /sem pedir outra série/);
+    assert.doesNotMatch(retry, /pedir uma série normal|Mudança de programa/);
+    const status = await summary({
+        purpose: 'status',
+        number: 'FT C/301',
+        request: 'pedido-01',
+    });
+    assert.match(status, /pedido-01/);
+    assert.match(status, /FT C\/301/);
+    assert.match(status, /apenas verifica o estado/);
+});
+
+test('each document review states the consequences and preserves amounts, references and settlements', async () => {
+    for (const type of ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND']) {
+        const review = {
+            company: 'Empresa do Mar',
+            nif: '5011111111',
+            customer: 'Papelaria do Sol',
+            customer_nif: '5011223344',
+            country: 'AO',
+            document_type: type,
+            document_label: type,
+            office: 'SEDE',
+            number: type + ' DEMO/37',
+            date: '2026-10-12',
+            net: 10001,
+            tax: 1400,
+            gross: 11401,
+            ...(['NC', 'ND'].includes(type)
+                ? { reference: 'FT DEMO/2', reason: 'Ajuste de preço' }
+                : {}),
+            ...(['FR', 'TV', 'RG'].includes(type)
+                ? { payment: { method: 'Numerário', date: '2026-10-12' } }
+                : {}),
+            ...(type === 'RG'
+                ? {
+                      settlements: [
+                          { number: 'FT DEMO/20', amount: 9000 },
+                          { number: 'FT DEMO/21', amount: 2401 },
+                      ],
+                  }
+                : {}),
+        };
+
+        for (const purpose of ['simulation', 'issue']) {
+            const screen = (
+                await render(
+                    'components/DeviceReviewSummary',
+                    { review: { ...review, purpose } },
+                    '/documents/invoices/create',
+                    390,
+                )
+            )
+                .split('</script>')
+                .pop();
+
+            for (const word of [
+                type + ' DEMO/37',
+                'Papelaria do Sol',
+                '5011223344',
+                'SEDE',
+                '100,01 Kz',
+                '14,00 Kz',
+                '114,01 Kz',
+            ]) {
+                assert.ok(screen.includes(word), word);
+            }
+
+            if (purpose === 'simulation') {
+                assert.match(
+                    screen,
+                    /não reserva um número e não contacta a AGT/,
+                );
+                assert.doesNotMatch(screen, /emissão é definitiva/);
+            } else {
+                assert.match(screen, /emissão é definitiva/);
+                assert.doesNotMatch(screen, /prova de assinatura/);
+            }
+
+            if (review.reference) {
+                assert.match(screen, /FT DEMO\/2.*Ajuste de preço/);
+            }
+
+            if (review.payment) {
+                assert.match(screen, /Numerário/);
+            }
+
+            if (review.settlements) {
+                assert.match(
+                    screen,
+                    /FT DEMO\/20.*90,00 Kz.*FT DEMO\/21.*24,01 Kz/,
+                );
+            }
+        }
+    }
 });

@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import type { FormComponentRef } from '@inertiajs/core';
 import { Form, Head, router, useForm, usePage } from '@inertiajs/vue3';
 import {
+    BookOpen,
     Building2,
+    ChevronDown,
     Check,
     Download,
     FileCode2,
@@ -25,7 +28,9 @@ import TaxpayerLookup from '@/components/TaxpayerLookup.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { localIsoDate, startOfYearIsoDate } from '@/lib/dates';
+import { focusFirstInvalid } from '@/lib/focus';
 import type { KeyState } from '@/lib/taxpayer-key';
+import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { dashboard } from '@/routes';
 import { update as updateBankDetails } from '@/routes/company/bank-details';
 import {
@@ -83,7 +88,26 @@ const props = defineProps<{
     agtConnection: AgtConnectionSummary;
 }>();
 
+const companyForm = ref<FormComponentRef>();
 const banking = useForm({ ...props.bankDetails });
+const markOwnVisit = useUnsavedChanges(
+    () => Boolean(companyForm.value?.isDirty || banking.isDirty),
+    () => Boolean(companyForm.value?.processing || banking.processing),
+);
+
+function clearFieldError(event: Event): void {
+    if (event.target instanceof HTMLInputElement && event.target.name) {
+        companyForm.value?.clearErrors(event.target.name);
+    }
+}
+
+/** Inertia restores the disabled fieldset at finish, after the error event. */
+function focusProfileError(): void {
+    if (companyForm.value?.hasErrors) {
+        void focusFirstInvalid(document.getElementById('company-profile'));
+    }
+}
+
 const bankFields = [
     { name: 'bank_name', label: 'Banco', max: 120 },
     { name: 'bank_account_holder', label: 'Titular da conta', max: 255 },
@@ -92,7 +116,15 @@ const bankFields = [
 ] as const;
 
 function saveBankDetails(): void {
-    banking.put(updateBankDetails.url(), { preserveScroll: true });
+    banking.put(updateBankDetails.url(), {
+        preserveScroll: true,
+        onBefore: markOwnVisit,
+        onError: () => {
+            void focusFirstInvalid(
+                document.getElementById('bank-details-form'),
+            );
+        },
+    });
 }
 
 const page = usePage();
@@ -123,6 +155,10 @@ function resetTaxpayer(): void {
 }
 
 function applyRegime(regime: string | null): void {
+    if (regime) {
+        companyForm.value?.clearErrors('tax_regime');
+    }
+
     regimeConfirmed.value = false;
     matchedRegime.value = regime ?? '';
 
@@ -217,11 +253,19 @@ const taxRegimeOptions = computed(() =>
         <Head title="Preparar empresa" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-8">
+            <div class="page-shell space-y-6">
                 <PageHeader
-                    eyebrow="Configuração · Preparar empresa"
-                    title="Fale-nos da sua empresa"
-                    description="É este NIF e esta morada que vão sair impressos em cada factura. Depois de guardar, confirme a chave do representante."
+                    eyebrow="Configuração"
+                    :title="
+                        profileIsConfigured
+                            ? 'Perfil da empresa'
+                            : 'Fale-nos da sua empresa'
+                    "
+                    :description="
+                        canUpdate
+                            ? 'Confirme o NIF e a morada que vão aparecer nas suas facturas.'
+                            : 'Consulte os dados fiscais e o estado da configuração da empresa.'
+                    "
                 >
                     <template #meta>
                         <StatusBadge
@@ -242,7 +286,8 @@ const taxRegimeOptions = computed(() =>
                                 })
                             "
                         >
-                            Guia passo a passo
+                            <BookOpen class="size-4" aria-hidden="true" /> Guia
+                            passo a passo
                         </AppButton>
                         <AppButton variant="outline" :href="dashboard.url()">
                             Voltar ao painel
@@ -266,23 +311,28 @@ const taxRegimeOptions = computed(() =>
                 </div>
 
                 <div
-                    class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]"
+                    class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]"
                 >
                     <Form
                         id="company-profile"
+                        ref="companyForm"
+                        novalidate
+                        @before="markOwnVisit"
+                        @input="clearFieldError"
+                        @finish="focusProfileError"
                         v-bind="onboardingUpdate.form()"
                         :options="{ preserveScroll: true }"
                         set-defaults-on-success
                         @success="syncSavedProfile"
-                        class="space-y-8"
+                        class="scroll-mt-2 space-y-6"
                         #default="{ errors, processing, isDirty }"
                     >
                         <section class="rounded-2xl surface">
                             <div
-                                class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
+                                class="flex gap-3.5 border-b border-[var(--ui-line)] p-5 sm:p-6"
                             >
                                 <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-wash)] text-[var(--ui-ink-2)]"
                                 >
                                     <Building2
                                         class="size-5"
@@ -296,26 +346,46 @@ const taxRegimeOptions = computed(() =>
                                         Identidade legal
                                     </h2>
                                     <p
+                                        v-if="canUpdate"
                                         class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
                                     >
                                         Introduza o NIF para consultar o nome e
                                         o regime de IVA na AGT. Conserve as
                                         letras e os zeros iniciais.
                                     </p>
+                                    <p
+                                        v-else
+                                        class="mt-1 flex items-start gap-2 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                                    >
+                                        <LockKeyhole
+                                            class="mt-0.5 size-4 shrink-0"
+                                            aria-hidden="true"
+                                        />Só para consulta. Para corrigir os
+                                        dados fiscais, contacte o apoio.
+                                    </p>
                                 </div>
                             </div>
 
                             <fieldset
                                 :disabled="!canUpdate || processing"
-                                class="grid grid-cols-1 gap-x-6 gap-y-6 p-5 disabled:opacity-70 sm:grid-cols-6 sm:p-7"
+                                class="grid grid-cols-1 gap-x-5 gap-y-5 p-5 sm:grid-cols-6 sm:p-6 disabled:[&_:disabled]:text-[var(--ui-ink-2)]"
                             >
                                 <FormField
                                     class="sm:col-span-2"
                                     for="tax-id"
                                     label="NIF"
                                     :error="errors.tax_identification_number"
+                                    error-id="tax-id-error"
                                     ><input
                                         id="tax-id"
+                                        :aria-invalid="
+                                            !!errors.tax_identification_number
+                                        "
+                                        :aria-describedby="
+                                            errors.tax_identification_number
+                                                ? 'tax-id-error'
+                                                : undefined
+                                        "
                                         name="tax_identification_number"
                                         type="text"
                                         inputmode="text"
@@ -330,8 +400,15 @@ const taxRegimeOptions = computed(() =>
                                     for="legal-name"
                                     label="Denominação social"
                                     :error="errors.legal_name"
+                                    error-id="legal-name-error"
                                     ><input
                                         id="legal-name"
+                                        :aria-invalid="!!errors.legal_name"
+                                        :aria-describedby="
+                                            errors.legal_name
+                                                ? 'legal-name-error'
+                                                : undefined
+                                        "
                                         name="legal_name"
                                         type="text"
                                         autocomplete="organization"
@@ -349,104 +426,39 @@ const taxRegimeOptions = computed(() =>
                                     @matched="applyRegime"
                                 />
                                 <FormField
-                                    class="sm:col-span-3"
+                                    class="sm:col-span-4"
                                     for="trade-name"
                                     label="Nome comercial"
                                     optional
                                     :error="errors.trade_name"
+                                    error-id="trade-name-error"
                                     ><input
                                         id="trade-name"
+                                        :aria-invalid="!!errors.trade_name"
+                                        :aria-describedby="
+                                            errors.trade_name
+                                                ? 'trade-name-error'
+                                                : undefined
+                                        "
                                         name="trade_name"
                                         type="text"
                                         v-model="profile.trade_name"
                                         class="block form-input"
                                 /></FormField>
-                                <div class="sm:col-span-3">
-                                    <label for="tax-regime" class="field-label"
-                                        >Regime de IVA</label
-                                    >
-                                    <SelectInput
-                                        id="tax-regime"
-                                        :disabled="!!matchedRegime"
-                                        v-model="profile.tax_regime"
-                                        name="tax_regime"
-                                        class="mt-2"
-                                        :options="taxRegimeOptions"
-                                        placeholder="Escolha o regime do seu cadastro"
-                                        @update:model-value="
-                                            regimeConfirmed = false
-                                        "
-                                    />
-                                    <FormError :message="errors.tax_regime" />
-                                    <p
-                                        class="mt-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        {{
-                                            matchedRegime
-                                                ? 'Regime indicado pela AGT para este NIF.'
-                                                : 'Se tiver dúvidas, confira o cadastro no Portal do Contribuinte.'
-                                        }}
-                                    </p>
-                                    <p
-                                        v-if="profile.tax_regime"
-                                        class="mt-2 text-sm leading-5"
-                                        aria-live="polite"
-                                    >
-                                        <template
-                                            v-if="
-                                                profile.tax_regime === 'general'
-                                            "
-                                            >A taxa normal é 14%. Reveja as
-                                            taxas reduzidas e isenções
-                                            aplicáveis a cada venda.</template
-                                        >
-                                        <template
-                                            v-else-if="
-                                                profile.tax_regime ===
-                                                'simplified'
-                                            "
-                                            >O cliente não paga IVA em separado.
-                                            Em Hoje, consulte a estimativa de 7%
-                                            sobre os recebimentos.</template
-                                        >
-                                        <template v-else
-                                            >A factura indica IVA - Regime de
-                                            Exclusão e não soma IVA ao
-                                            preço.</template
-                                        >
-                                    </p>
-                                    <label
-                                        class="mt-3 flex items-start gap-3 text-sm/6"
-                                        for="tax-regime-confirmed"
-                                    >
-                                        <input
-                                            id="tax-regime-confirmed"
-                                            v-model="regimeConfirmed"
-                                            name="tax_regime_confirmed"
-                                            type="checkbox"
-                                            value="1"
-                                            required
-                                            class="form-checkbox mt-1"
-                                            :aria-invalid="
-                                                !!errors.tax_regime_confirmed
-                                            "
-                                            aria-describedby="tax-regime-confirmed-error"
-                                        />
-                                        Confirmo que este é o regime do meu
-                                        cadastro fiscal.
-                                    </label>
-                                    <FormError
-                                        id="tax-regime-confirmed-error"
-                                        :message="errors.tax_regime_confirmed"
-                                    />
-                                </div>
                                 <FormField
-                                    class="sm:col-span-3"
+                                    class="sm:col-span-2"
                                     for="cae"
                                     label="CAE principal"
                                     :error="errors.main_cae_code"
+                                    error-id="cae-error"
                                     ><input
                                         id="cae"
+                                        :aria-invalid="!!errors.main_cae_code"
+                                        :aria-describedby="
+                                            errors.main_cae_code
+                                                ? 'cae-error'
+                                                : undefined
+                                        "
                                         name="main_cae_code"
                                         type="text"
                                         required
@@ -454,12 +466,117 @@ const taxRegimeOptions = computed(() =>
                                         class="block form-input font-mono uppercase"
                                         placeholder="Ex.: 62010"
                                 /></FormField>
+                                <div
+                                    class="grid gap-x-5 gap-y-3 border-t border-[var(--ui-hairline)] pt-5 sm:col-span-6 sm:grid-cols-2"
+                                >
+                                    <div>
+                                        <label
+                                            for="tax-regime"
+                                            class="field-label"
+                                            >Regime de IVA</label
+                                        >
+                                        <SelectInput
+                                            id="tax-regime"
+                                            :invalid="!!errors.tax_regime"
+                                            :describedby="
+                                                errors.tax_regime
+                                                    ? 'tax-regime-error'
+                                                    : undefined
+                                            "
+                                            :disabled="!!matchedRegime"
+                                            v-model="profile.tax_regime"
+                                            name="tax_regime"
+                                            class="mt-2"
+                                            :options="taxRegimeOptions"
+                                            placeholder="Escolha o regime do seu cadastro"
+                                            @update:model-value="
+                                                regimeConfirmed = false;
+                                                companyForm?.clearErrors(
+                                                    'tax_regime',
+                                                );
+                                            "
+                                        />
+                                        <FormError
+                                            id="tax-regime-error"
+                                            :message="errors.tax_regime"
+                                        />
+                                        <p
+                                            class="mt-2 text-xs/5 text-[var(--ui-ink-2)]"
+                                        >
+                                            {{
+                                                matchedRegime
+                                                    ? 'Regime indicado pela AGT para este NIF.'
+                                                    : 'Confira o regime no Portal do Contribuinte.'
+                                            }}
+                                        </p>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p
+                                            v-if="profile.tax_regime"
+                                            class="text-[0.8125rem]/5 text-[var(--ui-ink-2)] sm:mt-0.5"
+                                            aria-live="polite"
+                                        >
+                                            <template
+                                                v-if="
+                                                    profile.tax_regime ===
+                                                    'general'
+                                                "
+                                                >A taxa normal é 14%. Reveja as
+                                                taxas reduzidas e isenções
+                                                aplicáveis a cada
+                                                venda.</template
+                                            >
+                                            <template
+                                                v-else-if="
+                                                    profile.tax_regime ===
+                                                    'simplified'
+                                                "
+                                                >O cliente não paga IVA em
+                                                separado. Em Hoje, consulte a
+                                                estimativa de 7% sobre os
+                                                recebimentos.</template
+                                            >
+                                            <template v-else
+                                                >A factura indica IVA - Regime
+                                                de Exclusão e não soma IVA ao
+                                                preço.</template
+                                            >
+                                        </p>
+                                        <label
+                                            v-if="canUpdate"
+                                            class="mt-2 flex min-h-11 cursor-pointer items-start gap-2.5 text-[0.8125rem]/5 font-medium max-sm:mt-3"
+                                            for="tax-regime-confirmed"
+                                        >
+                                            <input
+                                                id="tax-regime-confirmed"
+                                                v-model="regimeConfirmed"
+                                                name="tax_regime_confirmed"
+                                                type="checkbox"
+                                                value="1"
+                                                required
+                                                class="form-checkbox mt-0.5 shrink-0 self-start"
+                                                :aria-invalid="
+                                                    !!errors.tax_regime_confirmed
+                                                "
+                                                aria-describedby="tax-regime-confirmed-error"
+                                            />
+                                            Confirmo que este é o regime do meu
+                                            cadastro fiscal.
+                                        </label>
+                                        <FormError
+                                            id="tax-regime-confirmed-error"
+                                            :message="
+                                                errors.tax_regime_confirmed
+                                            "
+                                        />
+                                    </div>
+                                </div>
                             </fieldset>
                         </section>
 
                         <section class="rounded-2xl surface">
                             <div
-                                class="flex gap-4 border-b border-zinc-100 p-5 sm:p-7 dark:border-white/10"
+                                class="flex gap-3.5 border-b border-[var(--ui-line)] p-5 sm:p-6"
                             >
                                 <span
                                     class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
@@ -484,15 +601,24 @@ const taxRegimeOptions = computed(() =>
 
                             <fieldset
                                 :disabled="!canUpdate || processing"
-                                class="grid grid-cols-1 gap-x-6 gap-y-6 p-5 disabled:opacity-70 sm:grid-cols-6 sm:p-7"
+                                class="grid grid-cols-1 gap-x-5 gap-y-5 p-5 sm:grid-cols-6 sm:p-6 disabled:[&_:disabled]:text-[var(--ui-ink-2)]"
                             >
                                 <FormField
                                     class="sm:col-span-2"
                                     for="establishment-code"
                                     label="Código interno"
                                     :error="errors.establishment_code"
+                                    error-id="establishment-code-error"
                                     ><input
                                         id="establishment-code"
+                                        :aria-invalid="
+                                            !!errors.establishment_code
+                                        "
+                                        :aria-describedby="
+                                            errors.establishment_code
+                                                ? 'establishment-code-error'
+                                                : undefined
+                                        "
                                         name="establishment_code"
                                         type="text"
                                         required
@@ -504,8 +630,17 @@ const taxRegimeOptions = computed(() =>
                                     for="establishment-name"
                                     label="Nome do estabelecimento"
                                     :error="errors.establishment_name"
+                                    error-id="establishment-name-error"
                                     ><input
                                         id="establishment-name"
+                                        :aria-invalid="
+                                            !!errors.establishment_name
+                                        "
+                                        :aria-describedby="
+                                            errors.establishment_name
+                                                ? 'establishment-name-error'
+                                                : undefined
+                                        "
                                         name="establishment_name"
                                         type="text"
                                         required
@@ -517,8 +652,15 @@ const taxRegimeOptions = computed(() =>
                                     for="address-line"
                                     label="Morada"
                                     :error="errors.address_line"
+                                    error-id="address-line-error"
                                     ><input
                                         id="address-line"
+                                        :aria-invalid="!!errors.address_line"
+                                        :aria-describedby="
+                                            errors.address_line
+                                                ? 'address-line-error'
+                                                : undefined
+                                        "
                                         name="address_line"
                                         type="text"
                                         autocomplete="street-address"
@@ -531,8 +673,15 @@ const taxRegimeOptions = computed(() =>
                                     for="municipality"
                                     label="Município"
                                     :error="errors.municipality"
+                                    error-id="municipality-error"
                                     ><input
                                         id="municipality"
+                                        :aria-invalid="!!errors.municipality"
+                                        :aria-describedby="
+                                            errors.municipality
+                                                ? 'municipality-error'
+                                                : undefined
+                                        "
                                         name="municipality"
                                         type="text"
                                         required
@@ -543,9 +692,21 @@ const taxRegimeOptions = computed(() =>
                                     class="sm:col-span-2"
                                     for="province-code"
                                     label="Província"
+                                    error-id="province-code-error"
                                     :error="errors.province_code"
                                     ><SelectInput
                                         id="province-code"
+                                        :invalid="!!errors.province_code"
+                                        :describedby="
+                                            errors.province_code
+                                                ? 'province-code-error'
+                                                : undefined
+                                        "
+                                        @update:model-value="
+                                            companyForm?.clearErrors(
+                                                'province_code',
+                                            )
+                                        "
                                         v-model="profile.province_code"
                                         name="province_code"
                                         :options="provinceOptions"
@@ -564,9 +725,8 @@ const taxRegimeOptions = computed(() =>
                                         class="size-4"
                                         aria-hidden="true"
                                     />
-                                    Os dados fiscais estão protegidos após a
-                                    associação do acesso à AGT. Peça apoio para
-                                    corrigir o cadastro.
+                                    Este perfil está protegido contra
+                                    alterações.
                                 </p>
                                 <p
                                     v-else
@@ -599,23 +759,36 @@ const taxRegimeOptions = computed(() =>
                         </section>
                     </Form>
                     <aside class="self-start">
-                        <details class="rounded-2xl surface p-5">
+                        <details
+                            class="group/options overflow-hidden rounded-2xl surface"
+                        >
                             <summary
-                                class="cursor-pointer text-sm font-semibold focus-ring"
+                                class="flex cursor-pointer list-none items-center gap-3 p-5 text-sm font-semibold text-[var(--ui-ink)] focus-ring -outline-offset-2 transition hover:bg-[var(--ui-wash)] [&::-webkit-details-marker]:hidden"
                             >
-                                Logótipo, banco e arquivo · opcionais
+                                <span class="flex-1"
+                                    >Logótipo, banco e arquivo<span
+                                        class="mt-1 block text-xs font-normal text-[var(--ui-ink-3)]"
+                                        >Opções adicionais</span
+                                    ></span
+                                >
+                                <ChevronDown
+                                    class="size-4 shrink-0 text-[var(--ui-ink-3)] group-open/options:rotate-180 motion-safe:transition-transform"
+                                    aria-hidden="true"
+                                />
                             </summary>
                             <p
-                                class="mt-3 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                class="px-5 pt-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                             >
                                 Pode tratar destas opções mais tarde. Não
                                 impedem a preparação do acesso à AGT.
                             </p>
-                            <div class="mt-5 space-y-5">
-                                <section class="rounded-2xl surface p-5 sm:p-7">
+                            <div
+                                class="mt-4 divide-y divide-[var(--ui-line)] border-t border-[var(--ui-line)]"
+                            >
+                                <section class="p-5">
                                     <div class="flex gap-4">
                                         <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-wash)] text-[var(--ui-ink-2)]"
                                         >
                                             <ImageIcon
                                                 class="size-5"
@@ -671,10 +844,10 @@ const taxRegimeOptions = computed(() =>
                                     </div>
                                 </section>
 
-                                <section class="rounded-2xl surface p-5 sm:p-7">
+                                <section class="p-5">
                                     <div class="flex gap-4">
                                         <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-wash)] text-[var(--ui-ink-2)]"
                                         >
                                             <FileCode2
                                                 class="size-5"
@@ -740,7 +913,7 @@ const taxRegimeOptions = computed(() =>
                                 </section>
 
                                 <section
-                                    class="rounded-2xl surface p-5 sm:p-7"
+                                    class="p-5"
                                     aria-labelledby="bank-details-heading"
                                 >
                                     <h2
@@ -759,6 +932,7 @@ const taxRegimeOptions = computed(() =>
                                     </p>
                                     <form
                                         class="mt-5 space-y-4"
+                                        id="bank-details-form"
                                         @submit.prevent="saveBankDetails"
                                     >
                                         <div

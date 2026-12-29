@@ -7,21 +7,27 @@ import {
     Boxes,
     LoaderCircle,
     PackagePlus,
-    Search,
     TriangleAlert,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
+import DecimalInput from '@/components/DecimalInput.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PageStat from '@/components/PageStat.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
+import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { parseScaled } from '@/lib/decimal';
+import { focusFirstInvalid } from '@/lib/focus';
 import { currencyLabel } from '@/lib/pos-ui';
+import { useRecordDialog } from '@/lib/use-record-dialog';
+import { useRegisterSearch } from '@/lib/use-register-search';
+import { index as catalogue } from '@/routes/catalogue';
 import { index as stockIndex } from '@/routes/stock';
 import { store as storeMovement } from '@/routes/stock/movements';
 import type { SelectOption } from '@/types/select';
@@ -77,7 +83,7 @@ const props = defineProps<{
     };
     filters: { search: string; establishment: string; low: boolean };
     establishments: { value: string; label: string }[];
-    trackedItems: { value: string; label: string }[];
+    trackedItems: { value: string; label: string; scale: number }[];
     movementTypes: MovementType[];
     movements: MovementRow[];
     canManage: boolean;
@@ -86,9 +92,6 @@ const props = defineProps<{
 const search = ref(props.filters.search);
 const establishmentFilter = ref(props.filters.establishment);
 const lowOnly = ref(props.filters.low);
-const dialogOpen = ref(false);
-
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function reload(): void {
     router.get(
@@ -106,27 +109,32 @@ function reload(): void {
     );
 }
 
-watch(search, () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(reload, 300);
-});
+useRegisterSearch(search, reload);
 
 watch([establishmentFilter, lowOnly], reload);
 
-const form = useForm({
-    catalogue_item: '',
-    establishment: '',
+const freshRecord = () => ({
+    catalogue_item: props.trackedItems[0]?.value ?? '',
+    establishment: props.establishments[0]?.value ?? '',
     type: 'purchase',
     quantity: '',
     unit_cost: '',
-    destination_establishment: '',
+    destination_establishment: props.establishments[0]?.value ?? '',
     note: '',
 });
+const form = useForm(freshRecord());
+const { dialogOpen, confirmation, openRecord, closeDialog, markSave } =
+    useRecordDialog(form, freshRecord);
 
 const selectedType = computed(() =>
     props.movementTypes.find((type) => type.value === form.type),
 );
 
+const quantityScale = computed(
+    () =>
+        props.trackedItems.find((item) => item.value === form.catalogue_item)
+            ?.scale ?? 3,
+);
 const itemOptions = computed<SelectOption[]>(() => props.trackedItems);
 const establishmentOptions = computed<SelectOption[]>(
     () => props.establishments,
@@ -143,16 +151,42 @@ const typeOptions = computed<SelectOption[]>(() =>
 );
 
 function openDialog(): void {
-    form.reset();
-    form.clearErrors();
-    form.catalogue_item = props.trackedItems[0]?.value ?? '';
-    form.establishment = props.establishments[0]?.value ?? '';
-    form.type = 'purchase';
-    dialogOpen.value = true;
+    openRecord();
 }
 
 function submit(): void {
+    const quantity = parseScaled(form.quantity, quantityScale.value);
+
+    if (quantity === null || quantity <= 0n) {
+        form.setError(
+            'quantity',
+            quantityScale.value === 0
+                ? 'Use uma quantidade inteira maior que zero.'
+                : 'Use uma quantidade maior que zero com até ' +
+                      quantityScale.value +
+                      (quantityScale.value === 1
+                          ? ' casa decimal.'
+                          : ' casas decimais.'),
+        );
+        void focusFirstInvalid();
+
+        return;
+    }
+
+    if (
+        selectedType.value?.carries_cost &&
+        form.unit_cost !== '' &&
+        parseScaled(form.unit_cost, 8) === null
+    ) {
+        form.setError('unit_cost', 'Use um custo com até oito casas decimais.');
+        void focusFirstInvalid();
+
+        return;
+    }
+
     form.post(storeMovement.url(), {
+        onBefore: markSave,
+        onError: () => void focusFirstInvalid(),
         preserveScroll: true,
         onSuccess: () => {
             dialogOpen.value = false;
@@ -194,7 +228,7 @@ function isInbound(quantity: string): boolean {
                 <PageHeader
                     eyebrow="Registos"
                     title="Inventário"
-                    description="O que tem em cada estabelecimento. Emitir uma factura dá baixa automaticamente; uma nota de crédito devolve."
+                    description="Consulte as quantidades e o valor dos artigos por estabelecimento."
                 >
                     <template #actions>
                         <AppButton
@@ -256,7 +290,7 @@ function isInbound(quantity: string): boolean {
                     <p>
                         Há artigos com saldo negativo — vendeu mais do que tinha
                         registado. Corrija com um saldo inicial ou um acerto de
-                        inventário; a facturação não é bloqueada por isto.
+                        inventário. A facturação não é bloqueada por isto.
                     </p>
                 </div>
 
@@ -266,23 +300,16 @@ function isInbound(quantity: string): boolean {
                     <div
                         class="flex flex-col gap-3 border-b border-zinc-900/[0.07] p-4 sm:flex-row sm:items-center dark:border-white/10"
                     >
-                        <label class="field-adorned w-full sm:max-w-xs">
-                            <span class="sr-only">Procurar artigo</span>
-                            <Search
-                                class="field-adornment-start size-4"
-                                aria-hidden="true"
-                            />
-                            <input
-                                v-model="search"
-                                type="search"
-                                placeholder="Nome ou código…"
-                                class="form-input"
-                            />
-                        </label>
+                        <SearchField
+                            v-model="search"
+                            label="Procurar artigo"
+                            placeholder="Nome ou código"
+                        />
 
                         <div class="w-full sm:max-w-[16rem]">
                             <SelectInput
                                 v-model="establishmentFilter"
+                                aria-label="Estabelecimento"
                                 :options="establishmentFilterOptions"
                             />
                         </div>
@@ -302,6 +329,11 @@ function isInbound(quantity: string): boolean {
                     <EmptyState
                         v-if="levels.length === 0"
                         bare
+                        :illustration="
+                            search || establishmentFilter || lowOnly
+                                ? undefined
+                                : 'box'
+                        "
                         :icon="Boxes"
                         :title="
                             summary.tracked_items === 0
@@ -315,9 +347,22 @@ function isInbound(quantity: string): boolean {
                                 ? 'Active o controlo de inventário na ficha do artigo e as existências aparecem aqui.'
                                 : search || establishmentFilter || lowOnly
                                   ? 'Mude o filtro para ver os outros artigos.'
-                                  : 'Registe a primeira entrada e o artigo aparece aqui, com o saldo de cada estabelecimento.'
+                                  : 'Registe uma entrada para acompanhar as quantidades e o valor dos artigos em cada estabelecimento.'
                         "
-                    />
+                    >
+                        <AppButton
+                            size="sm"
+                            v-if="search || establishmentFilter || lowOnly"
+                            :href="stockIndex.url()"
+                            >Limpar filtros</AppButton
+                        >
+                        <AppButton
+                            size="sm"
+                            v-else-if="summary.tracked_items === 0 && canManage"
+                            :href="catalogue.url()"
+                            >Ir para artigos e serviços</AppButton
+                        >
+                    </EmptyState>
 
                     <div v-else class="overflow-x-auto">
                         <DataTable
@@ -386,6 +431,7 @@ function isInbound(quantity: string): boolean {
                 </div>
 
                 <section
+                    v-if="movements.length > 0 || levels.length > 0"
                     class="overflow-hidden rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
                 >
                     <header
@@ -480,50 +526,59 @@ function isInbound(quantity: string): boolean {
         <RecordDialog
             eyebrow="Inventário"
             :open="dialogOpen"
+            :confirmation="confirmation"
             title="Registar movimento de inventário"
             description="Entradas, acertos, transferências e quebras. As vendas são registadas automaticamente ao emitir."
-            @close="dialogOpen = false"
+            @close="closeDialog"
         >
             <form class="space-y-5" @submit.prevent="submit">
                 <div class="grid gap-5 sm:grid-cols-2">
                     <FormField
+                        for="stock-item"
                         class="sm:col-span-2"
                         label="Artigo"
                         :error="form.errors.catalogue_item"
                         ><div>
                             <SelectInput
+                                id="stock-item"
                                 v-model="form.catalogue_item"
                                 :options="itemOptions"
                             /></div
                     ></FormField>
 
                     <FormField
+                        for="stock-type"
                         label="Tipo de movimento"
                         :error="form.errors.type"
                         ><div>
                             <SelectInput
+                                id="stock-type"
                                 v-model="form.type"
                                 :options="typeOptions"
                             /></div
                     ></FormField>
 
                     <FormField
+                        for="stock-establishment"
                         label="Estabelecimento"
                         :error="form.errors.establishment"
                         ><div>
                             <SelectInput
+                                id="stock-establishment"
                                 v-model="form.establishment"
                                 :options="establishmentOptions"
                             /></div
                     ></FormField>
 
                     <FormField
+                        for="stock-destination"
                         v-if="selectedType?.is_transfer"
                         class="sm:col-span-2"
                         label="Destino"
                         :error="form.errors.destination_establishment"
                         ><div>
                             <SelectInput
+                                id="stock-destination"
                                 v-model="form.destination_establishment"
                                 :options="establishmentOptions"
                             /></div
@@ -533,13 +588,17 @@ function isInbound(quantity: string): boolean {
                         for="movement-quantity"
                         label="Quantidade"
                         :error="form.errors.quantity"
-                        ><input
+                        ><DecimalInput
+                            :scale="quantityScale"
                             id="movement-quantity"
                             v-model="form.quantity"
-                            type="text"
-                            inputmode="decimal"
-                            placeholder="0,000"
-                            class="form-input numeric"
+                            :placeholder="
+                                quantityScale
+                                    ? '0,' + '0'.repeat(quantityScale)
+                                    : '0'
+                            "
+                            :aria-invalid="!!form.errors.quantity"
+                            @update:model-value="form.clearErrors('quantity')"
                     /></FormField>
 
                     <FormField
@@ -547,13 +606,13 @@ function isInbound(quantity: string): boolean {
                         for="movement-cost"
                         label="Custo unitário"
                         :error="form.errors.unit_cost"
-                        ><input
+                        ><DecimalInput
+                            :scale="8"
                             id="movement-cost"
+                            :aria-invalid="!!form.errors.unit_cost"
+                            @update:model-value="form.clearErrors('unit_cost')"
                             v-model="form.unit_cost"
-                            type="text"
-                            inputmode="decimal"
                             placeholder="0,00"
-                            class="form-input numeric"
                         />
                         <p class="field-hint">
                             Entra na média ponderada que valoriza o armazém.
@@ -576,10 +635,12 @@ function isInbound(quantity: string): boolean {
                     /></FormField>
                 </div>
 
-                <div
-                    class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"
-                >
-                    <AppButton variant="outline" @click="dialogOpen = false">
+                <div class="record-actions">
+                    <AppButton
+                        variant="outline"
+                        @click="closeDialog"
+                        :disabled="form.processing"
+                    >
                         Cancelar
                     </AppButton>
                     <AppButton

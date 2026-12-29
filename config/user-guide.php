@@ -19,6 +19,7 @@ return [
     /** The tasks people come looking for, each answered by one chapter. */
     'popular' => [
         ['label' => 'Emitir uma factura', 'chapter' => 'documentos'],
+        ['label' => 'Importar despesas', 'chapter' => 'caixa-agt'],
         ['label' => 'Vender ao balcão', 'chapter' => 'pos'],
         ['label' => 'Registar um recebimento', 'chapter' => 'cobrancas'],
         ['label' => 'Acompanhar a AGT', 'chapter' => 'agt'],
@@ -52,16 +53,16 @@ return [
                 'Activei a autenticação em dois passos.',
                 'Sei distinguir um rascunho de uma emissão.',
             ],
-            'tip' => 'Hoje agrupa a preparação em quatro tarefas. Ligação AGT mostra cinco requisitos e indica a próxima acção. Os vistos de leitura deste guia são independentes da configuração.',
+            'tip' => 'Hoje, o perfil da empresa e a Ligação AGT mostram as mesmas cinco etapas. Siga a acção destacada. Os vistos de leitura deste guia são independentes da configuração.',
             'question' => 'O que faço se não puder continuar?',
             'answer' => 'Confira a empresa seleccionada e as suas permissões. Se aparecer Ver planos e códigos, consulte Plano e cobrança. Um administrador pode ajudar a concluir a configuração.',
             'screenshots' => [
                 [
                     'src' => '/brand/guide-dashboard.png',
                     'title' => 'Onde começar',
-                    'alt' => 'Painel Hoje após a confirmação do email, com uma de quatro tarefas concluída.',
-                    'caption' => 'Abra Hoje e siga a primeira tarefa por fazer.',
-                    'instruction' => 'Escolha Empresa e estabelecimento. Se já tiver guardado o perfil, avance para Autenticação em dois passos.',
+                    'alt' => 'Painel Hoje após a confirmação do email, com a primeira das cinco etapas em destaque.',
+                    'caption' => 'Abra Hoje e siga a etapa em destaque.',
+                    'instruction' => 'Escolha Empresa e estabelecimento. Se já tiver guardado o perfil, avance para Activar dois factores.',
                 ],
                 [
                     'src' => '/brand/guide-mfa.png',
@@ -304,7 +305,7 @@ return [
                 'Conferi comprador, datas, linhas e total.',
                 'Sei distinguir emissão de aceitação pela AGT.',
             ],
-            'tip' => 'Exemplo: uma venda a prazo começa por uma factura. O pagamento posterior deve liquidar essa factura, em vez de criar uma segunda venda.',
+            'tip' => 'Em Documentos, marque até 25 documentos e use PDF para descarregar um ficheiro ZIP. No telemóvel, toque primeiro em Escolher. Lembrar abre as cobranças para revisão e não envia mensagens.',
             'question' => 'Encontrei um erro depois de emitir.',
             'answer' => 'Não tente reescrever o documento. Abra as opções de correcção disponíveis e mantenha a referência ao original. Confirme com o responsável fiscal se é necessária uma nota de crédito e uma nova factura.',
             'related' => [
@@ -324,8 +325,8 @@ return [
                 'src' => '/brand/guide-pos-tv.jpg',
                 'title' => 'Antes de emitir um TV',
                 'alt' => 'Janela Cobrar com Talão de venda seleccionado, fundamento de serviço com bilhete e confirmação de uso pessoal por preencher.',
-                'caption' => 'Recorte do POS com dados de demonstração. A escolha TV apresenta o fundamento legal e a confirmação das condições.',
-                'instruction' => '1. Escolha o documento adequado. 2. Seleccione a operação real. 3. Confirme as condições apenas quando forem verdadeiras. Depois confira o pagamento. Nesta imagem não foi emitido qualquer documento.',
+                'caption' => 'Escolha Talão de venda para ver as operações abrangidas e as condições a confirmar.',
+                'instruction' => 'Escolha a operação que corresponde à venda. Confirme as condições apenas quando forem verdadeiras. Confira o meio de pagamento, o montante recebido e o troco antes de emitir.',
             ]],
             'scenarios' => [
                 [
@@ -345,11 +346,11 @@ return [
                 ],
                 [
                     'title' => 'Prepare e cobre',
-                    'body' => 'Pesquise ou leia o código dos artigos, ajuste quantidades e confira o comprador. No pagamento, reveja o tipo de documento e o meio de pagamento. O talão de venda exige o enquadramento e as confirmações apresentados no formulário; não é a opção automática para qualquer consumidor final.',
+                    'body' => 'Use a grelha ou a lista junto à pesquisa. Prima F2 para procurar ou leia o código de barras. No telemóvel, abra Ver venda para ajustar quantidades, descontos e comprador. Escolha Cobrar ou prima F9 para conferir o documento e o pagamento.',
                 ],
                 [
                     'title' => 'Confira e feche',
-                    'body' => 'Depois da venda, use a opção de impressão disponível. Registe entradas e saídas de caixa com motivo. No fecho, conte o numerário real e compare-o com o esperado; investigue diferenças antes de terminar o turno.',
+                    'body' => 'Depois da venda, imprima o talão. No telemóvel, abra Turno para consultar o resumo ou registar movimentos com motivo. Conte o numerário e confira as diferenças antes de escolher Fechar caixa.',
                 ],
             ],
             'checklist' => [
@@ -477,8 +478,8 @@ return [
                 'src' => '/brand/guide-transport.jpg',
                 'title' => 'Escolher a guia e o início',
                 'alt' => 'Recorte do formulário Nova guia com tipo Guia de remessa, estabelecimento Loja central e início do transporte.',
-                'caption' => 'Recorte do formulário de transporte com dados de demonstração. O tipo descreve o movimento; o estabelecimento identifica a unidade emissora.',
-                'instruction' => '1. Escolha GR, GT, GA ou GD conforme a operação. 2. Confirme o estabelecimento. 3. Registe o início real do transporte. Nos restantes campos, confira data de emissão, sentido, destinatário, percurso e mercadorias antes de guardar.',
+                'caption' => 'O tipo descreve o movimento e o estabelecimento identifica a unidade emissora.',
+                'instruction' => 'Escolha GR, GT, GA ou GD conforme a operação. Confirme o estabelecimento e o início real do transporte. Confira a data de emissão, o sentido, o destinatário, o percurso e as mercadorias antes de guardar.',
             ]],
             'scenarios' => [
                 [
@@ -663,16 +664,16 @@ return [
             'minutes' => 3,
             'steps' => [
                 [
-                    'title' => 'Defina a pergunta',
-                    'body' => 'Abra Análises para uma visão da actividade ou Exportar transacções para preparar um ficheiro. Escolha período, estabelecimento e filtros de acordo com o que pretende analisar.',
+                    'title' => 'Escolha o período',
+                    'body' => 'Em Análises, escolha o período e abra Exportar transacções. Confirme as datas e os tipos de documento. Em Mais filtros pode escolher estabelecimento, moeda, estado e meio de pagamento.',
                 ],
                 [
                     'title' => 'Prepare o relatório',
-                    'body' => 'Reveja a prévia e as opções de conteúdo disponíveis. Seleccione as colunas e a organização apropriadas ao destinatário. Confira se pretende documentos, linhas ou informação de liquidação.',
+                    'body' => 'Em Colunas e folhas, ordene as colunas e inclua artigos ou liquidações. Em Modelos pode reutilizar esta selecção neste navegador. Pré-visualizar mostra até dez documentos. No telemóvel, use as setas ou escolha Tabela.',
                 ],
                 [
                     'title' => 'Descarregue e personalize',
-                    'body' => 'Peça a exportação. Quando o volume exigir processamento em segundo plano, acompanhe o histórico até ficar disponível. No Excel, use filtros, tabelas dinâmicas e gráficos, mantendo uma cópia dos dados originais.',
+                    'body' => 'Descarregar Excel inclui todos os documentos do período que correspondem aos filtros. Se a preparação demorar, abra Histórico para acompanhar o progresso e descarregar o ficheiro quando estiver pronto.',
                 ],
             ],
             'checklist' => [
@@ -792,18 +793,34 @@ return [
             'id' => 'caixa-agt',
             'category' => 'Controlo e gestão',
             'title' => 'Caixa AGT · Conferir vendas e compras',
-            'summary' => 'Consulte facturas emitidas e recebidas sem alterar documentos ou confirmar compras.',
+            'summary' => 'Confira as vendas e registe facturas recebidas em Despesas. A consulta não comunica decisões à AGT.',
             'route' => 'agt.inbox',
             'minutes' => 3,
             'steps' => [
                 ['title' => 'Escolha o período', 'body' => 'Com MFA e ligação de produção, o proprietário ou administrador escolhe até 31 dias e abre Consultar facturas. Cada página requer aprovação no dispositivo.'],
-                ['title' => 'Confira as emitidas', 'body' => 'Compare datas, valores e estados. Só na AGT pode indicar uma venda noutro programa. Antes de repetir uma operação, veja Detalhes e o Monitor AGT.'],
-                ['title' => 'Confira as recebidas', 'body' => 'A Facturac consulta o nome do fornecedor na AGT pelo NIF. Pesquise por nome, NIF ou número. Em Comparar com as minhas compras, cole do Excel o NIF, número, data, total e moeda, sem cabeçalho. Exemplo fictício — 5000000000;FT EXEMPLO/1;2026-12-01;11400,00;AOA. Escolha Comparar compras.'],
+                ['title' => 'Confira as vendas', 'body' => 'Em Emitidas, compare datas e valores. Só na AGT pode indicar uma venda noutro programa. Veja Detalhes e o Monitor AGT antes de repetir a operação.'],
+                ['title' => 'Registe as despesas', 'body' => 'Em Recebidas, a Facturac consulta o nome do fornecedor na AGT pelo NIF. Pesquise por nome, NIF ou número. Escolha Importar ou marque até 10 facturas. Use Juntar ou Retirar para ajustar a selecção entre pesquisas. Em Rever selecção, confira os totais, escolha a categoria e confirme. Abra as despesas da selecção ou use Ver todas para consultar o registo completo.'],
             ],
-            'checklist' => ['Confirmei o NIF e as datas.', 'Consultei todas as páginas e revi os duplicados.', 'Comparei as compras do mesmo período.'],
-            'tip' => 'Em Dados parciais ou Possível correspondência, confirme o NIF no Portal do Contribuinte. As sugestões não contam como conferidas. Os dados colados ficam no navegador até limpar os dados, mudar o período ou sair.',
-            'question' => 'Uma factura por confirmar foi rejeitada pela AGT?',
-            'answer' => 'O estado do comprador é independente da validação fiscal. A consulta não comunica decisões à AGT.',
+            'checklist' => ['Confirmei o NIF, a moeda e os totais.', 'Revi todas as páginas e os avisos.', 'Consultei Despesas e Fornecedores.'],
+            'tip' => 'Em Comparar com Excel, cole NIF, número, data, total e moeda, sem cabeçalho. A comparação fica no navegador e não cria despesas. Passados 20 minutos, volte a consultar para importar.',
+            'question' => 'E se a factura ou o fornecedor já existir?',
+            'answer' => 'A Facturac reutiliza o fornecedor pelo NIF e não duplica a factura. Em A rever, confira as diferenças antes de continuar. Em Hoje, abra as despesas do mês para ver os totais por moeda e concluir a classificação.',
+            'screenshots' => [
+                [
+                    'src' => '/brand/guide-expense-review.png',
+                    'title' => 'Rever as facturas antes de importar',
+                    'alt' => 'Duas facturas do Comércio Horizonte agrupadas pelo NIF, com um total de 171 000 Kz.',
+                    'caption' => 'Confira os dados de cada fornecedor e o total por moeda.',
+                    'instruction' => 'Escolha a categoria de cada compra ou deixe-a para classificar mais tarde. Retire da selecção qualquer factura que exija confirmação. Só a acção Importar guarda as despesas.',
+                ],
+                [
+                    'src' => '/brand/guide-supplier.png',
+                    'title' => 'Consultar as compras de um fornecedor',
+                    'alt' => 'Despesas filtradas pelo Comércio Horizonte, com um único fornecedor e duas facturas.',
+                    'caption' => 'Em Fornecedores, escolha um nome para ver o histórico de despesas.',
+                    'instruction' => 'Filtre por período ou categoria. Abra uma factura para consultar os valores, alterar a categoria ou guardar uma nota interna. O número, a data e os valores importados mantêm-se.',
+                ],
+            ],
             'related' => ['agt', 'documentos'],
         ],
     ],

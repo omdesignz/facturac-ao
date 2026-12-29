@@ -72,3 +72,25 @@ test('the active word is the one that owns the page on screen', () => {
     assert.equal(activeDestination(destinations, debts), 'collect');
     assert.equal(activeDestination(destinations, null), null);
 });
+
+test('purchase navigation groups the approved inbox and both registers without duplicating them in More', () => {
+    const places = destinationsFor([
+        ...groups,
+        {
+            items: [
+                item('Despesas', '/despesas'),
+                item('Fornecedores', '/fornecedores'),
+                item('Caixa AGT', '/agt/inbox'),
+            ],
+        },
+    ]);
+    assert.deepEqual(
+        places.find((d) => d.key === 'purchases').items.map((i) => i.name),
+        ['Caixa AGT', 'Despesas', 'Fornecedores'],
+    );
+    assert.equal(
+        places.flatMap((d) => d.items).filter((i) => i.match === '/agt/inbox')
+            .length,
+        1,
+    );
+});

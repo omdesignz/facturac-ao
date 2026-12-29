@@ -37,17 +37,15 @@ import { store as passwordConfirmStore } from '@/routes/password/confirm';
                 label="Palavra-passe"
                 :error="errors.password"
                 error-id="password-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="password"
                     name="password"
                     type="password"
                     autocomplete="current-password"
                     required
                     data-auth-autofocus
-                    :aria-invalid="errors.password ? 'true' : undefined"
-                    :aria-describedby="
-                        errors.password ? 'password-error' : undefined
-                    "
                     class="block form-input"
             /></FormField>
 

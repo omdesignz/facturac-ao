@@ -74,12 +74,12 @@ const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
 <template>
     <section
         aria-labelledby="decisions-title"
-        class="flex min-w-0 flex-col self-start rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+        class="flex min-w-0 flex-col self-start rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
     >
-        <div class="flex items-center gap-2 px-[1.125rem] pt-4 pb-2.5">
+        <div class="flex items-center gap-2 px-5 pt-4 pb-4">
             <h2
                 id="decisions-title"
-                class="flex-1 text-sm font-semibold text-[var(--ui-ink)]"
+                class="flex-1 text-[0.9375rem] font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
             >
                 Precisa de si
             </h2>
@@ -92,7 +92,7 @@ const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
 
         <p
             v-if="visible.length === 0"
-            class="border-t border-[var(--ui-line)] px-[1.125rem] py-5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+            class="border-t border-[var(--ui-line)] px-5 py-5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
         >
             Nada para decidir hoje. O que pôs de lado volta amanhã.
         </p>
@@ -101,11 +101,11 @@ const marks: Record<Decision['key'], { icon: Component; tile: string }> = {
             <li
                 v-for="(decision, index) in visible"
                 :key="decision.key"
-                class="flex gap-3 border-t border-[var(--ui-line)] px-[1.125rem] py-3"
+                class="flex gap-3 border-t border-[var(--ui-line)] px-5 py-3"
             >
                 <span
                     :class="[
-                        'grid size-[1.875rem] shrink-0 place-items-center rounded-lg',
+                        'grid size-9 shrink-0 place-items-center rounded-lg',
                         marks[decision.key].tile,
                     ]"
                     aria-hidden="true"

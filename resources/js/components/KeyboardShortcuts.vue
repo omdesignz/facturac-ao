@@ -38,6 +38,9 @@ const destinations = computed(() => {
         { key: 'v', match: '/dividas' },
         { key: 'o', match: '/orcamentos' },
         { key: 'a', match: '/catalogue' },
+        { key: 'i', match: '/agt/inbox' },
+        { key: 'e', match: '/despesas' },
+        { key: 'f', match: '/fornecedores' },
     ].flatMap(({ key, match }) => {
         const item = items.find((candidate) => candidate.match === match);
 
@@ -110,6 +113,8 @@ function moveRow(direction: 1 | -1): boolean {
 
 function handleKeydown(event: KeyboardEvent): void {
     if (
+        event.defaultPrevented ||
+        event.isComposing ||
         event.metaKey ||
         event.ctrlKey ||
         event.altKey ||

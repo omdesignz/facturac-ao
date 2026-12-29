@@ -907,3 +907,35 @@ test('another workspace cannot touch these profiles', function () {
 
     expect($profile->fresh()->is_active)->toBeTrue();
 });
+
+test('web quote tabs count and filter the displayed status across pages and stay inside the company', function (): void {
+    $fixture = billingFixture();
+    $scope = [
+        'workspace_id' => $fixture['legalEntity']->workspace_id,
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'establishment_id' => $fixture['establishment']->id,
+        'customer_id' => $fixture['customer']->id,
+        'customer_name' => 'Fornecedor do Planalto',
+        'customer_tax_identification_number' => '5001000707',
+    ];
+    $lapsed = Quote::factory()->lapsed()->create($scope);
+    Quote::factory()->accepted()->create([...$scope, 'valid_until' => now()->subDay()]);
+    Quote::factory()->count(21)->create($scope);
+    $second = LegalEntity::factory()->configured()->create();
+    $branch = Establishment::factory()->headOffice()->create(['workspace_id' => $second->workspace_id, 'legal_entity_id' => $second->id]);
+    Quote::factory()->lapsed()->create([...$scope, 'customer_id' => null, 'workspace_id' => $second->workspace_id, 'legal_entity_id' => $second->id, 'establishment_id' => $branch->id]);
+    $this->actingAs($fixture['owner'])->get(route('quotes.index', ['search' => 'Planalto', 'page' => 2]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->component('Quotes/Index')
+        ->where('quotes.total', 22)->where('quotes.current_page', 2)
+        ->has('quotes.data', 2)
+        ->where('counts.expired', 1)->where('counts.all', 23)->where('counts.draft', 21)->where('counts.accepted', 1)
+        ->where('filters.status', 'open')->where('filters.search', 'Planalto'));
+    foreach ([$lapsed->reference, '5001000707'] as $term) {
+        $this->get(route('quotes.index', ['search' => $term, 'status' => 'expired']))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('filters.status', 'expired')
+            ->where('quotes.total', 1)->where('quotes.data.0.public_id', $lapsed->public_id)
+            ->where('quotes.data.0.status', 'expired'));
+    }
+    $this->get(route('quotes.index', ['status' => 'sent']))
+        ->assertInertia(fn (Assert $page) => $page->where('quotes.total', 0));
+});

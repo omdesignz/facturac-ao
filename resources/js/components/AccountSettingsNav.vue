@@ -12,24 +12,28 @@ const links = computed(() =>
     [
         {
             label: 'A sua conta',
+            compact: 'Conta',
             href: account.url(),
             component: 'Settings/Account',
             icon: UserCog,
         },
         {
             label: 'Segurança',
+            compact: 'Segurança',
             href: security.url(),
             component: 'Settings/Security',
             icon: ShieldCheck,
         },
         {
             label: 'Integrações e API',
+            compact: 'Integrações',
             href: integrations.url(),
             component: 'Settings/Integrations',
             icon: Plug,
         },
         {
             label: 'Plano e cobrança',
+            compact: 'Plano',
             href: billing.url(),
             component: 'Billing/Show',
             icon: CreditCard,
@@ -48,7 +52,7 @@ const links = computed(() =>
 <template>
     <nav
         aria-label="Definições da conta"
-        class="flex flex-wrap gap-1 border-b border-[var(--ui-line)] pb-4"
+        class="flex flex-wrap justify-between gap-0.5 border-b border-[var(--ui-line)] pb-3 sm:justify-start sm:gap-1 sm:pb-4"
     >
         <Link
             v-for="link in links"
@@ -58,14 +62,19 @@ const links = computed(() =>
                 page.component === link.component ? 'page' : undefined
             "
             :class="[
-                'inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium focus-ring pointer-coarse:min-h-11',
+                'inline-flex min-h-9 items-center gap-2 rounded-lg px-1.5 text-[0.78125rem] font-medium focus-ring min-[365px]:px-2.5 min-[365px]:text-[0.8125rem] sm:px-3 sm:text-sm pointer-coarse:min-h-11',
                 page.component === link.component
                     ? 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-control-shadow)]'
                     : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]',
             ]"
         >
-            <component :is="link.icon" class="size-4" aria-hidden="true" />
-            {{ link.label }}
+            <component
+                :is="link.icon"
+                class="hidden size-4 sm:block"
+                aria-hidden="true"
+            />
+            <span class="max-sm:hidden">{{ link.label }}</span
+            ><span class="sm:hidden">{{ link.compact }}</span>
         </Link>
     </nav>
 </template>

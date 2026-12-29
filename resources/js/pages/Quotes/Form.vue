@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import {
-    ArrowLeft,
     ListOrdered,
     LoaderCircle,
     Plus,
     Receipt,
+    Save,
+    Undo2,
     Trash2,
     UserRound,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import DecimalInput from '@/components/DecimalInput.vue';
+import DraftHeader from '@/components/DraftHeader.vue';
 import DraftRecoveryNotice from '@/components/DraftRecoveryNotice.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
@@ -21,8 +24,10 @@ import SectionHeading from '@/components/SectionHeading.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { parseScaled } from '@/lib/decimal';
 import { currencyLabel } from '@/lib/pos-ui';
 import { useDraftRecovery } from '@/lib/use-draft-recovery';
+import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { selectedVat, vatFields } from '@/lib/vat';
 import type { VatTreatment } from '@/lib/vat';
 import { index as quotesIndex } from '@/routes/quotes';
@@ -146,6 +151,11 @@ const readOnly = computed(
     () => props.quote !== null && !props.quote.is_editable,
 );
 
+const markOwnVisit = useUnsavedChanges(
+    () => !readOnly.value && form.isDirty,
+    () => form.processing,
+);
+
 const page = usePage();
 const recovery = useDraftRecovery({
     scope: () => [
@@ -261,14 +271,40 @@ function applyTaxTreatment(line: QuoteLineInput, value: string): void {
     line.tax_exemption_code = treatment.exemption_code;
 }
 
+const removedLine = ref<{ line: QuoteLineInput; index: number } | null>(null);
+
+function focusLine(index: number): void {
+    void nextTick(() =>
+        document.getElementById('quote-line-' + index + '-item')?.focus(),
+    );
+}
+
 function addLine(): void {
     form.lines.push(emptyLine());
+    focusLine(form.lines.length - 1);
 }
 
 function removeLine(index: number): void {
-    if (form.lines.length > 1) {
-        form.lines.splice(index, 1);
+    const [line] = form.lines.splice(index, 1);
+
+    if (line) {
+        removedLine.value = { line, index };
+        void nextTick(() =>
+            document
+                .getElementById('undo-quote-line')
+                ?.focus({ preventScroll: true }),
+        );
     }
+}
+function undoRemoval(): void {
+    if (!removedLine.value) {
+        return;
+    }
+
+    const { index, line } = removedLine.value;
+    form.lines.splice(index, 0, line);
+    removedLine.value = null;
+    focusLine(index);
 }
 
 interface QuoteLineAmounts {
@@ -277,21 +313,6 @@ interface QuoteLineAmounts {
     net: bigint;
     tax: bigint;
     gross: bigint;
-}
-
-function parseScaled(value: string, scale: number): bigint | null {
-    const match = value
-        .trim()
-        .replace(',', '.')
-        .match(/^(0|[1-9]\d*)(?:\.(\d+))?$/);
-
-    if (match === null || (match[2]?.length ?? 0) > scale) {
-        return null;
-    }
-
-    const fraction = (match[2] ?? '').padEnd(scale, '0');
-
-    return BigInt(match[1]) * 10n ** BigInt(scale) + BigInt(fraction || '0');
 }
 
 function roundHalfUp(numerator: bigint, denominator: bigint): bigint {
@@ -365,7 +386,12 @@ function lineError(index: number, field: string): string | undefined {
 }
 
 function submit(): void {
-    if (recovery.pending.value !== null) {
+    if (
+        readOnly.value ||
+        form.processing ||
+        !form.lines.length ||
+        recovery.pending.value !== null
+    ) {
         return;
     }
 
@@ -373,12 +399,14 @@ function submit(): void {
     recovery.beforeSave();
     const options = {
         preserveScroll: true,
+        onBefore: markOwnVisit,
         onSuccess: () => {
             if (page.props.flash.error) {
                 return;
             }
 
             form.defaults(submitted);
+            removedLine.value = null;
             recovery.saved();
         },
         onFinish: recovery.finished,
@@ -394,7 +422,7 @@ function submit(): void {
 }
 
 function mark(status: 'sent' | 'accepted' | 'rejected'): void {
-    if (props.quote === null) {
+    if (props.quote === null || form.isDirty || form.processing) {
         return;
     }
 
@@ -406,7 +434,7 @@ function mark(status: 'sent' | 'accepted' | 'rejected'): void {
 }
 
 function convert(): void {
-    if (props.quote === null) {
+    if (props.quote === null || form.isDirty || form.processing) {
         return;
     }
 
@@ -429,15 +457,44 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
         <Head :title="quote ? quote.reference : 'Novo orçamento'" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-6">
-                <Link
-                    :href="quotesIndex.url()"
-                    class="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-zinc-600 focus-ring transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white pointer-coarse:min-h-11"
+            <div class="page-shell space-y-5">
+                <DraftHeader
+                    :back="quotesIndex.url()"
+                    back-label="Voltar a orçamentos"
+                    :title="quote ? quote.reference : 'Novo orçamento'"
                 >
-                    <ArrowLeft class="size-4" aria-hidden="true" />
-                    Orçamentos
-                </Link>
-
+                    <template #status>
+                        <StatusBadge
+                            v-if="quote"
+                            :tone="statusTone[quote.status] ?? 'neutral'"
+                            :label="quote.status_label"
+                    /></template>
+                    <p
+                        class="text-[0.9375rem] font-semibold tracking-[-0.015em] text-[var(--ui-ink)] tabular-nums"
+                    >
+                        <span class="sr-only">Total estimado</span
+                        >{{ money(quoteTotals.gross) }}
+                    </p>
+                    <AppButton
+                        v-if="!readOnly"
+                        type="submit"
+                        form="quote-editor"
+                        variant="ink"
+                        :disabled="
+                            form.processing ||
+                            !form.lines.length ||
+                            recovery.pending.value !== null
+                        "
+                    >
+                        <LoaderCircle
+                            v-if="form.processing"
+                            class="size-4 animate-spin"
+                            aria-hidden="true"
+                        />
+                        <Save v-else class="size-4" aria-hidden="true" />
+                        {{ quote ? 'Guardar alterações' : 'Criar orçamento' }}
+                    </AppButton></DraftHeader
+                >
                 <FlashBanner />
                 <DraftRecoveryNotice
                     :available="recovery.pending.value !== null"
@@ -447,74 +504,70 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                     @discard="recovery.discard"
                 />
 
-                <header
-                    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+                <div
+                    v-if="
+                        quote &&
+                        (['draft', 'sent'].includes(quote.status) ||
+                            quote.can_convert)
+                    "
+                    class="flex flex-wrap items-center justify-end gap-3"
                 >
-                    <div>
-                        <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                            {{ quote ? 'Orçamento' : 'Nova proposta' }}
-                        </p>
-                        <h1
-                            class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                        >
-                            {{ quote ? quote.reference : 'Novo orçamento' }}
-                        </h1>
-                    </div>
+                    <p
+                        v-if="form.isDirty"
+                        class="me-auto text-[0.8125rem] text-[var(--ui-ink-2)]"
+                    >
+                        Guarde as alterações para continuar.
+                    </p>
+                    <AppButton
+                        variant="outline"
+                        v-if="quote && quote.status === 'draft'"
+                        :disabled="form.isDirty || form.processing"
+                        @click="mark('sent')"
+                    >
+                        Marcar como enviado
+                    </AppButton>
+                    <AppButton
+                        v-if="quote && quote.status === 'sent'"
+                        variant="outline"
+                        class="text-[var(--ui-positive)]"
+                        :disabled="form.isDirty || form.processing"
+                        @click="mark('accepted')"
+                    >
+                        Aceite
+                    </AppButton>
+                    <AppButton
+                        v-if="quote && quote.status === 'sent'"
+                        variant="outline"
+                        class="text-[var(--ui-critical)]"
+                        :disabled="form.isDirty || form.processing"
+                        @click="mark('rejected')"
+                    >
+                        Recusado
+                    </AppButton>
 
-                    <div class="flex flex-wrap items-center gap-3">
-                        <StatusBadge
-                            v-if="quote"
-                            :tone="statusTone[quote.status] ?? 'neutral'"
-                            :label="quote.status_label"
-                        />
-
-                        <AppButton
-                            variant="outline"
-                            v-if="quote && quote.status === 'draft'"
-                            @click="mark('sent')"
-                        >
-                            Marcar como enviado
-                        </AppButton>
-                        <AppButton
-                            v-if="quote && quote.status === 'sent'"
-                            variant="outline"
-                            class="text-[var(--ui-positive)]"
-                            @click="mark('accepted')"
-                        >
-                            Aceite
-                        </AppButton>
-                        <AppButton
-                            v-if="quote && quote.status === 'sent'"
-                            variant="outline"
-                            class="text-[var(--ui-critical)]"
-                            @click="mark('rejected')"
-                        >
-                            Recusado
-                        </AppButton>
-
-                        <AppButton
-                            variant="ink"
-                            v-if="quote?.can_convert"
-                            @click="convert"
-                        >
-                            <Receipt class="size-4" aria-hidden="true" />
-                            Passar a factura
-                        </AppButton>
-                    </div>
-                </header>
+                    <AppButton
+                        variant="ink"
+                        v-if="quote?.can_convert"
+                        :disabled="form.isDirty || form.processing"
+                        @click="convert"
+                    >
+                        <Receipt class="size-4" aria-hidden="true" />
+                        Criar rascunho de factura
+                    </AppButton>
+                </div>
 
                 <p
                     v-if="quote?.converted_document"
                     class="rounded-2xl bg-emerald-50 p-4 text-sm/6 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-200 dark:ring-emerald-400/20"
                 >
                     Este orçamento já deu origem a um rascunho de factura.
-                    Reveja e emita a partir de Facturação.
+                    Reveja o rascunho em Documentos.
                 </p>
 
-                <form class="space-y-6" @submit.prevent="submit">
+                <form id="quote-editor" @submit.prevent="submit">
                     <fieldset
                         :disabled="readOnly || recovery.pending.value !== null"
-                        class="space-y-6"
+                        class="min-w-0 space-y-5"
                     >
                         <section class="rounded-2xl surface p-5">
                             <SectionHeading :icon="UserRound">
@@ -525,25 +578,20 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                 >
                             </SectionHeading>
 
-                            <div class="mt-6 grid gap-5 sm:grid-cols-2">
-                                <FormField label="Cliente"
+                            <div
+                                class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+                            >
+                                <FormField
+                                    class="xl:col-span-2"
+                                    label="Cliente"
+                                    for="quote-customer"
+                                    :error="form.errors.customer_public_id"
                                     ><div>
                                         <SelectInput
+                                            id="quote-customer"
                                             v-model="form.customer_public_id"
                                             :options="customerOptions"
                                             @update:model-value="selectCustomer"
-                                        /></div
-                                ></FormField>
-
-                                <FormField
-                                    label="Estabelecimento"
-                                    :error="form.errors.establishment_public_id"
-                                    ><div>
-                                        <SelectInput
-                                            v-model="
-                                                form.establishment_public_id
-                                            "
-                                            :options="establishments"
                                         /></div
                                 ></FormField>
 
@@ -560,6 +608,11 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
                                 <FormField
                                     for="quote-customer-nif"
+                                    :error="
+                                        form.errors[
+                                            'customer.tax_identification_number'
+                                        ]
+                                    "
                                     label="NIF"
                                     optional
                                     ><input
@@ -571,6 +624,21 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                         type="text"
                                         class="form-input numeric"
                                 /></FormField>
+
+                                <FormField
+                                    class="xl:col-span-2"
+                                    for="quote-place"
+                                    label="Estabelecimento"
+                                    :error="form.errors.establishment_public_id"
+                                    ><div>
+                                        <SelectInput
+                                            v-model="
+                                                form.establishment_public_id
+                                            "
+                                            id="quote-place"
+                                            :options="establishments"
+                                        /></div
+                                ></FormField>
 
                                 <FormField
                                     for="quote-issue"
@@ -597,35 +665,55 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                             </div>
                         </section>
 
-                        <section class="overflow-hidden rounded-2xl surface">
+                        <section
+                            class="@container/quote-lines rounded-2xl surface"
+                        >
                             <header
-                                class="flex items-center justify-between border-b border-zinc-100 p-5 dark:border-white/10"
+                                class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] p-5"
                             >
-                                <SectionHeading :icon="ListOrdered">
-                                    Linhas
-                                    <template #description
-                                        >O que está a propor, com o IVA de cada
-                                        linha.</template
-                                    >
-                                </SectionHeading>
+                                <SectionHeading :icon="ListOrdered"
+                                    >Artigos e serviços</SectionHeading
+                                >
                                 <AppButton
-                                    variant="outline"
+                                    v-if="!readOnly && form.lines.length"
                                     size="sm"
                                     @click="addLine"
                                 >
-                                    <Plus class="size-4" aria-hidden="true" />
-                                    Linha
+                                    <Plus
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />Adicionar
                                 </AppButton>
                             </header>
-
+                            <p
+                                v-if="removedLine"
+                                class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-5 py-3 text-[0.8125rem] text-[var(--ui-ink-2)]"
+                                role="status"
+                            >
+                                Linha {{ removedLine.index + 1 }} removida.
+                                <AppButton
+                                    id="undo-quote-line"
+                                    size="sm"
+                                    @click="undoRemoval"
+                                    ><Undo2
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />Desfazer</AppButton
+                                >
+                            </p>
+                            <FormError
+                                class="px-5"
+                                :message="form.errors.lines"
+                            />
                             <EmptyState
                                 v-if="form.lines.length === 0"
                                 bare
                                 :icon="ListOrdered"
                                 title="Ainda sem linhas"
-                                description="Um orçamento sem linhas vale 0 Kz. Adicione o que está a propor ao cliente."
+                                description="Adicione o primeiro artigo ou serviço para calcular o total."
                             >
                                 <AppButton
+                                    v-if="!readOnly"
                                     variant="ink"
                                     size="sm"
                                     @click="addLine"
@@ -639,161 +727,148 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                 <li
                                     v-for="(line, index) in form.lines"
                                     :key="index"
-                                    class="grid gap-4 p-5 sm:grid-cols-12"
+                                    class="grid min-w-0 grid-cols-12 items-start gap-x-3 gap-y-4 p-4 @min-[46rem]/quote-lines:gap-x-4 @min-[46rem]/quote-lines:p-5"
                                 >
-                                    <div class="sm:col-span-12 lg:col-span-4">
-                                        <label
-                                            :for="`quote-line-${index}-item`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-                                            >Artigo</label
-                                        >
-                                        <div class="mt-1.5">
-                                            <SelectInput
-                                                :id="`quote-line-${index}-item`"
-                                                :model-value="
-                                                    catalogueItemValue(line)
-                                                "
-                                                :options="catalogueOptions"
-                                                @update:model-value="
-                                                    (value) =>
-                                                        applyCatalogueItem(
-                                                            line,
-                                                            String(value),
-                                                        )
-                                                "
-                                            />
-                                        </div>
-                                        <input
-                                            v-model="line.product_description"
-                                            type="text"
-                                            placeholder="Descrição"
-                                            :aria-label="`Descrição da linha ${index + 1}`"
-                                            class="mt-2 form-input"
-                                        />
-                                        <FormError
-                                            :message="
-                                                form.errors[
-                                                    `lines.${index}.product_description`
-                                                ]
+                                    <FormField
+                                        class="col-span-12 min-w-0 @min-[46rem]/quote-lines:col-span-6"
+                                        :for="`quote-line-${index}-item`"
+                                        :label="'Artigo ' + (index + 1)"
+                                        :error="
+                                            lineError(index, 'product_code')
+                                        "
+                                    >
+                                        <SelectInput
+                                            :id="`quote-line-${index}-item`"
+                                            :model-value="
+                                                catalogueItemValue(line)
+                                            "
+                                            :options="catalogueOptions"
+                                            :disabled="readOnly"
+                                            @update:model-value="
+                                                (value) =>
+                                                    applyCatalogueItem(
+                                                        line,
+                                                        String(value),
+                                                    )
                                             "
                                         />
-                                    </div>
-
-                                    <div class="sm:col-span-3 lg:col-span-1">
-                                        <label
-                                            :for="`quote-line-${index}-quantity`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-                                            >Quantidade</label
-                                        >
-                                        <input
+                                    </FormField>
+                                    <FormField
+                                        class="col-span-3 min-w-0 @min-[46rem]/quote-lines:col-span-2"
+                                        :for="`quote-line-${index}-quantity`"
+                                        label="Qtd."
+                                        :error="lineError(index, 'quantity')"
+                                    >
+                                        <DecimalInput
+                                            :scale="4"
                                             :id="`quote-line-${index}-quantity`"
                                             v-model="line.quantity"
-                                            type="text"
-                                            inputmode="decimal"
-                                            class="mt-1.5 form-input numeric"
+                                            aria-label="Quantidade"
                                         />
-                                        <FormError
-                                            :message="
-                                                lineError(index, 'quantity')
-                                            "
-                                        />
-                                    </div>
-
-                                    <div class="sm:col-span-3 lg:col-span-2">
-                                        <label
-                                            :for="`quote-line-${index}-price`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-                                            >Preço</label
-                                        >
-                                        <input
+                                    </FormField>
+                                    <FormField
+                                        class="col-span-5 min-w-0 @min-[46rem]/quote-lines:col-span-2"
+                                        :for="`quote-line-${index}-price`"
+                                        label="Preço"
+                                        :error="lineError(index, 'unit_price')"
+                                    >
+                                        <DecimalInput
+                                            :scale="2"
+                                            fixed
                                             :id="`quote-line-${index}-price`"
                                             v-model="line.unit_price"
-                                            type="text"
-                                            inputmode="decimal"
-                                            class="mt-1.5 form-input numeric"
                                         />
-                                        <FormError
-                                            :message="
-                                                lineError(index, 'unit_price')
-                                            "
-                                        />
-                                    </div>
-
-                                    <div class="sm:col-span-3 lg:col-span-1">
-                                        <label
-                                            :for="`quote-line-${index}-discount`"
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-                                            >Desconto %</label
-                                        >
-                                        <input
+                                    </FormField>
+                                    <FormField
+                                        class="col-span-4 min-w-0 @min-[46rem]/quote-lines:col-span-2"
+                                        :for="`quote-line-${index}-discount`"
+                                        label="Desc. %"
+                                        :error="
+                                            lineError(index, 'discount_rate')
+                                        "
+                                    >
+                                        <DecimalInput
+                                            :scale="2"
                                             :id="`quote-line-${index}-discount`"
                                             v-model="line.discount_rate"
-                                            type="text"
-                                            inputmode="decimal"
-                                            class="mt-1.5 form-input numeric"
+                                            aria-label="Desconto em percentagem"
                                         />
-                                        <FormError
-                                            :message="
-                                                lineError(
-                                                    index,
-                                                    'discount_rate',
-                                                )
-                                            "
-                                        />
-                                    </div>
-
-                                    <div class="sm:col-span-6 lg:col-span-2">
-                                        <label
-                                            class="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-                                            >Tratamento fiscal</label
-                                        >
-                                        <div class="mt-1.5">
-                                            <SelectInput
-                                                :model-value="
-                                                    taxTreatmentValue(line)
-                                                "
-                                                :options="taxTreatmentOptions"
-                                                @update:model-value="
-                                                    (value) =>
-                                                        applyTaxTreatment(
-                                                            line,
-                                                            String(value),
-                                                        )
-                                                "
-                                            />
-                                        </div>
-                                        <FormError
-                                            :message="
-                                                lineError(
-                                                    index,
-                                                    'tax_percentage',
-                                                )
-                                            "
-                                        />
-                                    </div>
-
-                                    <div
-                                        class="flex items-end justify-between gap-3 sm:col-span-12 lg:col-span-2"
+                                    </FormField>
+                                    <FormField
+                                        class="col-span-12 min-w-0 @min-[46rem]/quote-lines:col-span-6"
+                                        :for="`quote-line-${index}-description`"
+                                        label="Descrição"
+                                        :error="
+                                            lineError(
+                                                index,
+                                                'product_description',
+                                            )
+                                        "
                                     >
-                                        <div>
+                                        <input
+                                            :id="`quote-line-${index}-description`"
+                                            v-model="line.product_description"
+                                            type="text"
+                                            placeholder="Indique o artigo ou serviço"
+                                            :aria-label="`Descrição da linha ${index + 1}`"
+                                            class="form-input"
+                                        />
+                                    </FormField>
+                                    <FormField
+                                        class="col-span-12 min-w-0 @min-[30rem]/quote-lines:col-span-7 @min-[46rem]/quote-lines:col-span-3"
+                                        :for="`quote-line-${index}-tax`"
+                                        label="Tratamento fiscal"
+                                        :error="
+                                            lineError(
+                                                index,
+                                                'tax_percentage',
+                                            ) ??
+                                            lineError(index, 'tax_code') ??
+                                            lineError(
+                                                index,
+                                                'tax_exemption_code',
+                                            )
+                                        "
+                                    >
+                                        <SelectInput
+                                            :id="`quote-line-${index}-tax`"
+                                            :model-value="
+                                                taxTreatmentValue(line)
+                                            "
+                                            :options="taxTreatmentOptions"
+                                            :disabled="readOnly"
+                                            @update:model-value="
+                                                (value) =>
+                                                    applyTaxTreatment(
+                                                        line,
+                                                        String(value),
+                                                    )
+                                            "
+                                        />
+                                    </FormField>
+                                    <div
+                                        class="col-span-12 flex min-w-0 items-center justify-between gap-2 self-end @min-[30rem]/quote-lines:col-span-5 @min-[46rem]/quote-lines:col-span-3"
+                                    >
+                                        <div class="min-w-0">
                                             <span
-                                                class="block text-xs text-zinc-500 dark:text-zinc-400"
-                                                >Total</span
+                                                class="text-xs font-medium text-[var(--ui-ink-3)]"
+                                                >Total da linha</span
                                             >
-                                            <span
-                                                class="numeric text-sm font-semibold text-zinc-950 dark:text-white"
-                                                >{{
+                                            <p
+                                                class="mt-1 text-[0.9375rem] font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)] tabular-nums"
+                                            >
+                                                {{
                                                     money(
                                                         lineAmounts(line).gross,
                                                     )
-                                                }}</span
-                                            >
-                                            <span
+                                                }}
+                                            </p>
+                                            <p
                                                 v-if="
                                                     lineAmounts(line).discount >
                                                     0n
                                                 "
-                                                class="mt-1 block numeric text-xs text-emerald-700 dark:text-emerald-300"
+                                                class="mt-0.5 text-xs text-[var(--ui-positive)] tabular-nums"
                                             >
                                                 −{{
                                                     money(
@@ -801,16 +876,17 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                                             .discount,
                                                     )
                                                 }}
-                                            </span>
+                                            </p>
                                         </div>
                                         <button
+                                            v-if="!readOnly"
                                             type="button"
-                                            class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:text-rose-400"
+                                            class="icon-button shrink-0 rounded-lg text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)]"
+                                            :aria-label="
+                                                'Remover linha ' + (index + 1)
+                                            "
                                             @click="removeLine(index)"
                                         >
-                                            <span class="sr-only"
-                                                >Remover linha</span
-                                            >
                                             <Trash2
                                                 class="size-4"
                                                 aria-hidden="true"
@@ -819,12 +895,24 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                     </div>
                                 </li>
                             </ul>
-
                             <div
-                                class="flex justify-end border-t border-zinc-100 bg-stone-50/70 p-5 dark:border-white/10 dark:bg-white/[0.02]"
+                                class="flex flex-wrap items-start justify-between gap-5 rounded-b-2xl border-t border-[var(--ui-line)] bg-[var(--ui-head)] p-5"
                             >
-                                <dl class="w-full max-w-sm space-y-2 text-sm">
-                                    <div class="flex justify-between gap-6">
+                                <AppButton
+                                    v-if="form.lines.length > 1 && !readOnly"
+                                    size="sm"
+                                    @click="addLine"
+                                    ><Plus
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />Adicionar linha</AppButton
+                                >
+                                <dl
+                                    class="ms-auto w-full max-w-sm space-y-2 text-[0.84375rem]"
+                                >
+                                    <div
+                                        class="flex flex-wrap justify-between gap-x-6 gap-y-1"
+                                    >
                                         <dt
                                             class="text-zinc-500 dark:text-zinc-400"
                                         >
@@ -836,7 +924,10 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             {{ money(quoteTotals.base) }}
                                         </dd>
                                     </div>
-                                    <div class="flex justify-between gap-6">
+                                    <div
+                                        v-if="quoteTotals.discount > 0n"
+                                        class="flex flex-wrap justify-between gap-x-6 gap-y-1"
+                                    >
                                         <dt
                                             class="text-zinc-500 dark:text-zinc-400"
                                         >
@@ -848,7 +939,10 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             −{{ money(quoteTotals.discount) }}
                                         </dd>
                                     </div>
-                                    <div class="flex justify-between gap-6">
+                                    <div
+                                        v-if="quoteTotals.discount > 0n"
+                                        class="flex flex-wrap justify-between gap-x-6 gap-y-1"
+                                    >
                                         <dt
                                             class="text-zinc-500 dark:text-zinc-400"
                                         >
@@ -860,7 +954,9 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             {{ money(quoteTotals.net) }}
                                         </dd>
                                     </div>
-                                    <div class="flex justify-between gap-6">
+                                    <div
+                                        class="flex flex-wrap justify-between gap-x-6 gap-y-1"
+                                    >
                                         <dt
                                             class="text-zinc-500 dark:text-zinc-400"
                                         >
@@ -873,7 +969,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                         </dd>
                                     </div>
                                     <div
-                                        class="flex justify-between gap-6 border-t border-zinc-200 pt-3 dark:border-white/10"
+                                        class="flex flex-wrap justify-between gap-x-6 gap-y-1 border-t border-zinc-200 pt-3 dark:border-white/10"
                                     >
                                         <dt
                                             class="font-semibold text-zinc-950 dark:text-white"
@@ -881,7 +977,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                                             Total do orçamento
                                         </dt>
                                         <dd
-                                            class="numeric text-xl font-semibold text-zinc-950 dark:text-white"
+                                            class="numeric text-xl font-semibold [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
                                         >
                                             {{ money(quoteTotals.gross) }}
                                         </dd>
@@ -893,7 +989,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                         <section class="rounded-2xl surface p-5">
                             <label for="quote-notes" class="field-label"
                                 >Notas
-                                <span class="text-zinc-400"
+                                <span class="text-[var(--ui-ink-3)]"
                                     >(aparecem no orçamento)</span
                                 ></label
                             >
@@ -905,26 +1001,6 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                             />
                         </section>
                     </fieldset>
-
-                    <div v-if="!readOnly" class="flex justify-end">
-                        <AppButton
-                            variant="ink"
-                            type="submit"
-                            :disabled="
-                                form.processing ||
-                                recovery.pending.value !== null
-                            "
-                        >
-                            <LoaderCircle
-                                v-if="form.processing"
-                                class="size-4 animate-spin"
-                                aria-hidden="true"
-                            />
-                            {{
-                                quote ? 'Guardar alterações' : 'Criar orçamento'
-                            }}
-                        </AppButton>
-                    </div>
                 </form>
             </div>
         </div>

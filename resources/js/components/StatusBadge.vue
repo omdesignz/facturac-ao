@@ -10,6 +10,7 @@ import type { Component } from 'vue';
 
 type StatusTone =
     | 'success'
+    | 'active'
     | 'warning'
     | 'danger'
     | 'info'
@@ -42,6 +43,7 @@ withDefaults(
  */
 const styles: Record<StatusTone, string> = {
     success: 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]',
+    active: 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]',
     info: 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
     warning:
         'bg-[color-mix(in_oklch,var(--ui-warning)_13%,transparent)] text-[var(--ui-warning)]',
@@ -76,6 +78,11 @@ const marks: Partial<Record<StatusTone, Component>> = {
             v-if="marks[tone]"
             class="size-[0.8125rem] shrink-0"
             :stroke-width="2.2"
+            aria-hidden="true"
+        />
+        <span
+            v-if="tone === 'active'"
+            class="size-1.5 shrink-0 rounded-full bg-current"
             aria-hidden="true"
         />
         <span class="truncate">{{ label }}</span>

@@ -6,11 +6,12 @@ import {
     TransitionChild,
     TransitionRoot,
 } from '@headlessui/vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import {
     Check,
     CircleAlert,
-    FilePenLine,
+    PackageOpen,
+    ChevronDown,
     ListChecks,
     LoaderCircle,
     LockKeyhole,
@@ -32,20 +33,26 @@ import {
 } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import DecimalInput from '@/components/DecimalInput.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
 import DraftRecoveryNotice from '@/components/DraftRecoveryNotice.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
+import InvoiceLineCard from '@/components/InvoiceLineCard.vue';
+import type { InvoiceLineSummary } from '@/components/InvoiceLineCard.vue';
+import InvoiceLineUndo from '@/components/InvoiceLineUndo.vue';
 import SectionHeading from '@/components/SectionHeading.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { addDaysToIsoDate } from '@/lib/dates';
+import { canonicalDecimal, displayDecimal, parseScaled } from '@/lib/decimal';
 import { invoiceRecoveryDocument } from '@/lib/draft-recovery';
 import { roundFiscalLineAmount } from '@/lib/fiscal-rounding';
 
 import { parseTypedLines } from '@/lib/typed-lines';
 import { useDraftRecovery } from '@/lib/use-draft-recovery';
+import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { selectedVat } from '@/lib/vat';
 import type { VatTreatment } from '@/lib/vat';
 import { show as agtConnection } from '@/routes/agt/connection';
@@ -244,6 +251,7 @@ interface FiscalSeries {
 
 const props = defineProps<{
     recoveryScope: string;
+    initialCustomerId?: string;
     repeatSource?: { public_id: string; document_no: string };
     creditGuide?: CreditGuide | null;
     company: Company;
@@ -432,14 +440,16 @@ function applySettlementDocument(index: number, publicId: string): void {
 }
 
 /** «Nova factura» / «Nova nota de crédito», but «Novo recibo». */
-const newDocumentLabel = computed(() => {
-    const type = props.documentTypes.find(
-        (candidate) => candidate.value === form.document_type,
-    );
+const editorTitle = computed(() => {
+    const title = documentTypeLabel.value.toLowerCase();
 
-    return `${type?.is_feminine === false ? 'Novo' : 'Nova'} ${(
-        type?.label ?? 'factura'
-    ).toLowerCase()}`;
+    if (props.document.public_id !== null) {
+        return 'Editar ' + title;
+    }
+
+    return (
+        (currentType.value?.is_feminine === false ? 'Novo ' : 'Nova ') + title
+    );
 });
 
 const adjustableOptions = computed<ListboxOption[]>(() =>
@@ -472,7 +482,7 @@ function applyReferencedDocument(publicId: string): void {
  * with an agreed price is not the one on the tabela.
  */
 const catalogueOptions = computed<ListboxOption[]>(() => [
-    { value: '', label: 'Escrever manualmente' },
+    { value: '', label: 'Escrever manualmente', compactLabel: 'Manual' },
     ...props.catalogueItems.map((item) => {
         const agreed = selectedCustomer.value?.agreed_prices[item.public_id];
 
@@ -524,12 +534,28 @@ function applyCatalogueItem(line: EditableLine, publicId: string): void {
 const operationTypeOptions = computed<ListboxOption[]>(() =>
     props.operationTypes.map((option) => ({
         value: option.value,
+        compactLabel:
+            option.value === 'TB'
+                ? 'TB · Bens'
+                : option.value === 'SG'
+                  ? 'SG · Serviço'
+                  : option.value + ' · ' + option.label,
         label: `${option.value} · ${option.label}`,
     })),
 );
 
+const lineTaxes = computed(() =>
+    props.taxTreatments.map((tax) => ({
+        ...tax,
+        compactLabel: tax.exemption_code
+            ? tax.exemption_code +
+              (tax.type === 'NS' ? ' · Não sujeito' : ' · Isento')
+            : tax.type + ' ' + displayDecimal(tax.percentage, 2) + '%',
+    })),
+);
+
 function taxTreatmentOptions(line: EditableLine): ListboxOption[] {
-    return props.taxTreatments.filter((tax) =>
+    return lineTaxes.value.filter((tax) =>
         tax.operations.includes(line.operation_type),
     );
 }
@@ -603,6 +629,19 @@ const form = useForm({
     settlements: props.document.settlements.map((row) => ({ ...row })),
     lines: props.document.lines.map((line) => editableLine(line)),
 });
+const customerDetailsOpen = ref(false);
+const selectedCustomer = computed(() =>
+    props.customers.find(
+        (customer) => customer.public_id === form.customer_public_id,
+    ),
+);
+
+if (props.initialCustomerId && props.document.public_id === null) {
+    form.customer_public_id = props.initialCustomerId;
+    selectCustomer();
+    form.defaults();
+}
+
 const recovery = useDraftRecovery({
     scope: () => [
         page.props.auth.user?.id ?? '',
@@ -615,6 +654,7 @@ const recovery = useDraftRecovery({
             props.document.document_type,
             props.repeatSource?.public_id,
             props.creditGuide?.source.public_id,
+            props.initialCustomerId,
         ),
     version: () => String(props.document.revision),
     data: () => {
@@ -647,7 +687,7 @@ const isGuidedCreditNote = computed(() => Boolean(props.creditGuide));
 const customerLocked = computed(
     () => Boolean(selectedCustomer.value) || isGuidedCreditNote.value,
 );
-const customerDetailsOpen = ref(false);
+
 const lineDetailsOpen = ref<Record<string, boolean>>({});
 
 /**
@@ -671,7 +711,7 @@ const lineDetailGrid = computed(() => {
         grid: true,
         'grid-cols-[minmax(0,1.1fr)_5.5rem_3.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)]':
             catalogue && !dated,
-        'grid-cols-[minmax(0,1.1fr)_5.5rem_3.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)_8.5rem]':
+        'grid-cols-[minmax(0,1.1fr)_5.5rem_3.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)] @min-[46rem]/invoice-lines:grid-cols-[minmax(0,1.1fr)_5.5rem_3.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)_8.5rem]':
             catalogue && dated,
         'grid-cols-[5.5rem_3.25rem_minmax(0,1.2fr)_minmax(0,1.3fr)]':
             !catalogue && !dated,
@@ -755,6 +795,7 @@ function revealFormProblems(): void {
                     path.startsWith(`lines.${index}.`),
             )
         ) {
+            foldedLines.value[line.key] = false;
             lineDetailsOpen.value[line.key] = true;
         }
     });
@@ -902,6 +943,16 @@ const documentDetailsSummary = computed(() =>
 /** Mod+S keeps the draft, wherever the cursor is; the browser's save has no use here. */
 function saveOnShortcut(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key === 's') {
+        if (
+            window.document.querySelector('[role="dialog"]') ||
+            form.processing ||
+            issueForm.processing
+        ) {
+            event.preventDefault();
+
+            return;
+        }
+
         event.preventDefault();
         submit();
     }
@@ -919,11 +970,6 @@ const issueForm = useForm({
 const issueAfterSave = ref(false);
 
 const hasErrors = computed(() => Object.keys(form.errors).length > 0);
-const selectedCustomer = computed(() =>
-    props.customers.find(
-        (customer) => customer.public_id === form.customer_public_id,
-    ),
-);
 const compatibleSeries = computed(() => {
     const year = Number(form.document_date.slice(0, 4));
 
@@ -1031,7 +1077,12 @@ const issueFacts = computed(() => {
     ];
 });
 
-const canOpenIssue = computed(
+const productionLimitReached = computed(
+    () =>
+        selectedFiscalSeries.value?.environment === 'production' &&
+        page.props.subscriptionAccess?.document_usage?.remaining === 0,
+);
+const canReviewSavedDraft = computed(
     () =>
         props.document.public_id !== null &&
         props.permissions.issue &&
@@ -1041,12 +1092,16 @@ const canOpenIssue = computed(
         !form.isDirty &&
         !form.processing,
 );
+const canOpenIssue = computed(
+    () => canReviewSavedDraft.value && !productionLimitReached.value,
+);
 /**
  * Emitir is available before the draft is saved: pressing it saves first and
  * then asks to confirm, so issuing is never a two-trip errand.
  */
 const canStartIssue = computed(
     () =>
+        !productionLimitReached.value &&
         props.permissions.issue &&
         props.guardrails.issuing_verified &&
         compatibleSeries.value.length > 0 &&
@@ -1068,6 +1123,10 @@ const issueBlockReason = computed(() => {
 
     if (compatibleSeries.value.length === 0) {
         return 'Não existe uma série AGT compatível com o local, tipo e ano.';
+    }
+
+    if (productionLimitReached.value) {
+        return 'Atingiu o limite mensal de emissão em produção. Pode guardar este documento como rascunho.';
     }
 
     return null;
@@ -1117,69 +1176,6 @@ interface LineCalculation {
     net: bigint;
     tax: bigint;
     gross: bigint;
-}
-
-function parseScaled(value: string, scale: number): bigint | null {
-    const match = value
-        .trim()
-        .replace(',', '.')
-        .match(/^(0|[1-9]\d*)(?:\.(\d+))?$/);
-
-    if (match === null || (match[2]?.length ?? 0) > scale) {
-        return null;
-    }
-
-    const fraction = (match[2] ?? '').padEnd(scale, '0');
-
-    return BigInt(match[1]) * 10n ** BigInt(scale) + BigInt(fraction || '0');
-}
-
-/**
- * "9 800,50", "9800,50" or "9800.50" as the server reads it, "9800.50". Text
- * that is not a number is passed through so the server can say what is wrong.
- */
-function canonicalDecimal(value: string): string {
-    const compact = value.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
-
-    return /^\d+(?:\.\d+)?$/.test(compact) ? compact : value;
-}
-
-const priceFormatter = new Intl.NumberFormat('pt-AO', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-});
-
-/** A price as an Angolan reader writes it, "9 800,00", like every total. */
-function displayPrice(value: string): string {
-    const minor = parseScaled(canonicalDecimal(value), 2);
-
-    return minor === null ? value : priceFormatter.format(Number(minor) / 100);
-}
-
-/**
- * While a price field has focus it shows exactly what is being typed; the
- * line keeps the server's form underneath, so totals update as you type.
- */
-const priceDrafts = ref<Record<string, string>>({});
-
-function priceValue(line: EditableLine): string {
-    return priceDrafts.value[line.key] ?? displayPrice(line.unit_price);
-}
-
-function startPriceEdit(line: EditableLine, event: FocusEvent): void {
-    priceDrafts.value[line.key] = displayPrice(line.unit_price);
-    (event.target as HTMLInputElement).select();
-}
-
-function editPrice(line: EditableLine, event: Event): void {
-    const typed = (event.target as HTMLInputElement).value;
-
-    priceDrafts.value[line.key] = typed;
-    line.unit_price = canonicalDecimal(typed);
-}
-
-function endPriceEdit(line: EditableLine): void {
-    delete priceDrafts.value[line.key];
 }
 
 function roundHalfUp(numerator: bigint, denominator: bigint): bigint {
@@ -1310,7 +1306,10 @@ const decimalSeparator =
         .formatToParts(1.1)
         .find((part) => part.type === 'decimal')?.value ?? ',';
 
-function formatMoney(minorUnits: bigint, currencyCode = 'AOA'): string {
+function formatMoney(
+    minorUnits: bigint,
+    currencyCode = form.currency_code,
+): string {
     const whole = minorUnits / 100n;
     const fraction = (minorUnits % 100n).toString().padStart(2, '0');
 
@@ -1319,6 +1318,68 @@ function formatMoney(minorUnits: bigint, currencyCode = 'AOA'): string {
 
     return `${integerFormatter.format(whole)}${decimalSeparator}${fraction}\u00A0${currency}`;
 }
+
+/** The fold is a local reading preference. It never becomes part of a draft. */
+const foldedLines = ref<Record<string, boolean>>({});
+const mobileSummaries = computed(() =>
+    form.lines.map((line, index): InvoiceLineSummary | null => {
+        if (
+            requiresLineOperationDate.value ||
+            isAdjustment.value ||
+            !requiresLines.value ||
+            !line.product_description.trim() ||
+            !line.unit_of_measure.trim() ||
+            !line.product_code.trim() ||
+            lineHasError(index)
+        ) {
+            return null;
+        }
+
+        const tax = lineTaxes.value.find(
+            (item) =>
+                item.value === line.tax_treatment &&
+                item.operations.includes(line.operation_type),
+        );
+        const discount = parseScaled(line.discount_percentage, 2);
+        const unitPrice = parseScaled(line.unit_price, 2);
+        const quantity = parseScaled(line.quantity, 4);
+
+        if (
+            !tax ||
+            discount === null ||
+            discount > 10000n ||
+            unitPrice === null ||
+            quantity === null ||
+            quantity === 0n
+        ) {
+            return null;
+        }
+
+        return {
+            title: line.product_description,
+            quantity:
+                displayDecimal(line.quantity, 4) + ' ' + line.unit_of_measure,
+            unitPrice: formatMoney(unitPrice),
+            discount: discount
+                ? displayDecimal(line.discount_percentage, 2)
+                : null,
+            treatment: tax.compactLabel,
+            total: formatMoney(lineCalculations.value[index].gross),
+        };
+    }),
+);
+
+/** Never fold a field while someone is typing, or before they can correct an error. */
+function foldCompletedLines(): void {
+    if (form.lines.length > 1) {
+        form.lines.forEach((line, index) => {
+            if (mobileSummaries.value[index]) {
+                foldedLines.value[line.key] = true;
+            }
+        });
+    }
+}
+foldCompletedLines();
 
 function errorFor(path: string): string | undefined {
     return (form.errors as Record<string, string>)[path];
@@ -1496,9 +1557,21 @@ function addTypedSale(): void {
         first !== undefined &&
         first.catalogue_public_id === '' &&
         first.product_description === '' &&
-        Number(first.unit_price) === 0
+        first.product_code === '' &&
+        first.origin_transport_line_public_id === '' &&
+        first.reference_line_number === '' &&
+        first.operation_type === 'TB' &&
+        (!requiresLineOperationDate.value ||
+            !first.operation_date ||
+            first.operation_date === form.document_date) &&
+        first.tax_treatment === props.taxTreatments[0].value &&
+        first.unit_of_measure.toLowerCase() === 'un' &&
+        parseScaled(first.quantity, 4) === 10000n &&
+        parseScaled(first.discount_percentage, 2) === 0n &&
+        parseScaled(first.unit_price, 2) === 0n
     ) {
         form.lines.splice(0, 1);
+        moveLineErrors(0, -1);
     }
 
     for (const typed of typedLines.value) {
@@ -1519,6 +1592,7 @@ function addTypedSale(): void {
         form.lines.push(line);
     }
 
+    foldCompletedLines();
     announce(
         `${lineCountLabel(typedLines.value.length)} a partir do que escreveu. ${lineCountLabel(form.lines.length)}.`,
     );
@@ -1529,6 +1603,7 @@ async function addLine(): Promise<void> {
     const line = editableLine(undefined, form.document_date);
 
     form.lines.push(line);
+    foldCompletedLines();
     announce(
         `Linha ${form.lines.length} adicionada. ${lineCountLabel(form.lines.length)}.`,
     );
@@ -1536,26 +1611,103 @@ async function addLine(): Promise<void> {
     focusFirst(...firstFieldIds(line.key));
 }
 
+type LineErrors = typeof form.errors;
+const removedLine = ref<{
+    line: EditableLine;
+    index: number;
+    errors: LineErrors;
+} | null>(null);
+
+/** Server errors follow the original row, even when its position changes. */
+function moveLineErrors(
+    start: number,
+    offset: -1 | 1,
+    restore: LineErrors = {},
+): LineErrors {
+    const affected: (keyof LineErrors)[] = [];
+    const removed: LineErrors = {};
+    const shifted = { ...restore };
+
+    for (const field of Object.keys(form.errors) as (keyof LineErrors)[]) {
+        const match = /^lines\.(\d+)(\.|$)/.exec(field);
+
+        if (!match || Number(match[1]) < start) {
+            continue;
+        }
+
+        const message = form.errors[field];
+
+        if (message === undefined) {
+            continue;
+        }
+
+        const position = Number(match[1]);
+        affected.push(field);
+
+        if (offset === -1 && position === start) {
+            removed[field] = message;
+        } else {
+            const next = field.replace(
+                /^lines\.\d+/,
+                'lines.' + (position + offset),
+            ) as keyof LineErrors;
+            shifted[next] = message;
+        }
+    }
+
+    if (affected.length > 0) {
+        form.clearErrors(...affected);
+    }
+
+    if (Object.keys(shifted).length > 0) {
+        form.setError(shifted);
+    }
+
+    return removed;
+}
+
 async function removeLine(index: number): Promise<void> {
-    if (form.lines.length === 1) {
+    if (form.processing || form.lines.length === 1 || !form.lines[index]) {
         return;
     }
 
-    form.lines.splice(index, 1);
+    const [line] = form.lines.splice(index, 1);
+    removedLine.value = { index, line, errors: moveLineErrors(index, -1) };
     announce(
-        `Linha ${index + 1} removida. ${lineCountLabel(form.lines.length)}.`,
+        `Linha ${index + 1} removida. ${lineCountLabel(form.lines.length)}. Pode desfazer.`,
     );
     await nextTick();
-
-    const next = form.lines[index];
-
     focusFirst(
-        ...(next === undefined
-            ? []
-            : [`mobile-remove-line-${next.key}`, `remove-line-${next.key}`]),
+        'undo-mobile-line',
+        'undo-table-line',
+        'undo-last-line',
         'add-line-end',
     );
 }
+
+async function restoreLine(): Promise<void> {
+    if (!removedLine.value || form.processing) {
+        return;
+    }
+
+    const { index, line, errors } = removedLine.value;
+    removedLine.value = null;
+    form.lines.splice(index, 0, line);
+    moveLineErrors(index, 1, errors);
+    foldedLines.value[line.key] = false;
+    announce(
+        `Linha ${index + 1} reposta. ${lineCountLabel(form.lines.length)}.`,
+    );
+    await nextTick();
+    focusFirst(...firstFieldIds(line.key));
+}
+
+watch(
+    () => form.document_type,
+    () => {
+        removedLine.value = null;
+    },
+);
 
 function lineCountLabel(count: number): string {
     return count === 1
@@ -1662,69 +1814,10 @@ function describedBy(scope: string, ...paths: string[]): string | undefined {
 
 /* ------------------------------------------------------- unsaved changes */
 
-const unsavedChangesWarning =
-    'Tem alterações que ainda não foram guardadas. Se sair desta página, perdem-se.';
-
-/** Visits this page started itself (save, issue): they must never ask. */
-const ownVisits = new WeakSet<object>();
-
-function markOwnVisit(visit: object): void {
-    ownVisits.add(visit);
-}
-
-function hasUnsavedChanges(): boolean {
-    return form.isDirty && !form.processing && !issueForm.processing;
-}
-
-function warnBeforeUnload(event: BeforeUnloadEvent): void {
-    if (!hasUnsavedChanges()) {
-        return;
-    }
-
-    event.preventDefault();
-    event.returnValue = '';
-}
-
-let removeVisitGuard: (() => void) | null = null;
-
-onMounted(() => {
-    window.addEventListener('beforeunload', warnBeforeUnload);
-
-    /*
-     * Inertia cancels a visit when a listener returns false, and it has to be
-     * answered at once, so this uses the browser's own confirm() rather than
-     * the app's promise-shaped dialog.
-     */
-    removeVisitGuard = router.on('before', (event) => {
-        const visit = event.detail.visit;
-
-        if (
-            ownVisits.has(visit) ||
-            visit.prefetch ||
-            visit.async ||
-            visit.preserveState === true ||
-            !hasUnsavedChanges()
-        ) {
-            return;
-        }
-
-        const stayOnPage =
-            visit.url.pathname === window.location.pathname &&
-            (visit.only.length > 0 || visit.except.length > 0);
-
-        if (stayOnPage) {
-            return;
-        }
-
-        return window.confirm(unsavedChangesWarning);
-    });
-});
-
-onBeforeUnmount(() => {
-    window.removeEventListener('beforeunload', warnBeforeUnload);
-    removeVisitGuard?.();
-    removeVisitGuard = null;
-});
+const markOwnVisit = useUnsavedChanges(
+    () => form.isDirty,
+    () => form.processing || issueForm.processing,
+);
 
 function submit(): void {
     if (recovery.pending.value !== null) {
@@ -1791,6 +1884,7 @@ function submit(): void {
                     ...submitted,
                     revision: props.document.revision,
                 });
+                removedLine.value = null;
                 recovery.saved();
                 saved = true;
             },
@@ -1853,7 +1947,8 @@ function closeIssueDialog(): void {
 function confirmIssue(): void {
     if (
         props.document.public_id === null ||
-        selectedFiscalSeries.value?.device
+        selectedFiscalSeries.value?.device ||
+        productionLimitReached.value
     ) {
         return;
     }
@@ -1872,14 +1967,8 @@ function confirmIssue(): void {
 </script>
 
 <template>
-    <AppLayout>
-        <Head
-            :title="
-                document.public_id === null
-                    ? newDocumentLabel
-                    : `Editar ${documentTypeLabel.toLowerCase()}`
-            "
-        />
+    <AppLayout :location-label="editorTitle">
+        <Head :title="editorTitle" />
 
         <div
             v-if="recovery.pending.value || recovery.message.value"
@@ -1908,7 +1997,7 @@ function confirmIssue(): void {
 
         <form
             :inert="recovery.pending.value !== null"
-            class="flex min-h-[calc(100dvh-4rem)] flex-col"
+            class="page-shell flex w-full flex-col px-4 pb-8 sm:px-6 lg:px-8"
             @submit.prevent="submit"
         >
             <p
@@ -1922,118 +2011,75 @@ function confirmIssue(): void {
 
             <!-- ------------------------------------------------ title bar -->
             <header
-                class="sticky inset-bs-16 z-20 flex min-h-[3.25rem] flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-[var(--ui-line)] bg-[var(--surface-page)] px-4 py-2 sm:px-6 lg:inset-bs-16"
+                class="sticky inset-bs-16 z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] bg-[var(--surface-page)] px-4 py-3 sm:-mx-6 sm:mb-5 sm:flex-nowrap sm:px-6 sm:py-4 lg:-mx-8 lg:px-8 lg:pt-5"
             >
-                <h1 class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]">
-                    {{
-                        document.public_id === null
-                            ? newDocumentLabel
-                            : `Editar ${documentTypeLabel.toLowerCase()}`
-                    }}
-                </h1>
-                <StatusBadge class="ms-1.5" label="Rascunho" tone="draft" />
-                <StatusBadge
-                    v-if="isAdjustment && document.references_document_no"
-                    :label="`Corrige ${document.references_document_no}`"
-                    tone="warning"
-                />
-                <span
-                    v-if="document.revision > 0"
-                    class="text-xs text-[var(--ui-ink-3)]"
-                >
-                    Revisão {{ document.revision }}
-                </span>
-                <span class="flex-1" />
-                <span class="text-xs text-[var(--ui-ink-3)] max-md:hidden"
-                    >Guardar não atribui número nem envia nada à AGT.</span
-                >
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h1 class="text-[var(--ui-ink)]">{{ editorTitle }}</h1>
+                        <StatusBadge label="Rascunho" tone="draft" />
+                        <StatusBadge
+                            v-if="
+                                isAdjustment && document.references_document_no
+                            "
+                            :label="`Corrige ${document.references_document_no}`"
+                            tone="warning"
+                        />
+                        <span
+                            v-if="document.revision > 0"
+                            class="text-xs text-[var(--ui-ink-3)]"
+                            >Revisão {{ document.revision }}</span
+                        >
+                    </div>
+                    <p
+                        class="mt-1 truncate text-[0.8125rem] text-[var(--ui-ink-3)] max-sm:hidden"
+                    >
+                        {{ company.trade_name ?? company.legal_name
+                        }}<span v-if="company.tax_identification_number">
+                            · NIF {{ company.tax_identification_number }}</span
+                        >
+                    </p>
+                </div>
                 <div
-                    class="flex basis-full flex-wrap items-center justify-between gap-3 md:basis-auto"
+                    class="flex w-full shrink-0 items-center justify-between gap-4 sm:w-auto"
                 >
                     <span
-                        class="numeric text-sm font-semibold text-[var(--ui-ink)] xl:hidden"
+                        class="min-w-0 numeric text-sm font-semibold wrap-anywhere text-[var(--ui-ink)] xl:hidden"
                         aria-label="Total do rascunho"
-                        >{{
-                            formatMoney(totals.gross, form.currency_code)
-                        }}</span
+                        >{{ formatMoney(totals.gross) }}</span
+                    >
+                    <span
+                        class="hidden text-[0.8125rem] text-[var(--ui-ink-3)] xl:block"
+                        >Guardar não atribui número nem envia à AGT.</span
                     >
                     <AppButton
                         variant="outline"
-                        size="sm"
                         type="submit"
                         :aria-busy="form.processing"
                         :disabled="
-                            form.processing || establishments.length === 0
+                            form.processing ||
+                            issueForm.processing ||
+                            establishments.length === 0
                         "
+                        aria-keyshortcuts="Control+S Meta+S"
                     >
                         <LoaderCircle
                             v-if="form.processing"
-                            class="size-3.5 animate-spin"
+                            class="size-4 animate-spin"
                             aria-hidden="true"
                         />
-                        <Save v-else class="size-3.5" aria-hidden="true" />
+                        <Save v-else class="size-4" aria-hidden="true" />
                         Guardar rascunho
                     </AppButton>
                 </div>
             </header>
-
-            <div class="flex flex-1 flex-col xl:flex-row xl:items-start">
-                <!-- The document, on paper, on the desk. -->
-                <div
-                    class="min-w-0 self-stretch bg-[var(--ui-desk)] px-2 pt-4 sm:px-8 sm:pt-8 xl:flex-1 xl:pb-8"
-                >
-                    <div
-                        class="mx-auto flex max-w-[60rem] flex-col rounded-xl bg-[var(--surface-raised)] pb-6 shadow-[var(--ui-paper-shadow)]"
-                    >
-                        <div
-                            class="flex flex-wrap items-start justify-between gap-6 px-5 pt-8 pb-6 sm:px-6 sm:pt-9"
-                        >
-                            <div class="flex items-center gap-3">
-                                <span
-                                    class="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--ui-ink)] dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]"
-                                    aria-hidden="true"
-                                >
-                                    <span
-                                        class="size-2.5 rounded-full bg-accent-400"
-                                    />
-                                </span>
-                                <span class="flex flex-col gap-0.5">
-                                    <span
-                                        class="text-sm font-[650] tracking-[-0.01em] text-[var(--ui-ink)]"
-                                        >{{
-                                            company.trade_name ??
-                                            company.legal_name
-                                        }}</span
-                                    >
-                                    <span
-                                        v-if="company.tax_identification_number"
-                                        class="text-[0.71875rem] text-[var(--ui-ink-3)]"
-                                        >NIF
-                                        {{
-                                            company.tax_identification_number
-                                        }}</span
-                                    >
-                                </span>
-                            </div>
-                            <div class="flex flex-col items-end gap-0.5">
-                                <span
-                                    class="text-[0.71875rem] font-semibold text-[var(--ui-ink-3)]"
-                                    >{{ documentTypeLabel }}</span
-                                >
-                                <span
-                                    class="text-[1.375rem] font-[650] tracking-[-0.02em] text-[var(--ui-ink-3)]"
-                                    >Sem número</span
-                                >
-                                <span
-                                    class="text-[0.6875rem] text-[var(--ui-ink-3)]"
-                                    >Atribuído ao emitir</span
-                                >
-                            </div>
-                        </div>
-
+            <div
+                class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_21rem]"
+            >
+                <div class="min-w-0">
+                    <div class="flex min-w-0 flex-col gap-5">
                         <div
                             v-if="flashSuccess"
-                            class="mx-5 mb-5 flex items-start gap-3 rounded-lg bg-[var(--ui-positive-wash)] p-3.5 text-[0.8125rem] text-[var(--ui-positive)] sm:mx-6"
+                            class="flex items-start gap-3 rounded-lg bg-[var(--ui-positive-wash)] p-3.5 text-[0.8125rem] text-[var(--ui-positive)]"
                             role="status"
                         >
                             <Check
@@ -2052,7 +2098,7 @@ function confirmIssue(): void {
                             v-if="flashError || hasErrors"
                             ref="errorBanner"
                             tabindex="-1"
-                            class="mx-5 mb-5 scroll-mt-32 rounded-lg bg-[var(--ui-critical-wash)] p-3.5 text-[0.8125rem] text-[var(--ui-critical)] focus-ring sm:mx-6"
+                            class="scroll-mt-48 rounded-lg bg-[var(--ui-critical-wash)] p-3.5 text-[0.8125rem] text-[var(--ui-critical)] focus-ring"
                             role="alert"
                         >
                             <div class="flex gap-3">
@@ -2075,17 +2121,14 @@ function confirmIssue(): void {
                             </div>
                         </div>
 
-                        <div
-                            class="grid"
-                            :class="showDocumentDetails ? 'xl:grid-cols-2' : ''"
-                        >
+                        <div class="grid min-w-0 gap-5">
                             <section class="paper-block">
                                 <div
-                                    class="flex items-center justify-between gap-3 px-5 sm:px-6"
+                                    class="flex items-center justify-between gap-3 px-4 sm:px-5"
                                     :class="
                                         showDocumentDetails
                                             ? 'border-b border-[var(--ui-line)] py-5'
-                                            : 'py-3'
+                                            : 'py-4'
                                     "
                                 >
                                     <SectionHeading :icon="ReceiptText">
@@ -2096,7 +2139,7 @@ function confirmIssue(): void {
                                     >
                                     <AppButton
                                         variant="outline"
-                                        size="lg"
+                                        size="sm"
                                         v-if="!documentDetailsRequired"
                                         :aria-expanded="showDocumentDetails"
                                         aria-controls="document-details"
@@ -2117,7 +2160,7 @@ function confirmIssue(): void {
                                 <div
                                     v-show="showDocumentDetails"
                                     id="document-details"
-                                    class="grid grid-cols-1 gap-6 p-5 sm:grid-cols-6 sm:p-6"
+                                    class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-6 sm:p-5"
                                 >
                                     <FormField
                                         class="sm:col-span-3"
@@ -2445,33 +2488,13 @@ function confirmIssue(): void {
                                 </div>
                             </section>
 
-                            <section class="@container paper-block">
+                            <section class="@container/customer paper-block">
                                 <div
-                                    class="flex flex-col gap-4 border-b border-[var(--ui-line)] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                                    class="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5"
                                 >
-                                    <div class="flex items-center gap-3">
-                                        <span
-                                            class="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--ui-well)] text-[var(--ui-ink-2)]"
-                                        >
-                                            <UserRound
-                                                class="size-5"
-                                                aria-hidden="true"
-                                            />
-                                        </span>
-                                        <div>
-                                            <h2
-                                                class="text-sm font-semibold text-[var(--ui-ink)]"
-                                            >
-                                                Cliente
-                                            </h2>
-                                            <p
-                                                class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                O nome e o NIF ficam registados
-                                                no rascunho.
-                                            </p>
-                                        </div>
-                                    </div>
+                                    <SectionHeading :icon="UserRound"
+                                        >Cliente</SectionHeading
+                                    >
                                     <button
                                         v-if="
                                             selectedCustomer &&
@@ -2486,12 +2509,12 @@ function confirmIssue(): void {
                                 </div>
 
                                 <div
-                                    class="grid grid-cols-1 gap-6 p-5 sm:grid-cols-6 sm:p-6 @4xl:grid-cols-12 @4xl:gap-4"
+                                    class="grid grid-cols-6 gap-x-4 gap-y-4 p-4 sm:p-5 @min-[37rem]/customer:grid-cols-12"
                                 >
                                     <FormField
-                                        class="sm:col-span-6 @4xl:col-span-4"
+                                        class="col-span-6 @min-[37rem]/customer:col-span-5"
                                         for="saved-customer"
-                                        label="Procurar nos clientes guardados"
+                                        label="Clientes guardados"
                                         :error="form.errors.customer_public_id"
                                         :error-id="
                                             errorId('customer_public_id')
@@ -2515,7 +2538,7 @@ function confirmIssue(): void {
 
                                     <div
                                         v-if="customerLocked"
-                                        class="flex flex-wrap items-start justify-between gap-3 sm:col-span-6 @4xl:col-span-8"
+                                        class="col-span-6 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--ui-wash)] px-4 py-3 @min-[37rem]/customer:col-span-7"
                                     >
                                         <div class="min-w-0 text-sm">
                                             <p
@@ -2569,13 +2592,14 @@ function confirmIssue(): void {
                                         class="contents"
                                     >
                                         <FormField
-                                            class="sm:col-span-4 @4xl:col-span-5"
+                                            class="col-span-6 @min-[37rem]/customer:col-span-7"
                                             for="customer-name"
                                             label="Nome ou denominação"
                                             :error="errorFor('customer.name')"
                                             :error-id="errorId('customer.name')"
                                             ><input
                                                 id="customer-name"
+                                                placeholder="Nome do cliente"
                                                 :aria-invalid="
                                                     invalid('customer.name')
                                                 "
@@ -2592,7 +2616,7 @@ function confirmIssue(): void {
                                         /></FormField>
 
                                         <FormField
-                                            class="sm:col-span-2 @4xl:col-span-3"
+                                            class="col-span-4"
                                             for="customer-nif"
                                             label="NIF"
                                             :error="
@@ -2607,6 +2631,7 @@ function confirmIssue(): void {
                                             "
                                             ><input
                                                 id="customer-nif"
+                                                placeholder="NIF do cliente"
                                                 autocomplete="off"
                                                 autocapitalize="characters"
                                                 spellcheck="false"
@@ -2626,11 +2651,11 @@ function confirmIssue(): void {
                                                         .tax_identification_number
                                                 "
                                                 :readonly="customerLocked"
-                                                class="block form-input font-mono uppercase"
+                                                class="block form-input uppercase placeholder:normal-case"
                                         /></FormField>
 
                                         <FormField
-                                            class="sm:col-span-2 @4xl:col-span-2"
+                                            class="col-span-2"
                                             for="customer-country"
                                             label="País"
                                             :error="
@@ -2661,11 +2686,11 @@ function confirmIssue(): void {
                                                 "
                                                 :readonly="customerLocked"
                                                 maxlength="2"
-                                                class="block form-input font-mono uppercase"
+                                                class="block form-input uppercase placeholder:normal-case"
                                         /></FormField>
 
                                         <FormField
-                                            class="sm:col-span-4 @4xl:col-span-10"
+                                            class="col-span-6"
                                             for="customer-address"
                                             label="Morada"
                                             :error="
@@ -2678,6 +2703,7 @@ function confirmIssue(): void {
                                             "
                                             ><input
                                                 id="customer-address"
+                                                placeholder="Rua, número e localidade"
                                                 :aria-invalid="
                                                     invalid(
                                                         'customer.address_line',
@@ -2866,7 +2892,7 @@ function confirmIssue(): void {
 
                             <div
                                 v-if="form.settlements.length > 0"
-                                class="flex items-center justify-between border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
+                                class="flex items-center justify-between border-t border-[var(--ui-line)] px-4 py-4 sm:px-5"
                             >
                                 <span
                                     class="text-sm font-medium text-zinc-600 dark:text-zinc-300"
@@ -2934,7 +2960,7 @@ function confirmIssue(): void {
                                 <li
                                     v-for="row in creditRows"
                                     :key="row.guide.line_number"
-                                    class="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4 sm:px-6"
+                                    class="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-4 sm:px-5"
                                     :class="
                                         row.state === 'included'
                                             ? ''
@@ -3140,68 +3166,68 @@ function confirmIssue(): void {
                             v-if="requiresLines && !creditGuide"
                             class="@container/invoice-lines paper-block"
                         >
-                            <div
-                                class="flex items-center justify-between gap-4 border-b border-[var(--ui-line)] px-5 py-5 sm:px-6"
-                            >
-                                <div>
-                                    <h2
-                                        class="text-sm font-semibold text-[var(--ui-ink)]"
-                                    >
-                                        Bens e serviços
-                                    </h2>
-                                    <p
-                                        class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        <template
-                                            v-if="
-                                                taxTreatments[0]?.value ===
-                                                'IVA_ISE_M00'
-                                            "
-                                            >IVA - Regime Simplificado. Os 7%
-                                            estimados em Hoje não acrescem ao
-                                            preço.</template
-                                        >
-                                        <template
-                                            v-else-if="
-                                                taxTreatments[0]?.value ===
-                                                'IVA_ISE_M04'
-                                            "
-                                            >IVA - Regime de Exclusão. Não se
-                                            soma IVA ao preço.</template
-                                        >
-                                        <template v-else
-                                            >Regime Geral. Escolha o tipo de
-                                            operação e confira o IVA de cada
-                                            linha. Use taxas reduzidas e
-                                            isenções apenas quando cumprir os
-                                            requisitos legais.</template
-                                        >
-                                    </p>
-                                    <p
-                                        v-if="requiresLineOperationDate"
-                                        class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-                                    >
-                                        A AGT exige a data da operação em cada
-                                        linha de uma factura genérica.
-                                    </p>
-                                </div>
-                                <AppButton
-                                    variant="outline"
-                                    id="add-line"
-                                    @click="addLine"
-                                    class="shrink-0"
+                            <div class="px-4 pt-4 sm:px-5 sm:pt-5">
+                                <div
+                                    class="flex flex-wrap items-center justify-between gap-3"
                                 >
-                                    <Plus class="size-4" aria-hidden="true" />
-                                    <span class="hidden sm:inline"
-                                        >Adicionar linha</span
+                                    <SectionHeading :icon="PackageOpen"
+                                        >Bens e serviços</SectionHeading
                                     >
-                                    <span class="sm:hidden">Adicionar</span>
-                                </AppButton>
+                                    <AppButton
+                                        size="sm"
+                                        id="add-line"
+                                        @click="addLine"
+                                        class="shrink-0"
+                                    >
+                                        <Plus
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />
+                                        <span class="hidden sm:inline"
+                                            >Adicionar linha</span
+                                        >
+                                        <span class="sm:hidden">Adicionar</span>
+                                    </AppButton>
+                                </div>
+                                <p
+                                    class="mt-3 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                                >
+                                    <template
+                                        v-if="
+                                            taxTreatments[0]?.value ===
+                                            'IVA_ISE_M00'
+                                        "
+                                        >IVA - Regime Simplificado. Os 7%
+                                        estimados em Hoje não acrescem ao
+                                        preço.</template
+                                    >
+                                    <template
+                                        v-else-if="
+                                            taxTreatments[0]?.value ===
+                                            'IVA_ISE_M04'
+                                        "
+                                        >IVA - Regime de Exclusão. Não se soma
+                                        IVA ao preço.</template
+                                    >
+                                    <template v-else
+                                        >Regime Geral. Escolha o tipo de
+                                        operação e confira o IVA de cada linha.
+                                        Use taxas reduzidas e isenções apenas
+                                        quando cumprir os requisitos
+                                        legais.</template
+                                    >
+                                </p>
+                                <p
+                                    v-if="requiresLineOperationDate"
+                                    class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                                >
+                                    A AGT exige a data da operação em cada linha
+                                    de uma factura genérica.
+                                </p>
                             </div>
-
                             <FormField
                                 v-if="catalogueItems.length > 0"
-                                class="border-b border-[var(--ui-line)] px-5 py-4 sm:px-6"
+                                class="border-b border-[var(--ui-line)] px-4 py-4 sm:px-5"
                                 for="typed-sale"
                                 label="Escreva o que vendeu"
                                 ><div class="flex gap-2">
@@ -3211,7 +3237,7 @@ function confirmIssue(): void {
                                         type="text"
                                         autocomplete="off"
                                         spellcheck="false"
-                                        placeholder="2 óleo, 1 arroz, 20 cesto a 950"
+                                        placeholder="2 óleo, 1 arroz"
                                         class="form-input"
                                         @keydown.enter.prevent="addTypedSale"
                                     />
@@ -3258,515 +3284,529 @@ function confirmIssue(): void {
                             <div
                                 class="divide-y divide-[var(--ui-line)] @min-[36rem]/invoice-lines:hidden"
                             >
-                                <article
+                                <template
                                     v-for="(line, index) in form.lines"
                                     :key="`mobile-${line.key}`"
-                                    class="space-y-5 p-5"
-                                >
-                                    <div
-                                        class="flex items-center justify-between gap-4"
-                                    >
-                                        <p
-                                            class="text-[0.8125rem] text-[var(--ui-ink-3)]"
-                                        >
-                                            Linha {{ index + 1 }}
-                                        </p>
-                                        <button
-                                            :id="`mobile-remove-line-${line.key}`"
-                                            type="button"
-                                            :disabled="form.lines.length === 1"
-                                            class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-25 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                                            @click="removeLine(index)"
-                                        >
-                                            <span class="sr-only"
-                                                >Remover linha
-                                                {{ index + 1 }}</span
-                                            >
-                                            <Trash2
-                                                class="size-4"
-                                                aria-hidden="true"
-                                            />
-                                        </button>
-                                    </div>
-
-                                    <FormError
-                                        :id="errorId(`lines.${index}`, 'm-')"
-                                        :message="errorFor(`lines.${index}`)"
+                                    ><InvoiceLineUndo
+                                        v-if="removedLine?.index === index"
+                                        button-id="undo-mobile-line"
+                                        :item="removedLine"
+                                        :disabled="form.processing"
+                                        @restore="restoreLine"
                                     />
-
-                                    <FormField
-                                        v-if="catalogueItems.length > 0"
-                                        :for="`mobile-catalogue-${line.key}`"
-                                        label="Do catálogo"
-                                        ><SelectInput
-                                            :id="`mobile-catalogue-${line.key}`"
-                                            v-model="line.catalogue_public_id"
-                                            placeholder="Escolher do catálogo…"
-                                            :options="catalogueOptions"
-                                            @change="
-                                                applyCatalogueItem(line, $event)
+                                    <InvoiceLineCard
+                                        v-model:folded="foldedLines[line.key]"
+                                        :line-key="line.key"
+                                        :position="index + 1"
+                                        :removable="
+                                            form.lines.length > 1 &&
+                                            !form.processing
+                                        "
+                                        :summary="mobileSummaries[index]"
+                                        @remove="removeLine(index)"
+                                    >
+                                        <FormError
+                                            :id="
+                                                errorId(`lines.${index}`, 'm-')
                                             "
-                                    /></FormField>
+                                            :message="
+                                                errorFor(`lines.${index}`)
+                                            "
+                                        />
 
-                                    <AppButton
-                                        v-if="
-                                            line.catalogue_public_id &&
-                                            !requiresLineOperationDate
-                                        "
-                                        variant="quiet"
-                                        size="sm"
-                                        :aria-expanded="
-                                            Boolean(lineDetailsOpen[line.key])
-                                        "
-                                        :aria-controls="`mobile-line-details-${line.key}`"
-                                        @click="
-                                            lineDetailsOpen[line.key] =
-                                                !lineDetailsOpen[line.key]
-                                        "
-                                        >{{
-                                            lineDetailsOpen[line.key]
-                                                ? 'Ocultar descrição e operação'
-                                                : 'Ver descrição e operação'
-                                        }}</AppButton
-                                    >
+                                        <FormField
+                                            v-if="catalogueItems.length > 0"
+                                            :for="`mobile-catalogue-${line.key}`"
+                                            label="Do catálogo"
+                                            ><SelectInput
+                                                :id="`mobile-catalogue-${line.key}`"
+                                                v-model="
+                                                    line.catalogue_public_id
+                                                "
+                                                placeholder="Escolher do catálogo…"
+                                                :options="catalogueOptions"
+                                                @change="
+                                                    applyCatalogueItem(
+                                                        line,
+                                                        $event,
+                                                    )
+                                                "
+                                        /></FormField>
 
-                                    <div
-                                        :id="`mobile-line-details-${line.key}`"
-                                        v-show="
-                                            !line.catalogue_public_id ||
-                                            requiresLineOperationDate ||
-                                            lineDetailsOpen[line.key]
-                                        "
-                                        class="space-y-5"
-                                    >
-                                        <div
-                                            class="grid grid-cols-1 gap-4 sm:grid-cols-3"
+                                        <AppButton
+                                            v-if="
+                                                line.catalogue_public_id &&
+                                                !requiresLineOperationDate
+                                            "
+                                            variant="quiet"
+                                            size="sm"
+                                            :aria-expanded="
+                                                Boolean(
+                                                    lineDetailsOpen[line.key],
+                                                )
+                                            "
+                                            :aria-controls="`mobile-line-details-${line.key}`"
+                                            @click="
+                                                lineDetailsOpen[line.key] =
+                                                    !lineDetailsOpen[line.key]
+                                            "
+                                            >{{
+                                                lineDetailsOpen[line.key]
+                                                    ? 'Ocultar descrição e operação'
+                                                    : 'Ver descrição e operação'
+                                            }}</AppButton
                                         >
+
+                                        <div
+                                            :id="`mobile-line-details-${line.key}`"
+                                            v-show="
+                                                !line.catalogue_public_id ||
+                                                requiresLineOperationDate ||
+                                                lineDetailsOpen[line.key]
+                                            "
+                                            class="space-y-5"
+                                        >
+                                            <div
+                                                class="grid grid-cols-1 gap-4 sm:grid-cols-3"
+                                            >
+                                                <FormField
+                                                    class="sm:col-span-1"
+                                                    :for="`mobile-code-${line.key}`"
+                                                    label="Código"
+                                                    :error="
+                                                        errorFor(
+                                                            `lines.${index}.product_code`,
+                                                        )
+                                                    "
+                                                    :error-id="
+                                                        errorId(
+                                                            `lines.${index}.product_code`,
+                                                            'm-',
+                                                        )
+                                                    "
+                                                    ><input
+                                                        :id="`mobile-code-${line.key}`"
+                                                        :aria-invalid="
+                                                            invalid(
+                                                                `lines.${index}.product_code`,
+                                                            )
+                                                        "
+                                                        :aria-describedby="
+                                                            describedBy(
+                                                                'm-',
+                                                                `lines.${index}.product_code`,
+                                                            )
+                                                        "
+                                                        v-model="
+                                                            line.product_code
+                                                        "
+                                                        class="block form-input font-mono"
+                                                /></FormField>
+                                                <FormField
+                                                    class="sm:col-span-2"
+                                                    :for="`mobile-description-${line.key}`"
+                                                    label="Descrição"
+                                                    :error="
+                                                        errorFor(
+                                                            `lines.${index}.product_description`,
+                                                        )
+                                                    "
+                                                    :error-id="
+                                                        errorId(
+                                                            `lines.${index}.product_description`,
+                                                            'm-',
+                                                        )
+                                                    "
+                                                    ><input
+                                                        :id="`mobile-description-${line.key}`"
+                                                        :aria-invalid="
+                                                            invalid(
+                                                                `lines.${index}.product_description`,
+                                                            )
+                                                        "
+                                                        :aria-describedby="
+                                                            describedBy(
+                                                                'm-',
+                                                                `lines.${index}.product_description`,
+                                                            )
+                                                        "
+                                                        v-model="
+                                                            line.product_description
+                                                        "
+                                                        class="block form-input"
+                                                /></FormField>
+                                            </div>
+
                                             <FormField
-                                                class="sm:col-span-1"
-                                                :for="`mobile-code-${line.key}`"
-                                                label="Código"
+                                                :for="`mobile-operation-${line.key}`"
+                                                label="Tipo de operação"
                                                 :error="
                                                     errorFor(
-                                                        `lines.${index}.product_code`,
+                                                        `lines.${index}.operation_type`,
                                                     )
                                                 "
                                                 :error-id="
                                                     errorId(
-                                                        `lines.${index}.product_code`,
+                                                        `lines.${index}.operation_type`,
                                                         'm-',
                                                     )
                                                 "
-                                                ><input
-                                                    :id="`mobile-code-${line.key}`"
-                                                    :aria-invalid="
+                                                ><SelectInput
+                                                    :id="`mobile-operation-${line.key}`"
+                                                    :invalid="
                                                         invalid(
-                                                            `lines.${index}.product_code`,
+                                                            `lines.${index}.operation_type`,
                                                         )
                                                     "
-                                                    :aria-describedby="
+                                                    :describedby="
                                                         describedBy(
                                                             'm-',
-                                                            `lines.${index}.product_code`,
+                                                            `lines.${index}.operation_type`,
                                                         )
                                                     "
-                                                    v-model="line.product_code"
-                                                    class="block form-input font-mono"
+                                                    :model-value="
+                                                        line.operation_type
+                                                    "
+                                                    @update:model-value="
+                                                        (value) =>
+                                                            changeOperation(
+                                                                line,
+                                                                String(value),
+                                                            )
+                                                    "
+                                                    :options="
+                                                        operationTypeOptions
+                                                    "
                                             /></FormField>
+
                                             <FormField
-                                                class="sm:col-span-2"
-                                                :for="`mobile-description-${line.key}`"
-                                                label="Descrição"
+                                                v-if="requiresLineOperationDate"
+                                                :for="`mobile-operation-date-${line.key}`"
+                                                label="Data da operação"
                                                 :error="
                                                     errorFor(
-                                                        `lines.${index}.product_description`,
+                                                        `lines.${index}.operation_date`,
                                                     )
                                                 "
                                                 :error-id="
                                                     errorId(
-                                                        `lines.${index}.product_description`,
+                                                        `lines.${index}.operation_date`,
                                                         'm-',
                                                     )
                                                 "
-                                                ><input
-                                                    :id="`mobile-description-${line.key}`"
-                                                    :aria-invalid="
+                                                ><DateInput
+                                                    :id="`mobile-operation-date-${line.key}`"
+                                                    :invalid="
                                                         invalid(
-                                                            `lines.${index}.product_description`,
+                                                            `lines.${index}.operation_date`,
                                                         )
                                                     "
-                                                    :aria-describedby="
+                                                    :describedby="
                                                         describedBy(
                                                             'm-',
-                                                            `lines.${index}.product_description`,
+                                                            `lines.${index}.operation_date`,
                                                         )
                                                     "
                                                     v-model="
-                                                        line.product_description
+                                                        line.operation_date
+                                                    "
+                                                    :clearable="false"
+                                                    :max-date="
+                                                        form.document_date
+                                                    "
+                                                    :aria-label="`Data da operação da linha ${index + 1}`"
+                                            /></FormField>
+                                        </div>
+
+                                        <div class="grid grid-cols-2 gap-4">
+                                            <FormField
+                                                :for="`mobile-quantity-${line.key}`"
+                                                label="Quantidade"
+                                                :error="
+                                                    errorFor(
+                                                        `lines.${index}.quantity`,
+                                                    )
+                                                "
+                                                :error-id="
+                                                    errorId(
+                                                        `lines.${index}.quantity`,
+                                                        'm-',
+                                                    )
+                                                "
+                                                ><DecimalInput
+                                                    :scale="4"
+                                                    :id="`mobile-quantity-${line.key}`"
+                                                    :aria-invalid="
+                                                        invalid(
+                                                            `lines.${index}.quantity`,
+                                                        )
+                                                    "
+                                                    :aria-describedby="
+                                                        describedBy(
+                                                            'm-',
+                                                            `lines.${index}.quantity`,
+                                                        )
+                                                    "
+                                                    v-model="line.quantity"
+                                                    class="block text-right"
+                                            /></FormField>
+                                            <FormField
+                                                :for="`mobile-unit-${line.key}`"
+                                                label="Unidade"
+                                                :error="
+                                                    errorFor(
+                                                        `lines.${index}.unit_of_measure`,
+                                                    )
+                                                "
+                                                :error-id="
+                                                    errorId(
+                                                        `lines.${index}.unit_of_measure`,
+                                                        'm-',
+                                                    )
+                                                "
+                                                ><input
+                                                    :id="`mobile-unit-${line.key}`"
+                                                    :aria-invalid="
+                                                        invalid(
+                                                            `lines.${index}.unit_of_measure`,
+                                                        )
+                                                    "
+                                                    :aria-describedby="
+                                                        describedBy(
+                                                            'm-',
+                                                            `lines.${index}.unit_of_measure`,
+                                                        )
+                                                    "
+                                                    v-model="
+                                                        line.unit_of_measure
                                                     "
                                                     class="block form-input"
                                             /></FormField>
+                                            <FormField
+                                                :for="`mobile-price-${line.key}`"
+                                                label="Preço unitário"
+                                                :error="
+                                                    errorFor(
+                                                        `lines.${index}.unit_price`,
+                                                    )
+                                                "
+                                                :error-id="
+                                                    errorId(
+                                                        `lines.${index}.unit_price`,
+                                                        'm-',
+                                                    )
+                                                "
+                                                ><div
+                                                    class="field-adorned [--field-adorn-end:2.25rem]"
+                                                >
+                                                    <DecimalInput
+                                                        :scale="2"
+                                                        fixed
+                                                        :id="`mobile-price-${line.key}`"
+                                                        :aria-invalid="
+                                                            invalid(
+                                                                `lines.${index}.unit_price`,
+                                                            )
+                                                        "
+                                                        :aria-describedby="
+                                                            describedBy(
+                                                                'm-',
+                                                                `lines.${index}.unit_price`,
+                                                            )
+                                                        "
+                                                        v-model="
+                                                            line.unit_price
+                                                        "
+                                                        class="block form-input-sm text-right text-sm"
+                                                    />
+                                                    <span
+                                                        class="field-adornment-end"
+                                                        >{{
+                                                            form.currency_code ===
+                                                            'AOA'
+                                                                ? 'Kz'
+                                                                : form.currency_code
+                                                        }}</span
+                                                    >
+                                                </div></FormField
+                                            >
+                                            <FormField
+                                                :for="`mobile-discount-${line.key}`"
+                                                label="Desconto"
+                                                :error="
+                                                    errorFor(
+                                                        `lines.${index}.discount_percentage`,
+                                                    )
+                                                "
+                                                :error-id="
+                                                    errorId(
+                                                        `lines.${index}.discount_percentage`,
+                                                        'm-',
+                                                    )
+                                                "
+                                                ><div
+                                                    class="field-adorned [--field-adorn-end:2rem]"
+                                                >
+                                                    <DecimalInput
+                                                        :scale="2"
+                                                        :id="`mobile-discount-${line.key}`"
+                                                        :aria-invalid="
+                                                            invalid(
+                                                                `lines.${index}.discount_percentage`,
+                                                            )
+                                                        "
+                                                        :aria-describedby="
+                                                            describedBy(
+                                                                'm-',
+                                                                `lines.${index}.discount_percentage`,
+                                                            )
+                                                        "
+                                                        v-model="
+                                                            line.discount_percentage
+                                                        "
+                                                        class="block form-input-sm text-right text-sm"
+                                                    />
+                                                    <span
+                                                        class="field-adornment-end"
+                                                        >%</span
+                                                    >
+                                                </div></FormField
+                                            >
                                         </div>
 
-                                        <FormField
-                                            :for="`mobile-operation-${line.key}`"
-                                            label="Tipo de operação"
-                                            :error="
-                                                errorFor(
-                                                    `lines.${index}.operation_type`,
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId(
-                                                    `lines.${index}.operation_type`,
-                                                    'm-',
-                                                )
-                                            "
-                                            ><SelectInput
-                                                :id="`mobile-operation-${line.key}`"
+                                        <div>
+                                            <label
+                                                :for="`mobile-tax-${line.key}`"
+                                                class="field-label"
+                                            >
+                                                Tratamento fiscal
+                                            </label>
+                                            <SelectInput
+                                                :id="`mobile-tax-${line.key}`"
                                                 :invalid="
                                                     invalid(
-                                                        `lines.${index}.operation_type`,
+                                                        `lines.${index}.tax`,
+                                                        `lines.${index}.tax.percentage`,
+                                                        `lines.${index}.tax.exemption_code`,
                                                     )
                                                 "
                                                 :describedby="
                                                     describedBy(
                                                         'm-',
-                                                        `lines.${index}.operation_type`,
+                                                        `lines.${index}.tax`,
+                                                        `lines.${index}.tax.percentage`,
+                                                        `lines.${index}.tax.exemption_code`,
                                                     )
                                                 "
-                                                :model-value="
-                                                    line.operation_type
+                                                v-model="line.tax_treatment"
+                                                class="mt-2"
+                                                :options="
+                                                    taxTreatmentOptions(line)
                                                 "
-                                                @update:model-value="
-                                                    (value) =>
-                                                        changeOperation(
-                                                            line,
-                                                            String(value),
-                                                        )
+                                            />
+                                            <FormError
+                                                :id="
+                                                    errorId(
+                                                        `lines.${index}.tax`,
+                                                        'm-',
+                                                    )
                                                 "
-                                                :options="operationTypeOptions"
-                                        /></FormField>
+                                                :message="
+                                                    errorFor(
+                                                        `lines.${index}.tax`,
+                                                    )
+                                                "
+                                            />
+                                            <FormError
+                                                :id="
+                                                    errorId(
+                                                        `lines.${index}.tax.percentage`,
+                                                        'm-',
+                                                    )
+                                                "
+                                                :message="
+                                                    errorFor(
+                                                        `lines.${index}.tax.percentage`,
+                                                    )
+                                                "
+                                            />
+                                            <FormError
+                                                :id="
+                                                    errorId(
+                                                        `lines.${index}.tax.exemption_code`,
+                                                        'm-',
+                                                    )
+                                                "
+                                                :message="
+                                                    errorFor(
+                                                        `lines.${index}.tax.exemption_code`,
+                                                    )
+                                                "
+                                            />
+                                        </div>
 
-                                        <FormField
-                                            v-if="requiresLineOperationDate"
-                                            :for="`mobile-operation-date-${line.key}`"
-                                            label="Data da operação"
-                                            :error="
-                                                errorFor(
-                                                    `lines.${index}.operation_date`,
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId(
-                                                    `lines.${index}.operation_date`,
-                                                    'm-',
-                                                )
-                                            "
-                                            ><DateInput
-                                                :id="`mobile-operation-date-${line.key}`"
-                                                :invalid="
-                                                    invalid(
-                                                        `lines.${index}.operation_date`,
-                                                    )
-                                                "
-                                                :describedby="
-                                                    describedBy(
-                                                        'm-',
-                                                        `lines.${index}.operation_date`,
-                                                    )
-                                                "
-                                                v-model="line.operation_date"
-                                                :clearable="false"
-                                                :max-date="form.document_date"
-                                                :aria-label="`Data da operação da linha ${index + 1}`"
-                                        /></FormField>
-                                    </div>
-
-                                    <div class="grid grid-cols-2 gap-4">
-                                        <FormField
-                                            :for="`mobile-quantity-${line.key}`"
-                                            label="Quantidade"
-                                            :error="
-                                                errorFor(
-                                                    `lines.${index}.quantity`,
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId(
-                                                    `lines.${index}.quantity`,
-                                                    'm-',
-                                                )
-                                            "
-                                            ><input
-                                                :id="`mobile-quantity-${line.key}`"
-                                                :aria-invalid="
-                                                    invalid(
-                                                        `lines.${index}.quantity`,
-                                                    )
-                                                "
-                                                :aria-describedby="
-                                                    describedBy(
-                                                        'm-',
-                                                        `lines.${index}.quantity`,
-                                                    )
-                                                "
-                                                v-model="line.quantity"
-                                                type="text"
-                                                inputmode="decimal"
-                                                class="block form-input text-right numeric"
-                                        /></FormField>
-                                        <FormField
-                                            :for="`mobile-unit-${line.key}`"
-                                            label="Unidade"
-                                            :error="
-                                                errorFor(
-                                                    `lines.${index}.unit_of_measure`,
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId(
-                                                    `lines.${index}.unit_of_measure`,
-                                                    'm-',
-                                                )
-                                            "
-                                            ><input
-                                                :id="`mobile-unit-${line.key}`"
-                                                :aria-invalid="
-                                                    invalid(
-                                                        `lines.${index}.unit_of_measure`,
-                                                    )
-                                                "
-                                                :aria-describedby="
-                                                    describedBy(
-                                                        'm-',
-                                                        `lines.${index}.unit_of_measure`,
-                                                    )
-                                                "
-                                                v-model="line.unit_of_measure"
-                                                class="block form-input"
-                                        /></FormField>
-                                        <FormField
-                                            :for="`mobile-price-${line.key}`"
-                                            label="Preço unitário"
-                                            :error="
-                                                errorFor(
-                                                    `lines.${index}.unit_price`,
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId(
-                                                    `lines.${index}.unit_price`,
-                                                    'm-',
-                                                )
-                                            "
-                                            ><div
-                                                class="field-adorned [--field-adorn-end:2.25rem]"
-                                            >
-                                                <input
-                                                    :id="`mobile-price-${line.key}`"
-                                                    :aria-invalid="
-                                                        invalid(
-                                                            `lines.${index}.unit_price`,
-                                                        )
-                                                    "
-                                                    :aria-describedby="
-                                                        describedBy(
-                                                            'm-',
-                                                            `lines.${index}.unit_price`,
-                                                        )
-                                                    "
-                                                    :value="priceValue(line)"
-                                                    @focus="
-                                                        startPriceEdit(
-                                                            line,
-                                                            $event,
-                                                        )
-                                                    "
-                                                    @input="
-                                                        editPrice(line, $event)
-                                                    "
-                                                    @blur="endPriceEdit(line)"
-                                                    type="text"
-                                                    inputmode="decimal"
-                                                    class="block form-input form-input-sm text-right numeric text-sm"
-                                                />
-                                                <span
-                                                    class="field-adornment-end"
-                                                    >Kz</span
+                                        <dl
+                                            class="grid grid-cols-2 gap-3 rounded-xl bg-[var(--ui-well)] p-3.5 text-xs sm:grid-cols-3"
+                                        >
+                                            <div>
+                                                <dt
+                                                    class="text-[var(--ui-ink-2)]"
                                                 >
-                                            </div></FormField
-                                        >
-                                        <FormField
-                                            :for="`mobile-discount-${line.key}`"
-                                            label="Desconto"
-                                            :error="
-                                                errorFor(
-                                                    `lines.${index}.discount_percentage`,
-                                                )
-                                            "
-                                            :error-id="
-                                                errorId(
-                                                    `lines.${index}.discount_percentage`,
-                                                    'm-',
-                                                )
-                                            "
-                                            ><div
-                                                class="field-adorned [--field-adorn-end:2rem]"
-                                            >
-                                                <input
-                                                    :id="`mobile-discount-${line.key}`"
-                                                    :aria-invalid="
-                                                        invalid(
-                                                            `lines.${index}.discount_percentage`,
-                                                        )
-                                                    "
-                                                    :aria-describedby="
-                                                        describedBy(
-                                                            'm-',
-                                                            `lines.${index}.discount_percentage`,
-                                                        )
-                                                    "
-                                                    v-model="
-                                                        line.discount_percentage
-                                                    "
-                                                    type="text"
-                                                    inputmode="decimal"
-                                                    class="block form-input form-input-sm text-right numeric text-sm"
-                                                />
-                                                <span
-                                                    class="field-adornment-end"
-                                                    >%</span
+                                                    Líquido
+                                                </dt>
+                                                <dd
+                                                    class="mt-1 numeric font-semibold wrap-anywhere text-zinc-950 dark:text-white"
                                                 >
-                                            </div></FormField
-                                        >
-                                    </div>
-
-                                    <div>
-                                        <label
-                                            :for="`mobile-tax-${line.key}`"
-                                            class="field-label"
-                                        >
-                                            Tratamento fiscal
-                                        </label>
-                                        <SelectInput
-                                            :id="`mobile-tax-${line.key}`"
-                                            :invalid="
-                                                invalid(
-                                                    `lines.${index}.tax`,
-                                                    `lines.${index}.tax.percentage`,
-                                                    `lines.${index}.tax.exemption_code`,
-                                                )
-                                            "
-                                            :describedby="
-                                                describedBy(
-                                                    'm-',
-                                                    `lines.${index}.tax`,
-                                                    `lines.${index}.tax.percentage`,
-                                                    `lines.${index}.tax.exemption_code`,
-                                                )
-                                            "
-                                            v-model="line.tax_treatment"
-                                            class="mt-2"
-                                            :options="taxTreatmentOptions(line)"
-                                        />
-                                        <FormError
-                                            :id="
-                                                errorId(
-                                                    `lines.${index}.tax`,
-                                                    'm-',
-                                                )
-                                            "
-                                            :message="
-                                                errorFor(`lines.${index}.tax`)
-                                            "
-                                        />
-                                        <FormError
-                                            :id="
-                                                errorId(
-                                                    `lines.${index}.tax.percentage`,
-                                                    'm-',
-                                                )
-                                            "
-                                            :message="
-                                                errorFor(
-                                                    `lines.${index}.tax.percentage`,
-                                                )
-                                            "
-                                        />
-                                        <FormError
-                                            :id="
-                                                errorId(
-                                                    `lines.${index}.tax.exemption_code`,
-                                                    'm-',
-                                                )
-                                            "
-                                            :message="
-                                                errorFor(
-                                                    `lines.${index}.tax.exemption_code`,
-                                                )
-                                            "
-                                        />
-                                    </div>
-
-                                    <dl
-                                        class="grid grid-cols-2 gap-3 rounded-xl bg-stone-50 p-4 text-xs sm:grid-cols-3 dark:bg-white/[0.03]"
-                                    >
-                                        <div>
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
+                                                    {{
+                                                        formatMoney(
+                                                            lineCalculations[
+                                                                index
+                                                            ]?.net ?? 0n,
+                                                        )
+                                                    }}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt
+                                                    class="text-[var(--ui-ink-2)]"
+                                                >
+                                                    Imposto
+                                                </dt>
+                                                <dd
+                                                    class="mt-1 numeric font-semibold wrap-anywhere text-zinc-950 dark:text-white"
+                                                >
+                                                    {{
+                                                        formatMoney(
+                                                            lineCalculations[
+                                                                index
+                                                            ]?.tax ?? 0n,
+                                                        )
+                                                    }}
+                                                </dd>
+                                            </div>
+                                            <div
+                                                class="col-span-2 sm:col-span-1 sm:text-right"
                                             >
-                                                Líquido
-                                            </dt>
-                                            <dd
-                                                class="mt-1 numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
-                                            >
-                                                {{
-                                                    formatMoney(
-                                                        lineCalculations[index]
-                                                            ?.net ?? 0n,
-                                                    )
-                                                }}
-                                            </dd>
-                                        </div>
-                                        <div>
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                Imposto
-                                            </dt>
-                                            <dd
-                                                class="mt-1 numeric font-semibold whitespace-nowrap text-zinc-950 dark:text-white"
-                                            >
-                                                {{
-                                                    formatMoney(
-                                                        lineCalculations[index]
-                                                            ?.tax ?? 0n,
-                                                    )
-                                                }}
-                                            </dd>
-                                        </div>
-                                        <div
-                                            class="col-span-2 sm:col-span-1 sm:text-right"
-                                        >
-                                            <dt
-                                                class="text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                Total
-                                            </dt>
-                                            <dd
-                                                class="mt-1 numeric font-bold whitespace-nowrap text-brand-700 dark:text-brand-300"
-                                            >
-                                                {{
-                                                    formatMoney(
-                                                        lineCalculations[index]
-                                                            ?.gross ?? 0n,
-                                                    )
-                                                }}
-                                            </dd>
-                                        </div>
-                                    </dl>
-                                </article>
+                                                <dt
+                                                    class="text-[var(--ui-ink-2)]"
+                                                >
+                                                    Total
+                                                </dt>
+                                                <dd
+                                                    class="mt-1 numeric font-bold wrap-anywhere text-[var(--ui-ink)]"
+                                                >
+                                                    {{
+                                                        formatMoney(
+                                                            lineCalculations[
+                                                                index
+                                                            ]?.gross ?? 0n,
+                                                        )
+                                                    }}
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                    </InvoiceLineCard></template
+                                >
                             </div>
 
                             <div
@@ -3788,299 +3828,331 @@ function confirmIssue(): void {
                                     <span />
                                 </div>
 
-                                <div
+                                <template
                                     v-for="(line, index) in form.lines"
                                     :key="line.key"
-                                    role="group"
-                                    :aria-label="`Linha ${index + 1}`"
-                                    :class="[
-                                        lineGrid,
-                                        'group/line border-b border-[var(--ui-line)] py-3 ps-5 pe-4 transition-colors focus-within:bg-[var(--ui-wash)] hover:bg-[var(--ui-wash)] sm:ps-6',
-                                    ]"
-                                >
-                                    <!-- The figures a reader checks: what, how many, at what price, for how much. -->
-                                    <span
-                                        class="flex h-8 items-center justify-end numeric text-xs text-[var(--ui-ink-3)]"
-                                        aria-hidden="true"
-                                        >{{ index + 1 }}</span
-                                    >
-                                    <div class="min-w-0">
-                                        <label
-                                            :for="`description-${line.key}`"
-                                            class="sr-only"
-                                            >Descrição da linha
-                                            {{ index + 1 }}</label
-                                        >
-                                        <input
-                                            :id="`description-${line.key}`"
-                                            v-model="line.product_description"
-                                            :aria-invalid="
-                                                invalid(
-                                                    `lines.${index}.product_description`,
-                                                )
-                                            "
-                                            :aria-describedby="
-                                                describedBy(
-                                                    '',
-                                                    `lines.${index}`,
-                                                    `lines.${index}.product_description`,
-                                                )
-                                            "
-                                            placeholder="Descrição do artigo ou serviço"
-                                            autocomplete="off"
-                                            class="block form-input form-input-sm text-sm font-medium"
-                                        />
-                                    </div>
-                                    <input
-                                        v-model="line.quantity"
-                                        type="text"
-                                        inputmode="decimal"
-                                        :aria-label="`Quantidade da linha ${index + 1}`"
-                                        :aria-invalid="
-                                            invalid(`lines.${index}.quantity`)
-                                        "
-                                        :aria-describedby="
-                                            describedBy(
-                                                '',
-                                                `lines.${index}.quantity`,
-                                            )
-                                        "
-                                        class="block form-input form-input-sm text-right numeric text-sm"
+                                    ><InvoiceLineUndo
+                                        v-if="removedLine?.index === index"
+                                        button-id="undo-table-line"
+                                        :item="removedLine"
+                                        :disabled="form.processing"
+                                        @restore="restoreLine"
                                     />
                                     <div
-                                        class="field-adorned [--field-adorn-end:2rem]"
-                                    >
-                                        <input
-                                            :value="priceValue(line)"
-                                            @focus="
-                                                startPriceEdit(line, $event)
-                                            "
-                                            @input="editPrice(line, $event)"
-                                            @blur="endPriceEdit(line)"
-                                            type="text"
-                                            inputmode="decimal"
-                                            :aria-label="`Preço unitário da linha ${index + 1}`"
-                                            :aria-invalid="
-                                                invalid(
-                                                    `lines.${index}.unit_price`,
-                                                )
-                                            "
-                                            :aria-describedby="
-                                                describedBy(
-                                                    '',
-                                                    `lines.${index}.unit_price`,
-                                                )
-                                            "
-                                            class="block form-input form-input-sm text-right numeric text-sm"
-                                        />
-                                        <span class="field-adornment-end"
-                                            >Kz</span
-                                        >
-                                    </div>
-                                    <div
-                                        class="field-adorned [--field-adorn-end:1.5rem]"
-                                    >
-                                        <input
-                                            v-model="line.discount_percentage"
-                                            type="text"
-                                            inputmode="decimal"
-                                            :aria-label="`Desconto da linha ${index + 1}`"
-                                            :aria-invalid="
-                                                invalid(
-                                                    `lines.${index}.discount_percentage`,
-                                                )
-                                            "
-                                            :aria-describedby="
-                                                describedBy(
-                                                    '',
-                                                    `lines.${index}.discount_percentage`,
-                                                )
-                                            "
-                                            class="block form-input form-input-sm text-right numeric text-sm"
-                                        />
-                                        <span class="field-adornment-end"
-                                            >%</span
-                                        >
-                                    </div>
-                                    <div
-                                        class="flex h-8 min-w-0 flex-col items-end justify-center text-end leading-tight"
-                                    >
-                                        <span
-                                            class="numeric text-sm font-semibold whitespace-nowrap text-[var(--ui-ink)]"
-                                            >{{
-                                                formatMoney(
-                                                    lineCalculations[index]
-                                                        ?.gross ?? 0n,
-                                                )
-                                            }}</span
-                                        >
-                                        <span
-                                            class="numeric text-[0.6875rem] whitespace-nowrap text-[var(--ui-ink-3)]"
-                                            >IVA
-                                            {{
-                                                formatMoney(
-                                                    lineCalculations[index]
-                                                        ?.tax ?? 0n,
-                                                )
-                                            }}</span
-                                        >
-                                    </div>
-                                    <button
-                                        :id="`remove-line-${line.key}`"
-                                        type="button"
-                                        :disabled="form.lines.length === 1"
-                                        class="grid size-8 place-items-center rounded-md text-[var(--ui-ink-3)] opacity-0 focus-ring transition group-focus-within/line:opacity-100 group-hover/line:opacity-100 hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-0! pointer-coarse:opacity-100"
-                                        @click="removeLine(index)"
-                                    >
-                                        <span class="sr-only"
-                                            >Remover linha {{ index + 1 }}</span
-                                        >
-                                        <Trash2
-                                            class="size-4"
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-
-                                    <!-- What the AGT needs about the line, quieter, under the figures it governs. -->
-                                    <div
+                                        role="group"
+                                        :aria-label="`Linha ${index + 1}`"
                                         :class="[
-                                            lineDetailGrid,
-                                            'col-start-2 col-end-8 mt-2 items-center gap-2',
+                                            lineGrid,
+                                            'group/line border-b border-[var(--ui-line)] py-3 ps-5 pe-4 transition-colors focus-within:bg-[var(--ui-wash)] hover:bg-[var(--ui-wash)] sm:ps-6',
                                         ]"
                                     >
-                                        <SelectInput
-                                            v-if="catalogueItems.length > 0"
-                                            :id="`catalogue-${line.key}`"
-                                            v-model="line.catalogue_public_id"
-                                            class="min-w-0"
-                                            size="sm"
-                                            placeholder="Do catálogo…"
-                                            :aria-label="`Artigo do catálogo para a linha ${index + 1}`"
-                                            :options="catalogueOptions"
-                                            @change="
-                                                applyCatalogueItem(line, $event)
-                                            "
-                                        />
-                                        <input
-                                            :id="`code-${line.key}`"
-                                            v-model="line.product_code"
-                                            :aria-label="`Código da linha ${index + 1}`"
-                                            :aria-invalid="
-                                                invalid(
-                                                    `lines.${index}.product_code`,
-                                                )
-                                            "
-                                            :aria-describedby="
-                                                describedBy(
-                                                    '',
-                                                    `lines.${index}.product_code`,
-                                                )
-                                            "
-                                            placeholder="Código"
-                                            autocomplete="off"
-                                            class="block form-input form-input-sm font-mono text-xs"
-                                        />
-                                        <input
-                                            v-model="line.unit_of_measure"
-                                            :aria-label="`Unidade da linha ${index + 1}`"
-                                            :aria-invalid="
-                                                invalid(
-                                                    `lines.${index}.unit_of_measure`,
-                                                )
-                                            "
-                                            :aria-describedby="
-                                                describedBy(
-                                                    '',
-                                                    `lines.${index}.unit_of_measure`,
-                                                )
-                                            "
-                                            placeholder="un"
-                                            class="block form-input form-input-sm text-xs"
-                                        />
-                                        <SelectInput
-                                            :model-value="line.operation_type"
-                                            @update:model-value="
-                                                (value) =>
-                                                    changeOperation(
-                                                        line,
-                                                        String(value),
+                                        <!-- The figures a reader checks: what, how many, at what price, for how much. -->
+                                        <span
+                                            class="flex h-8 items-center justify-end numeric text-xs text-[var(--ui-ink-3)]"
+                                            aria-hidden="true"
+                                            >{{ index + 1 }}</span
+                                        >
+                                        <div class="min-w-0">
+                                            <label
+                                                :for="`description-${line.key}`"
+                                                class="sr-only"
+                                                >Descrição da linha
+                                                {{ index + 1 }}</label
+                                            >
+                                            <input
+                                                :id="`description-${line.key}`"
+                                                v-model="
+                                                    line.product_description
+                                                "
+                                                :aria-invalid="
+                                                    invalid(
+                                                        `lines.${index}.product_description`,
                                                     )
-                                            "
-                                            class="min-w-0"
-                                            size="sm"
-                                            :aria-label="`Tipo de operação da linha ${index + 1}`"
-                                            :invalid="
+                                                "
+                                                :aria-describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}`,
+                                                        `lines.${index}.product_description`,
+                                                    )
+                                                "
+                                                placeholder="Descrição"
+                                                autocomplete="off"
+                                                class="block form-input form-input-sm text-sm font-medium"
+                                            />
+                                        </div>
+                                        <DecimalInput
+                                            :scale="4"
+                                            v-model="line.quantity"
+                                            :aria-label="`Quantidade da linha ${index + 1}`"
+                                            :aria-invalid="
                                                 invalid(
-                                                    `lines.${index}.operation_type`,
+                                                    `lines.${index}.quantity`,
                                                 )
                                             "
-                                            :describedby="
+                                            :aria-describedby="
                                                 describedBy(
                                                     '',
-                                                    `lines.${index}.operation_type`,
+                                                    `lines.${index}.quantity`,
                                                 )
                                             "
-                                            :options="operationTypeOptions"
+                                            class="block form-input-sm text-right text-sm"
                                         />
-                                        <SelectInput
-                                            v-model="line.tax_treatment"
-                                            class="min-w-0"
-                                            size="sm"
-                                            :aria-label="`Tratamento fiscal da linha ${index + 1}`"
-                                            :invalid="
-                                                invalid(
-                                                    `lines.${index}.tax`,
-                                                    `lines.${index}.tax.percentage`,
-                                                    `lines.${index}.tax.exemption_code`,
-                                                )
+                                        <div
+                                            class="field-adorned [--field-adorn-end:2rem]"
+                                        >
+                                            <DecimalInput
+                                                :scale="2"
+                                                fixed
+                                                v-model="line.unit_price"
+                                                :aria-label="`Preço unitário da linha ${index + 1}`"
+                                                :aria-invalid="
+                                                    invalid(
+                                                        `lines.${index}.unit_price`,
+                                                    )
+                                                "
+                                                :aria-describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}.unit_price`,
+                                                    )
+                                                "
+                                                class="block form-input-sm text-right text-sm"
+                                            />
+                                            <span class="field-adornment-end">{{
+                                                form.currency_code === 'AOA'
+                                                    ? 'Kz'
+                                                    : form.currency_code
+                                            }}</span>
+                                        </div>
+                                        <div
+                                            class="field-adorned [--field-adorn-end:1.5rem]"
+                                        >
+                                            <DecimalInput
+                                                :scale="2"
+                                                v-model="
+                                                    line.discount_percentage
+                                                "
+                                                :aria-label="`Desconto da linha ${index + 1}`"
+                                                :aria-invalid="
+                                                    invalid(
+                                                        `lines.${index}.discount_percentage`,
+                                                    )
+                                                "
+                                                :aria-describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}.discount_percentage`,
+                                                    )
+                                                "
+                                                class="block form-input-sm text-right text-sm"
+                                            />
+                                            <span class="field-adornment-end"
+                                                >%</span
+                                            >
+                                        </div>
+                                        <div
+                                            class="flex min-h-9 min-w-0 flex-col items-end justify-center text-end leading-tight"
+                                        >
+                                            <span
+                                                class="numeric text-sm font-semibold wrap-anywhere text-[var(--ui-ink)]"
+                                                >{{
+                                                    formatMoney(
+                                                        lineCalculations[index]
+                                                            ?.gross ?? 0n,
+                                                    )
+                                                }}</span
+                                            >
+                                            <span
+                                                class="numeric text-[0.6875rem] wrap-anywhere text-[var(--ui-ink-3)]"
+                                                >IVA
+                                                {{
+                                                    formatMoney(
+                                                        lineCalculations[index]
+                                                            ?.tax ?? 0n,
+                                                    )
+                                                }}</span
+                                            >
+                                        </div>
+                                        <button
+                                            :id="`remove-line-${line.key}`"
+                                            type="button"
+                                            :disabled="
+                                                form.lines.length === 1 ||
+                                                form.processing
                                             "
-                                            :describedby="
-                                                describedBy(
-                                                    '',
-                                                    `lines.${index}.tax`,
-                                                    `lines.${index}.tax.percentage`,
-                                                    `lines.${index}.tax.exemption_code`,
-                                                )
-                                            "
-                                            :options="taxTreatmentOptions(line)"
-                                        />
-                                        <DateInput
-                                            v-if="requiresLineOperationDate"
-                                            :id="`operation-date-${line.key}`"
-                                            v-model="line.operation_date"
-                                            class="min-w-0"
-                                            :invalid="
-                                                invalid(
-                                                    `lines.${index}.operation_date`,
-                                                )
-                                            "
-                                            :describedby="
-                                                describedBy(
-                                                    '',
-                                                    `lines.${index}.operation_date`,
-                                                )
-                                            "
-                                            :clearable="false"
-                                            :max-date="form.document_date"
-                                            :aria-label="`Data da operação da linha ${index + 1}`"
-                                        />
-                                    </div>
+                                            class="grid size-8 place-items-center rounded-md text-[var(--ui-ink-3)] opacity-0 focus-ring transition group-focus-within/line:opacity-100 group-hover/line:opacity-100 hover:bg-[var(--ui-critical-wash)] hover:text-[var(--ui-critical)] focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-0! pointer-coarse:opacity-100"
+                                            @click="removeLine(index)"
+                                        >
+                                            <span class="sr-only"
+                                                >Remover linha
+                                                {{ index + 1 }}</span
+                                            >
+                                            <Trash2
+                                                class="size-4"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
 
-                                    <div
-                                        v-if="lineHasError(index)"
-                                        class="col-start-2 col-end-8 mt-1"
-                                    >
-                                        <FormError
-                                            v-for="path in LINE_ERROR_PATHS"
-                                            :key="path"
-                                            :id="errorId(linePath(index, path))"
-                                            :message="
-                                                errorFor(linePath(index, path))
-                                            "
-                                        />
-                                    </div>
-                                </div>
+                                        <!-- What the AGT needs about the line, quieter, under the figures it governs. -->
+                                        <div
+                                            :class="[
+                                                lineDetailGrid,
+                                                'col-start-2 col-end-8 mt-2 items-center gap-2',
+                                            ]"
+                                        >
+                                            <SelectInput
+                                                v-if="catalogueItems.length > 0"
+                                                :id="`catalogue-${line.key}`"
+                                                v-model="
+                                                    line.catalogue_public_id
+                                                "
+                                                class="min-w-0"
+                                                size="sm"
+                                                placeholder="Do catálogo…"
+                                                :aria-label="`Artigo do catálogo para a linha ${index + 1}`"
+                                                :options="catalogueOptions"
+                                                @change="
+                                                    applyCatalogueItem(
+                                                        line,
+                                                        $event,
+                                                    )
+                                                "
+                                            />
+                                            <input
+                                                :id="`code-${line.key}`"
+                                                v-model="line.product_code"
+                                                :aria-label="`Código da linha ${index + 1}`"
+                                                :aria-invalid="
+                                                    invalid(
+                                                        `lines.${index}.product_code`,
+                                                    )
+                                                "
+                                                :aria-describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}.product_code`,
+                                                    )
+                                                "
+                                                placeholder="Código"
+                                                autocomplete="off"
+                                                class="block form-input form-input-sm font-mono text-xs"
+                                            />
+                                            <input
+                                                v-model="line.unit_of_measure"
+                                                :aria-label="`Unidade da linha ${index + 1}`"
+                                                :aria-invalid="
+                                                    invalid(
+                                                        `lines.${index}.unit_of_measure`,
+                                                    )
+                                                "
+                                                :aria-describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}.unit_of_measure`,
+                                                    )
+                                                "
+                                                placeholder="un"
+                                                class="block form-input form-input-sm text-xs"
+                                            />
+                                            <SelectInput
+                                                :model-value="
+                                                    line.operation_type
+                                                "
+                                                @update:model-value="
+                                                    (value) =>
+                                                        changeOperation(
+                                                            line,
+                                                            String(value),
+                                                        )
+                                                "
+                                                class="min-w-0"
+                                                size="sm"
+                                                :aria-label="`Tipo de operação da linha ${index + 1}`"
+                                                :invalid="
+                                                    invalid(
+                                                        `lines.${index}.operation_type`,
+                                                    )
+                                                "
+                                                :describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}.operation_type`,
+                                                    )
+                                                "
+                                                :options="operationTypeOptions"
+                                            />
+                                            <SelectInput
+                                                v-model="line.tax_treatment"
+                                                class="min-w-0"
+                                                size="sm"
+                                                :aria-label="`Tratamento fiscal da linha ${index + 1}`"
+                                                :invalid="
+                                                    invalid(
+                                                        `lines.${index}.tax`,
+                                                        `lines.${index}.tax.percentage`,
+                                                        `lines.${index}.tax.exemption_code`,
+                                                    )
+                                                "
+                                                :describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}.tax`,
+                                                        `lines.${index}.tax.percentage`,
+                                                        `lines.${index}.tax.exemption_code`,
+                                                    )
+                                                "
+                                                :options="
+                                                    taxTreatmentOptions(line)
+                                                "
+                                            />
+                                            <DateInput
+                                                v-if="requiresLineOperationDate"
+                                                :id="`operation-date-${line.key}`"
+                                                v-model="line.operation_date"
+                                                :class="[
+                                                    'min-w-0',
+                                                    catalogueItems.length &&
+                                                        '@max-[46rem]/invoice-lines:col-span-2 @max-[46rem]/invoice-lines:max-w-44',
+                                                ]"
+                                                :invalid="
+                                                    invalid(
+                                                        `lines.${index}.operation_date`,
+                                                    )
+                                                "
+                                                :describedby="
+                                                    describedBy(
+                                                        '',
+                                                        `lines.${index}.operation_date`,
+                                                    )
+                                                "
+                                                :clearable="false"
+                                                :max-date="form.document_date"
+                                                :aria-label="`Data da operação da linha ${index + 1}`"
+                                            />
+                                        </div>
 
+                                        <div
+                                            v-if="lineHasError(index)"
+                                            class="col-start-2 col-end-8 mt-1"
+                                        >
+                                            <FormError
+                                                v-for="path in LINE_ERROR_PATHS"
+                                                :key="path"
+                                                :id="
+                                                    errorId(
+                                                        linePath(index, path),
+                                                    )
+                                                "
+                                                :message="
+                                                    errorFor(
+                                                        linePath(index, path),
+                                                    )
+                                                "
+                                            />
+                                        </div>
+                                    </div>
+                                </template>
                                 <div
                                     :class="[
                                         lineGrid,
@@ -4092,15 +4164,22 @@ function confirmIssue(): void {
                                         >Total do documento</span
                                     >
                                     <span
-                                        class="text-end numeric text-sm font-bold whitespace-nowrap text-[var(--ui-ink)]"
+                                        class="text-end numeric text-sm font-bold wrap-anywhere text-[var(--ui-ink)]"
                                         >{{ formatMoney(totals.gross) }}</span
                                     >
                                 </div>
                             </div>
 
+                            <InvoiceLineUndo
+                                v-if="removedLine?.index === form.lines.length"
+                                button-id="undo-last-line"
+                                :item="removedLine"
+                                :disabled="form.processing"
+                                @restore="restoreLine"
+                            />
                             <div
                                 v-if="isAdjustment"
-                                class="space-y-4 border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
+                                class="space-y-4 border-t border-[var(--ui-line)] px-4 py-4 sm:px-5"
                             >
                                 <h3 class="text-sm font-semibold">
                                     Linhas do documento original
@@ -4142,7 +4221,7 @@ function confirmIssue(): void {
                             </div>
 
                             <div
-                                class="border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
+                                class="border-t border-[var(--ui-line)] px-4 py-4 sm:px-5"
                             >
                                 <AppButton
                                     variant="outline"
@@ -4165,11 +4244,15 @@ function confirmIssue(): void {
                                         'TV',
                                     ].includes(form.document_type)
                                 "
-                                class="border-t border-[var(--ui-line)] px-5 py-4 sm:px-6"
+                                class="border-t border-[var(--ui-line)] px-4 py-4 sm:px-5"
                             >
                                 <summary
                                     class="cursor-pointer text-sm font-semibold"
                                 >
+                                    <ChevronDown
+                                        class="size-4 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />
                                     Guias de origem dos artigos
                                 </summary>
                                 <p class="mt-2 text-sm text-zinc-500">
@@ -4234,13 +4317,17 @@ function confirmIssue(): void {
                             class="paper-block"
                         >
                             <summary
-                                class="cursor-pointer px-5 py-4 text-sm font-semibold text-[var(--ui-ink)] sm:px-6"
+                                class="cursor-pointer px-4 py-4 text-sm font-semibold text-[var(--ui-ink)] sm:px-5"
                             >
+                                <ChevronDown
+                                    class="size-4 shrink-0 text-[var(--ui-ink-3)]"
+                                    aria-hidden="true"
+                                />
                                 <h2 id="withholding-title" class="inline">
                                     Retenção na fonte e cativação
                                 </h2>
                                 <span
-                                    class="ms-2 text-xs font-normal text-[var(--ui-ink-3)]"
+                                    class="ms-auto text-end text-xs font-normal text-[var(--ui-ink-3)]"
                                     >{{
                                         form.withholdings.length === 0
                                             ? 'Não aplicada'
@@ -4249,7 +4336,7 @@ function confirmIssue(): void {
                                 >
                             </summary>
                             <div
-                                class="flex flex-wrap items-center justify-between gap-4 border-t border-b border-[var(--ui-line)] px-5 py-4 sm:px-6"
+                                class="flex flex-wrap items-center justify-between gap-4 border-t border-b border-[var(--ui-line)] px-4 py-4 sm:px-5"
                             >
                                 <div>
                                     <p
@@ -4425,13 +4512,17 @@ function confirmIssue(): void {
                             "
                         >
                             <summary
-                                class="cursor-pointer px-5 py-4 text-sm font-semibold text-[var(--ui-ink)] sm:px-6"
+                                class="cursor-pointer px-4 py-4 text-sm font-semibold text-[var(--ui-ink)] sm:px-5"
                             >
+                                <ChevronDown
+                                    class="size-4 shrink-0 text-[var(--ui-ink-3)]"
+                                    aria-hidden="true"
+                                />
                                 <h2 id="notes-title" class="inline">
                                     Observações
                                 </h2>
                                 <span
-                                    class="ms-2 text-xs font-normal text-[var(--ui-ink-3)]"
+                                    class="ms-auto text-end text-xs font-normal text-[var(--ui-ink-3)]"
                                     >{{
                                         form.notes.trim()
                                             ? 'Adicionadas'
@@ -4466,23 +4557,33 @@ function confirmIssue(): void {
                 </div>
 
                 <aside
-                    class="flex-1 bg-[var(--ui-desk)] px-2 pt-4 pb-8 sm:px-8 xl:sticky xl:inset-bs-[7.25rem] xl:h-[calc(100dvh-7.25rem)] xl:w-[19rem] xl:flex-none xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain xl:bg-transparent xl:p-0 xl:shadow-[inset_1px_0_0_var(--ui-line)]"
+                    class="min-w-0 xl:sticky xl:inset-bs-[10.125rem] xl:-m-1 xl:max-h-[calc(100dvh-11.5rem)] xl:overflow-y-auto xl:p-1"
                     aria-label="Totais e emissão"
                 >
                     <div
-                        class="mx-auto flex max-w-[60rem] flex-col rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-paper-shadow)] sm:flex-row xl:h-full xl:max-w-none xl:flex-col xl:rounded-none xl:bg-transparent xl:shadow-none"
+                        class="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-1"
                     >
                         <section
-                            class="flex flex-1 flex-col gap-2 px-5 py-5 sm:border-e sm:border-[var(--ui-line)] xl:flex-none xl:border-e-0 xl:border-b"
+                            class="paper-block flex flex-col gap-4 p-4 sm:p-5"
                             aria-labelledby="totals-title"
                         >
-                            <h2
-                                id="totals-title"
-                                class="text-xs font-semibold text-[var(--ui-ink-3)]"
+                            <div
+                                class="flex items-center justify-between gap-2"
                             >
-                                Totais em {{ form.currency_code }}
-                            </h2>
-                            <dl class="flex flex-col gap-2 text-[0.8125rem]">
+                                <h2
+                                    id="totals-title"
+                                    class="text-[0.9375rem] font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
+                                >
+                                    Resumo
+                                </h2>
+                                <span
+                                    class="rounded-md bg-[var(--ui-well)] px-2 py-1 text-[0.6875rem] font-semibold tracking-wide text-[var(--ui-ink-2)]"
+                                    >{{ form.currency_code }}</span
+                                >
+                            </div>
+                            <dl
+                                class="flex flex-col gap-3 text-sm [&_dd]:min-w-0 [&_dd]:text-end [&_dd]:wrap-anywhere"
+                            >
                                 <div
                                     v-if="
                                         !settlesOtherDocuments ||
@@ -4494,7 +4595,11 @@ function confirmIssue(): void {
                                         Subtotal
                                     </dt>
                                     <dd class="numeric text-[var(--ui-ink)]">
-                                        {{ formatMoney(totals.net) }}
+                                        {{
+                                            formatMoney(
+                                                totals.net + totals.settlement,
+                                            )
+                                        }}
                                     </dd>
                                 </div>
                                 <div
@@ -4505,7 +4610,8 @@ function confirmIssue(): void {
                                         Descontos
                                     </dt>
                                     <dd class="numeric text-[var(--ui-ink)]">
-                                        − {{ formatMoney(totals.settlement) }}
+                                        {{ totals.settlement > 0n ? '− ' : ''
+                                        }}{{ formatMoney(totals.settlement) }}
                                     </dd>
                                 </div>
                                 <div
@@ -4523,7 +4629,7 @@ function confirmIssue(): void {
                                     </dd>
                                 </div>
                                 <div
-                                    class="mt-1.5 flex items-baseline justify-between gap-4 border-t border-[var(--ui-ink)] pt-3"
+                                    class="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2 border-t border-[var(--ui-line)] pt-4"
                                 >
                                     <dt
                                         class="font-semibold text-[var(--ui-ink)]"
@@ -4535,7 +4641,7 @@ function confirmIssue(): void {
                                         }}
                                     </dt>
                                     <dd
-                                        class="numeric text-2xl/none font-[650] tracking-[-0.03em] text-[var(--ui-ink)]"
+                                        class="numeric text-[1.375rem]/none font-[650] tracking-[-0.035em] text-[var(--ui-ink)]"
                                     >
                                         {{ formatMoney(totals.gross) }}
                                     </dd>
@@ -4548,7 +4654,7 @@ function confirmIssue(): void {
                                         Equivalente em AOA
                                     </dt>
                                     <dd class="numeric text-[var(--ui-ink)]">
-                                        {{ formatMoney(grossInKwanzas) }}
+                                        {{ formatMoney(grossInKwanzas, 'AOA') }}
                                     </dd>
                                 </div>
                                 <div
@@ -4582,33 +4688,31 @@ function confirmIssue(): void {
                             <p
                                 class="text-[0.71875rem]/5 text-[var(--ui-ink-3)]"
                             >
-                                Pré-visualização. Os valores finais são
-                                recalculados no servidor antes de serem
-                                guardados.
+                                Os valores são recalculados ao guardar.
                             </p>
                         </section>
-
-                        <span class="hidden flex-1 xl:block" />
-
                         <section
-                            class="flex flex-1 flex-col gap-3 border-t border-[var(--ui-line)] px-5 py-5 sm:border-t-0 xl:flex-none xl:border-t"
+                            class="paper-block flex flex-col gap-4 p-4 sm:p-5"
                             aria-labelledby="issue-title"
                         >
                             <div>
                                 <h2
                                     id="issue-title"
-                                    class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
+                                    class="flex items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
                                 >
+                                    <ShieldCheck
+                                        class="size-[1.125rem] text-[var(--ui-ink-2)]"
+                                        aria-hidden="true"
+                                    />
                                     Emissão fiscal
                                 </h2>
                                 <p
-                                    class="mt-0.5 text-xs/5 text-[var(--ui-ink-3)]"
+                                    class="mt-2 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                                 >
-                                    Atribui o número, assina e coloca a entrega
-                                    na fila da AGT numa só operação.
+                                    Ao emitir, a Facturac atribui o número,
+                                    assina o documento e agenda o envio à AGT.
                                 </p>
                             </div>
-
                             <div v-if="compatibleSeries.length > 0">
                                 <label
                                     for="fiscal-series"
@@ -4632,7 +4736,7 @@ function confirmIssue(): void {
 
                             <p
                                 v-if="issueBlockReason"
-                                class="rounded-lg bg-[color-mix(in_oklch,var(--ui-warning)_10%,transparent)] px-3 py-2.5 text-xs/5 text-[var(--ui-ink)]"
+                                class="rounded-xl bg-[var(--ui-gold-wash)] px-3.5 py-3 text-[0.8125rem]/5 text-[var(--ui-gold-ink)]"
                             >
                                 {{ issueBlockReason }}
                             </p>
@@ -4662,7 +4766,8 @@ function confirmIssue(): void {
 
                             <DeviceApproval
                                 v-if="
-                                    selectedFiscalSeries?.device && canOpenIssue
+                                    selectedFiscalSeries?.device &&
+                                    canReviewSavedDraft
                                 "
                                 purpose="simulation"
                                 :expected-type="form.document_type"
@@ -4677,7 +4782,7 @@ function confirmIssue(): void {
                                 variant="gold"
                                 :disabled="!canStartIssue"
                                 :aria-busy="issueAfterSave && form.processing"
-                                class="w-full"
+                                class="w-full max-sm:h-auto max-sm:min-h-11 max-sm:whitespace-normal"
                                 @click="startIssue"
                             >
                                 <Send class="size-4" aria-hidden="true" />
@@ -4686,29 +4791,6 @@ function confirmIssue(): void {
                                         ? 'Rever e aprovar no dispositivo'
                                         : 'Emitir e enviar à AGT'
                                 }}
-                            </AppButton>
-                            <AppButton
-                                variant="quiet"
-                                size="sm"
-                                type="submit"
-                                :aria-busy="form.processing"
-                                :disabled="
-                                    form.processing ||
-                                    establishments.length === 0
-                                "
-                                class="w-full"
-                            >
-                                <LoaderCircle
-                                    v-if="form.processing"
-                                    class="size-3.5 animate-spin"
-                                    aria-hidden="true"
-                                />
-                                <FilePenLine
-                                    v-else
-                                    class="size-3.5"
-                                    aria-hidden="true"
-                                />
-                                Guardar rascunho
                             </AppButton>
                             <p
                                 class="flex items-center justify-center gap-1.5 text-center text-[0.71875rem] text-[var(--ui-ink-3)]"
@@ -4904,8 +4986,10 @@ function confirmIssue(): void {
                                             error-id="issue-password-error"
                                             :error="issueForm.errors.password"
                                             class="mt-4"
+                                            #default="{ validation }"
                                         >
                                             <input
+                                                v-bind="validation"
                                                 id="issue-password"
                                                 v-model="issueForm.password"
                                                 type="password"
@@ -4914,17 +4998,6 @@ function confirmIssue(): void {
                                                 required
                                                 autofocus
                                                 class="block form-input"
-                                                :aria-invalid="
-                                                    Boolean(
-                                                        issueForm.errors
-                                                            .password,
-                                                    )
-                                                "
-                                                :aria-describedby="
-                                                    issueForm.errors.password
-                                                        ? 'issue-password-error'
-                                                        : undefined
-                                                "
                                             />
                                         </FormField>
 

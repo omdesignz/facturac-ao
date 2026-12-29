@@ -8,20 +8,15 @@ import {
     TransitionRoot,
 } from '@headlessui/vue';
 import { TriangleAlert } from '@lucide/vue';
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { buttonClass } from '@/lib/button';
 import { usePendingConfirm } from '@/lib/confirm';
-import type { ConfirmRequest } from '@/lib/confirm';
+import type { ConfirmRequest, ConfirmScope } from '@/lib/confirm';
 
-/**
- * The app's answer to `window.confirm`.
- *
- * Mounted once in the layout and driven by `confirmAction`, so every page asks
- * the same way. Three things the browser's dialog cannot do and this must: say
- * what the button will actually do, look like the rest of the app in either
- * theme, and open with the focus on Cancelar when the answer destroys
- * something — the safe key is the one under your finger.
- */
-const { pending, answer } = usePendingConfirm();
+const props = defineProps<{ scope?: ConfirmScope }>();
+const { pending, answer } = props.scope ?? usePendingConfirm();
+
+onBeforeUnmount(() => answer(false));
 
 const cancelButton = ref<HTMLButtonElement | null>(null);
 const activePrompt = shallowRef<ConfirmRequest | null>(pending.value);
@@ -74,7 +69,7 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                         leave-to="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
                     >
                         <DialogPanel
-                            class="relative w-full max-w-md dialog-panel p-6"
+                            class="relative w-full max-w-md dialog-panel p-5 sm:p-6"
                         >
                             <div v-if="activePrompt" class="flex gap-4">
                                 <span
@@ -82,7 +77,7 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                         isDanger
                                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300'
                                             : 'bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300',
-                                        'grid size-10 shrink-0 place-items-center rounded-full',
+                                        'grid size-10 shrink-0 place-items-center rounded-xl',
                                     ]"
                                 >
                                     <TriangleAlert
@@ -113,19 +108,16 @@ const isDanger = computed(() => activePrompt.value?.tone !== 'neutral');
                                 <button
                                     ref="cancelButton"
                                     type="button"
-                                    class="tap-target inline-flex h-10 items-center justify-center rounded-full px-[1.125rem] text-sm font-semibold text-zinc-800 ring-1 ring-zinc-900/10 focus-ring transition ring-inset hover:bg-zinc-50 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5"
+                                    :class="buttonClass('outline')"
                                     @click="answer(false)"
                                 >
                                     {{ activePrompt.cancelLabel ?? 'Cancelar' }}
                                 </button>
                                 <button
                                     type="button"
-                                    :class="[
-                                        isDanger
-                                            ? 'bg-rose-600 text-white hover:bg-rose-500'
-                                            : 'bg-brand-950 text-white hover:bg-brand-800 dark:bg-zinc-100 dark:text-brand-950 dark:hover:bg-white',
-                                        'tap-target inline-flex h-10 items-center justify-center rounded-full px-[1.125rem] text-sm font-semibold focus-ring transition',
-                                    ]"
+                                    :class="
+                                        buttonClass(isDanger ? 'danger' : 'ink')
+                                    "
                                     @click="answer(true)"
                                 >
                                     {{ activePrompt.confirmLabel }}

@@ -3,11 +3,24 @@ import {
     Dialog,
     DialogPanel,
     DialogTitle,
+    Menu,
+    MenuButton,
+    MenuItem,
+    MenuItems,
     TransitionChild,
     TransitionRoot,
 } from '@headlessui/vue';
 import { Link } from '@inertiajs/vue3';
-import { FileClock, X } from '@lucide/vue';
+import {
+    ArrowLeftRight,
+    ChevronDown,
+    ChevronUp,
+    FileClock,
+    ListChecks,
+    LockKeyhole,
+    ShoppingBag,
+    X,
+} from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
@@ -21,7 +34,12 @@ import PosPaymentDialog from '@/components/pos/PosPaymentDialog.vue';
 import PosShiftSummary from '@/components/pos/PosShiftSummary.vue';
 import { formatMinor, formatQuantity } from '@/lib/pos';
 import { forgetCart, forgetOtherCarts, usePosCart } from '@/lib/pos-cart';
-import { buttonGold, currencyLabel, formatClock } from '@/lib/pos-ui';
+import {
+    buttonGold,
+    buttonOutlineSmall,
+    currencyLabel,
+    formatClock,
+} from '@/lib/pos-ui';
 import { show as agtConnection } from '@/routes/agt/connection';
 import type {
     PosCatalogueItem,
@@ -108,6 +126,7 @@ function finePointer(): boolean {
 
 function anotherDialogOpen(): boolean {
     return (
+        document.querySelector('[data-shift-menu]') !== null ||
         customerOpen.value ||
         paymentOpen.value ||
         movementOpen.value ||
@@ -173,9 +192,14 @@ function startCharge(): void {
 
 function leavePayment(): void {
     paymentOpen.value = false;
+}
 
-    if (sheetWasOpen && !cart.isEmpty.value) {
+/** Give one focus trap time to close before restoring the mobile cart. */
+function paymentClosed(): void {
+    if (sheetWasOpen && !isDesktop.value && !cart.isEmpty.value) {
         sheetOpen.value = true;
+    } else {
+        settleFocus();
     }
 
     sheetWasOpen = false;
@@ -184,7 +208,6 @@ function leavePayment(): void {
 function finishSale(): void {
     paymentOpen.value = false;
     sheetWasOpen = false;
-    settleFocus();
 }
 
 function reviewSale(): void {
@@ -265,6 +288,30 @@ function onKeydown(event: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', onKeydown, true));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true));
 
+const shiftActions = [
+    {
+        label: 'Movimento de caixa',
+        icon: ArrowLeftRight,
+        open: () => {
+            movementOpen.value = true;
+        },
+    },
+    {
+        label: 'Resumo do turno',
+        icon: ListChecks,
+        open: () => {
+            summaryOpen.value = true;
+        },
+    },
+    {
+        label: 'Fechar caixa',
+        icon: LockKeyhole,
+        open: () => {
+            closeOpen.value = true;
+        },
+    },
+];
+
 const paymentLines = computed(() => cart.salePayloadLines());
 </script>
 
@@ -273,47 +320,76 @@ const paymentLines = computed(() => cart.salePayloadLines());
         class="px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-8"
     >
         <div class="mx-auto max-w-[120rem] space-y-4">
-            <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">
-                Ponto de venda
-            </h1>
-            <FlashBanner />
-
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <p
-                    class="min-w-0 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
-                >
-                    <span class="font-semibold text-zinc-950 dark:text-white">{{
-                        session.register.name
-                    }}</span>
-                    · {{ session.establishment.name }} · Aberto às
-                    <span class="numeric">{{
-                        formatClock(session.opened_at)
-                    }}</span>
-                </p>
-                <div class="flex flex-wrap items-center gap-2 sm:ms-auto">
+            <header
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5"
+            >
+                <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">
+                    Ponto de venda
+                </h1>
+                <div class="hidden gap-2 lg:row-span-2 lg:flex">
                     <AppButton
+                        v-for="action in shiftActions"
+                        :key="action.label"
                         variant="outline"
                         size="sm"
-                        @click="movementOpen = true"
+                        @click="action.open"
                     >
-                        Movimento de caixa
-                    </AppButton>
-                    <AppButton
-                        variant="outline"
-                        size="sm"
-                        @click="summaryOpen = true"
-                    >
-                        Resumo do turno
-                    </AppButton>
-                    <AppButton
-                        variant="outline"
-                        size="sm"
-                        @click="closeOpen = true"
-                    >
-                        Fechar caixa
+                        <component
+                            :is="action.icon"
+                            class="hidden size-4 xl:block"
+                            aria-hidden="true"
+                        />
+                        {{ action.label }}
                     </AppButton>
                 </div>
-            </div>
+                <Menu as="div" class="relative justify-self-end lg:hidden">
+                    <MenuButton type="button" :class="buttonOutlineSmall">
+                        Turno <ChevronDown class="size-4" aria-hidden="true" />
+                    </MenuButton>
+                    <MenuItems
+                        data-shift-menu
+                        class="absolute inset-e-0 top-full z-30 mt-2 w-56 space-y-0.5 menu-panel p-1.5 focus:outline-none"
+                    >
+                        <MenuItem
+                            v-for="action in shiftActions"
+                            :key="action.label"
+                            v-slot="{ active }"
+                        >
+                            <button
+                                type="button"
+                                class="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-[var(--ui-ink)]"
+                                :class="{ 'bg-[var(--ui-wash)]': active }"
+                                @click="action.open"
+                            >
+                                <component
+                                    :is="action.icon"
+                                    class="size-4 shrink-0 text-[var(--ui-ink-2)]"
+                                    aria-hidden="true"
+                                />
+                                {{ action.label }}
+                            </button>
+                        </MenuItem>
+                    </MenuItems>
+                </Menu>
+                <p
+                    class="col-span-2 flex min-w-0 items-center gap-2 text-[0.8125rem]/5 [overflow-wrap:anywhere] text-[var(--ui-ink-2)] lg:col-span-1"
+                >
+                    <span
+                        class="size-1.5 shrink-0 rounded-full bg-[var(--ui-positive)]"
+                        aria-hidden="true"
+                    />
+                    <span
+                        ><strong class="font-semibold text-[var(--ui-ink)]">{{
+                            session.register.name
+                        }}</strong>
+                        · {{ session.establishment.name }} · Aberto às
+                        <span class="numeric">{{
+                            formatClock(session.opened_at)
+                        }}</span>
+                    </span>
+                </p>
+            </header>
+            <FlashBanner />
 
             <div
                 v-if="!session.series_available"
@@ -334,7 +410,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
             </div>
 
             <div
-                class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem] xl:grid-cols-[minmax(0,1fr)_27.5rem]"
+                class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(20.5rem,41%,26rem)] xl:grid-cols-[minmax(0,1fr)_27.5rem]"
             >
                 <PosCatalogue
                     ref="catalogueView"
@@ -348,10 +424,10 @@ const paymentLines = computed(() => cart.salePayloadLines());
                 <aside
                     v-if="isDesktop"
                     aria-label="Venda"
-                    class="sticky inset-bs-[calc(5rem+var(--impersonation-bar,0px))]"
+                    class="[@media(min-height:660px)]:sticky [@media(min-height:660px)]:inset-bs-[calc(5rem+var(--impersonation-bar,0px))]"
                 >
                     <div
-                        class="flex max-h-[calc(100dvh-11rem-var(--impersonation-bar,0px))] flex-col overflow-clip rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+                        class="flex flex-col overflow-clip rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] [@media(min-height:660px)]:max-h-[calc(100dvh-6rem-var(--impersonation-bar,0px))]"
                     >
                         <PosCart
                             ref="cartView"
@@ -378,9 +454,19 @@ const paymentLines = computed(() => cart.salePayloadLines());
         <!-- Below lg the sale lives behind this bar, always one thumb away. -->
         <div
             v-if="!isDesktop"
-            class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900/[0.07] bg-stone-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6 dark:border-white/10 dark:bg-zinc-950/95"
+            class="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--ui-hairline)] bg-[var(--ui-pop)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-5px_16px_rgb(23_34_56/0.04)] sm:px-6"
         >
             <div class="mx-auto flex max-w-[120rem] items-center gap-3">
+                <span
+                    class="hidden size-10 shrink-0 place-items-center rounded-xl min-[24rem]:grid"
+                    :class="
+                        cart.isEmpty.value
+                            ? 'bg-[var(--ui-wash)] text-[var(--ui-ink-2)]'
+                            : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
+                    "
+                >
+                    <ShoppingBag class="size-5" aria-hidden="true" />
+                </span>
                 <div class="min-w-0 flex-1">
                     <p class="numeric text-xs text-zinc-600 dark:text-zinc-400">
                         {{ cart.unitCount.value }}
@@ -402,7 +488,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
                     aria-haspopup="dialog"
                     @click="sheetOpen = true"
                 >
-                    Ver venda
+                    Ver venda <ChevronUp class="size-4" aria-hidden="true" />
                 </button>
             </div>
         </div>
@@ -411,6 +497,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
             <Dialog
                 class="relative z-50"
                 data-pos-sheet
+                :initial-focus="sheetClose"
                 @close="sheetOpen = false"
             >
                 <TransitionChild
@@ -441,7 +528,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
                             leave-to="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
                         >
                             <DialogPanel
-                                class="relative flex max-h-[calc(100dvh-2.5rem)] w-full max-w-lg flex-col dialog-panel max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)] sm:max-h-[calc(100dvh-3rem)]"
+                                class="relative flex max-h-[calc(100dvh-2.5rem)] w-full max-w-lg flex-col dialog-panel max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)] sm:max-h-[calc(100dvh-3rem)] [@media(max-height:539px)]:max-h-none!"
                             >
                                 <div
                                     class="flex shrink-0 items-center justify-between gap-3 px-4 pt-3 pb-1 sm:px-5"
@@ -514,7 +601,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
             @review="reviewSale"
             @completed="saleCompleted"
             @finished="finishSale"
-            @after-leave="settleFocus"
+            @after-leave="paymentClosed"
         />
 
         <PosCashMovementDialog

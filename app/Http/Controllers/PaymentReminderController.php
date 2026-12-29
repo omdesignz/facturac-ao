@@ -12,6 +12,7 @@ use App\Models\Customer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 /**
  * A reminder for a customer who is late: prepared for someone to read, and sent
@@ -23,7 +24,10 @@ class PaymentReminderController extends Controller
     {
         Gate::authorize('update', $customer);
 
-        return response()->json($prepare->execute($customer));
+        return response()->json([
+            ...$prepare->execute($customer),
+            'client_key' => (string) Str::uuid(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function store(

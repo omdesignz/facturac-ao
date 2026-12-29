@@ -43,21 +43,22 @@ function acceptTerms(): void {
     <div role="status" aria-live="polite" class="contents">
         <div
             v-if="visible"
-            class="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-amber-200 bg-amber-50 px-4 py-3 sm:px-6 lg:px-8 dark:border-amber-400/20 dark:bg-amber-400/10"
+            class="flex items-center gap-3 border-b border-[var(--ui-hairline)] bg-[var(--ui-gold-wash)] px-4 py-2.5 sm:px-6 lg:px-8"
         >
             <ScrollText
-                class="size-5 shrink-0 text-amber-700 dark:text-amber-300"
+                class="size-[1.125rem] shrink-0 text-[var(--ui-gold-ink)] max-[380px]:hidden"
                 aria-hidden="true"
             />
 
-            <p class="text-sm/6 text-amber-900 dark:text-amber-200">
-                Actualizámos os Termos e Condições.
+            <p class="min-w-0 text-[0.8125rem]/5 text-[var(--ui-ink-2)]">
+                Leia os
                 <Link
                     href="/termos"
                     class="font-semibold underline underline-offset-4"
                 >
-                    Leia a nova versão
-                </Link>
+                    Termos e Condições</Link
+                >
+                antes de aceitar.
             </p>
 
             <AppButton

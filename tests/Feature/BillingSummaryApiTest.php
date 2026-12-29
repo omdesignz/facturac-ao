@@ -634,30 +634,22 @@ test('billing native quota identities survive encoded methods months and credent
     $management = IntegrationManagementContext::resolve($request, $f['entity']->workspace_id);
     $rotated = app(IntegrationCredentials::class)->rotate($management, $f['integration']->public_id, 1, $f['credential']->public_id, ['analytics:billing:read']);
     $secret = $rotated->revealOnce();
-    $windows = [];
+    $now = $this->freezeTime();
+    $window = intdiv($now->getTimestamp(), 60);
+    $key = 'external-read:'.hash('sha256', 'billing-integration:'.$f['integration']->id).':';
     foreach (range(0, 8) as $i) {
-        $window = intdiv(time(), 60);
-        $previous = $windows[$window] ?? 0;
         $method = $i % 2 === 0 ? 'GET' : 'HEAD';
         $url = $i % 2 === 0 ? $f['url'] : str_replace('billing-summary', 'billing%2Dsummary', $f['url']);
         $response = $this->withToken($i % 2 === 0 ? $f['secret'] : $secret)->json($method, $url.'?month='.($i % 2 === 0 ? '2024-02' : '2024-03'));
-        $end = intdiv(time(), 60);
-        if ($end === $window) {
-            expect($response->status())->toBe($previous < 6 ? 200 : 429);
-            $windows[$window] = $previous + 1;
-        } else {
-            expect($response->status())->toBeIn([200, 429]);
-            $windows[$end] = Cache::store('database')->get('external-read:'.hash('sha256', 'billing-integration:'.$f['integration']->id).':'.$end, 0);
-        }
+        expect($response->status())->toBe($i < 6 ? 200 : 429);
         if ($method === 'HEAD') {
             expect($response->getContent())->toBe('');
         }
     }
-    $total = 0;
-    foreach (array_keys($windows) as $window) {
-        $total += Cache::store('database')->get('external-read:'.hash('sha256', 'billing-integration:'.$f['integration']->id).':'.$window, 0);
-    }
-    expect($total)->toBe(9);
+    expect(Cache::store('database')->get($key.$window))->toBe(9);
+    $this->travelTo($now->copy()->addMinute()->startOfMinute());
+    $this->withToken($secret)->getJson($f['url'].'?month=2024-03')->assertOk();
+    expect(Cache::store('database')->get($key.($window + 1)))->toBe(1);
 });
 
 test('billing workspace quota is shared across distinct integrations and human identities', function () {

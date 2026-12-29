@@ -36,3 +36,49 @@ test('with nothing focused or open, j takes the first row and k the last', () =>
     assert.equal(nextRow(rows, null, -1), rows[2]);
     assert.equal(nextRow([], null, 1), null);
 });
+
+test('row shortcuts skip the hidden responsive layout and disabled rows', async () => {
+    const { navigableRows } = await import('../resources/js/lib/keyboard.ts');
+    const active = { getClientRects: () => [{}], matches: () => false };
+    const invisible = { getClientRects: () => [] };
+    const disabled = { getClientRects: () => [{}], matches: () => true };
+    const original = globalThis.document;
+
+    try {
+        globalThis.document = {
+            querySelectorAll: () => [invisible, active, disabled],
+        };
+        assert.deepEqual(navigableRows(), [active]);
+    } finally {
+        if (original === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = original;
+        }
+    }
+});
+
+test('only visible menus or dialogs take over the keyboard', async () => {
+    const { isPopupOpen, isDialogOpen } =
+        await import('../resources/js/lib/keyboard.ts');
+    const original = globalThis.document;
+
+    try {
+        const overlays = [
+            { getClientRects: () => [], closest: () => false },
+            { getClientRects: () => [{}], closest: () => true },
+        ];
+        globalThis.document = { querySelectorAll: () => overlays };
+        assert.equal(isPopupOpen(), false);
+        assert.equal(isDialogOpen(), false);
+        overlays.push({ getClientRects: () => [{}], closest: () => null });
+        assert.equal(isPopupOpen(), true);
+        assert.equal(isDialogOpen(), true);
+    } finally {
+        if (original === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = original;
+        }
+    }
+});

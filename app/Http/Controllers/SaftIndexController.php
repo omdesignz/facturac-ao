@@ -73,6 +73,7 @@ class SaftIndexController extends Controller
             : null;
 
         return Inertia::render('Saft/Index', [
+            'today' => now()->toDateString(),
             'summary' => $summary->for($legalEntity, $from, $to, $establishment),
             'establishments' => [
                 ['value' => '', 'label' => 'Todos os estabelecimentos'],

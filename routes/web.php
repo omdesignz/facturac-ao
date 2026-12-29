@@ -34,6 +34,7 @@ use App\Http\Controllers\DataImportMappingController;
 use App\Http\Controllers\DataImportTemplateController;
 use App\Http\Controllers\DebtController;
 use App\Http\Controllers\DeviceApprovalController;
+use App\Http\Controllers\DocumentPackController;
 use App\Http\Controllers\EstablishmentController;
 use App\Http\Controllers\FiscalDocumentBulkDownloadController;
 use App\Http\Controllers\FiscalDocumentController;
@@ -54,6 +55,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PaymentReminderController;
+use App\Http\Controllers\PlatformRevenueController;
 use App\Http\Controllers\PlatformSettingController;
 use App\Http\Controllers\PosCashMovementController;
 use App\Http\Controllers\PosController;
@@ -63,6 +65,7 @@ use App\Http\Controllers\PosSaleReceiptController;
 use App\Http\Controllers\PosSessionCloseController;
 use App\Http\Controllers\PosSessionController;
 use App\Http\Controllers\PriceListController;
+use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\RecurringInvoiceController;
 use App\Http\Controllers\RenewWorkSessionController;
@@ -177,6 +180,16 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('password.confirm')
             ->name('support.settings.update');
 
+        Route::get('/receitas', [PlatformRevenueController::class, 'index'])
+            ->middleware('cache.headers:private;no_store')
+            ->name('support.revenue.index');
+        Route::get('/receitas/excel', [PlatformRevenueController::class, 'exportExcel'])
+            ->middleware('cache.headers:private;no_store')
+            ->name('support.revenue.export-excel');
+        Route::get('/receitas/planos/{plan}/{period?}', [PlatformRevenueController::class, 'plan'])
+            ->middleware('cache.headers:private;no_store')
+            ->name('support.revenue.plan');
+
         Route::get('/pacotes', [SubscriptionPackageController::class, 'index'])
             ->middleware('cache.headers:private;no_store')
             ->name('support.packages.index');
@@ -189,6 +202,25 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::delete('/pacotes/{package}', [SubscriptionPackageController::class, 'destroy'])
             ->middleware('password.confirm')
             ->name('support.packages.destroy');
+
+        Route::get('/documentos-extra', [DocumentPackController::class, 'index'])
+            ->middleware('cache.headers:private;no_store')
+            ->name('support.document-packs.index');
+        Route::get('/documentos-extra/{pack}/vendas', [DocumentPackController::class, 'sales'])
+            ->middleware('cache.headers:private;no_store')
+            ->name('support.document-packs.sales');
+        Route::get('/documentos-extra/vendas/excel/{pack?}', [DocumentPackController::class, 'exportSales'])
+            ->middleware('cache.headers:private;no_store')
+            ->name('support.document-packs.export-sales');
+        Route::post('/documentos-extra', [DocumentPackController::class, 'store'])
+            ->middleware('password.confirm')
+            ->name('support.document-packs.store');
+        Route::put('/documentos-extra/{pack}', [DocumentPackController::class, 'update'])
+            ->middleware('password.confirm')
+            ->name('support.document-packs.update');
+        Route::delete('/documentos-extra/{pack}', [DocumentPackController::class, 'destroy'])
+            ->middleware('password.confirm')
+            ->name('support.document-packs.destroy');
 
         Route::get('/cupoes', [SubscriptionCouponController::class, 'index'])
             ->middleware(['password.confirm', 'cache.headers:private;no_store'])
@@ -261,7 +293,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         Route::get('/pesquisa', GlobalSearchController::class)
-            ->middleware('throttle:90,1')
+            ->middleware(['throttle:90,1', 'cache.headers:private;no_store'])
             ->name('search');
         Route::get('/analises', AnalyticsController::class)->name('analytics.index');
         Route::get('/relatorios/exportar', [TransactionReportController::class, 'index'])->middleware('cache.headers:private;no_store')->name('transaction-reports.index');
@@ -288,6 +320,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/settings/billing/checkout', BillingCheckoutController::class)
             ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
             ->name('billing.checkout');
+        Route::post('/settings/billing/documents', BillingCheckoutController::class)
+            ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
+            ->name('billing.documents');
         Route::post('/settings/billing/coupon', BillingCouponPreviewController::class)
             ->middleware('throttle:10,1')
             ->name('billing.coupon.preview');
@@ -525,6 +560,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/agt/series', AgtSeriesRequestController::class)
                 ->middleware(['mfa', 'password.confirm', 'throttle:1,1'])
                 ->name('agt.series.store');
+        });
+        Route::middleware('cache.headers:private;no_store')->controller(PurchaseController::class)->group(function (): void {
+            Route::get('/despesas', 'expenses')->name('expenses.index');
+            Route::post('/despesas/importar', 'store')->middleware(['mfa', 'throttle:30,1'])->name('expenses.store');
+            Route::put('/despesas/{expense}', 'update')->whereUlid('expense')->middleware('throttle:60,1')->name('expenses.update');
+            Route::get('/fornecedores', 'suppliers')->name('suppliers.index');
         });
         Route::get('/agt/inbox', AgtInboxController::class)->middleware(['mfa', 'cache.headers:private;no_store'])->name('agt.inbox');
         Route::get('/agt/submissions', [AgtSubmissionController::class, 'index'])

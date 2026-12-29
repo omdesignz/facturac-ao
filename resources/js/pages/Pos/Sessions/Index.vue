@@ -83,6 +83,7 @@ function pageLabel(label: string): string {
                         v-if="sessions.data.length === 0"
                         bare
                         :icon="ReceiptText"
+                        illustration="receipt"
                         title="Ainda não há turnos"
                         description="Quando abrir uma caixa no ponto de venda, o turno aparece aqui."
                     />

@@ -326,3 +326,67 @@ test('the register opens with no document selected', function () {
         ->get(route('documents.index'))
         ->assertInertia(fn (Assert $page) => $page->where('selected', null));
 });
+
+test('the AGT monitor searches the full company history, scopes deep links and exposes only safe page data', function () {
+    $company = fiscalRegisterCompany();
+    $connection = AgtConnection::factory()->create([
+        'workspace_id' => $company['workspace']->id,
+        'legal_entity_id' => $company['legal_entity']->id,
+    ]);
+    $other = AgtSubmission::factory()->create();
+
+    foreach (range(1, 26) as $number) {
+        $issued = fiscalRegisterDocument($company, [
+            'document_type' => FiscalDocumentType::Invoice,
+            'status' => FiscalDocumentStatus::Issued,
+            'document_no' => "FT S/{$number}",
+            'issued_at' => now(),
+            'frozen_at' => now(),
+            'system_entry_at' => now(),
+            'customer_name' => $number === 1 ? 'Oficina Central' : 'Cliente Geral',
+        ]);
+        $submission = AgtSubmission::factory()->create([
+            'fiscal_document_id' => $issued->id,
+            'agt_connection_id' => $connection->id,
+            'status' => AgtSubmissionStatus::Valid,
+            'request_id' => (string) (202600000000100 + $number),
+        ]);
+        if ($number === 1) {
+            $first = $submission;
+            recordAuthoritativeAgtAcceptance($issued);
+        }
+    }
+
+    $this->actingAs($company['user'])
+        ->get(route('agt.submissions.index', ['submission' => $first->public_id]))
+        ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.total', 26)
+            ->where('summary.valid', 1)
+            ->where('summary.attention', 25)
+            ->has('submissions.data', 25)
+            ->where('submissions.last_page', 2)
+            ->where('submissions.data.0.document_no', 'FT S/26')
+            ->missing('submissions.data.0.request_body')
+            ->missing('submissions.data.0.qualified_projection')
+            ->where('selected.public_id', $first->public_id)
+            ->missing('selected.fiscal_document'));
+
+    $this->get(route('agt.submissions.index', ['status' => 'valid', 'search' => 'oficina']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('submissions.total', 1)
+            ->where('submissions.data.0.document_no', 'FT S/1')
+            ->where('selected.public_id', $first->public_id));
+
+    $this->get(route('agt.submissions.index', ['status' => 'attention', 'search' => 'Oficina']))
+        ->assertInertia(fn (Assert $page) => $page->where('submissions.total', 0)->where('selected', null));
+
+    $this->get(route('agt.submissions.index', ['page' => 2, 'search' => '5411111133']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('submissions.data', 1)
+            ->where('submissions.data.0.public_id', $first->public_id));
+
+    $this->get(route('agt.submissions.index', ['submission' => $other->public_id, 'search' => 'S/26']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('submissions.total', 1)->where('selected', null)->where('deviceStatus', null));
+});

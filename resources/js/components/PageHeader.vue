@@ -9,7 +9,7 @@
  */
 defineProps<{
     /** Where the page sits, e.g. "AGT · Ligação". */
-    eyebrow: string;
+    eyebrow?: string;
     title: string;
     description?: string;
 }>();
@@ -20,27 +20,34 @@ defineProps<{
         <header
             class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
         >
-            <div class="max-w-3xl min-w-0">
-                <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                    {{ eyebrow }}
-                </p>
-                <h1
-                    class="mt-0.5 text-page-title leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                >
-                    {{ title }}
-                </h1>
-                <div
-                    v-if="$slots.meta"
-                    class="mt-3 flex flex-wrap items-center gap-2"
-                >
-                    <slot name="meta" />
+            <div class="flex max-w-3xl min-w-0 items-center gap-3.5">
+                <slot name="avatar" />
+                <div class="min-w-0">
+                    <p
+                        v-if="eyebrow"
+                        class="text-[0.8125rem] text-[var(--ui-ink-3)]"
+                    >
+                        {{ eyebrow }}
+                    </p>
+                    <h1
+                        class="mt-0.5 text-page-title leading-[1.2] font-[650] tracking-[-0.025em] text-balance [overflow-wrap:anywhere] text-[var(--ui-ink)]"
+                    >
+                        {{ title }}
+                    </h1>
+                    <div
+                        v-if="$slots.meta"
+                        :class="$slots.avatar ? 'mt-1.5' : 'mt-3'"
+                        class="flex flex-wrap items-center gap-2"
+                    >
+                        <slot name="meta" />
+                    </div>
+                    <p
+                        v-if="description"
+                        class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                    >
+                        {{ description }}
+                    </p>
                 </div>
-                <p
-                    v-if="description"
-                    class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                >
-                    {{ description }}
-                </p>
             </div>
             <div
                 v-if="$slots.actions"
@@ -51,7 +58,11 @@ defineProps<{
         </header>
         <dl
             v-if="$slots.stats"
-            class="mt-5 grid grid-cols-2 gap-y-5 sm:flex sm:flex-wrap"
+            :class="
+                $slots.avatar
+                    ? 'mt-4 grid grid-cols-2 gap-y-4 sm:mt-6 sm:grid-cols-4 max-sm:[&_dd:first-of-type]:text-[1.3125rem] max-sm:[&>div]:pe-1 sm:[&>div]:ps-4 sm:[&>div]:pe-3 sm:[&>div:first-child]:ps-0'
+                    : 'mt-5 grid grid-cols-2 gap-y-5 sm:flex sm:flex-wrap'
+            "
         >
             <slot name="stats" />
         </dl>

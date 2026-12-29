@@ -12,7 +12,6 @@ import {
 } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
-import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import GoogleMark from '@/components/GoogleMark.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -203,7 +202,9 @@ const flash = computed(
                 label="Email"
                 :error="errors.email"
                 error-id="email-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="email"
                     ref="emailInput"
                     name="email"
@@ -213,66 +214,62 @@ const flash = computed(
                     autocapitalize="none"
                     spellcheck="false"
                     required
-                    :aria-invalid="errors.email ? 'true' : undefined"
-                    :aria-describedby="errors.email ? 'email-error' : undefined"
                     class="block form-input"
                     placeholder="nome@empresa.ao"
             /></FormField>
 
-            <div class="mt-[1.125rem]">
-                <FormField
-                    class="flex items-baseline justify-between"
-                    for="password"
-                    label="Palavra-passe"
+            <FormField
+                class="mt-[1.125rem]"
+                for="password"
+                label="Palavra-passe"
+                :error="errors.password"
+                error-id="password-error"
+            >
+                <template v-if="canResetPassword" #action
                     ><Link
-                        v-if="canResetPassword"
                         :href="passwordRequest.url()"
                         class="rounded text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)]"
                     >
                         Esqueceu-se?
-                    </Link></FormField
+                    </Link></template
                 >
-                <div class="relative mt-2">
-                    <input
-                        id="password"
-                        name="password"
-                        :type="passwordShown ? 'text' : 'password'"
-                        autocomplete="current-password"
-                        required
-                        :aria-invalid="errors.password ? 'true' : undefined"
-                        :aria-describedby="
-                            errors.password ? 'password-error' : undefined
-                        "
-                        class="block form-input pe-11"
-                    />
-                    <button
-                        type="button"
-                        class="absolute inset-y-0 inset-e-1 my-auto grid size-8 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:size-10"
-                        :aria-pressed="passwordShown"
-                        :aria-label="
-                            passwordShown
-                                ? 'Esconder a palavra-passe'
-                                : 'Mostrar a palavra-passe'
-                        "
-                        @click="passwordShown = !passwordShown"
-                    >
-                        <EyeOff
-                            v-if="passwordShown"
-                            class="size-4"
-                            :stroke-width="1.8"
-                            aria-hidden="true"
+                <template #default="{ validation }"
+                    ><div class="relative">
+                        <input
+                            v-bind="validation"
+                            id="password"
+                            name="password"
+                            :type="passwordShown ? 'text' : 'password'"
+                            autocomplete="current-password"
+                            required
+                            class="block form-input pe-11"
                         />
-                        <Eye
-                            v-else
-                            class="size-4"
-                            :stroke-width="1.8"
-                            aria-hidden="true"
-                        />
-                    </button>
-                </div>
-                <FormError id="password-error" :message="errors.password" />
-            </div>
-
+                        <button
+                            type="button"
+                            class="absolute inset-y-0 inset-e-1 my-auto grid size-8 place-items-center rounded-md text-[var(--ui-ink-3)] focus-ring hover:text-[var(--ui-ink)] pointer-coarse:size-10"
+                            :aria-pressed="passwordShown"
+                            :aria-label="
+                                passwordShown
+                                    ? 'Esconder a palavra-passe'
+                                    : 'Mostrar a palavra-passe'
+                            "
+                            @click="passwordShown = !passwordShown"
+                        >
+                            <EyeOff
+                                v-if="passwordShown"
+                                class="size-4"
+                                :stroke-width="1.8"
+                                aria-hidden="true"
+                            />
+                            <Eye
+                                v-else
+                                class="size-4"
+                                :stroke-width="1.8"
+                                aria-hidden="true"
+                            />
+                        </button></div
+                ></template>
+            </FormField>
             <label
                 class="mt-3 flex min-h-11 w-fit items-center gap-2.5 text-[0.8125rem] text-[var(--ui-ink-2)]"
             >
@@ -343,11 +340,13 @@ const flash = computed(
             Ainda não tem conta?
             <Link
                 :href="register.url()"
-                class="rounded font-semibold text-[var(--ui-ink)] focus-ring hover:underline hover:underline-offset-2"
+                class="rounded font-semibold whitespace-nowrap text-[var(--ui-ink)] focus-ring hover:underline hover:underline-offset-2"
                 >Abrir conta</Link
             >
-            <span class="ms-1 whitespace-nowrap text-[var(--ui-ink-3)]"
-                >· sem cartão para começar</span
+            <span
+                class="whitespace-nowrap text-[var(--ui-ink-3)] max-[26rem]:mt-1 max-[26rem]:block min-[26rem]:ms-1"
+                ><span class="max-[26rem]:hidden">· </span>Sem cartão para
+                começar</span
             >
         </template>
     </AuthLayout>

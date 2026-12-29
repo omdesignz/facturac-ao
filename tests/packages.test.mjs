@@ -5,11 +5,14 @@ import {
     formatMinor,
     formatMinorWhole,
     formatPrice,
+    formatSalesPeriod,
     formatSaving,
     initialPeriod,
     minorToDecimal,
     minorToInputText,
+    monthlyDocumentLabel,
     monthlyEquivalentMinor,
+    packUnitPrice,
     parseAmount,
     periodOptions,
     priceChipLabel,
@@ -19,6 +22,30 @@ import {
 } from '../resources/js/lib/packages.ts';
 
 const nbsp = ' ';
+
+test('unit rates are for display only and never present a rounded or unavailable rate as exact', () => {
+    assert.equal(packUnitPrice(150000, 50), '30 Kz');
+    assert.equal(packUnitPrice(32500, 3), '≈ 108,33 Kz');
+    assert.equal(packUnitPrice(100, 999), '< 0,01 Kz');
+    assert.equal(packUnitPrice(200, 0), '—');
+});
+
+test('comparison dates use Luanda calendar labels and show a single day once', () => {
+    assert.equal(
+        formatSalesPeriod({ from: '2026-11-28', to: '2026-11-30' }),
+        '28/11/2026 – 30/11/2026',
+    );
+    assert.equal(
+        formatSalesPeriod({ from: '2026-12-01', to: '2026-12-01' }),
+        '01/12/2026',
+    );
+});
+
+test('monthly allowances distinguish one document, a capped plan and an unlimited plan', () => {
+    assert.equal(monthlyDocumentLabel(1), '1 documento fiscal por mês');
+    assert.equal(monthlyDocumentLabel(500), '500 documentos fiscais por mês');
+    assert.equal(monthlyDocumentLabel(null), 'Documentos fiscais ilimitados');
+});
 
 test('the monthly equivalent rounds down, like the server', () => {
     assert.equal(monthlyEquivalentMinor(3_500_000, 3), 1_166_666);

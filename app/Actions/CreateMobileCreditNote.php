@@ -68,12 +68,11 @@ final readonly class CreateMobileCreditNote
         };
     }
 
-    public function canBeNumbered(FiscalDocument $source): bool
+    public function issuingEnvironment(FiscalDocument $source): ?string
     {
         $establishment = $this->establishment($source);
 
-        return $establishment instanceof Establishment
-            && $this->series->exists($source->legalEntity, $establishment, FiscalDocumentType::CreditNote);
+        return $establishment === null ? null : $this->series->forEstablishment($source->legalEntity, $establishment, FiscalDocumentType::CreditNote)?->environment;
     }
 
     /**

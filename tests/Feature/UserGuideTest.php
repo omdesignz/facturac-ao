@@ -10,8 +10,13 @@ test('the guide explains AGT lookup, missing data, status checks and client nami
     $chapters = collect(config('user-guide.chapters'))->keyBy('id');
     $content = $chapters->pluck('steps')->flatten(1)->pluck('body')->implode(' ');
     expect($content)->toContain('preenche o nome e o regime de IVA', 'Se a consulta falhar ou faltar o regime', 'Um NIF inactivo')
+        ->and($chapters['pos']['steps'][1]['body'])->toContain('grelha', 'lista', 'F2', 'Ver venda', 'F9')
+        ->and($chapters['pos']['steps'][2]['body'])->toContain('Turno', 'Fechar caixa')
         ->and($chapters['clientes']['steps'][0]['body'])->toContain('Novo cliente', 'Usar o nome da AGT', 'outros países')
-        ->and($chapters['caixa-agt']['steps'][2]['body'])->toContain('nome do fornecedor na AGT pelo NIF', 'nome, NIF ou número');
+        ->and($chapters['documentos']['tip'])->toContain('25 documentos', 'ficheiro ZIP', 'Escolher', 'Lembrar', 'não envia mensagens')
+        ->and($chapters['caixa-agt']['steps'][2]['body'])->toContain('nome do fornecedor na AGT pelo NIF', 'nome, NIF ou número', 'até 10 facturas', 'Juntar ou Retirar', 'entre pesquisas', 'Rever selecção', 'Ver todas')
+        ->and($chapters['caixa-agt']['tip'])->toContain('não cria despesas', '20 minutos')
+        ->and($chapters['caixa-agt']['answer'])->toContain('reutiliza o fornecedor pelo NIF', 'não duplica a factura', 'despesas do mês', 'totais por moeda');
 });
 
 test('the guide and PDF require an authenticated account', function () {
@@ -119,12 +124,21 @@ test('the public illustrated guide is available alongside the authenticated manu
     $this->actingAs(User::factory()->create())->get(route('help.guide.index'))
         ->assertInertia(fn (Assert $page) => $page->where('guide.quick_start', $url)
             ->has('guide.chapters.0.screenshots', 2)
-            ->has('guide.chapters.2.screenshots', 2));
+            ->has('guide.chapters.2.screenshots', 2)
+            ->has('guide.chapters.17.screenshots', 2)
+            ->where('guide.chapters.17.screenshots.0.title', 'Rever as facturas antes de importar')
+            ->where('guide.chapters.17.screenshots.1.title', 'Consultar as compras de um fornecedor'));
+
+    foreach (collect(config('user-guide.chapters'))->pluck('screenshots')->filter()->flatten(1) as $screenshot) {
+        expect(getimagesize(public_path(ltrim($screenshot['src'], '/')))[0])->toBeGreaterThan(500)
+            ->and($screenshot['alt'])->not->toBeEmpty();
+    }
     expect($url)->toBe('/guia-primeiros-passos.pdf')
         ->and(file_get_contents(public_path(ltrim($url, '/')), false, null, 0, 5))->toBe('%PDF-')
         ->and(view('help.guide-pdf', ['guide' => config('user-guide'), 'logo' => public_path('brand/facturac-ao.svg')])->render())
         ->toContain(e(url($url)), 'Activar MFA', 'Guardar perfil da empresa', 'Rever pedido de série FT',
-            'FT, FR, TV, GF, RG, NC e ND', 'Simular assinatura', 'Aprovar e emitir é definitivo', 'Consultar estado na AGT', 'Comparar com as minhas compras', 'Cada página requer aprovação');
+            'FT, FR, TV, GF, RG, NC e ND', 'Simular assinatura', 'Aprovar e emitir é definitivo', 'Consultar estado na AGT', 'Comparar com Excel', 'Cada página requer aprovação',
+            'Em Colunas e folhas', 'No telemóvel, use as setas ou escolha Tabela.', 'Descarregar Excel');
 });
 
 test('reading progress is separated between user accounts', function () {

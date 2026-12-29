@@ -10,7 +10,8 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
-import { confirmAction } from '@/lib/confirm';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import { createConfirmScope } from '@/lib/confirm';
 import {
     cartLineAmounts,
     formatMinor,
@@ -19,12 +20,7 @@ import {
 } from '@/lib/pos';
 import type { CartTotals } from '@/lib/pos';
 import type { CartLine } from '@/lib/pos-cart';
-import {
-    buttonGold,
-    buttonOutlineSmall,
-    currencyLabel,
-    keyCap,
-} from '@/lib/pos-ui';
+import { buttonGold, buttonOutlineSmall, currencyLabel } from '@/lib/pos-ui';
 import type { PosCustomerChoice } from '@/types/pos';
 
 const props = defineProps<{
@@ -237,11 +233,16 @@ function selectAll(event: FocusEvent): void {
     (event.target as HTMLInputElement).select();
 }
 
+const confirmation = createConfirmScope();
+
 async function clearSale(): Promise<void> {
-    if (props.lines.length > 2) {
-        const confirmed = await confirmAction({
+    if (props.lines.length > 0) {
+        const confirmed = await confirmation.confirmAction({
             title: 'Limpar a venda?',
-            message: `Tira as ${props.lines.length} linhas da venda. Nada foi cobrado.`,
+            message:
+                props.lines.length === 1
+                    ? 'O artigo será retirado da venda. Ainda não houve cobrança.'
+                    : `Os ${props.lines.length} artigos serão retirados da venda. Ainda não houve cobrança.`,
             confirmLabel: 'Limpar venda',
         });
 
@@ -283,14 +284,18 @@ defineExpose({ revealLine });
             </h2>
             <button
                 type="button"
-                :class="[buttonOutlineSmall, 'max-w-[75%] min-w-0']"
+                :class="[
+                    buttonOutlineSmall,
+                    'min-w-0',
+                    hideTitle ? 'w-full' : 'max-w-[75%]',
+                ]"
                 @click="emit('pickCustomer')"
             >
                 <UserRound class="size-4 shrink-0" aria-hidden="true" />
                 <span class="truncate">{{ customerLabel }}</span>
                 <span
                     v-if="customerNif"
-                    class="shrink-0 font-mono text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                    class="max-w-[45%] truncate font-mono text-xs font-normal text-[var(--ui-ink-2)]"
                     >{{ customerNif }}</span
                 >
                 <span class="sr-only">. Mudar o cliente</span>
@@ -299,7 +304,7 @@ defineExpose({ revealLine });
 
         <ul
             ref="list"
-            class="mt-2 min-h-0 flex-1 divide-y divide-zinc-900/[0.07] overflow-y-auto overscroll-contain px-4 sm:px-5 lg:min-h-48 dark:divide-white/10"
+            class="@container mt-2 min-h-0 flex-1 divide-y divide-zinc-900/[0.07] overflow-y-auto overscroll-contain px-4 sm:px-5 lg:min-h-48 dark:divide-white/10"
             aria-label="Linhas da venda"
         >
             <li
@@ -307,10 +312,11 @@ defineExpose({ revealLine });
                 class="grid h-full min-h-40 place-items-center py-8 text-center"
             >
                 <div>
-                    <ShoppingCart
-                        class="mx-auto size-7 text-zinc-400 dark:text-zinc-500"
-                        aria-hidden="true"
-                    />
+                    <span
+                        class="mx-auto grid size-11 place-items-center rounded-2xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
+                    >
+                        <ShoppingCart class="size-5" aria-hidden="true" />
+                    </span>
                     <p
                         class="mx-auto mt-3 max-w-56 text-sm/6 text-zinc-600 dark:text-zinc-400"
                     >
@@ -402,7 +408,7 @@ defineExpose({ revealLine });
                                     ? `pos-qty-error-${line.itemId}`
                                     : undefined
                             "
-                            class="h-10 w-14 rounded-md bg-transparent text-center numeric text-sm font-medium text-zinc-950 outline-hidden focus-visible:ring-2 focus-visible:ring-brand-950 dark:text-white dark:focus-visible:ring-zinc-200 pointer-coarse:h-11"
+                            class="h-10 w-14 rounded-md bg-transparent text-center numeric text-sm font-medium text-zinc-950 outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ui-gold-ink)] @max-[17rem]:w-11 dark:text-white dark:focus-visible:ring-accent-400 pointer-coarse:h-11"
                             @focus="selectAll"
                             @change="commitQuantity(line, $event)"
                             @keydown="leaveQuantity(line, $event)"
@@ -420,17 +426,19 @@ defineExpose({ revealLine });
                     <AppButton
                         variant="quiet"
                         size="lg"
+                        title="Desconto"
+                        class="min-w-11 @max-[20rem]:px-2.5"
                         v-if="!isDiscountOpen(line)"
                         @click="openDiscount(line)"
                     >
                         <Percent class="size-3.5" aria-hidden="true" />
-                        Desconto
+                        <span class="@max-[20rem]:sr-only">Desconto</span>
                         <span class="sr-only">em {{ line.name }}</span>
                     </AppButton>
                     <div v-else class="flex items-center gap-1.5">
                         <label
                             :for="discountId(line.itemId)"
-                            class="text-[0.8125rem] font-medium text-zinc-600 dark:text-zinc-300"
+                            class="text-[0.8125rem] font-medium text-zinc-600 @max-[24rem]:sr-only dark:text-zinc-300"
                             >Desconto
                             <span class="sr-only"
                                 >em {{ line.name }}</span
@@ -456,7 +464,7 @@ defineExpose({ revealLine });
                                         ? `pos-discount-error-${line.itemId}`
                                         : undefined
                                 "
-                                class="h-10 w-20 rounded-lg bg-white ps-3 pe-7 text-end numeric text-sm text-zinc-950 ring-1 ring-zinc-900/10 outline-hidden ring-inset focus:ring-2 focus:ring-brand-950 dark:bg-transparent dark:text-white dark:ring-white/15 dark:focus:ring-zinc-200 pointer-coarse:h-11"
+                                class="form-input min-h-10 w-20 ps-1.5 pe-6 text-end numeric @max-[17rem]:w-[4.25rem] pointer-coarse:min-h-11"
                                 @focus="selectAll"
                                 @change="commitDiscount(line, $event)"
                                 @keydown="leaveDiscount(line, $event)"
@@ -562,15 +570,14 @@ defineExpose({ revealLine });
                 "
                 :class="[
                     buttonGold,
-                    'mt-4 h-12 w-full text-base pointer-coarse:h-14',
+                    'mt-4 min-h-11 w-full text-base pointer-coarse:min-h-12',
                 ]"
                 @click="charge"
             >
                 Cobrar {{ formatMinor(totals.grossMinor) }} {{ suffix }}
                 <kbd
                     :class="[
-                        keyCap,
-                        'ms-1 hidden bg-white/60 pointer-fine:grid',
+                        'ms-1 hidden min-h-5 min-w-6 place-items-center rounded-md bg-white/15 px-1.5 font-sans text-xs font-medium text-white dark:bg-black/10 dark:text-brand-950 pointer-fine:grid',
                     ]"
                     aria-hidden="true"
                     >F9</kbd
@@ -584,15 +591,12 @@ defineExpose({ revealLine });
                 {{ chargeBlockedReason }}
             </p>
 
-            <div class="mt-2 flex justify-center">
-                <AppButton
-                    variant="quiet"
-                    :disabled="lines.length === 0"
-                    @click="clearSale"
-                >
+            <div v-if="lines.length" class="mt-2 flex justify-center">
+                <AppButton variant="quiet" @click="clearSale">
                     Limpar venda
                 </AppButton>
             </div>
         </div>
+        <ConfirmDialog :scope="confirmation" />
     </div>
 </template>

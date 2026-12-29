@@ -23,7 +23,9 @@ use App\Models\Establishment;
 use App\Models\FiscalDocument;
 use App\Models\FiscalSeries;
 use App\Models\LegalEntity;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Models\WorkspaceSubscription;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -662,6 +664,36 @@ test('production readiness follows the usable current series and billing without
     Http::assertSentCount(1);
 });
 
+test('a production approval rechecks the allowance without using a number, while a saved draft can still rehearse at the limit', function (): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    $series = enableTestFt();
+    $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $plan = SubscriptionPlan::factory()->create(['limits' => ['entitlement_version' => 1, 'feature_invoicing' => true, 'monthly_document_limit' => 1]]);
+    WorkspaceSubscription::factory()->create(['workspace_id' => $this->tenant->id, 'subscription_plan_id' => $plan->id]);
+    $draft = deviceDraft();
+    $context = ['company' => $this->company->public_id, 'series' => $series->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision];
+    $review = deviceIntent('issue', $context);
+
+    FiscalDocument::factory()->issued()->create([
+        ...$draft->only(['workspace_id', 'legal_entity_id', 'establishment_id']), 'environment' => 'production',
+    ]);
+
+    $this->postJson(route('agt.device.approve', 'issue'), $review)->assertUnprocessable()->assertSee('limite mensal');
+    $this->postJson(route('agt.device.challenge', 'issue'), $context)->assertUnprocessable()->assertSee('limite mensal')->assertDontSee('signing_input');
+    $sample = deviceIntent('simulation', $context);
+    $this->postJson(route('agt.device.approve', 'simulation'), $sample)->assertOk()->assertJson(['simulation' => true, 'issued' => false, 'next' => 1]);
+    expect($draft->refresh()->isMutable())->toBeTrue()
+        ->and($draft->document_no)->toBeNull()->and($draft->issued_at)->toBeNull()
+        ->and($draft->document_jws)->toBeNull()->and($series->fresh()->next_number)->toBe(1)
+        ->and(AgtSubmission::count())->toBe(0);
+    Http::assertSentCount(1);
+    Queue::assertNothingPushed();
+});
+
 test('a saved draft with incompatible VAT cannot reach device signing or advance the series', function (): void {
     Queue::fake();
     Http::fake([$this->endpoint => Http::response($this->listing)]);
@@ -1091,14 +1123,22 @@ test('the inbox binds production buyers and suppliers and retrieves only distinc
     $context = ['company' => $this->company->public_id, 'direction' => 'BOTH', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
     $intent = deviceIntent('inbox', $context);
     Http::assertSentCount(1);
-    $this->postJson(route('agt.device.approve', 'inbox'), $intent)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+    $approved = $this->postJson(route('agt.device.approve', 'inbox'), $intent)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('inbox.lists.EMITIDAS.rows.0.supplier', $nif)->assertJsonMissingPath('inbox.lists.EMITIDAS.rows.0.supplierName')
+        ->assertJsonMissingPath('inbox.lists.EMITIDAS.rows.0.expense')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.expense.state', 'ready')
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.supplier', $bank)->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.summary', false)
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.0.supplierName', 'Banco de Exemplo')
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.1.supplierName', 'Banco de Exemplo')
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.2.supplier', $trader)
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.2.supplierName', 'Oficina de teste')
         ->assertDontSee('directory-private')->assertDontSee('SIMP')->assertDontSee('unverified-name')->assertDontSee('sample-password');
+    $this->assertDatabaseCount('expenses', 0)->assertDatabaseCount('suppliers', 0);
+    $this->postJson(route('expenses.store'), [
+        'confirmed' => true, 'items' => array_map(static fn (array $row): array => ['token' => $row['expense']['token'], 'category' => 'services'], $approved->json('inbox.lists.RECEBIDAS.rows')),
+    ])->assertOk()->assertJsonCount(3, 'expenses');
+    $this->assertDatabaseCount('expenses', 3)->assertDatabaseCount('suppliers', 2)
+        ->assertDatabaseHas('suppliers', ['tax_identification_number' => $bank, 'name' => 'Banco de Exemplo']);
     Http::assertSentCount(5);
     expect($series->refresh()->next_number)->toBe(1)->and(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
     $this->assertDatabaseCount('customers', 0);
@@ -1137,6 +1177,11 @@ test('the inbox keeps receipts when names are unavailable and never looks up an 
     foreach (['5000000021', '5000000022', '5000000023', '5000000024', '5000000025', '5000000026', '9999999999', 'FOREIGN', '5000000027'] as $index => $supplier) {
         $entries[] = inboxProductionEntry($supplier, $buyer, $index + 1);
     }
+    $entries[1]['documentEntryResult']['documentConfirmStatus'] = 'R';
+    $entries[2]['customerAcceptance'] = 'R';
+    $entries[2]['documentEntryResult']['customerAcceptance'] = 'V';
+    $entries[3]['documentConfirmStatus'] = 'R';
+    $entries[3]['documentEntryResult']['documentConfirmStatus'] = '';
     unset($entries[8]['documentEntryResult']['customerTaxId']);
     $entries[] = inboxProductionEntry('', $buyer, 10);
     $response = ['taxRegistrationNumber' => $buyer, 'statusResult' => ['documentResultCount' => 10, 'resultEntryList' => $entries]];
@@ -1164,6 +1209,13 @@ test('the inbox keeps receipts when names are unavailable and never looks up an 
     $context = ['company' => $this->company->public_id, 'direction' => 'RECEBIDAS', 'start' => '2026-09-01', 'end' => '2026-09-30', 'page' => 0];
     $response = $this->postJson(route('agt.device.approve', 'inbox'), deviceIntent('inbox', $context))->assertOk()
         ->assertJsonCount(10, 'inbox.lists.RECEBIDAS.rows')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.1.acceptance', 'R')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.1.expense.state', 'unavailable')
+        ->assertJsonMissingPath('inbox.lists.RECEBIDAS.rows.1.expense.token')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.2.acceptance', 'R')
+        ->assertJsonMissingPath('inbox.lists.RECEBIDAS.rows.2.expense.token')
+        ->assertJsonPath('inbox.lists.RECEBIDAS.rows.3.acceptance', 'R')
+        ->assertJsonMissingPath('inbox.lists.RECEBIDAS.rows.3.expense.token')
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.5.supplierName', 'Nome confirmado')
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.8.supplier', '')
         ->assertJsonPath('inbox.lists.RECEBIDAS.rows.9.summary', true)

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Mobile;
 
+use App\AgtEnvironment;
 use App\Billing\SubscriptionAccess;
 use App\Http\Requests\MobileListRequest;
 use App\Models\SubscriptionCharge;
@@ -33,11 +34,10 @@ final class MobileSubscriptionController
         $asOf = now('Africa/Luanda')->toImmutable();
         $start = $asOf->startOfMonth()->toDateString();
         $end = $asOf->toDateString();
-        $counts = $workspace->fiscalDocuments()->whereNotNull('document_no')->whereBetween('document_date', [$start, $end])
-            ->selectRaw('environment,count(*) as total')->groupBy('environment')->pluck('total', 'environment');
+        $production = $status['document_usage']['used'] ?? $access->issuedThisMonth($workspace->id, $asOf, AgtEnvironment::Production);
         $usage = [
-            ['test_documents', 'Documentos de teste este mês', (int) ($counts['homologation'] ?? 0)],
-            ['production_documents', 'Documentos de produção este mês', (int) ($counts['production'] ?? 0)],
+            ['test_documents', 'Documentos de teste este mês', $access->issuedThisMonth($workspace->id, $asOf, AgtEnvironment::Homologation)],
+            ['production_documents', 'Documentos de produção este mês', $production],
             ['customers', 'Clientes activos', $workspace->customers()->where('is_active', true)->count()],
             ['items', 'Artigos activos', $workspace->catalogueItems()->where('is_active', true)->count()],
             ['members', 'Pessoas na equipa', $workspace->memberships()->where('is_active', true)->count()],
@@ -66,6 +66,7 @@ final class MobileSubscriptionController
                 'key' => $feature->value, 'label' => $feature->label(), 'included' => $status['features'][$feature->value],
             ], SubscriptionFeature::cases()),
             'usage_period' => ['from' => $start, 'to' => $end],
+            'document_usage' => $status['document_usage'],
             'usage' => array_map(fn (array $item): array => ['key' => $item[0], 'label' => $item[1], 'count' => $item[2]], $usage),
         ]]);
     }
@@ -86,7 +87,8 @@ final class MobileSubscriptionController
             $payment->workspace_id === $charge->workspace_id && $payment->paid_at !== null;
 
         return [
-            'public_id' => $charge->public_id, 'plan_name' => $charge->plan->name,
+            'public_id' => $charge->public_id, 'plan_name' => $charge->description(),
+            'extra_documents' => $charge->extra_documents,
             'amount_minor' => $charge->amount_minor, 'currency_code' => $charge->currency_code,
             'status' => $charge->status->value, 'status_label' => $charge->status->label(),
             'created_at' => $charge->created_at?->toIso8601String(), 'paid_at' => $charge->paid_at?->toIso8601String(),

@@ -1,17 +1,31 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import {
-    ArrowDownLeft,
+    CalendarDays,
+    FileSpreadsheet,
+    ListFilter,
+    ListChecks,
+    X,
+    SlidersHorizontal,
     ArrowUpRight,
-    Inbox,
-    Search,
+    ArrowDownToLine,
+    CircleCheck,
+    ReceiptText,
     ShieldCheck,
 } from '@lucide/vue';
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import DateInput from '@/components/DateInput.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
-import PageStat from '@/components/PageStat.vue';
-import StatusBadge from '@/components/StatusBadge.vue';
+import ExpenseReview from '@/components/ExpenseReview.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
+import FormField from '@/components/FormField.vue';
+import InboxDocument from '@/components/InboxDocument.vue';
+import InboxIllustration from '@/components/InboxIllustration.vue';
+import PeriodShortcuts from '@/components/PeriodShortcuts.vue';
+import SearchField from '@/components/SearchField.vue';
+import SelectInput from '@/components/SelectInput.vue';
+import SelectionTray from '@/components/SelectionTray.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { compare, mergeListing, purchases } from '@/lib/agt-inbox';
@@ -19,14 +33,26 @@ import type {
     Direction,
     Scope,
     DocumentRow,
+    ReviewedExpense,
     Listing,
     InboxResult,
 } from '@/lib/agt-inbox';
+import { displayDate } from '@/lib/dates';
+import {
+    displayMoney,
+    purchaseReference,
+    totalsByCurrency,
+} from '@/lib/purchases';
+import type { Category } from '@/lib/purchases';
 import { show as connection } from '@/routes/agt/connection';
 import { index as monitor } from '@/routes/agt/submissions';
+import { index as expenses } from '@/routes/expenses';
+import { index as suppliers } from '@/routes/suppliers';
 
 const props = defineProps<{
     company: string;
+    categories?: Category[];
+    receivedOnly?: boolean;
     companyName: string;
     nif: string;
     connected: boolean;
@@ -35,7 +61,7 @@ const props = defineProps<{
 }>();
 const start = ref(props.start);
 const end = ref(props.today);
-const direction = ref<Scope>('BOTH');
+const direction = ref<Scope>(props.receivedOnly ? 'RECEBIDAS' : 'BOTH');
 const active = ref<Direction>('EMITIDAS');
 const lists = ref<Partial<Record<Direction, Listing>>>({});
 const local = ref<DocumentRow[] | null>(null);
@@ -46,7 +72,93 @@ const search = ref('');
 const filter = ref('all');
 const directions: Direction[] = ['EMITIDAS', 'RECEBIDAS'];
 const names = { EMITIDAS: 'Emitidas', RECEBIDAS: 'Recebidas' };
-const acceptance = { N: 'Por confirmar', V: 'Confirmada', R: 'Rejeitada' };
+const changingQuery = ref(false);
+const comparingPurchases = ref(false);
+const mobileFilters = ref(false);
+const tabs = computed(() =>
+    directions
+        .filter((key) => lists.value[key])
+        .map((key) => ({
+            label: names[key] + (lists.value[key]?.error ? ' · Erro' : ''),
+            value: key,
+            count: lists.value[key]?.error
+                ? undefined
+                : lists.value[key]?.total,
+        })),
+);
+function setPeriod(from: string, to: string): void {
+    start.value = from;
+    end.value = to;
+}
+
+const directionOptions: { label: string; value: Scope }[] = [
+    { value: 'BOTH', label: 'Emitidas e recebidas' },
+    { value: 'EMITIDAS', label: 'Emitidas' },
+    { value: 'RECEBIDAS', label: 'Recebidas' },
+];
+const toReview = ref<DocumentRow[]>([]);
+const selected = ref<string[]>([]);
+const outcome = ref('');
+const receiptIds = ref<string[]>([]);
+const receiptUrl = computed(() =>
+    expenses.url({
+        query:
+            receiptIds.value.length === 1
+                ? { expense: receiptIds.value[0] }
+                : { selection: receiptIds.value },
+    }),
+);
+const newSuppliers = ref<{ id: string; label: string }[]>([]);
+function clearReceipt() {
+    outcome.value = '';
+    receiptIds.value = [];
+    newSuppliers.value = [];
+}
+const receiptNotice = ref<HTMLElement | null>(null);
+const queryHeading = ref<HTMLElement | null>(null);
+function reopenQuery() {
+    selected.value = [];
+    toReview.value = [];
+    changingQuery.value = true;
+}
+
+function revealImport() {
+    if (changingQuery.value && queryHeading.value) {
+        queryHeading.value.focus({ preventScroll: true });
+        queryHeading.value.scrollIntoView({ block: 'center' });
+
+        return;
+    }
+
+    if (outcome.value && receiptNotice.value) {
+        receiptNotice.value.focus({ preventScroll: true });
+        receiptNotice.value.scrollIntoView({ block: 'nearest' });
+    }
+}
+const filterOptions = computed(() => [
+    { label: 'Todos os resultados', value: 'all' },
+    ...(!issued.value
+        ? [
+              { value: 'ready', label: 'Por importar' },
+              { value: 'imported', label: 'Já importadas' },
+          ]
+        : []),
+    { label: 'A rever', value: 'review' },
+    ...(book.value
+        ? [
+              'Confere',
+              'Divergência',
+              'Só na AGT',
+              issued.value ? 'Só na Facturac' : 'Só nas compras',
+              ...(!issued.value ? ['Possível correspondência'] : []),
+          ]
+        : []
+    ).map((label) => ({ label, value: label })),
+    { label: 'Duplicado', value: 'Duplicado' },
+    { label: 'Dados parciais', value: 'Dados parciais' },
+    { label: 'Por confirmar pelo comprador', value: 'pending' },
+    { label: 'Rejeitadas pelo comprador', value: 'rejected' },
+]);
 const periodOk = computed(
     () =>
         !!start.value &&
@@ -72,32 +184,266 @@ const query = computed(() => searchable(search.value.trim()));
 const searchLabel = computed(() =>
     issued.value ? 'Número ou NIF do emitente' : 'Fornecedor, NIF ou número',
 );
+type Match = ReturnType<typeof compare>[number];
+
+function expenseStatus({ agt, external }: Match) {
+    return external.length === 1 ? agt?.expense?.state : undefined;
+}
+
+function needsReview(match: Match) {
+    if (issued.value || book.value) {
+        return match.label !== 'Confere';
+    }
+
+    return !['ready', 'imported'].includes(expenseStatus(match) ?? '');
+}
+
+const ready = computed(() =>
+    matches.value.filter((match) => expenseStatus(match) === 'ready'),
+);
+const importedCount = computed(
+    () =>
+        matches.value.filter((match) => expenseStatus(match) === 'imported')
+            .length,
+);
+const stats = computed(() => {
+    const checking = issued.value || !!book.value;
+
+    return [
+        {
+            label: checking ? 'Na AGT' : 'Recebidas',
+            count: listing.value?.total ?? 0,
+            filter: 'all',
+            color: 'bg-[var(--ui-ink-3)]',
+        },
+        checking
+            ? {
+                  label: issued.value ? 'No Facturac' : 'Nas compras',
+                  count: book.value?.length ?? '—',
+                  filter: null,
+                  color: 'bg-[#718cd4]',
+              }
+            : {
+                  label: 'Por importar',
+                  count: ready.value.length,
+                  filter: 'ready',
+                  color: 'bg-[#718cd4]',
+              },
+        checking
+            ? {
+                  label: 'Conferem',
+                  count: book.value ? matched.value : '—',
+                  filter: book.value ? 'Confere' : null,
+                  color: 'bg-[#24ab89]',
+              }
+            : {
+                  label: 'Já importadas',
+                  count: importedCount.value,
+                  filter: 'imported',
+                  color: 'bg-[#24ab89]',
+              },
+        {
+            label: 'A rever',
+            count:
+                checking && !book.value
+                    ? '—'
+                    : matches.value.filter(needsReview).length,
+            filter: checking && !book.value ? null : 'review',
+            color: 'bg-[#f7b53c]',
+        },
+    ];
+});
 const visible = computed(() =>
-    matches.value.filter(
-        ({ row, label }) =>
-            (filter.value === 'all' ||
-                (filter.value === 'review' && label !== 'Confere') ||
-                filter.value === label ||
-                (filter.value === 'pending' && row.acceptance === 'N') ||
-                (filter.value === 'rejected' && row.acceptance === 'R')) &&
+    matches.value.filter((match) => {
+        const { row, label } = match;
+        const matchesFilter =
+            filter.value === 'all' ||
+            filter.value === expenseStatus(match) ||
+            (filter.value === 'review' && needsReview(match)) ||
+            filter.value === label ||
+            (filter.value === 'pending' && row.acceptance === 'N') ||
+            (filter.value === 'rejected' && row.acceptance === 'R');
+        const savedName = row.expense?.supplierLabel;
+
+        return (
+            matchesFilter &&
             (!query.value ||
                 searchable(
-                    [row.number, row.supplier, row.supplierName].join(' '),
-                ).includes(query.value)),
-    ),
+                    [
+                        issued.value ? row.number : purchaseReference(row),
+                        row.expenseKey,
+                        row.supplier,
+                        row.supplierName,
+                        savedName,
+                    ].join(' '),
+                ).includes(query.value))
+        );
+    }),
 );
-const format = new Intl.NumberFormat('pt-AO', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+const selectable = computed(() =>
+    listing.value?.error || issued.value
+        ? []
+        : visible.value.filter((match) => expenseStatus(match) === 'ready'),
+);
+/** A filter narrows the list, but a review always shows every invoice that will be imported. */
+const selectedRows = computed(() =>
+    listing.value?.error || issued.value
+        ? []
+        : ready.value
+              .filter(({ key }) => selected.value.includes(key))
+              .slice(0, 10),
+);
+const checked = computed(() =>
+    selectedRows.value.flatMap(({ agt }) => (agt ? [agt] : [])),
+);
+const hiddenRows = computed(() => {
+    const shown = new Set(selectable.value.map(({ key }) => key));
+
+    return selectedRows.value.filter(({ key }) => !shown.has(key));
 });
-const money = (value: number | undefined | null, currency: string) =>
-    value == null
-        ? '—'
-        : format.format(value / 100) +
-          ' ' +
-          (currency === 'AOA' ? 'Kz' : currency);
-const date = (value: string) => value.split('-').reverse().join('/');
+const hiddenInReview = computed(
+    () =>
+        hiddenRows.value.filter(
+            ({ agt }) => agt && toReview.value.includes(agt),
+        ).length,
+);
+const capacity = computed(() => 10 - hiddenRows.value.length);
+const allSelected = computed(() => {
+    const limit = Math.min(selectable.value.length, capacity.value);
+
+    return (
+        limit > 0 && checked.value.length - hiddenRows.value.length === limit
+    );
+});
+const selectionLabel = computed(() => {
+    if (!capacity.value) {
+        return 'Limite de 10 facturas';
+    }
+
+    if (allSelected.value) {
+        return hiddenRows.value.length ? 'Desmarcar visíveis' : 'Desmarcar';
+    }
+
+    if (selectable.value.length > capacity.value) {
+        return 'Seleccionar ' + capacity.value;
+    }
+
+    return hiddenRows.value.length
+        ? 'Seleccionar visíveis'
+        : 'Seleccionar todas';
+});
+function showAllReceipts() {
+    search.value = '';
+    filter.value = 'all';
+    mobileFilters.value = false;
+}
+function excludeFromReview(row: DocumentRow) {
+    if (toReview.value.length < 2 || !toReview.value.includes(row)) {
+        return;
+    }
+
+    toReview.value = toReview.value.filter((item) => item !== row);
+    selected.value = selectedRows.value
+        .filter(({ agt }) => agt !== row)
+        .map(({ key }) => key);
+}
+const selectedAmount = computed(() => {
+    const totals = totalsByCurrency(checked.value);
+
+    return totals.length === 1
+        ? displayMoney(totals[0][1], totals[0][0])
+        : totals.length + ' moedas';
+});
+
+function review(rows: DocumentRow[]) {
+    clearReceipt();
+    const order = Array.from(new Set(rows.map((row) => row.supplier)));
+    toReview.value = [...rows].sort(
+        (a, b) => order.indexOf(a.supplier) - order.indexOf(b.supplier),
+    );
+}
+function importedExpenses(result: ReviewedExpense[]) {
+    receiptIds.value = [...new Set(result.map(({ id }) => id))];
+    const created = result.filter((item) => item.created).length;
+    const savedByNif = new Map<string, ReviewedExpense['supplier']>();
+    const registered = new Map<string, string>();
+    toReview.value.forEach((row, index) => {
+        const { id, supplier } = result[index];
+        savedByNif.set(row.supplier, supplier);
+
+        if (supplier?.created) {
+            registered.set(supplier.id, supplier.name || 'NIF ' + row.supplier);
+        }
+
+        row.expense = {
+            state: 'imported',
+            id,
+            supplierLabel: supplier?.name ?? row.expense?.supplierLabel,
+        };
+    });
+    newSuppliers.value = Array.from(registered, ([id, label]) => ({
+        id,
+        label,
+    }));
+
+    for (const row of lists.value.RECEBIDAS?.rows ?? []) {
+        if (row.expense?.state === 'ready' && savedByNif.has(row.supplier)) {
+            const saved = savedByNif.get(row.supplier);
+            row.expense.newSupplier = false;
+
+            if (saved) {
+                row.expense.recentCategory = saved.recentCategory;
+                row.expense.supplierLabel = saved.name;
+            }
+        }
+    }
+
+    outcome.value =
+        created === 0
+            ? result.length === 1
+                ? 'A despesa já estava registada.'
+                : 'Estas despesas já estavam registadas.'
+            : created === 1
+              ? 'Uma despesa importada.'
+              : created + ' despesas importadas.';
+
+    if (created > 0 && created < result.length) {
+        outcome.value += ' As restantes já estavam registadas.';
+    }
+
+    toReview.value = [];
+    selected.value = selectedRows.value.map(({ key }) => key);
+}
+function toggleAll() {
+    if (!capacity.value) {
+        return;
+    }
+
+    if (allSelected.value) {
+        selected.value = hiddenRows.value.map(({ key }) => key);
+
+        return;
+    }
+
+    const chosen = new Set(selectedRows.value.map(({ key }) => key));
+
+    for (const { key } of selectable.value) {
+        if (chosen.size === 10) {
+            break;
+        }
+
+        chosen.add(key);
+    }
+
+    selected.value = [...chosen];
+}
 function clearResults() {
+    changingQuery.value = false;
+    comparingPurchases.value = false;
+    mobileFilters.value = false;
+    toReview.value = [];
+    selected.value = [];
+    clearReceipt();
     lists.value = {};
     local.value = null;
     pasted.value = '';
@@ -112,10 +458,25 @@ function receive(result: InboxResult) {
     }
 
     if (result.page === 0) {
+        toReview.value = [];
+        selected.value = [];
+        clearReceipt();
         lists.value = {};
         local.value = null;
+        changingQuery.value = false;
+        const issuedPage = result.lists.EMITIDAS;
+        const receipts = result.lists.RECEBIDAS;
+        const onlyReceipts =
+            issuedPage &&
+            'total' in issuedPage &&
+            issuedPage.total === 0 &&
+            receipts &&
+            'total' in receipts &&
+            receipts.total > 0;
         active.value =
-            direction.value === 'RECEBIDAS' ? 'RECEBIDAS' : 'EMITIDAS';
+            direction.value === 'RECEBIDAS' || onlyReceipts
+                ? 'RECEBIDAS'
+                : 'EMITIDAS';
         search.value = '';
         filter.value = 'all';
     }
@@ -142,6 +503,7 @@ function comparePurchases() {
         warning.value = '';
         filter.value = 'all';
         pasted.value = '';
+        comparingPurchases.value = false;
     } catch (error) {
         warning.value = (error as Error).message;
     }
@@ -151,6 +513,9 @@ watch(
     clearResults,
 );
 watch(active, () => {
+    selected.value = [];
+    clearReceipt();
+    comparingPurchases.value = false;
     filter.value = 'all';
     search.value = '';
 });
@@ -161,63 +526,147 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-    <AppLayout>
+    <AppLayout :selecting="checked.length > 0">
         <Head title="Caixa AGT" />
-        <TitleBar section="Fiscal" title="Caixa AGT">
-            <template #actions
-                ><AppButton size="sm" :href="monitor.url()"
-                    >Monitor AGT</AppButton
-                ></template
-            >
+        <TitleBar register section="Compras" title="Caixa AGT">
+            <template #actions>
+                <AppButton :href="expenses.url()"
+                    ><ReceiptText class="size-4" aria-hidden="true" />Ver
+                    despesas</AppButton
+                >
+                <AppButton
+                    class="max-md:hidden"
+                    variant="quiet"
+                    :href="monitor.url()"
+                    >Monitor AGT<ArrowUpRight class="size-4" aria-hidden="true"
+                /></AppButton>
+            </template>
         </TitleBar>
-        <div class="space-y-6 px-4 pb-14 sm:px-6">
+        <div class="space-y-3.5 px-4 pb-14 sm:space-y-5 sm:px-6 lg:px-8">
             <section
-                class="space-y-4 rounded-xl border border-[var(--ui-line)] p-4 sm:p-5"
+                v-if="listing && !changingQuery"
+                class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-xl bg-[var(--ui-head)] p-3 sm:gap-x-4 sm:rounded-2xl sm:border sm:border-[var(--ui-hairline)] sm:bg-[var(--surface-raised)] sm:px-5 sm:py-4"
+            >
+                <div class="flex min-w-0 flex-1 items-center gap-3">
+                    <span
+                        class="hidden size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)] sm:grid"
+                    >
+                        <CalendarDays class="size-5" aria-hidden="true" />
+                    </span>
+                    <div class="min-w-0">
+                        <h2 class="text-sm font-semibold">
+                            {{ displayDate(start)
+                            }}<template v-if="end !== start">
+                                – {{ displayDate(end) }}</template
+                            >
+                        </h2>
+                        <p
+                            class="mt-1 truncate text-[0.8125rem] text-[var(--ui-ink-3)]"
+                        >
+                            <span class="max-md:hidden"
+                                >{{ companyName }} · </span
+                            >NIF {{ nif }} · Produção
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <AppButton
+                        size="sm"
+                        class="max-sm:size-9 max-sm:px-0"
+                        aria-label="Alterar consulta"
+                        title="Alterar consulta"
+                        @click="changingQuery = true"
+                    >
+                        <SlidersHorizontal
+                            class="size-4"
+                            aria-hidden="true"
+                        /><span class="max-sm:sr-only">Alterar consulta</span>
+                    </AppButton>
+                    <AppButton
+                        size="sm"
+                        class="max-sm:size-9 max-sm:px-0"
+                        variant="quiet"
+                        aria-label="Limpar dados"
+                        title="Limpar dados"
+                        @click="clearResults"
+                    >
+                        <X class="size-4 sm:hidden" aria-hidden="true" /><span
+                            class="max-sm:sr-only"
+                            >Limpar dados</span
+                        >
+                    </AppButton>
+                </div>
+            </section>
+            <section
+                v-show="!listing || changingQuery"
+                class="space-y-5 rounded-2xl border border-[var(--ui-hairline)] bg-[var(--surface-raised)] p-4 sm:p-6"
             >
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 class="font-semibold">{{ companyName }}</h2>
+                        <h2
+                            ref="queryHeading"
+                            tabindex="-1"
+                            class="font-semibold"
+                        >
+                            {{ companyName }}
+                        </h2>
                         <p class="text-sm text-[var(--ui-ink-2)]">
                             NIF {{ nif }} · Produção
                         </p>
                     </div>
                     <span
-                        class="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ui-positive)]"
+                        class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ui-positive-wash)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-positive)]"
                         ><ShieldCheck class="size-4" aria-hidden="true" />Só
                         leitura</span
                     >
                 </div>
                 <template v-if="connected">
-                    <div class="flex flex-wrap items-end gap-3">
-                        <label class="min-w-0 grow text-sm font-medium"
-                            >Facturas
-                            <select
-                                v-model="direction"
-                                class="mt-1 block form-input w-full"
-                            >
-                                <option value="BOTH">
-                                    Emitidas e recebidas
-                                </option>
-                                <option value="EMITIDAS">Emitidas</option>
-                                <option value="RECEBIDAS">Recebidas</option>
-                            </select></label
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <PeriodShortcuts
+                            :today="today"
+                            :start="start"
+                            :end="end"
+                            @select="setPeriod"
+                        />
+                        <AppButton
+                            v-if="listing"
+                            variant="quiet"
+                            size="sm"
+                            class="sm:ms-auto"
+                            @click="changingQuery = false"
+                            >Voltar aos resultados</AppButton
                         >
-                        <label class="min-w-0 grow text-sm font-medium"
-                            >De<input
-                                type="date"
-                                v-model="start"
-                                min="2000-01-01"
-                                :max="today"
-                                class="mt-1 block form-input w-full"
-                        /></label>
-                        <label class="min-w-0 grow text-sm font-medium"
-                            >Até<input
-                                type="date"
-                                v-model="end"
-                                :min="start"
-                                :max="today"
-                                class="mt-1 block form-input w-full"
-                        /></label>
+                    </div>
+                    <div
+                        class="grid items-end gap-4 sm:grid-cols-2 min-[83rem]:grid-cols-[1.4fr_1fr_1fr_auto]"
+                    >
+                        <FormField label="Facturas" for="list-scope">
+                            <SelectInput
+                                id="list-scope"
+                                v-model="direction"
+                                :options="directionOptions"
+                            />
+                        </FormField>
+                        <FormField for="start" label="De">
+                            <DateInput
+                                id="start"
+                                :model-value="start"
+                                :clearable="false"
+                                min-date="2000-01-01"
+                                :max-date="today"
+                                @update:model-value="start = $event ?? ''"
+                            />
+                        </FormField>
+                        <FormField for="end" label="Até">
+                            <DateInput
+                                id="end"
+                                :model-value="end"
+                                :clearable="false"
+                                :min-date="start || '2000-01-01'"
+                                :max-date="today"
+                                @update:model-value="end = $event ?? ''"
+                            />
+                        </FormField>
                         <DeviceApproval
                             v-if="periodOk"
                             :key="company + start + end + direction"
@@ -241,10 +690,13 @@ onBeforeUnmount(() => {
                         Seleccione até 31 dias consecutivos, sem ultrapassar a
                         data de hoje.
                     </p>
-                    <p v-else class="text-sm text-[var(--ui-ink-2)]">
-                        Até 31 dias por consulta. O representante aprova cada
-                        página no dispositivo. Ao sair ou mudar o período, os
-                        dados são apagados deste ecrã.
+                    <p
+                        v-else
+                        class="text-[0.8125rem] leading-5 text-[var(--ui-ink-3)]"
+                    >
+                        Até 31 dias por consulta. Aprove cada página no
+                        dispositivo. Ao sair, só ficam guardadas as despesas que
+                        importar.
                     </p>
                 </template>
                 <template v-else
@@ -259,52 +711,46 @@ onBeforeUnmount(() => {
             </section>
             <div
                 v-if="!listing && connected"
-                class="mx-auto max-w-lg py-12 text-center"
+                class="mx-auto max-w-md py-5 text-center sm:py-12"
             >
-                <Inbox
-                    class="mx-auto mb-4 size-9 text-[var(--ui-gold-ink)]"
-                    aria-hidden="true"
-                />
+                <InboxIllustration class="mx-auto mb-4 w-40" />
                 <h2 class="text-lg font-semibold">
                     Confira as facturas da empresa
                 </h2>
                 <p class="mt-2 text-sm/6 text-[var(--ui-ink-2)]">
-                    Compare as vendas com o registo da Facturac e as facturas de
-                    fornecedores com a sua lista de compras. A consulta não
-                    altera documentos nem confirma compras.
+                    Compare as vendas com os seus registos ou importe facturas
+                    recebidas como despesas. A consulta não altera documentos
+                    nem confirma compras na AGT.
                 </p>
             </div>
             <template v-if="listing">
                 <div
-                    class="flex flex-wrap items-center gap-2 border-b border-[var(--ui-line)] pb-3"
+                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--ui-hairline)]"
+                    :class="{ 'max-sm:hidden': tabs.length === 1 && issued }"
                 >
-                    <template v-for="key in directions" :key="key">
-                        <AppButton
-                            v-if="lists[key]"
-                            :variant="active === key ? 'ink' : 'quiet'"
-                            :aria-pressed="active === key"
-                            @click="active = key"
-                        >
-                            <component
-                                :is="
-                                    key === 'EMITIDAS'
-                                        ? ArrowUpRight
-                                        : ArrowDownLeft
-                                "
-                                class="size-4"
-                                aria-hidden="true"
-                            />{{ names[key] }} ·
-                            {{
-                                lists[key]?.error ? '!' : lists[key]?.total
-                            }}</AppButton
-                        >
-                    </template>
+                    <FilterTabs
+                        v-model="active"
+                        label="Facturas consultadas"
+                        :options="tabs"
+                    />
                     <AppButton
+                        v-if="
+                            !issued && (!listing.error || listing.rows.length)
+                        "
                         variant="quiet"
-                        class="ml-auto"
-                        @click="clearResults"
-                        >Limpar dados</AppButton
+                        size="sm"
+                        class="max-sm:my-2"
+                        :aria-expanded="comparingPurchases"
+                        aria-controls="compare-purchases"
+                        @click="comparingPurchases = !comparingPurchases"
                     >
+                        <FileSpreadsheet class="size-4" aria-hidden="true" />
+                        {{
+                            imported
+                                ? 'Compras comparadas · ' + imported.length
+                                : 'Comparar com Excel'
+                        }}
+                    </AppButton>
                 </div>
                 <p
                     v-if="listing.error"
@@ -314,28 +760,57 @@ onBeforeUnmount(() => {
                     {{ listing.error }} A comparação não está concluída.
                 </p>
                 <template v-if="!listing.error || listing.rows.length">
-                    <dl
-                        class="grid grid-cols-2 gap-y-4 sm:grid-cols-4"
+                    <div
                         aria-live="polite"
+                        class="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4"
                     >
-                        <PageStat
-                            label="Na AGT"
-                            :value="listing.total"
-                            :detail="listing.rows.length + ' consultadas'"
-                        />
-                        <PageStat
-                            :label="issued ? 'Na Facturac' : 'Nas compras'"
-                            :value="book?.length ?? '—'"
-                        />
-                        <PageStat
-                            label="Conferem"
-                            :value="book ? matched : '—'"
-                        />
-                        <PageStat
-                            label="A rever"
-                            :value="book ? matches.length - matched : '—'"
-                        />
-                    </dl>
+                        <button
+                            v-for="stat in stats"
+                            :key="stat.label"
+                            type="button"
+                            :disabled="!stat.filter"
+                            :aria-pressed="
+                                stat.filter ? filter === stat.filter : undefined
+                            "
+                            class="flex items-center justify-between gap-x-2 gap-y-1 rounded-xl bg-[var(--surface-raised)] px-3 py-2 text-start shadow-[var(--ui-card-shadow)] focus-ring transition-colors enabled:hover:bg-[var(--ui-head)] sm:flex-wrap sm:px-4 sm:py-4"
+                            :class="{
+                                'ring-1 ring-[var(--ui-line-strong)]':
+                                    filter === stat.filter,
+                            }"
+                            @click="
+                                stat.filter &&
+                                (filter =
+                                    stat.filter === filter
+                                        ? 'all'
+                                        : stat.filter)
+                            "
+                        >
+                            <span
+                                class="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                            >
+                                <span
+                                    :class="[
+                                        'size-2 shrink-0 rounded-full',
+                                        stat.color,
+                                    ]"
+                                    aria-hidden="true"
+                                />
+                                {{ stat.label }}
+                            </span>
+                            <span
+                                class="text-lg font-semibold tracking-[-0.035em] tabular-nums sm:text-[1.375rem]"
+                                >{{ stat.count }}</span
+                            >
+                        </button>
+                    </div>
+                    <p
+                        v-if="listing.more"
+                        class="text-sm text-[var(--ui-ink-2)]"
+                    >
+                        {{ listing.rows.length }} de
+                        {{ listing.total }} documentos consultados. Os
+                        indicadores mostram os resultados disponíveis.
+                    </p>
                     <p
                         v-if="listing.rows.some((row) => row.summary)"
                         role="status"
@@ -356,17 +831,14 @@ onBeforeUnmount(() => {
                         Há mais de 5 000 documentos locais. Reduza o período
                         para comparar.
                     </p>
-                    <details
-                        v-if="!issued"
-                        class="rounded-xl border border-[var(--ui-line)] p-4"
+                    <section
+                        v-if="!issued && comparingPurchases"
+                        id="compare-purchases"
+                        class="rounded-xl bg-[var(--ui-head)] p-5"
                     >
-                        <summary class="cursor-pointer font-semibold">
-                            {{
-                                imported
-                                    ? 'Compras comparadas · ' + imported.length
-                                    : 'Comparar com as minhas compras'
-                            }}
-                        </summary>
+                        <h3 class="text-sm font-semibold">
+                            Comparar com uma lista do Excel
+                        </h3>
                         <div class="mt-3 space-y-3 text-sm/6">
                             <p>
                                 Copie do Excel até 5 000 linhas do mesmo
@@ -408,7 +880,7 @@ onBeforeUnmount(() => {
                                 >
                             </div>
                         </div>
-                    </details>
+                    </section>
                     <div
                         v-if="listing.more"
                         class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--ui-well)] p-4 text-sm"
@@ -431,54 +903,138 @@ onBeforeUnmount(() => {
                             @inbox="receive"
                         />
                     </div>
-                    <div class="flex flex-wrap items-end gap-3">
-                        <label class="relative min-w-0 grow text-sm"
-                            ><span class="sr-only"
-                                >Pesquisar por {{ searchLabel }}</span
-                            ><Search
-                                class="absolute top-3 left-3 size-4"
-                                aria-hidden="true" /><input
-                                v-model="search"
-                                type="search"
-                                autocomplete="off"
-                                class="block form-input w-full pl-10"
-                                :placeholder="searchLabel"
-                        /></label>
-                        <label
-                            ><span class="sr-only">Filtrar resultados</span
-                            ><select
-                                v-model="filter"
-                                class="form-input text-sm"
-                            >
-                                <option value="all">Todos os resultados</option>
-                                <option value="review">A rever</option>
-                                <option>Confere</option>
-                                <option>Divergência</option>
-                                <option>Só na AGT</option>
-                                <option>
-                                    {{
-                                        issued
-                                            ? 'Só na Facturac'
-                                            : 'Só nas compras'
-                                    }}
-                                </option>
-                                <option>Duplicado</option>
-                                <option>Dados parciais</option>
-                                <option v-if="!issued">
-                                    Possível correspondência
-                                </option>
-                                <option value="pending">
-                                    Por confirmar pelo comprador
-                                </option>
-                                <option value="rejected">
-                                    Rejeitadas pelo comprador
-                                </option>
-                            </select></label
+                    <div
+                        v-if="outcome"
+                        ref="receiptNotice"
+                        tabindex="-1"
+                        role="status"
+                        class="flex scroll-mt-6 items-center gap-2.5 rounded-xl bg-[var(--ui-positive-wash)] px-4 py-2.5 text-sm font-medium text-[var(--ui-positive)] focus-ring max-sm:flex-wrap"
+                    >
+                        <div
+                            class="flex min-w-0 flex-1 items-start gap-2 max-sm:basis-full"
                         >
+                            <CircleCheck
+                                class="mt-0.5 size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <div class="min-w-0">
+                                <p>{{ outcome }}</p>
+                                <p
+                                    v-if="newSuppliers.length"
+                                    class="mt-1 text-[0.8125rem] font-normal text-[var(--ui-ink-2)]"
+                                >
+                                    <template v-if="newSuppliers.length === 1">
+                                        Novo fornecedor ·
+                                        <Link
+                                            class="rounded font-semibold wrap-anywhere text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
+                                            :href="
+                                                expenses.url({
+                                                    query: {
+                                                        supplier:
+                                                            newSuppliers[0].id,
+                                                    },
+                                                })
+                                            "
+                                            >{{ newSuppliers[0].label }}</Link
+                                        >
+                                    </template>
+                                    <Link
+                                        v-else
+                                        class="rounded font-semibold text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
+                                        :href="suppliers.url()"
+                                        >{{ newSuppliers.length }} novos
+                                        fornecedores</Link
+                                    >
+                                </p>
+                            </div>
+                        </div>
+                        <AppButton
+                            variant="quiet"
+                            size="sm"
+                            class="ms-auto"
+                            :href="receiptUrl"
+                            >{{
+                                receiptIds.length === 1
+                                    ? 'Ver despesa'
+                                    : 'Ver ' + receiptIds.length + ' despesas'
+                            }}
+                            <ArrowUpRight class="size-4" aria-hidden="true"
+                        /></AppButton>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <SearchField
+                            v-model="search"
+                            :placeholder="
+                                issued ? 'Documento ou NIF' : 'Nome, NIF ou n.º'
+                            "
+                            :label="'Pesquisar por ' + searchLabel"
+                            class="max-md:flex-1 max-md:basis-40"
+                        />
+                        <AppButton
+                            class="relative size-10 px-0 sm:hidden"
+                            aria-label="Filtros"
+                            :aria-expanded="mobileFilters"
+                            aria-controls="results-filter"
+                            @click="mobileFilters = !mobileFilters"
+                        >
+                            <ListFilter class="size-4" aria-hidden="true" />
+                            <span
+                                v-if="filter !== 'all'"
+                                class="absolute end-1 top-1 size-2 rounded-full bg-accent-400"
+                                aria-hidden="true"
+                            />
+                        </AppButton>
+                        <SelectInput
+                            id="results-filter"
+                            :class="{ 'max-sm:hidden': !mobileFilters }"
+                            v-model="filter"
+                            :options="filterOptions"
+                            class="w-full min-w-0 sm:w-56"
+                            aria-label="Filtrar resultados"
+                        />
+                        <div
+                            class="flex flex-wrap items-center gap-2 empty:hidden md:ms-auto"
+                        >
+                            <AppButton
+                                v-if="
+                                    selectable.length > 1 ||
+                                    (selectable.length && checked.length)
+                                "
+                                :disabled="!capacity"
+                                size="sm"
+                                variant="quiet"
+                                class="max-sm:size-10 max-sm:px-0 max-sm:shadow-[var(--ui-control-shadow)]"
+                                :title="selectionLabel"
+                                :aria-label="selectionLabel"
+                                :aria-pressed="allSelected"
+                                @click="toggleAll"
+                            >
+                                <ListChecks class="size-4" aria-hidden="true" />
+                                <span class="max-sm:hidden">{{
+                                    selectionLabel
+                                }}</span>
+                            </AppButton>
+                        </div>
                     </div>
                     <div
-                        class="divide-y divide-[var(--ui-line)] border-y border-[var(--ui-line)]"
+                        class="@container divide-y divide-[var(--ui-hairline)] rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] [&>article:first-child]:rounded-t-2xl [&>article:last-child]:rounded-b-2xl"
                     >
+                        <div
+                            v-if="visible.length"
+                            class="hidden grid-cols-[minmax(0,1.35fr)_minmax(0,0.82fr)_minmax(7rem,0.76fr)_8.75rem_2rem] items-center gap-4 rounded-t-2xl bg-[var(--ui-head)] px-5 py-3.5 text-[0.78125rem] font-semibold text-[var(--ui-ink-2)] @3xl:grid"
+                        >
+                            <span
+                                :class="{ 'ps-[1.875rem]': selectable.length }"
+                                >{{ issued ? 'Documento' : 'Fornecedor' }}</span
+                            >
+                            <span>{{
+                                issued ? 'Confirmação' : 'Documento'
+                            }}</span>
+                            <span class="text-end">Total</span>
+                            <span class="text-end">{{
+                                issued ? 'Comparação' : 'Despesa'
+                            }}</span>
+                        </div>
                         <p
                             v-if="!visible.length"
                             class="py-9 text-center text-sm text-[var(--ui-ink-2)]"
@@ -489,145 +1045,18 @@ onBeforeUnmount(() => {
                                     : 'Sem documentos no período consultado.'
                             }}
                         </p>
-                        <details
+                        <InboxDocument
                             v-for="item in visible"
-                            :key="item.key"
-                            class="group py-4"
-                        >
-                            <summary
-                                class="cursor-pointer list-none rounded-lg focus-ring"
-                            >
-                                <div
-                                    class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1.4fr_1fr_1fr_1fr_auto]"
-                                >
-                                    <div class="min-w-0">
-                                        <p
-                                            v-if="
-                                                !issued && item.row.supplierName
-                                            "
-                                            class="font-semibold wrap-anywhere"
-                                        >
-                                            {{ item.row.supplierName }}
-                                        </p>
-                                        <span
-                                            :class="
-                                                !issued && item.row.supplierName
-                                                    ? 'text-sm'
-                                                    : 'font-semibold'
-                                            "
-                                            class="wrap-anywhere"
-                                            >{{ item.row.number }}</span
-                                        >
-                                        <p
-                                            class="mt-1 text-xs text-[var(--ui-ink-2)]"
-                                        >
-                                            {{ date(item.row.date) }} · NIF
-                                            {{ item.row.supplier || '—' }}
-                                        </p>
-                                    </div>
-                                    <span class="text-sm tabular-nums">{{
-                                        money(item.row.gross, item.row.currency)
-                                    }}</span>
-                                    <span
-                                        class="text-xs text-[var(--ui-ink-2)]"
-                                        >{{
-                                            item.agt?.acceptance
-                                                ? acceptance[
-                                                      item.agt.acceptance
-                                                  ] + ' pelo comprador'
-                                                : '—'
-                                        }}</span
-                                    >
-                                    <div>
-                                        <StatusBadge
-                                            :label="item.label"
-                                            :tone="
-                                                item.label === 'Confere'
-                                                    ? 'success'
-                                                    : item.label ===
-                                                        'Por comparar'
-                                                      ? 'neutral'
-                                                      : 'warning'
-                                            "
-                                        />
-                                    </div>
-                                    <span
-                                        class="text-sm font-semibold text-[var(--ui-gold-ink)] group-open:underline"
-                                        >Detalhes</span
-                                    >
-                                </div>
-                            </summary>
-                            <div
-                                class="mt-3 space-y-2 rounded-lg bg-[var(--ui-well)] p-4 text-sm/6"
-                            >
-                                <p
-                                    v-if="item.differences.length"
-                                    class="font-semibold"
-                                >
-                                    Reveja {{ item.differences.join(' · ') }}
-                                </p>
-                                <p
-                                    v-for="(row, i) in item.external"
-                                    :key="'agt' + i"
-                                >
-                                    AGT · {{ date(row.date) }} · Líquido
-                                    {{ money(row.net, row.currency) }} · IVA
-                                    {{ money(row.tax, row.currency) }} · Total
-                                    {{ money(row.gross, row.currency) }} ·
-                                    {{
-                                        row.status === 'C'
-                                            ? 'Correcção'
-                                            : row.status === 'N'
-                                              ? 'Normal'
-                                              : 'Estado não disponível'
-                                    }}
-                                </p>
-                                <p
-                                    v-for="(row, i) in item.internal"
-                                    :key="'local' + i"
-                                >
-                                    {{ issued ? 'Facturac' : 'Compras' }} ·
-                                    {{ date(row.date) }} ·
-                                    <template v-if="issued"
-                                        >Líquido
-                                        {{ money(row.net, row.currency) }} · IVA
-                                        {{ money(row.tax, row.currency) }}
-                                        · </template
-                                    >Total {{ money(row.gross, row.currency) }}
-                                </p>
-                                <p v-if="!issued && item.agt?.supplier">
-                                    {{
-                                        item.agt.supplierName
-                                            ? 'Nome do fornecedor consultado no cadastro da AGT.'
-                                            : 'Nome indisponível no cadastro da AGT. Confira o NIF do fornecedor.'
-                                    }}
-                                </p>
-                                <p v-if="item.candidate">
-                                    O número, o tipo, a data, o total e a moeda
-                                    coincidem com uma compra. Confira o NIF
-                                    {{ item.candidate.supplier }} da sua lista
-                                    com o emitente no Portal do Contribuinte.
-                                    Esta sugestão não conta como conferida.
-                                </p>
-                                <p v-if="item.agt?.references?.length">
-                                    Notas associadas ·
-                                    {{ item.agt.references.join(', ') }}
-                                </p>
-                                <p v-if="item.agt?.payments?.length">
-                                    Recibos associados ·
-                                    {{ item.agt.payments.join(', ') }}
-                                </p>
-                                <p v-if="item.label === 'Só na AGT' && issued">
-                                    Pode ser uma venda de outro programa.
-                                    Confirme a origem antes de tomar qualquer
-                                    medida.
-                                </p>
-                                <p v-if="!item.agt">
-                                    Confira o período e o estado do pedido antes
-                                    de repetir qualquer operação.
-                                </p>
-                            </div>
-                        </details>
+                            :key="active + '|' + item.key"
+                            v-model:selected="selected"
+                            :item="item"
+                            :issued="issued"
+                            :comparing="!!book"
+                            :can-select="!!selectable.length"
+                            :limit-reached="checked.length >= 10"
+                            :failed="!!listing.error"
+                            @review="review([$event])"
+                        />
                     </div>
                     <p class="text-xs/5 text-[var(--ui-ink-2)]">
                         A comparação verifica os dados disponíveis no período
@@ -635,8 +1064,79 @@ onBeforeUnmount(() => {
                         validação fiscal. Para acompanhar uma submissão, use o
                         Monitor AGT.
                     </p>
+                    <SelectionTray
+                        v-if="checked.length"
+                        label="Despesas seleccionadas"
+                        clear-label="Limpar selecção"
+                        @clear="selected = []"
+                    >
+                        <template #summary>
+                            <button
+                                v-if="hiddenRows.length"
+                                type="button"
+                                class="block rounded text-start text-xs font-medium text-[var(--ui-gold-ink)] underline underline-offset-2 focus-ring"
+                                title="Mostrar todas as facturas"
+                                @click="showAllReceipts"
+                            >
+                                {{ hiddenRows.length }} fora do filtro<span
+                                    class="sr-only"
+                                    >. Mostrar todas as facturas</span
+                                >
+                            </button>
+                            <span
+                                v-else-if="checked.length === 10"
+                                class="block text-xs font-medium text-[var(--ui-ink-2)]"
+                                >Limite de 10</span
+                            >
+                            <span
+                                v-else
+                                class="block text-left text-xs text-[var(--ui-ink-3)]"
+                                >{{ checked.length }}
+                                {{
+                                    checked.length === 1
+                                        ? 'factura'
+                                        : 'facturas'
+                                }}<span class="max-sm:sr-only">{{
+                                    checked.length === 1
+                                        ? ' seleccionada'
+                                        : ' seleccionadas'
+                                }}</span></span
+                            >
+                            <span
+                                class="block text-sm font-semibold tracking-[-0.015em] wrap-anywhere tabular-nums"
+                                >{{ selectedAmount }}</span
+                            >
+                        </template>
+                        <AppButton
+                            variant="ink"
+                            class="shrink-0 max-sm:px-3!"
+                            :aria-label="'Rever selecção · ' + checked.length"
+                            @click="review(checked)"
+                        >
+                            <ArrowDownToLine
+                                class="size-4 max-[399px]:hidden"
+                                aria-hidden="true"
+                            />
+                            <span
+                                >Rever<span class="max-sm:sr-only">
+                                    selecção</span
+                                >
+                                · {{ checked.length }}</span
+                            >
+                        </AppButton>
+                    </SelectionTray>
                 </template>
             </template>
         </div>
+        <ExpenseReview
+            :rows="toReview"
+            :hidden-count="hiddenInReview"
+            @exclude="excludeFromReview"
+            :categories="categories ?? []"
+            @close="toReview = []"
+            @imported="importedExpenses"
+            @refresh="reopenQuery"
+            @after-leave="revealImport"
+        />
     </AppLayout>
 </template>

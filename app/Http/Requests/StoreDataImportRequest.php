@@ -31,10 +31,17 @@ class StoreDataImportRequest extends FormRequest
      */
     public function rules(): array
     {
+        $file = $this->file('file');
+        $types = ['xlsx', 'xls', 'csv'];
+        if ($file instanceof UploadedFile && mb_strtolower($file->getClientOriginalExtension()) === 'csv') {
+            // The semicolon-delimited template is detected as text/plain.
+            $types[] = 'txt';
+        }
+
         return [
             'type' => ['required', Rule::enum(DataImportType::class)],
             'source' => ['required', Rule::enum(DataImportSource::class)],
-            'file' => ['required', File::types(['xlsx', 'xls', 'csv'])->max('25mb')],
+            'file' => ['required', File::types($types)->max('25mb')],
         ];
     }
 

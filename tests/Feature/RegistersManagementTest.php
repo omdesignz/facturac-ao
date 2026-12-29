@@ -51,8 +51,27 @@ test('the customer register lists only the current workspace records', function 
         ->assertInertia(fn (Assert $page) => $page
             ->component('Customers/Index')
             ->has('customers.data', 1)
+            ->where('counts.all', 1)
             ->where('customers.data.0.name', 'Cliente Desta Empresa')
         );
+});
+
+test('customer counts include all matching pages, respect the workspace and filter inactive records', function () {
+    ['user' => $user, 'workspace' => $workspace, 'legal_entity' => $company] = registersCompany();
+    $scope = ['workspace_id' => $workspace->id, 'legal_entity_id' => $company->id];
+    Customer::factory()->count(16)->create($scope + ['name' => 'Clínica activa', 'is_active' => true]);
+    Customer::factory()->create($scope + ['name' => 'Clínica inactiva', 'is_active' => false]);
+    Customer::factory()->create($scope + ['name' => 'Restaurante', 'is_active' => false]);
+
+    $this->actingAs($user)->get(route('customers.index', ['search' => 'Clínica', 'status' => 'inactive']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('counts.active', 16)->where('counts.inactive', 1)->where('counts.all', 17)
+            ->where('filters.status', 'inactive')->where('customers.total', 1)
+            ->has('customers.data', 1)->where('customers.data.0.name', 'Clínica inactiva'));
+    $this->get(route('customers.index', ['status' => 'active', 'page' => 2]))
+        ->assertInertia(fn (Assert $page) => $page->where('customers.total', 16)->has('customers.data', 1));
+    $this->get(route('customers.index', ['status' => 'unsupported']))
+        ->assertInertia(fn (Assert $page) => $page->where('filters.status', 'all')->where('customers.total', 18));
 });
 
 test('a customer can be created and appears in the register', function () {
@@ -240,13 +259,16 @@ test('the catalogue register can be searched and filtered by type', function () 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('items.data', 1)
+            ->where('counts.all', 2)
+            ->where('counts.product', 1)
+            ->where('counts.service', 1)
             ->where('items.data.0.name', 'Cabo de rede')
         );
 
     $this->actingAs($user)
         ->get(route('catalogue.index', ['search' => 'eléctrica']))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->has('items.data', 1));
+        ->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('counts.service', 1)->where('counts.product', 0));
 });
 
 test('the invoice screen offers the active catalogue items', function () {

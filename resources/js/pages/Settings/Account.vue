@@ -141,42 +141,33 @@ async function deleteAccount(): Promise<void> {
         <Head title="A sua conta" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="max-w-3xl space-y-6">
+            <div class="page-shell space-y-6">
                 <AccountSettingsNav />
                 <FlashBanner />
 
                 <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Os seus dados
-                    </p>
-                    <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                    >
+                    <h1 class="text-page-title font-[650] text-[var(--ui-ink)]">
                         A sua conta
                     </h1>
-                    <p
-                        class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                    >
-                        Leve os seus registos consigo a qualquer momento, ou
-                        feche a conta. Para dispositivos e palavra-passe, veja
+                    <p class="mt-1.5 text-sm/6 text-[var(--ui-ink-3)]">
+                        Escolha a aparência ou leve os seus dados consigo. Para
+                        gerir os dispositivos, abra
                         <Link
-                            :href="security.url()"
-                            class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
-                            >Conta e segurança</Link
+                            :href="security.url({ query: { area: 'sessoes' } })"
+                            class="font-medium text-[var(--ui-ink)] underline decoration-[var(--ui-line-strong)] underline-offset-4 hover:decoration-accent-400"
+                            >Sessões</Link
                         >.
                     </p>
                 </header>
-
                 <section
                     aria-labelledby="appearance-title"
-                    class="rounded-xl bg-[var(--surface-raised)] p-6 shadow-[var(--ui-card-shadow)]"
+                    class="rounded-2xl surface p-4 sm:p-6"
                 >
                     <h2 id="appearance-title" class="text-base font-semibold">
                         Aparência
                     </h2>
                     <p class="mt-1 mb-5 text-sm/6 text-[var(--ui-ink-2)]">
-                        Escolha o tema neste navegador. Sistema acompanha a
-                        aparência do dispositivo.
+                        O tema Sistema acompanha as definições do dispositivo.
                     </p>
                     <AppearancePicker />
                 </section>
@@ -187,7 +178,7 @@ async function deleteAccount(): Promise<void> {
                     >
                         <div class="flex gap-4">
                             <span
-                                class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
+                                class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-400/15 text-amber-800 dark:text-amber-200"
                             >
                                 <FileArchive
                                     class="size-5"

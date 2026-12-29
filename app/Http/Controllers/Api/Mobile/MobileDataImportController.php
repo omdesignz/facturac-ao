@@ -67,7 +67,7 @@ final readonly class MobileDataImportController
 
     public function index(MobileListRequest $request): JsonResponse
     {
-        $page = $this->query($request)->when($request->search() !== '', fn ($query) => $query->whereLike('original_name', '%'.$request->search().'%'))->latest('id')->paginate(25);
+        $page = $this->query($request)->when($request->search() !== '', fn ($query) => $query->whereSearchLike('original_name', '%'.$request->search().'%'))->latest('id')->paginate(25);
 
         return $request->pageOf($page, array_values($page->getCollection()->map(fn (DataImport $batch): array => $this->imports->details($batch, $request->user(), false))->all()));
     }

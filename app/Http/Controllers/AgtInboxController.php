@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\ExpenseCategory;
 use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
@@ -22,6 +23,7 @@ class AgtInboxController extends Controller
         $today = now('Africa/Luanda');
 
         return Inertia::render('Agt/Inbox', [
+            'categories' => ExpenseCategory::options(), 'receivedOnly' => $request->boolean('recebidas'),
             'company' => $company->public_id, 'companyName' => $company->legal_name, 'nif' => $company->tax_identification_number,
             'today' => $today->toDateString(), 'start' => $today->startOfMonth()->toDateString(),
             'connected' => ProductionSetup::verified(ProductionSetup::connection($company)) && DeviceProducer::enabled(),

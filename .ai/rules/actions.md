@@ -3,6 +3,7 @@ paths:
   - app/Actions/SaveCompanyProfile.php
   - app/Actions/UpdateCollectionFollowUp.php
   - app/Actions/PrepareRepeatInvoice.php
+  - app/Actions/ImportReceivedInvoices.php
 ---
 
 # Actions
@@ -18,3 +19,6 @@ Repeating FT/FR is a read-only seed for a fresh FT. Historical lines have no cat
 
 ## Decimal capable mobile repeat clients opt in
 Supersedes the whole-quantity-only native restriction: quantity_format=decimal returns exact decimal strings and combines duplicate articles using checked scaled integers. The default response remains whole JSON integers and refuses fractional sources for older apps. Web keeps separate exact lines. Native invoice/quote composition and recovery use exact decimal strings, decode legacy integer recovery without changing the pending client key or intent, and never restore by automatically submitting.
+
+## Keep the AGT inbox read-only until purchase confirmation
+Only a representative-approved received invoice can supply the fiscal fields of an expense. The pasted comparison ledger is untrusted. Recheck the actor, company, session and expiry at confirmation. Deduplicate inside each legal entity by supplier NIF and canonical type, series and number. A conflict must leave the entire batch untouched.

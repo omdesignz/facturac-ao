@@ -333,6 +333,11 @@ test('the other fields keep to their limits', function (string $field, mixed $va
     'summary too long' => ['summary', str_repeat('a', 501)],
     'trial days over 90' => ['trial_days', 91],
     'trial days negative' => ['trial_days', -1],
+    'zero document limit' => ['monthly_document_limit', 0],
+    'negative document limit' => ['monthly_document_limit', -1],
+    'fractional document limit' => ['monthly_document_limit', 1.5],
+    'boolean document limit' => ['monthly_document_limit', true],
+    'excessive document limit' => ['monthly_document_limit', 1_000_000_000],
     'currency not on the list' => ['currency_code', 'XXX'],
     'sort order over 999' => ['sort_order', 1000],
     'sort order negative' => ['sort_order', -1],
@@ -382,6 +387,24 @@ test('staff feature controls update all periods and remove disabled feature prom
     foreach ($package->plans as $plan) {
         expect($plan->limits)->toBe($package->limits)->and($plan->features)->toBe($package->features);
     }
+});
+
+test('staff can set, preserve and clear one monthly allowance across all billing periods', function () {
+    $staff = User::factory()->supportStaff()->withWorkspace()->create();
+    $payload = packagePayload(['entitlements' => ['invoicing'], 'features' => ['Documentos sem limite de quantidade', 'Extra']]);
+    $this->actingAs($staff)->withSession(packageConfirmed())
+        ->post(route('support.packages.store'), [...$payload, 'monthly_document_limit' => '45'])->assertSessionHasNoErrors();
+    $package = SubscriptionPackage::query()->sole();
+    $this->get(route('support.packages.index'))->assertInertia(fn (Assert $page) => $page->where('packages.0.monthly_document_limit', 45));
+    $this->put(route('support.packages.update', $package), $payload)->assertSessionHasNoErrors();
+    expect($package->refresh()->features)->toContain('Extra')->not->toContain('Documentos sem limite de quantidade')
+        ->and($package->limits['monthly_document_limit'])->toBe(45)
+        ->and($package->plans->pluck('limits.monthly_document_limit')->all())->toBe([45, 45]);
+    $this->get(route('billing.show'))->assertInertia(fn (Assert $page) => $page
+        ->where('packages.0.monthly_document_limit', 45)->where('packages.0.plans.1.monthly_document_limit', 45));
+    $this->put(route('support.packages.update', $package), [...$payload, 'monthly_document_limit' => null])->assertSessionHasNoErrors();
+    expect($package->refresh()->limits['monthly_document_limit'])->toBeNull()
+        ->and($package->plans->pluck('limits.monthly_document_limit')->all())->toBe([null, null]);
 });
 
 test('feature controls reject unknown rights and cannot omit core invoicing', function (array $features) {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
-    ChevronDown,
+    ChevronRight,
+    ChevronLeft,
     CircleCheck,
     LoaderCircle,
     Mail,
@@ -11,16 +12,21 @@ import {
     TriangleAlert,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import CollectionFollowUpQueue from '@/components/CollectionFollowUpQueue.vue';
+import EntityAvatar from '@/components/EntityAvatar.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
+import SearchField from '@/components/SearchField.vue';
+import SelectInput from '@/components/SelectInput.vue';
+import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { agingBucketColours, agingShare } from '@/lib/aging';
 import { followUpsForToday } from '@/lib/collection-follow-ups';
 import type { CollectionFollowUpEntry } from '@/lib/collection-follow-ups';
+import { confirmAction } from '@/lib/confirm';
 import { concentrationLine, debtShares, shownDebtors } from '@/lib/debt-share';
-import { initials } from '@/lib/initials';
+import { foldSearch } from '@/lib/pos';
 import {
     canGoByWhatsApp,
     fetchReminderDraft,
@@ -129,18 +135,35 @@ const overdue = computed(() =>
 );
 
 const notYetDue = computed(() =>
-    props.customers.filter((row) => !overdue.value.includes(row)),
+    props.customers.filter(
+        (row) => row.customer_public_id === null || row.overdue_minor <= 0,
+    ),
 );
-
+const search = ref('');
+const term = computed(() => foldSearch(search.value.trim()));
+function matching(rows: DebtRow[]): DebtRow[] {
+    return term.value
+        ? rows.filter((row) => foldSearch(row.name).includes(term.value))
+        : rows;
+}
+const filteredOverdue = computed(() => matching(overdue.value));
+const filteredInTerm = computed(() => matching(notYetDue.value));
 const everyOverdueShown = ref(false);
 const everyInTermShown = ref(false);
-
 const shownOverdue = computed(() =>
-    shownDebtors(overdue.value, everyOverdueShown.value, props.preselected),
+    shownDebtors(
+        filteredOverdue.value,
+        everyOverdueShown.value,
+        term.value ? [] : props.preselected,
+    ),
 );
-
 const shownInTerm = computed(() =>
-    shownDebtors(notYetDue.value, everyInTermShown.value),
+    shownDebtors(filteredInTerm.value, everyInTermShown.value),
+);
+const listed = computed(() =>
+    shownOverdue.value.flatMap((row) =>
+        row.customer_public_id ? [row.customer_public_id] : [],
+    ),
 );
 
 /* ---------------------------------------------------- prepared reminders */
@@ -148,41 +171,78 @@ const shownInTerm = computed(() =>
 type DraftState = ReminderDraft | 'failed';
 
 const drafts = reactive<Record<string, DraftState>>({});
-/** Only customers on screen start ticked: a reminder never goes to someone unseen. */
+// A skipped selection from Documents must never silently select a different customer.
 const selected = ref<string[]>(
-    shownOverdue.value.flatMap((row) =>
-        row.customer_public_id === null ? [] : [row.customer_public_id],
-    ),
+    props.preselected.length || props.preselectedSkipped
+        ? [...props.preselected]
+        : listed.value.slice(0, 1),
+);
+const marked = computed(() => new Set(selected.value));
+const visibleSelection = computed(() =>
+    listed.value.filter((id) => marked.value.has(id)),
+);
+const allChecked = computed(
+    () =>
+        listed.value.length > 0 &&
+        visibleSelection.value.length === listed.value.length,
 );
 const edited = reactive<Record<string, { subject: string; body: string }>>({});
 const editing = ref<string | null>(null);
 const sent = ref<string[]>([]);
 const sending = ref(false);
 
-/** Each reminder is written as its customer appears, so choosing is reading, not waiting. */
-function writeDrafts(): void {
-    for (const row of shownOverdue.value) {
-        const id = row.customer_public_id;
+const loading = new Set<string>();
+const outstanding = new Set<string>();
+let disposed = false;
 
-        if (id === null || drafts[id] !== undefined) {
-            continue;
-        }
-
-        fetchReminderDraft(showReminder.url(id))
-            .then((draft) => {
-                drafts[id] = draft;
-            })
-            .catch(() => {
-                drafts[id] = 'failed';
-            });
+function writeDraft(id: string): void {
+    if (disposed || drafts[id] !== undefined || loading.has(id)) {
+        return;
     }
+
+    if (loading.size >= 4) {
+        outstanding.add(id);
+
+        return;
+    }
+
+    loading.add(id);
+    fetchReminderDraft(showReminder.url(id))
+        .then((draft) => {
+            drafts[id] = draft;
+        })
+        .catch(() => {
+            drafts[id] = 'failed';
+        })
+        .finally(() => {
+            loading.delete(id);
+
+            for (const candidate of outstanding) {
+                outstanding.delete(candidate);
+
+                if (marked.value.has(candidate)) {
+                    writeDraft(candidate);
+                    break;
+                }
+            }
+        });
 }
 
-onMounted(writeDrafts);
+onMounted(() => visibleSelection.value.forEach(writeDraft));
+onBeforeUnmount(() => {
+    disposed = true;
+});
 
-function showEveryOverdue(): void {
-    everyOverdueShown.value = true;
-    writeDrafts();
+function toggleVisible(): void {
+    if (allChecked.value) {
+        const remove = new Set(listed.value);
+        selected.value = selected.value.filter((id) => !remove.has(id));
+
+        return;
+    }
+
+    selected.value = [...new Set([...selected.value, ...listed.value])];
+    listed.value.forEach(writeDraft);
 }
 
 function draftOf(id: string | null): ReminderDraft | null {
@@ -198,11 +258,11 @@ function toggle(id: string): void {
 }
 
 const prepared = computed(() =>
-    overdue.value.flatMap((row) => {
+    shownOverdue.value.flatMap((row) => {
         const id = row.customer_public_id;
         const draft = draftOf(id);
 
-        return id !== null && draft !== null && selected.value.includes(id)
+        return id !== null && draft !== null && marked.value.has(id)
             ? [{ id, row, draft }]
             : [];
     }),
@@ -232,16 +292,43 @@ function wordsFor(entry: { id: string; draft: ReminderDraft }): {
 }
 
 /** One at a time, so a refusal on one customer does not hide the others. */
-function sendAll(): void {
+async function sendAll(): Promise<void> {
     const queue = [...toSend.value];
 
     if (queue.length === 0 || sending.value) {
         return;
     }
 
+    const count = queue.length;
+    const audience =
+        count === 1
+            ? (queue[0].draft.to ?? queue[0].row.name)
+            : plural(count, 'cliente', 'clientes');
+    const confirmed = await confirmAction({
+        title:
+            count === 1
+                ? 'Enviar o lembrete?'
+                : 'Enviar ' + count + ' lembretes?',
+        message:
+            'O email será enviado a ' +
+            audience +
+            '. Cada cliente recebe apenas a sua mensagem. O envio fica registado e não pode ser anulado.',
+        confirmLabel:
+            count === 1 ? 'Enviar email' : 'Enviar ' + count + ' emails',
+        tone: 'neutral',
+    });
+
+    if (!confirmed || disposed) {
+        return;
+    }
+
     sending.value = true;
 
     const next = (): void => {
+        if (disposed) {
+            return;
+        }
+
         const entry = queue.shift();
 
         if (entry === undefined) {
@@ -350,23 +437,18 @@ function nextStep(row: DebtRow): NextStep | null {
     }
 
     return {
-        label: draft?.tone === 'firm' ? 'Lembrete firme' : 'Lembrete cordial',
+        label:
+            draft === null
+                ? 'Rever lembrete'
+                : draft.tone === 'firm'
+                  ? 'Lembrete firme'
+                  : 'Lembrete cordial',
         icon: Mail,
-        tone: 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
+        tone:
+            draft === null
+                ? 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]'
+                : 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]',
     };
-}
-
-/** The avatar warms with the age of the oldest debt. */
-function avatarTone(row: DebtRow): string {
-    if (row.oldest_days_past_due > 30) {
-        return 'bg-[color-mix(in_oklch,var(--ui-warning)_13%,transparent)] text-[var(--ui-warning)]';
-    }
-
-    if (row.oldest_days_past_due > 0) {
-        return 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]';
-    }
-
-    return 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]';
 }
 
 function bucketCell(row: DebtRow, ...keys: string[]): number {
@@ -384,8 +466,8 @@ const hasOldDebt = computed(() =>
 
 const gridColumns = computed(() =>
     hasOldDebt.value
-        ? 'md:grid-cols-[2.75rem_minmax(11rem,1fr)_6.5rem_9.5rem] lg:grid-cols-[2.75rem_minmax(12rem,1fr)_5.5rem_5.5rem_5.5rem_5.5rem_6.5rem_9.5rem] xl:grid-cols-[2.75rem_minmax(11rem,1fr)_6.5rem_9.5rem] min-[100rem]:grid-cols-[2.75rem_minmax(12rem,1fr)_5.5rem_5.5rem_5.5rem_5.5rem_6.5rem_9.5rem]'
-        : 'md:grid-cols-[2.75rem_minmax(11rem,1fr)_6.5rem_9.5rem] lg:grid-cols-[2.75rem_minmax(12rem,1fr)_5.75rem_5.75rem_5.75rem_6.75rem_9.5rem] xl:grid-cols-[2.75rem_minmax(11rem,1fr)_6.5rem_9.5rem] min-[100rem]:grid-cols-[2.75rem_minmax(12rem,1fr)_5.75rem_5.75rem_5.75rem_6.75rem_9.5rem]',
+        ? 'md:grid-cols-[2.75rem_minmax(0,1fr)_6.5rem_9.5rem] @min-[56rem]/debts:grid-cols-[2.75rem_minmax(0,1fr)_5.5rem_5.5rem_5.5rem_5.5rem_6.5rem_9.5rem]'
+        : 'md:grid-cols-[2.75rem_minmax(0,1fr)_6.5rem_9.5rem] @min-[56rem]/debts:grid-cols-[2.75rem_minmax(0,1fr)_5.75rem_5.75rem_5.75rem_6.75rem_9.5rem]',
 );
 
 /** With nothing due today, the team's follow-ups fold to one line until asked for. */
@@ -408,7 +490,56 @@ function choose(id: string): void {
     toggle(id);
 
     if (adding) {
+        writeDraft(id);
         activeReminder.value = id;
+    }
+}
+
+const reminderOptions = computed(() =>
+    prepared.value.map((entry) => ({
+        value: entry.id,
+        label: entry.row.name,
+        hint: sent.value.includes(entry.id)
+            ? 'Enviado'
+            : (entry.draft.to ?? 'Sem email'),
+    })),
+);
+const activeIndex = computed(() =>
+    prepared.value.findIndex((entry) => entry.id === activeEntry.value?.id),
+);
+const loadingDrafts = computed(() =>
+    visibleSelection.value.some((id) => drafts[id] === undefined),
+);
+const failed = computed(() =>
+    visibleSelection.value.filter((id) => drafts[id] === 'failed'),
+);
+function retryFailed(): void {
+    for (const id of failed.value) {
+        delete drafts[id];
+        writeDraft(id);
+    }
+}
+const composer = ref<HTMLElement | null>(null);
+function focusComposer(): void {
+    composer.value?.focus({ preventScroll: true });
+    composer.value?.scrollIntoView({ block: 'start' });
+}
+function review(id: string | null): void {
+    if (!id || sending.value) {
+        return;
+    }
+
+    if (!marked.value.has(id)) {
+        choose(id);
+    }
+
+    activeReminder.value = id;
+
+    if (
+        typeof window !== 'undefined' &&
+        window.matchMedia('(width < 80rem)').matches
+    ) {
+        focusComposer();
     }
 }
 
@@ -429,17 +560,30 @@ function whatsAppLink(entry: {
             <div class="px-4 empty:hidden sm:px-6"><FlashBanner /></div>
 
             <!-- ------------------------------------------------ title bar -->
-            <header
-                class="flex flex-wrap items-center gap-2 px-4 pt-6 pb-5 sm:px-6"
-            >
-                <h1 class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]">
-                    Quem me deve
-                </h1>
-            </header>
+            <TitleBar section="Vendas" title="Quem me deve" register>
+                <template #actions v-if="customers.length">
+                    <SearchField
+                        v-model="search"
+                        class="register-search"
+                        label="Procurar cliente"
+                        placeholder="Procurar cliente…"
+                        :disabled="sending"
+                    />
+                    <AppButton
+                        v-if="visibleSelection.length"
+                        class="xl:hidden"
+                        @click="focusComposer"
+                    >
+                        <Mail class="size-4" aria-hidden="true" /> Lembretes ({{
+                            visibleSelection.length
+                        }})
+                    </AppButton>
+                </template>
+            </TitleBar>
 
             <!-- --------------------------------------------- the figures -->
             <div
-                class="mx-4 mb-4 flex flex-wrap items-stretch rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] sm:mx-6"
+                class="mx-4 mb-1 flex flex-wrap items-stretch overflow-hidden rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] sm:mx-6 lg:mx-8"
             >
                 <div
                     class="flex flex-[1_1_12.5rem] flex-col gap-1.5 border-[var(--ui-line)] px-4 py-[1.125rem] max-sm:border-b sm:border-e sm:px-6"
@@ -609,11 +753,11 @@ function whatsAppLink(entry: {
 
             <div
                 v-else
-                class="flex flex-1 flex-col items-stretch gap-4 p-4 sm:p-6 xl:flex-row"
+                class="flex flex-1 flex-col items-stretch gap-5 p-4 sm:p-6 lg:px-8 xl:flex-row xl:items-start"
             >
                 <section
                     aria-labelledby="debtors-title"
-                    class="min-w-0 flex-1 rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
+                    class="@container/debts min-w-0 flex-1 overflow-hidden rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)]"
                 >
                     <h2 id="debtors-title" class="sr-only">
                         Clientes com saldo em aberto
@@ -637,24 +781,22 @@ function whatsAppLink(entry: {
                     <div
                         :class="[
                             gridColumns,
-                            'grid h-[2.125rem] items-center border-b border-[var(--ui-line)] pe-4 text-end text-xs font-medium text-[var(--ui-ink-3)] max-md:hidden sm:pe-6',
+                            'grid h-11 items-center border-b border-[var(--ui-line)] pe-4 text-end text-xs font-medium text-[var(--ui-ink-3)] max-md:hidden sm:pe-6',
                         ]"
                         aria-hidden="true"
                     >
                         <span />
                         <span class="px-2 text-start">Cliente</span>
-                        <span class="px-2 max-lg:hidden xl:max-[100rem]:hidden"
+                        <span class="px-2 @max-[56rem]/debts:hidden"
                             >A vencer</span
                         >
-                        <span class="px-2 max-lg:hidden xl:max-[100rem]:hidden"
-                            >1–30</span
-                        >
-                        <span class="px-2 max-lg:hidden xl:max-[100rem]:hidden"
+                        <span class="px-2 @max-[56rem]/debts:hidden">1–30</span>
+                        <span class="px-2 @max-[56rem]/debts:hidden"
                             >31–60</span
                         >
                         <span
                             v-if="hasOldDebt"
-                            class="px-2 max-lg:hidden xl:max-[100rem]:hidden"
+                            class="px-2 @max-[56rem]/debts:hidden"
                             >Mais de 60</span
                         >
                         <span class="px-2">Total</span>
@@ -667,31 +809,39 @@ function whatsAppLink(entry: {
                                 key: 'overdue',
                                 label: 'Em atraso',
                                 rows: shownOverdue,
-                                all: overdue,
+                                all: filteredOverdue,
                             },
                             {
                                 key: 'term',
                                 label: 'Dentro do prazo',
                                 rows: shownInTerm,
-                                all: notYetDue,
+                                all: filteredInTerm,
                             },
                         ]"
                         :key="group.key"
                     >
                         <template v-if="group.all.length > 0">
                             <div
-                                class="flex h-8 items-center gap-1.5 border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-4 text-xs font-semibold text-[var(--ui-ink-2)] sm:px-6"
+                                class="flex min-h-10 items-center gap-2 border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-4 text-xs font-semibold text-[var(--ui-ink-2)] sm:px-6"
                             >
-                                <ChevronDown
-                                    class="size-3"
-                                    :stroke-width="2.2"
-                                    aria-hidden="true"
-                                />
                                 {{ group.label }}
                                 <span
                                     class="numeric font-medium text-[var(--ui-ink-3)]"
                                     >{{ group.all.length }}</span
                                 >
+                                <button
+                                    v-if="group.key === 'overdue'"
+                                    type="button"
+                                    class="ms-auto flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--ui-ink-2)] focus-ring hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] pointer-coarse:min-h-11"
+                                    :disabled="sending"
+                                    @click="toggleVisible"
+                                >
+                                    {{
+                                        allChecked
+                                            ? 'Desmarcar visíveis'
+                                            : 'Marcar visíveis'
+                                    }}
+                                </button>
                             </div>
                             <ul role="list">
                                 <li
@@ -699,11 +849,9 @@ function whatsAppLink(entry: {
                                     :key="row.customer_public_id ?? row.name"
                                     :class="[
                                         gridColumns,
-                                        'flex items-center border-b border-[var(--ui-line)] pe-4 text-[0.8125rem] sm:pe-6 md:grid md:h-14',
+                                        'flex items-center border-b border-[var(--ui-line)] pe-4 text-[0.8125rem] sm:pe-6 md:grid md:h-[3.875rem]',
                                         row.customer_public_id &&
-                                        selected.includes(
-                                            row.customer_public_id,
-                                        )
+                                        marked.has(row.customer_public_id)
                                             ? 'bg-[var(--ui-select)]'
                                             : 'hover:bg-[var(--ui-wash)]',
                                     ]"
@@ -722,18 +870,14 @@ function whatsAppLink(entry: {
                                             type="checkbox"
                                             class="form-checkbox"
                                             :checked="
-                                                selected.includes(
+                                                marked.has(
                                                     row.customer_public_id,
                                                 )
                                             "
                                             :disabled="
-                                                draftOf(
+                                                sending ||
+                                                sent.includes(
                                                     row.customer_public_id,
-                                                ) !== null &&
-                                                !isSendable(
-                                                    draftOf(
-                                                        row.customer_public_id,
-                                                    ),
                                                 )
                                             "
                                             @change="
@@ -749,12 +893,11 @@ function whatsAppLink(entry: {
                                     <span
                                         class="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2.5 md:py-0"
                                     >
-                                        <span
-                                            class="grid size-7 shrink-0 place-items-center rounded-full text-[0.65625rem] font-bold"
-                                            :class="avatarTone(row)"
-                                            aria-hidden="true"
-                                            >{{ initials(row.name) }}</span
-                                        >
+                                        <EntityAvatar
+                                            :name="row.name"
+                                            size="sm"
+                                            class="max-[380px]:hidden"
+                                        />
                                         <span
                                             class="flex min-w-0 flex-col gap-px"
                                         >
@@ -793,7 +936,7 @@ function whatsAppLink(entry: {
                                     </span>
 
                                     <span
-                                        class="px-2 text-end numeric text-[var(--ui-ink-2)] max-lg:hidden xl:max-[100rem]:hidden"
+                                        class="px-2 text-end numeric text-[var(--ui-ink-2)] @max-[56rem]/debts:hidden"
                                         >{{
                                             bucketCell(row, 'current')
                                                 ? wholeAmount(
@@ -806,7 +949,7 @@ function whatsAppLink(entry: {
                                         }}</span
                                     >
                                     <span
-                                        class="px-2 text-end numeric max-lg:hidden xl:max-[100rem]:hidden"
+                                        class="px-2 text-end numeric @max-[56rem]/debts:hidden"
                                         :class="
                                             bucketCell(row, 'd1_30')
                                                 ? 'font-[550] text-[var(--ui-gold-ink)]'
@@ -821,7 +964,7 @@ function whatsAppLink(entry: {
                                         }}</span
                                     >
                                     <span
-                                        class="px-2 text-end numeric max-lg:hidden xl:max-[100rem]:hidden"
+                                        class="px-2 text-end numeric @max-[56rem]/debts:hidden"
                                         :class="
                                             bucketCell(row, 'd31_60')
                                                 ? 'font-[550] text-[var(--ui-warning)]'
@@ -837,7 +980,7 @@ function whatsAppLink(entry: {
                                     >
                                     <span
                                         v-if="hasOldDebt"
-                                        class="px-2 text-end numeric max-lg:hidden xl:max-[100rem]:hidden"
+                                        class="px-2 text-end numeric @max-[56rem]/debts:hidden"
                                         :class="
                                             bucketCell(
                                                 row,
@@ -864,7 +1007,7 @@ function whatsAppLink(entry: {
                                         }}</span
                                     >
                                     <span
-                                        class="shrink-0 px-2 text-end numeric font-semibold text-[var(--ui-ink)]"
+                                        class="min-w-0 shrink-0 px-2 text-end numeric font-semibold text-[var(--ui-ink)]"
                                         :title="bucketSummary(row)"
                                         >{{
                                             wholeAmount(row.outstanding_minor)
@@ -877,17 +1020,26 @@ function whatsAppLink(entry: {
                                             :is="
                                                 nextStep(row)?.href
                                                     ? Link
-                                                    : 'span'
+                                                    : 'button'
                                             "
                                             v-if="nextStep(row)"
                                             :href="nextStep(row)?.href"
-                                            class="inline-flex h-6 max-w-full items-center gap-1.5 rounded-md ps-[0.4375rem] pe-2 text-xs font-[550] whitespace-nowrap"
-                                            :class="[
-                                                nextStep(row)!.tone,
+                                            :type="
                                                 nextStep(row)?.href
-                                                    ? 'focus-ring'
-                                                    : '',
-                                            ]"
+                                                    ? undefined
+                                                    : 'button'
+                                            "
+                                            :aria-label="
+                                                nextStep(row)?.label +
+                                                ' · ' +
+                                                row.name
+                                            "
+                                            @click="
+                                                !nextStep(row)?.href &&
+                                                review(row.customer_public_id)
+                                            "
+                                            class="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-lg ps-[0.4375rem] pe-2 text-xs font-[550] whitespace-nowrap focus-ring transition hover:brightness-95 pointer-coarse:min-h-11"
+                                            :class="nextStep(row)!.tone"
                                         >
                                             <component
                                                 :is="nextStep(row)!.icon"
@@ -921,7 +1073,7 @@ function whatsAppLink(entry: {
                                     size="xs"
                                     @click="
                                         group.key === 'overdue'
-                                            ? showEveryOverdue()
+                                            ? (everyOverdueShown = true)
                                             : (everyInTermShown = true)
                                     "
                                 >
@@ -932,7 +1084,14 @@ function whatsAppLink(entry: {
                     </template>
 
                     <p
-                        v-if="shares.length > 1"
+                        v-if="!filteredOverdue.length && !filteredInTerm.length"
+                        class="px-5 py-10 text-center text-sm text-[var(--ui-ink-2)]"
+                        role="status"
+                    >
+                        Não encontrámos clientes com este nome.
+                    </p>
+                    <p
+                        v-if="!term && shares.length > 1"
                         class="px-4 pt-4 text-xs/5 text-[var(--ui-ink-3)] sm:px-6"
                     >
                         {{ concentrationLine(shares, summary.customer_count) }}
@@ -945,7 +1104,7 @@ function whatsAppLink(entry: {
                         acordado.
                     </p>
                     <ul class="sr-only">
-                        <li v-for="row in customers" :key="row.name">
+                        <li v-for="row in matching(customers)" :key="row.name">
                             {{ row.name }}: {{ bucketSummary(row) }}
                         </li>
                     </ul>
@@ -954,7 +1113,9 @@ function whatsAppLink(entry: {
                 <!-- ------------------------------------------ the composer -->
                 <aside
                     aria-labelledby="prepared-title"
-                    class="flex flex-col rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] xl:sticky xl:inset-bs-20 xl:max-h-[calc(100dvh-6rem)] xl:w-[22.5rem] xl:shrink-0"
+                    ref="composer"
+                    tabindex="-1"
+                    class="flex min-w-0 scroll-mt-20 flex-col rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] outline-none xl:sticky xl:inset-bs-20 xl:max-h-[calc(100dvh-6rem)] xl:w-[22.5rem] xl:shrink-0"
                 >
                     <div class="flex flex-col gap-3 px-5 pt-4">
                         <div class="flex items-center gap-2">
@@ -977,44 +1138,81 @@ function whatsAppLink(entry: {
                             >
                         </div>
                         <div
-                            v-if="prepared.length > 1"
-                            role="tablist"
-                            aria-label="Lembrete a rever"
-                            class="-mx-5 flex [scrollbar-width:none] gap-4 overflow-x-auto border-b border-[var(--ui-line)] px-5"
+                            v-if="activeEntry"
+                            class="flex items-center gap-1.5"
                         >
-                            <button
-                                v-for="entry in prepared"
-                                :key="entry.id"
-                                type="button"
-                                role="tab"
-                                :aria-selected="activeEntry?.id === entry.id"
-                                class="-mbe-px flex shrink-0 items-center gap-1.5 rounded-t py-2 text-[0.78125rem] focus-ring"
-                                :class="
-                                    activeEntry?.id === entry.id
-                                        ? 'font-semibold text-[var(--ui-ink)] shadow-[inset_0_-2px_0_var(--ui-ink)]'
-                                        : 'font-medium text-[var(--ui-ink-3)] hover:text-[var(--ui-ink)]'
+                            <SelectInput
+                                class="min-w-0 flex-1"
+                                :model-value="activeEntry.id"
+                                aria-label="Lembrete a rever"
+                                :options="reminderOptions"
+                                @update:model-value="
+                                    activeReminder = String($event)
                                 "
-                                @click="activeReminder = entry.id"
-                            >
-                                <CircleCheck
-                                    v-if="sent.includes(entry.id)"
-                                    class="size-3 text-[var(--ui-positive)]"
-                                    aria-label="Enviado"
-                                />
-                                {{ entry.row.name }}
-                            </button>
+                            />
+                            <template v-if="prepared.length > 1">
+                                <button
+                                    v-for="direction in [-1, 1]"
+                                    :key="direction"
+                                    type="button"
+                                    :aria-label="
+                                        direction < 0
+                                            ? 'Lembrete anterior'
+                                            : 'Lembrete seguinte'
+                                    "
+                                    :disabled="
+                                        !prepared[activeIndex + direction]
+                                    "
+                                    class="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--ui-ink-2)] focus-ring transition hover:bg-[var(--ui-wash)] disabled:opacity-35 pointer-coarse:size-10"
+                                    @click="
+                                        activeReminder =
+                                            prepared[activeIndex + direction]
+                                                ?.id ?? null
+                                    "
+                                >
+                                    <component
+                                        :is="
+                                            direction < 0
+                                                ? ChevronLeft
+                                                : ChevronRight
+                                        "
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </template>
                         </div>
                         <div
-                            v-else
-                            class="-mx-5 border-b border-[var(--ui-line)]"
-                        />
+                            v-if="failed.length"
+                            class="flex items-center justify-between gap-2 rounded-lg bg-[var(--ui-critical-wash)] p-3 text-xs text-[var(--ui-critical)]"
+                            role="alert"
+                        >
+                            Falhou a preparação de
+                            {{
+                                plural(failed.length, 'lembrete', 'lembretes')
+                            }}.
+                            <AppButton size="xs" @click="retryFailed"
+                                >Tentar de novo</AppButton
+                            >
+                        </div>
+                        <p
+                            v-else-if="loadingDrafts"
+                            class="text-[0.8125rem] text-[var(--ui-ink-3)]"
+                            role="status"
+                        >
+                            A preparar lembretes…
+                        </p>
                     </div>
 
                     <div
                         class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-3.5"
                     >
                         <div
-                            v-if="activeEntry === null"
+                            v-if="
+                                activeEntry === null &&
+                                !loadingDrafts &&
+                                !failed.length
+                            "
                             class="flex flex-1 flex-col items-center justify-center gap-1.5 py-10 text-center"
                         >
                             <Mail
@@ -1041,7 +1239,7 @@ function whatsAppLink(entry: {
                             </p>
                         </div>
 
-                        <template v-else>
+                        <template v-else-if="activeEntry">
                             <div class="flex flex-wrap items-center gap-2">
                                 <span
                                     class="inline-flex h-6 items-center rounded-md bg-[var(--ui-well)] px-2 text-xs font-[550] text-[var(--ui-ink-2)]"
@@ -1175,7 +1373,7 @@ function whatsAppLink(entry: {
                     </div>
 
                     <div
-                        class="flex items-center gap-2 border-t border-[var(--ui-line)] px-5 pt-3.5 pb-5"
+                        class="flex items-center gap-2 border-t border-[var(--ui-line)] p-5"
                     >
                         <span
                             class="flex-1 text-[0.71875rem]/[1.4] text-[var(--ui-ink-3)]"
@@ -1185,11 +1383,16 @@ function whatsAppLink(entry: {
                         <AppButton
                             variant="gold"
                             size="sm"
-                            :disabled="toSend.length === 0 || sending"
+                            :disabled="
+                                toSend.length === 0 ||
+                                sending ||
+                                loadingDrafts ||
+                                failed.length > 0
+                            "
                             @click="sendAll"
                         >
                             <LoaderCircle
-                                v-if="sending"
+                                v-if="sending || loadingDrafts"
                                 class="size-3.5 animate-spin"
                                 aria-hidden="true"
                             />

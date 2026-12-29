@@ -320,6 +320,9 @@ test('the control centre blocks incomplete numbered records and the download fai
             ->where('summary.readiness.0.key', 'records')
             ->where('summary.readiness.0.ready', false)
             ->where('summary.readiness.0.blocking', true)
+            ->where('today', now()->toDateString())
+            ->where('summary.readiness.2.detail', fn (string $message): bool => ! str_contains($message, 'AGT_SOFTWARE_'))
+            ->where('summary.readiness.3.detail', fn (string $message): bool => ! str_contains($message, 'n.º/AGT/ano'))
         );
 
     $this->get(route('saft.export', ['from' => '2026-01-01', 'to' => '2026-12-31']))

@@ -1,0 +1,161 @@
+<script setup lang="ts">
+import { Link, usePage } from '@inertiajs/vue3';
+import { ChevronRight, CircleAlert, Files, TriangleAlert } from '@lucide/vue';
+import { computed } from 'vue';
+import { plural } from '@/lib/plural';
+import { show as showBilling } from '@/routes/billing';
+
+defineProps<{ billing?: boolean }>();
+const page = usePage();
+const usage = computed(() => page.props.subscriptionAccess?.document_usage);
+const reached = computed(() => usage.value?.remaining === 0);
+const canBuy = computed(
+    () =>
+        reached.value &&
+        usage.value?.packs_available &&
+        page.props.subscriptionAccess?.features.invoicing &&
+        ['owner', 'administrator'].includes(
+            page.props.currentWorkspace?.role ?? '',
+        ),
+);
+const resetDate = computed(() =>
+    usage.value
+        ? new Intl.DateTimeFormat('pt-AO', {
+              day: 'numeric',
+              month: 'long',
+              timeZone: 'Africa/Luanda',
+          }).format(new Date(usage.value.resets_at))
+        : '',
+);
+</script>
+
+<template>
+    <aside
+        v-if="usage"
+        aria-label="Emissão mensal de documentos fiscais"
+        :class="[
+            'flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl px-4 py-3 sm:px-5',
+            reached
+                ? 'bg-[var(--ui-critical-wash)] text-[var(--ui-critical)]'
+                : usage.near_limit
+                  ? 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
+                  : 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]',
+        ]"
+    >
+        <div class="flex min-w-0 flex-1 items-start gap-3 max-sm:basis-full">
+            <component
+                :is="
+                    reached
+                        ? CircleAlert
+                        : usage.near_limit
+                          ? TriangleAlert
+                          : Files
+                "
+                aria-hidden="true"
+                class="mt-0.5 size-[1.125rem] shrink-0"
+            />
+            <div class="min-w-0" role="status">
+                <p class="numeric text-sm font-semibold">
+                    <template v-if="usage.remaining === null"
+                        >Emissão ilimitada</template
+                    >
+                    <template v-else-if="reached">{{
+                        billing ? 'Limite atingido' : 'Limite mensal atingido'
+                    }}</template>
+                    <template v-else>
+                        <span v-if="usage.near_limit" class="max-sm:block">
+                            Perto do limite mensal<span class="max-sm:hidden">
+                                ·
+                            </span>
+                        </span>
+                        <span class="inline-block">
+                            {{
+                                plural(
+                                    usage.remaining,
+                                    billing
+                                        ? 'disponível'
+                                        : 'documento disponível',
+                                    billing
+                                        ? 'disponíveis'
+                                        : 'documentos disponíveis',
+                                )
+                            }}
+                        </span>
+                    </template>
+                </p>
+                <p class="mt-0.5 numeric text-xs/5 text-[var(--ui-ink-2)]">
+                    <template v-if="usage.limit === null">
+                        {{
+                            plural(
+                                usage.used,
+                                'documento fiscal emitido',
+                                'documentos fiscais emitidos',
+                            )
+                        }}
+                        em produção este mês.
+                    </template>
+                    <template v-else>
+                        A empresa emitiu
+                        {{ usage.used.toLocaleString('pt-AO') }} de
+                        {{ usage.limit.toLocaleString('pt-AO') }} em produção.
+                        <template v-if="usage.extra_documents">
+                            Inclui
+                            {{
+                                plural(
+                                    usage.extra_documents,
+                                    'documento extra',
+                                    'documentos extra',
+                                )
+                            }}.
+                        </template>
+                        O limite renova-se em
+                        <time
+                            :datetime="usage.resets_at"
+                            class="whitespace-nowrap"
+                            >{{ resetDate }}</time
+                        >.
+                        <template v-if="reached"
+                            >Pode guardar rascunhos.</template
+                        >
+                    </template>
+                </p>
+            </div>
+        </div>
+        <div
+            v-if="usage.limit"
+            role="meter"
+            aria-label="Documentos fiscais emitidos em produção este mês"
+            :aria-valuemin="0"
+            :aria-valuemax="usage.limit"
+            :aria-valuenow="Math.min(usage.used, usage.limit)"
+            :aria-valuetext="`${usage.used} de ${usage.limit}`"
+            class="h-1.5 overflow-clip rounded-full bg-black/10 max-sm:ms-[1.875rem] max-sm:flex-1 sm:w-32 xl:w-44 dark:bg-white/15"
+        >
+            <div
+                class="h-full rounded-full bg-current"
+                :class="{ 'text-accent-400': !reached && !usage.near_limit }"
+                :style="{
+                    width: `${Math.min(100, (usage.used / usage.limit) * 100)}%`,
+                }"
+            />
+        </div>
+        <Link
+            v-if="!billing"
+            :href="
+                canBuy
+                    ? showBilling.url() + '#documentos-extra'
+                    : showBilling.url()
+            "
+            class="inline-flex min-h-8 items-center gap-1 rounded-md text-[0.8125rem] font-semibold focus-ring hover:underline max-sm:ms-auto"
+        >
+            {{
+                canBuy
+                    ? 'Comprar documentos'
+                    : reached || usage.near_limit
+                      ? 'Ver planos'
+                      : 'Ver assinatura'
+            }}
+            <ChevronRight class="size-4" aria-hidden="true" />
+        </Link>
+    </aside>
+</template>

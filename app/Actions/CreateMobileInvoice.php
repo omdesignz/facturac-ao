@@ -61,10 +61,8 @@ final readonly class CreateMobileInvoice
         SupportedTaxTreatment::assertLines($legalEntity, $requested);
         $calculation = $this->calculator->calculate($requested, FiscalDocumentType::Invoice);
 
-        $site = $this->establishment($legalEntity);
-
         return [
-            'issuing_environment' => $site === null ? null : $this->series->forEstablishment($legalEntity, $site, FiscalDocumentType::Invoice)?->environment,
+            'issuing_environment' => $this->issuingEnvironment($legalEntity),
             'customer_name' => $customer->name,
             'customer_tax_identification_number' => $customer->tax_identification_number,
             'due_date' => $this->dueDate($customer),
@@ -95,12 +93,11 @@ final readonly class CreateMobileInvoice
             ->first();
     }
 
-    public function canBeNumbered(LegalEntity $legalEntity, FiscalDocumentType $type = FiscalDocumentType::Invoice): bool
+    public function issuingEnvironment(LegalEntity $legalEntity, FiscalDocumentType $type = FiscalDocumentType::Invoice): ?string
     {
         $establishment = $this->establishment($legalEntity);
 
-        return $establishment instanceof Establishment
-            && $this->series->exists($legalEntity, $establishment, $type);
+        return $establishment === null ? null : $this->series->forEstablishment($legalEntity, $establishment, $type)?->environment;
     }
 
     /**

@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { Package, PackageX, Search, X } from '@lucide/vue';
+import {
+    LayoutGrid,
+    List,
+    Package,
+    PackageX,
+    Plus,
+    Search,
+    X,
+} from '@lucide/vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import {
     foldSearch,
     formatMinor,
@@ -32,6 +41,19 @@ const emit = defineEmits<{ add: [item: PosCatalogueItem] }>();
 const MAX_TILES = 120;
 
 type Kind = 'all' | 'product' | 'service';
+
+const viewPreference = 'facturac.pos.layout';
+const listView = ref(false);
+
+function toggleView(): void {
+    listView.value = !listView.value;
+
+    try {
+        localStorage.setItem(viewPreference, listView.value ? 'list' : 'grid');
+    } catch {
+        // The layout can still change while browser storage is disabled.
+    }
+}
 
 const query = ref('');
 const kind = ref<Kind>('all');
@@ -165,6 +187,12 @@ function describe(item: PosCatalogueItem): string {
 
     if (stock !== null) {
         parts.push(isOutOfStock(item) ? 'sem stock' : stockLabel(item));
+    }
+
+    const quantity = props.quantities[item.public_id];
+
+    if (quantity !== undefined) {
+        parts.push(formatQuantity(quantity) + ' na venda');
     }
 
     return parts.join(', ');
@@ -344,6 +372,12 @@ function onTileClick(item: PosCatalogueItem, event: MouseEvent): void {
 }
 
 onMounted(() => {
+    try {
+        listView.value = localStorage.getItem(viewPreference) === 'list';
+    } catch {
+        listView.value = false;
+    }
+
     if (finePointer()) {
         focusSearch();
     }
@@ -359,50 +393,74 @@ defineExpose({ focusSearch, announce });
         <div
             class="sticky inset-bs-[calc(4rem+var(--impersonation-bar,0px))] z-10 -mt-2 bg-[var(--surface-page)] pt-2 pb-3"
         >
-            <div class="relative">
-                <label for="pos-search" class="sr-only">
-                    Procurar artigo por nome, código ou código de barras
-                </label>
-                <Search
-                    class="pointer-events-none absolute inset-s-4 top-1/2 size-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400"
-                    aria-hidden="true"
-                />
-                <input
-                    id="pos-search"
-                    ref="searchField"
-                    v-model="query"
-                    type="search"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    enterkeyhint="search"
-                    placeholder="Nome, código ou código de barras…"
-                    aria-keyshortcuts="/ F2"
-                    class="h-12 w-full [appearance:none] rounded-xl bg-[var(--surface-raised)] ps-11 pe-20 text-base text-zinc-950 shadow-[var(--ui-control-shadow)] outline-hidden placeholder:text-zinc-500 focus:bg-white focus:ring-2 focus:ring-brand-950 dark:bg-white/[0.06] dark:text-white dark:placeholder:text-zinc-400 dark:focus:bg-zinc-900 dark:focus:ring-zinc-200 [&::-webkit-search-cancel-button]:hidden"
-                    @keydown="onSearchKeydown"
-                />
-                <div
-                    class="absolute inset-e-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1"
-                >
-                    <kbd
-                        v-if="query === ''"
-                        :class="[keyCap, 'me-2.5 hidden lg:grid']"
+            <div class="flex items-center gap-2.5">
+                <div class="relative min-w-0 flex-1">
+                    <label for="pos-search" class="sr-only">
+                        Procurar artigo por nome, código ou código de barras
+                    </label>
+                    <Search
+                        class="pointer-events-none absolute inset-s-4 top-1/2 size-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400"
                         aria-hidden="true"
-                        >/</kbd
+                    />
+                    <input
+                        id="pos-search"
+                        ref="searchField"
+                        v-model="query"
+                        type="search"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                        enterkeyhint="search"
+                        placeholder="Nome ou código…"
+                        aria-keyshortcuts="/ F2"
+                        class="form-input min-h-11 w-full appearance-none ps-11 pe-12 [&::-webkit-search-cancel-button]:hidden"
+                        @keydown="onSearchKeydown"
+                    />
+                    <div
+                        class="absolute inset-e-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1"
                     >
-                    <button
-                        v-if="query !== ''"
-                        type="button"
-                        class="icon-button rounded-lg text-zinc-500 focus-ring hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-                        @click="
-                            clearQuery();
-                            focusSearch();
-                        "
-                    >
-                        <span class="sr-only">Limpar procura</span>
-                        <X class="size-4" aria-hidden="true" />
-                    </button>
+                        <kbd
+                            v-if="query === ''"
+                            :class="[keyCap, 'me-2.5 hidden lg:grid']"
+                            aria-hidden="true"
+                            >/</kbd
+                        >
+                        <button
+                            v-if="query !== ''"
+                            type="button"
+                            class="icon-button rounded-lg text-zinc-500 focus-ring hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                            @click="
+                                clearQuery();
+                                focusSearch();
+                            "
+                        >
+                            <span class="sr-only">Limpar procura</span>
+                            <X class="size-4" aria-hidden="true" />
+                        </button>
+                    </div>
                 </div>
+
+                <button
+                    type="button"
+                    class="grid size-11 shrink-0 place-items-center rounded-[10px] bg-[var(--ui-pop)] text-[var(--ui-ink-2)] shadow-[var(--ui-control-shadow)] focus-ring hover:bg-[var(--ui-wash)]"
+                    :aria-label="
+                        listView
+                            ? 'Mostrar artigos em grelha'
+                            : 'Mostrar artigos em lista'
+                    "
+                    :title="
+                        listView
+                            ? 'Mostrar artigos em grelha'
+                            : 'Mostrar artigos em lista'
+                    "
+                    @click="toggleView"
+                >
+                    <component
+                        :is="listView ? LayoutGrid : List"
+                        class="size-[1.125rem]"
+                        aria-hidden="true"
+                    />
+                </button>
             </div>
 
             <p
@@ -415,25 +473,19 @@ defineExpose({ focusSearch, announce });
 
             <div
                 v-if="hasBothKinds"
-                class="mt-3 flex flex-wrap items-center gap-1"
-                role="group"
-                aria-label="Tipo de artigo"
+                class="mt-1.5 flex items-center justify-between gap-2 border-b border-[var(--ui-line)]"
             >
-                <button
-                    v-for="option in kinds"
-                    :key="option.value"
-                    type="button"
-                    :aria-pressed="kind === option.value"
-                    class="inline-flex h-[2.125rem] items-center rounded-lg px-3.5 text-[0.8125rem] font-medium focus-ring transition pointer-coarse:h-11"
-                    :class="
-                        kind === option.value
-                            ? 'bg-brand-950 text-white dark:bg-zinc-100 dark:text-brand-950'
-                            : 'text-zinc-600 hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white'
-                    "
-                    @click="kind = option.value"
+                <FilterTabs
+                    v-model="kind"
+                    label="Tipo de artigo"
+                    :options="kinds"
+                />
+                <span
+                    class="hidden text-xs font-medium whitespace-nowrap text-[var(--ui-ink-2)] tabular-nums min-[24rem]:inline"
                 >
-                    {{ option.label }}
-                </button>
+                    {{ matches.length }}
+                    {{ matches.length === 1 ? 'artigo' : 'artigos' }}
+                </span>
             </div>
         </div>
 
@@ -467,67 +519,112 @@ defineExpose({ focusSearch, announce });
         <ul
             v-else
             ref="grid"
-            class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2.5 pbs-2"
+            class="grid pt-1.5"
+            :class="
+                listView
+                    ? 'grid-cols-1 divide-y divide-[var(--ui-line)] rounded-xl'
+                    : 'grid-cols-[repeat(auto-fill,minmax(min(100%,8.6rem),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]'
+            "
             aria-label="Artigos"
         >
             <li
                 v-for="item in shown"
                 :key="item.public_id"
-                class="relative flex"
+                class="flex min-w-0"
             >
                 <button
                     :id="tileId(item)"
                     type="button"
                     :aria-label="describe(item)"
+                    :title="item.name"
                     :data-highlighted="
                         highlightedId === item.public_id ? 'true' : undefined
                     "
-                    class="relative flex min-h-[7.25rem] min-w-0 flex-1 flex-col rounded-xl bg-[var(--surface-raised)] p-3 text-start shadow-[var(--ui-card-shadow)] focus-ring hover:bg-zinc-900/[0.07] data-[highlighted=true]:bg-white data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-brand-950 motion-safe:transition-[scale] motion-safe:duration-100 motion-safe:active:scale-[0.98] dark:hover:bg-white/[0.08] dark:data-[highlighted=true]:bg-white/[0.1] dark:data-[highlighted=true]:ring-zinc-200"
+                    :data-picked="
+                        quantities[item.public_id] !== undefined || undefined
+                    "
+                    class="group relative flex min-w-0 flex-1 scroll-mt-48 scroll-mb-28 gap-2.5 text-start text-[var(--ui-ink)] focus-ring transition-[background-color,box-shadow,scale] duration-100 hover:bg-[var(--ui-wash)] data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-[var(--ui-gold-ink)] data-[picked=true]:bg-[var(--ui-select)] motion-safe:active:scale-[0.99] lg:scroll-mb-4"
+                    :class="
+                        listView
+                            ? 'items-center rounded-lg px-2 py-3'
+                            : 'min-h-28 flex-col justify-between rounded-xl bg-[var(--ui-pop)] p-3 shadow-[var(--ui-card-shadow)] hover:shadow-[var(--ui-control-shadow)] data-[picked=true]:outline data-[picked=true]:outline-accent-400 sm:p-3.5'
+                    "
                     @click="onTileClick(item, $event)"
                 >
                     <span
-                        class="line-clamp-2 text-sm/5 font-medium [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
-                        >{{ item.name }}</span
+                        class="flex min-w-0 flex-col gap-1"
+                        :class="listView ? 'flex-1' : 'w-full'"
                     >
-                    <span
-                        class="mt-0.5 truncate font-mono text-xs text-zinc-500 dark:text-zinc-400"
-                        >{{ item.code }}</span
-                    >
-                    <span
-                        v-if="stockOf(item) !== null"
-                        class="mt-1 flex items-center gap-1 numeric text-xs"
-                        :class="
-                            isOutOfStock(item)
-                                ? 'font-medium text-rose-700 dark:text-rose-400'
-                                : 'text-zinc-500 dark:text-zinc-400'
-                        "
-                    >
-                        <PackageX
-                            v-if="isOutOfStock(item)"
-                            class="size-3.5 shrink-0"
-                            aria-hidden="true"
-                        />
-                        {{
-                            isOutOfStock(item) ? 'Sem stock' : stockLabel(item)
-                        }}
+                        <span
+                            class="text-sm/5 font-semibold [overflow-wrap:anywhere]"
+                            :class="{ 'line-clamp-2': !listView }"
+                            >{{ item.name }}</span
+                        >
+                        <span
+                            class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.75rem]/4 text-[var(--ui-ink-2)]"
+                        >
+                            <span class="truncate font-mono">{{
+                                item.code
+                            }}</span>
+                            <span
+                                v-if="stockOf(item) !== null"
+                                class="inline-flex items-center gap-1 tabular-nums"
+                                :class="{
+                                    'font-medium text-[var(--ui-critical)]':
+                                        isOutOfStock(item),
+                                }"
+                            >
+                                <component
+                                    :is="
+                                        isOutOfStock(item) ? PackageX : Package
+                                    "
+                                    class="size-3.5 shrink-0"
+                                    aria-hidden="true"
+                                />
+                                {{
+                                    isOutOfStock(item)
+                                        ? 'Sem stock'
+                                        : stockLabel(item)
+                                }}
+                            </span>
+                        </span>
                     </span>
                     <span
-                        class="mt-auto block pt-2 numeric text-base/5 font-semibold text-zinc-950 dark:text-white"
-                        >{{ priceOf(item)
-                        }}<span
-                            class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
-                            >{{ currencyLabel(currencyCode) }}</span
-                        ></span
+                        class="flex items-center justify-between gap-1.5"
+                        :class="listView ? 'max-w-[52%]' : 'w-full'"
                     >
+                        <span
+                            class="numeric font-semibold tracking-[-0.015em] [overflow-wrap:anywhere]"
+                            :class="
+                                listView
+                                    ? 'text-end text-sm'
+                                    : 'text-[0.9375rem]'
+                            "
+                        >
+                            {{ priceOf(item) }}
+                            <span
+                                class="text-xs font-medium text-[var(--ui-ink-2)]"
+                                >{{ currencyLabel(currencyCode) }}</span
+                            >
+                        </span>
+                        <span
+                            v-if="quantities[item.public_id] !== undefined"
+                            class="grid min-h-6 min-w-6 place-items-center rounded-md bg-accent-400 px-1 text-center text-xs font-semibold [overflow-wrap:anywhere] text-brand-950 tabular-nums"
+                            aria-hidden="true"
+                        >
+                            {{
+                                formatQuantity(quantities[item.public_id] ?? '')
+                            }}
+                        </span>
+                        <span
+                            v-else
+                            class="grid size-6 shrink-0 place-items-center rounded-md bg-[var(--ui-well)] text-[var(--ui-ink-2)] group-hover:bg-[var(--ui-ink)] group-hover:text-[var(--ui-pop)]"
+                            aria-hidden="true"
+                        >
+                            <Plus class="size-3.5" />
+                        </span>
+                    </span>
                 </button>
-                <span
-                    v-if="quantities[item.public_id] !== undefined"
-                    class="pointer-events-none absolute -inset-e-1.5 -inset-bs-1.5 grid h-6 min-w-6 place-items-center rounded-lg bg-brand-950 px-1.5 numeric text-xs font-semibold text-white ring-2 ring-stone-50 dark:bg-zinc-100 dark:text-brand-950 dark:ring-zinc-950"
-                    aria-hidden="true"
-                    >{{
-                        formatQuantity(quantities[item.public_id] ?? '')
-                    }}</span
-                >
             </li>
         </ul>
 

@@ -3,6 +3,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 import { LoaderCircle, SlidersHorizontal } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { update } from '@/routes/support/settings';
 
@@ -30,34 +31,21 @@ function submit(): void {
         <Head title="Definições da plataforma" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="max-w-3xl space-y-6">
-                <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Interno
-                    </p>
-                    <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                    >
-                        Definições da plataforma
-                    </h1>
-                    <p
-                        class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                    >
-                        O que os clientes vêem na página de Ajuda e nos
-                        documentos legais. Muda aqui, sem nova versão da
-                        aplicação.
-                    </p>
-                </header>
-
+            <div class="page-shell space-y-6">
+                <PageHeader
+                    eyebrow="Plataforma"
+                    title="Definições da plataforma"
+                    description="Actualize os contactos que aparecem na ajuda e nos documentos legais."
+                />
                 <form
-                    class="overflow-hidden rounded-2xl surface"
+                    class="max-w-5xl overflow-hidden rounded-2xl surface"
                     @submit.prevent="submit"
                 >
                     <div
                         class="flex items-center gap-3 border-b border-zinc-100 p-5 dark:border-white/10"
                     >
                         <span
-                            class="grid size-10 place-items-center rounded-xl bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300"
+                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
                         >
                             <SlidersHorizontal
                                 class="size-5"
@@ -77,10 +65,16 @@ function submit(): void {
                         </div>
                     </div>
 
-                    <div class="space-y-5 p-5">
+                    <div
+                        class="grid min-w-0 items-start gap-5 p-5 md:grid-cols-2"
+                    >
                         <FormField
                             v-for="field in fields"
                             :key="field.key"
+                            :class="[
+                                'min-w-0',
+                                field.multiline && 'md:col-span-2',
+                            ]"
                             :for="`setting-${field.key}`"
                             :label="field.label"
                             :error="form.errors[field.key]"
@@ -90,18 +84,23 @@ function submit(): void {
                                 :id="`setting-${field.key}`"
                                 v-model="form[field.key]"
                                 rows="2"
-                                class="w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset dark:bg-white/5 dark:text-white dark:ring-white/10"
+                                class="block form-input"
+                                :aria-invalid="!!form.errors[field.key]"
+                                :aria-describedby="'help-' + field.key"
                             />
                             <input
                                 v-else
                                 :id="`setting-${field.key}`"
                                 v-model="form[field.key]"
                                 type="text"
-                                class="mt-2 w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset dark:bg-white/5 dark:text-white dark:ring-white/10"
+                                class="block form-input"
+                                :aria-invalid="!!form.errors[field.key]"
+                                :aria-describedby="'help-' + field.key"
                             />
 
                             <p
-                                class="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400"
+                                :id="'help-' + field.key"
+                                class="mt-2 text-xs/5 text-[var(--ui-ink-3)]"
                             >
                                 {{ field.help }}
                             </p></FormField

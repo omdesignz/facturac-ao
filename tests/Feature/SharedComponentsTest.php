@@ -36,7 +36,10 @@ test('a field names its control and carries its own error', function () {
     expect(component('components/FormField.vue'))
         ->toContain(':for="props.for"')
         ->toContain('(opcional)')
-        ->toContain('<FormError :id="errorId" :message="error" />');
+        ->toContain('<FormError :id="messageId" :message="message" />')
+        ->toContain('<slot :validation="validation" />')
+        ->toContain("'aria-describedby'", "'aria-invalid'", 'onInvalid: showFeedback')
+        ->toContain('event.preventDefault()', "control.form.querySelector('input:invalid, textarea:invalid')");
 });
 
 test('tables share one heading and one cell padding', function () {
@@ -364,6 +367,7 @@ test('the date picker popup has 40px cells, a gold ring for today and an ink cir
 
 test('form errors keep the 6px rhythm and announce once', function () {
     expect(component('components/FormError.vue'))
+        ->toContain('text-rose-700 dark:text-rose-300')
         ->toContain('mt-1.5')
         ->toContain('role="alert"')
         ->toContain('v-if="message"');
@@ -381,4 +385,24 @@ test('plan and billing speaks plainly and shows a payment card only while one is
         ->toContain('Clicar duas vezes ou repetir o pedido não cria')
         // A trial is offered only to a company that has no plan yet.
         ->toMatch('/card\.offer\.trial_days > 0 &&\s+subscription === null/');
+});
+
+test('custom selectors are associated with their visible form labels', function (string $page, array $fields): void {
+    $source = component("pages/{$page}.vue");
+    foreach ($fields as $field) {
+        expect($source)
+            ->toMatch('/<FormField\b[^>]+\bfor="'.preg_quote($field, '/').'"/')
+            ->toMatch('/<SelectInput\b[^>]+\bid="'.preg_quote($field, '/').'"/');
+    }
+})->with([
+    ['Establishments/Index', ['establishment-province']],
+    ['Stock/Index', ['stock-item', 'stock-type', 'stock-establishment', 'stock-destination']],
+    ['Recurring/Index', ['recurring-customer', 'recurring-establishment', 'recurring-frequency', 'recurring-type']],
+    ['Help/Index', ['complaint-category']],
+    ['TransportDocuments/Form', ['guide-customer']],
+]);
+
+test('the AGT inspector and floating options can be found with the keyboard', function (): void {
+    expect(component('components/SelectInput.vue'))->toContain('role="region"', 'role="listbox"')
+        ->and(component('pages/Agt/Submissions/Index.vue'))->toContain('tabindex: 0', "'aria-label': 'Entrega seleccionada'");
 });

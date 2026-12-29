@@ -72,6 +72,24 @@ test('the AGT homologation NIF is accepted without losing its alphanumeric suffi
         ->toBe('003043408LA033');
 });
 
+test('an unfinished company profile returns errors for its fields without saving partial data', function (): void {
+    $user = User::factory()->withWorkspace('Empresa de exemplo')->create();
+    $this->actingAs($user)
+        ->from(route('onboarding'))
+        ->put(route('onboarding.update'), [
+            'legal_name' => 'Empresa de exemplo',
+            'main_cae_code' => '46',
+        ])
+        ->assertRedirect(route('onboarding'))
+        ->assertSessionHasErrors([
+            'tax_identification_number', 'tax_regime', 'tax_regime_confirmed', 'main_cae_code',
+            'establishment_code', 'establishment_name', 'address_line', 'municipality', 'province_code',
+        ])
+        ->assertSessionDoesntHaveErrors('legal_name');
+
+    expect($user->currentWorkspace->legalEntities()->doesntExist())->toBeTrue();
+});
+
 test('a viewer can inspect but cannot alter the company profile', function () {
     $owner = User::factory()->withWorkspace()->create();
     $workspace = $owner->currentWorkspace()->firstOrFail();

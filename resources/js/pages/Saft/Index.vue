@@ -3,7 +3,8 @@ import { Head, router } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     Check,
-    CircleCheck,
+    ChevronDown,
+    LoaderCircle,
     Download,
     FileCode2,
     FileSignature,
@@ -18,8 +19,12 @@ import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
+import PeriodShortcuts from '@/components/PeriodShortcuts.vue';
 import SelectInput from '@/components/SelectInput.vue';
+import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { displayDate } from '@/lib/dates';
+import { index as help } from '@/routes/help';
 import { exportMethod as exportSaft, index as saftIndex } from '@/routes/saft';
 import type { SelectOption } from '@/types/select';
 
@@ -32,6 +37,7 @@ interface ReadinessCheck {
 }
 
 const props = defineProps<{
+    today: string;
     summary: {
         period: {
             from: string;
@@ -86,31 +92,72 @@ const countCards = computed(() => [
     },
 ]);
 
-function displayDate(isoDate: string): string {
-    return isoDate.split('-').reverse().join('/');
+const inspecting = ref(false);
+const error = ref('');
+const changed = computed(
+    () =>
+        props.summary.period.from !== from.value ||
+        props.summary.period.to !== to.value ||
+        (props.summary.period.establishment ?? '') !== establishment.value,
+);
+const problem = computed(() => {
+    if (!from.value || !to.value) {
+        return 'Escolha as duas datas.';
+    }
+
+    if (to.value < from.value) {
+        return 'A data final deve coincidir com a data inicial ou ser posterior.';
+    }
+
+    if (from.value.slice(0, 4) !== to.value.slice(0, 4)) {
+        return 'Escolha datas do mesmo ano fiscal.';
+    }
+
+    return '';
+});
+
+function setPeriod(start: string, end: string) {
+    from.value = start;
+    to.value = end;
+    error.value = '';
 }
 
-const downloadUrl = computed(() =>
-    exportSaft.url({
-        query: {
-            from: from.value ?? '',
-            to: to.value ?? '',
-            ...(establishment.value
-                ? { establishment: establishment.value }
-                : {}),
-        },
-    }),
-);
-const datesReady = computed(() => Boolean(from.value && to.value));
-const canDownload = computed(
-    () => datesReady.value && props.summary.exportable,
+function resetFilters() {
+    setPeriod(props.summary.period.from, props.summary.period.to);
+    establishment.value = props.summary.period.establishment ?? '';
+}
+
+// The file always corresponds to the period and establishment reviewed on this page.
+const downloadUrl = computed(() => {
+    if (
+        !props.summary.exportable ||
+        inspecting.value ||
+        changed.value ||
+        problem.value
+    ) {
+        return null;
+    }
+
+    const { from, to, establishment } = props.summary.period;
+
+    return exportSaft.url({
+        query: { from, to, ...(establishment ? { establishment } : {}) },
+    });
+});
+const softwareIssue = computed(() =>
+    props.summary.readiness.some(
+        (check) =>
+            !check.ready && ['producer', 'validation'].includes(check.key),
+    ),
 );
 
 function inspectPeriod(): void {
-    if (!datesReady.value) {
+    if (problem.value || inspecting.value) {
         return;
     }
 
+    inspecting.value = true;
+    error.value = '';
     router.get(
         saftIndex.url(),
         {
@@ -118,7 +165,19 @@ function inspectPeriod(): void {
             to: to.value,
             establishment: establishment.value || undefined,
         },
-        { preserveState: true, replace: true, preserveScroll: true },
+        {
+            preserveState: true,
+            replace: true,
+            preserveScroll: true,
+            onError: (messages) => {
+                error.value =
+                    Object.values(messages)[0] ??
+                    'Não foi possível verificar o ficheiro.';
+            },
+            onFinish: () => {
+                inspecting.value = false;
+            },
+        },
     );
 }
 </script>
@@ -131,160 +190,162 @@ function inspectPeriod(): void {
             <div class="page-shell space-y-6">
                 <FlashBanner />
 
-                <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Fiscal
-                    </p>
-                    <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                    >
-                        SAF-T (AO)
-                    </h1>
-                    <p
-                        class="mt-2 max-w-3xl text-sm/6 text-zinc-600 dark:text-zinc-400"
-                    >
-                        Reveja o período antes de descarregar. O ficheiro é
-                        conferido com o modelo oficial da AGT (versão
-                        {{ schema.version }}) antes de chegar até si.
-                    </p>
-                </header>
-
-                <section class="rounded-2xl surface p-5 sm:p-6">
-                    <div class="flex items-start gap-3">
-                        <FileCode2
-                            class="mt-0.5 size-5 text-brand-600 dark:text-brand-300"
-                            aria-hidden="true"
-                        />
-                        <div>
-                            <h2
-                                class="font-semibold text-zinc-950 dark:text-white"
-                            >
-                                Preparar exportação
-                            </h2>
-                            <p
-                                class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
-                            >
-                                Um SAF-T pertence a um único exercício. Pode
-                                limitar o ficheiro a um estabelecimento.
-                            </p>
-                        </div>
+                <header
+                    class="flex flex-wrap items-center justify-between gap-3"
+                >
+                    <div>
+                        <h1
+                            class="text-page-title font-[650] tracking-[-0.03em] text-[var(--ui-ink)]"
+                        >
+                            SAF-T (AO)
+                        </h1>
+                        <p class="mt-1 text-sm text-[var(--ui-ink-3)]">
+                            Reveja os dados de facturação antes de descarregar o
+                            ficheiro XML.
+                        </p>
                     </div>
-
+                    <PeriodShortcuts
+                        :today="today"
+                        :start="from"
+                        :end="to"
+                        fiscal-year
+                        @select="setPeriod"
+                    />
+                </header>
+                <form
+                    @submit.prevent="inspectPeriod"
+                    class="rounded-2xl surface p-4 sm:p-5"
+                >
                     <div
-                        class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1.5fr_auto] xl:items-end"
+                        class="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.4fr_auto]"
                     >
-                        <FormField for="saft-from" label="Data inicial"
-                            ><DateInput
+                        <FormField for="saft-from" label="Data inicial">
+                            <DateInput
                                 id="saft-from"
                                 v-model="from"
                                 :clearable="false"
-                        /></FormField>
-                        <FormField for="saft-to" label="Data final"
-                            ><DateInput
+                            />
+                        </FormField>
+                        <FormField for="saft-to" label="Data final">
+                            <DateInput
                                 id="saft-to"
                                 v-model="to"
                                 :clearable="false"
                                 :min-date="from ?? undefined"
-                        /></FormField>
-                        <FormField label="Âmbito"
-                            ><SelectInput
+                                :invalid="!!problem"
+                            />
+                        </FormField>
+                        <FormField for="saft-scope" label="Estabelecimento">
+                            <SelectInput
+                                id="saft-scope"
                                 v-model="establishment"
                                 :options="establishments"
-                        /></FormField>
+                            />
+                        </FormField>
                         <AppButton
-                            variant="outline"
-                            :disabled="!datesReady"
-                            @click="inspectPeriod"
+                            type="submit"
+                            :variant="changed ? 'ink' : 'outline'"
+                            :disabled="!!problem || inspecting"
                         >
-                            <RefreshCw class="size-4" aria-hidden="true" />
-                            Rever período
+                            <LoaderCircle
+                                v-if="inspecting"
+                                class="size-4 motion-safe:animate-spin"
+                                aria-hidden="true"
+                            />
+                            <RefreshCw
+                                v-else
+                                class="size-4"
+                                aria-hidden="true"
+                            />
+                            {{ inspecting ? 'A verificar…' : 'Rever período' }}
                         </AppButton>
                     </div>
-                </section>
-
+                    <div
+                        v-if="changed || problem || error"
+                        role="status"
+                        class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--ui-gold-wash)] px-3 py-2 text-[0.8125rem] font-medium text-[var(--ui-gold-ink)]"
+                    >
+                        {{
+                            problem ||
+                            error ||
+                            'Os dados abaixo ainda correspondem ao período anterior. Reveja o período para actualizar.'
+                        }}
+                        <button
+                            type="button"
+                            class="rounded-md py-1 font-semibold underline underline-offset-4 focus-ring"
+                            @click="resetFilters"
+                        >
+                            Desfazer alterações
+                        </button>
+                    </div>
+                </form>
                 <section
-                    class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]"
+                    :aria-busy="inspecting"
                     aria-label="Conteúdo do ficheiro"
+                    class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)]"
                 >
                     <article
-                        v-for="card in countCards"
-                        :key="card.label"
-                        class="rounded-2xl surface p-4"
+                        class="min-w-0 overflow-hidden rounded-2xl surface"
                     >
-                        <component
-                            :is="card.icon"
-                            class="size-5 text-[var(--ui-ink-3)]"
-                            aria-hidden="true"
-                        />
-                        <p
-                            class="mt-3 numeric text-2xl font-semibold text-[var(--ui-ink)] sm:mt-4"
-                        >
-                            {{ card.value }}
-                        </p>
-                        <p
-                            class="mt-1 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
-                        >
-                            {{ card.label }}
-                        </p>
-                    </article>
-                </section>
-
-                <section class="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
-                    <article class="rounded-2xl surface p-5 sm:p-6">
-                        <div
-                            class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                        <header
+                            class="flex flex-wrap items-center justify-between gap-3 p-5 sm:px-6"
                         >
                             <div>
-                                <h2
-                                    class="font-semibold text-zinc-950 dark:text-white"
-                                >
+                                <h2 class="font-semibold text-[var(--ui-ink)]">
                                     Verificações do ficheiro
                                 </h2>
                                 <p
-                                    class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 text-[0.8125rem] [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
                                 >
                                     {{ summary.period.scope_label }} ·
-                                    {{ displayDate(summary.period.from) }} a
+                                    {{ displayDate(summary.period.from) }} –
                                     {{ displayDate(summary.period.to) }}
                                 </p>
                             </div>
-                            <span
-                                class="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
-                                :class="
+                            <StatusBadge
+                                :tone="
                                     summary.ready
-                                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'
-                                        : !summary.exportable
-                                          ? 'bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300'
-                                          : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+                                        ? 'success'
+                                        : summary.exportable
+                                          ? 'warning'
+                                          : 'danger'
                                 "
-                            >
-                                <CircleCheck
-                                    v-if="summary.ready"
-                                    class="size-3.5"
-                                    aria-hidden="true"
-                                />
-                                <AlertTriangle
-                                    v-else
-                                    class="size-3.5"
-                                    aria-hidden="true"
-                                />
-                                {{
+                                :label="
                                     summary.ready
-                                        ? 'Verificações concluídas'
-                                        : !summary.exportable
-                                          ? 'Exportação bloqueada'
-                                          : 'Preparação incompleta'
-                                }}
-                            </span>
-                        </div>
-
-                        <ul
-                            class="mt-5 divide-y divide-zinc-100 dark:divide-white/10"
+                                        ? 'Pronto'
+                                        : summary.exportable
+                                          ? 'Com avisos'
+                                          : 'Exportação bloqueada'
+                                "
+                            />
+                        </header>
+                        <dl
+                            class="mx-5 grid grid-cols-2 gap-3 rounded-xl bg-[var(--ui-head)] p-4 sm:mx-6 sm:grid-cols-5 sm:gap-2"
                         >
+                            <div
+                                v-for="card in countCards"
+                                :key="card.label"
+                                class="flex min-w-0 flex-col-reverse justify-end gap-1"
+                            >
+                                <dt class="text-xs/4 text-[var(--ui-ink-2)]">
+                                    {{ card.label }}
+                                </dt>
+                                <dd
+                                    class="flex flex-wrap items-center gap-1.5 numeric text-lg font-semibold [overflow-wrap:anywhere] text-[var(--ui-ink)]"
+                                >
+                                    <component
+                                        :is="card.icon"
+                                        class="size-4 shrink-0 text-[var(--ui-ink-3)]"
+                                        aria-hidden="true"
+                                    />{{ card.value }}
+                                </dd>
+                            </div>
+                        </dl>
+                        <ul class="divide-y divide-[var(--ui-line)] p-5 sm:p-6">
                             <li
                                 v-for="check in summary.readiness"
                                 :key="check.key"
-                                class="flex gap-3 py-4 first:pt-0 last:pb-0"
+                                class="flex gap-3 py-3.5 [overflow-wrap:anywhere] first:pt-0 last:pb-0"
                             >
                                 <span
                                     class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full"
@@ -314,7 +375,7 @@ function inspectPeriod(): void {
                                         {{ check.label }}
                                     </p>
                                     <p
-                                        class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                        class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                                     >
                                         {{ check.detail }}
                                     </p>
@@ -323,48 +384,67 @@ function inspectPeriod(): void {
                         </ul>
                     </article>
 
-                    <aside class="h-fit rounded-2xl surface p-5 sm:p-6">
-                        <h2 class="font-semibold text-zinc-950 dark:text-white">
+                    <article
+                        class="min-w-0 self-start rounded-2xl surface p-5 sm:p-6"
+                    >
+                        <span
+                            class="mb-4 grid size-11 place-items-center rounded-xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
+                        >
+                            <FileCode2 class="size-6" aria-hidden="true" />
+                        </span>
+                        <h2 class="font-semibold text-[var(--ui-ink)]">
                             Ficheiro de facturação
                         </h2>
-                        <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
+                        <p class="mt-1.5 text-sm/5 text-[var(--ui-ink-2)]">
                             Inclui os documentos emitidos no período, mesmo os
-                            anulados. Rascunhos não fazem parte do ficheiro.
+                            anulados. Os rascunhos ficam de fora.
                         </p>
                         <AppButton
+                            v-if="downloadUrl"
                             variant="gold"
                             external
-                            v-if="canDownload"
                             :href="downloadUrl"
                             class="mt-5 w-full"
                         >
-                            <Download class="size-4" aria-hidden="true" />
-                            Descarregar SAF-T (AO)
+                            <Download class="size-4" aria-hidden="true" />{{
+                                summary.ready
+                                    ? 'Descarregar SAF-T (AO)'
+                                    : 'Descarregar para testes'
+                            }}
                         </AppButton>
-                        <span
-                            v-else
-                            aria-disabled="true"
-                            class="mt-5 inline-flex h-10 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-zinc-900/[0.06] px-[1.125rem] text-sm font-semibold text-zinc-500 dark:bg-white/10 dark:text-zinc-400"
-                        >
-                            <Download class="size-4" aria-hidden="true" />
-                            Exportação indisponível
-                        </span>
+                        <AppButton v-else disabled class="mt-5 w-full">
+                            <Download class="size-4" aria-hidden="true" />{{
+                                changed
+                                    ? 'Reveja o período'
+                                    : 'Exportação indisponível'
+                            }}
+                        </AppButton>
                         <p
                             v-if="!summary.exportable"
                             class="mt-3 text-xs/5 text-red-700 dark:text-red-300"
                         >
-                            Há documentos incompletos no período. Corrija os
-                            registos indicados antes de gerar o ficheiro.
+                            Há documentos incompletos. Contacte o apoio para
+                            rever os registos indicados.
                         </p>
                         <p
                             v-else-if="!summary.ready"
-                            class="mt-3 text-xs/5 text-amber-700 dark:text-amber-300"
+                            class="mt-3 text-xs/5 text-amber-800 dark:text-amber-300"
                         >
-                            Pode descarregar para testes. Corrija os avisos
-                            antes da entrega oficial à AGT.
+                            Resolva os avisos antes de utilizar o ficheiro para
+                            entrega oficial.
                         </p>
+                        <p v-else class="mt-3 text-xs/5 text-[var(--ui-ink-3)]">
+                            O ficheiro é conferido com o modelo da AGT antes da
+                            transferência.
+                        </p>
+                        <AppButton
+                            v-if="softwareIssue || !summary.exportable"
+                            :href="help.url()"
+                            size="sm"
+                            variant="quiet"
+                            class="mt-2"
+                            >Pedir apoio</AppButton
+                        >
                         <dl
                             class="mt-5 space-y-2 border-t border-zinc-100 pt-4 text-xs dark:border-white/10"
                         >
@@ -395,18 +475,26 @@ function inspectPeriod(): void {
                                 </dd>
                             </div>
                         </dl>
-                    </aside>
+                    </article>
                 </section>
 
-                <section
-                    class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm/6 text-sky-900 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-200"
+                <details
+                    class="group rounded-xl surface px-5 text-[0.8125rem]/6 text-[var(--ui-ink-2)] open:pb-4"
                 >
-                    <p class="font-semibold">Âmbito e obrigação de submissão</p>
+                    <summary
+                        class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3.5 font-semibold text-[var(--ui-ink)] focus-ring [&::-webkit-details-marker]:hidden"
+                    >
+                        Âmbito e obrigação de submissão
+                        <ChevronDown
+                            class="size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
+                            aria-hidden="true"
+                        />
+                    </summary>
                     <p class="mt-1">
                         Este ficheiro SAF-T de facturação (tipo F) inclui
                         facturas e notas, recibos e orçamentos enviados. As
                         guias de transporte e de remessa não integram esta
-                        exportação; continuam disponíveis no módulo de
+                        exportação. Continuam disponíveis no módulo de
                         transportes. Este ficheiro não substitui o SAF-T de
                         contabilidade.
                     </p>
@@ -419,7 +507,7 @@ function inspectPeriod(): void {
                         Pode continuar a descarregar o ficheiro para arquivo e
                         conferência.
                     </p>
-                </section>
+                </details>
             </div>
         </div>
     </AppLayout>

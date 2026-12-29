@@ -4,14 +4,14 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { Check, ChevronsUpDown, Plus, X } from '@lucide/vue';
 import { computed } from 'vue';
 import AppButton from '@/components/AppButton.vue';
-import AppLogo from '@/components/AppLogo.vue';
-import { useNavigation } from '@/lib/navigation';
+import BrandWordmark from '@/components/BrandWordmark.vue';
+import { useCanPrepareDocuments, useNavigation } from '@/lib/navigation';
 import { create as createInvoice } from '@/routes/invoices';
 import { update as switchWorkspace } from '@/routes/workspace/current';
 
 /**
  * The full navigation, used where there is room for words: the menu that
- * slides in on phones and tablets. Desktop uses AppTopNav; both read the same
+ * slides in on phones and tablets. Desktop uses AppSidebar; both read the same
  * groups from lib/navigation, so a page can never be in one and not the other.
  */
 defineEmits<{
@@ -20,18 +20,28 @@ defineEmits<{
 }>();
 
 const page = usePage();
-const { groups, activeItem } = useNavigation();
+const { groups, activeItem, staffSections } = useNavigation();
 
 const currentWorkspace = computed(() => page.props.currentWorkspace);
 const legalEntity = computed(() => currentWorkspace.value?.legal_entity);
 
-/** Viewers can look but not prepare, so the drawer does not offer them to. */
-const canPrepareDocuments = computed(() => {
-    const current = page.props.auth.workspaces.find(
-        (workspace) => workspace.current,
-    );
+const canPrepareDocuments = useCanPrepareDocuments();
+const sections = computed(() => {
+    if (staffSections.value) {
+        return [
+            ...staffSections.value,
+            ...groups.value.filter((group) => group.key === 'dashboard'),
+        ];
+    }
 
-    return current !== undefined && current.role !== 'viewer';
+    const start = ['dashboard', 'purchases'];
+
+    return [
+        ...start.flatMap((key) =>
+            groups.value.filter((group) => group.key === key),
+        ),
+        ...groups.value.filter((group) => !start.includes(group.key)),
+    ];
 });
 
 const displayName = computed(
@@ -68,9 +78,12 @@ function initials(name: string): string {
 <template>
     <div class="flex h-full min-h-0 w-full flex-col">
         <div
-            class="flex h-[4.75rem] shrink-0 items-center justify-between gap-3 pt-1 pr-3 pl-5"
+            class="flex h-16 shrink-0 items-center justify-between gap-3 pt-1 pr-3 pl-5"
         >
-            <AppLogo aria-hidden="true" />
+            <BrandWordmark
+                class="h-[1.25rem] w-auto text-[var(--ui-ink)]"
+                aria-hidden="true"
+            />
             <button
                 type="button"
                 class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
@@ -82,15 +95,21 @@ function initials(name: string): string {
         </div>
 
         <div
-            class="flex min-h-0 flex-1 flex-col gap-y-6 overflow-y-auto overscroll-contain px-4 pt-1 pb-6"
+            class="flex min-h-0 flex-1 flex-col gap-y-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-6"
         >
-            <Menu as="div" class="relative w-full">
+            <p
+                v-if="staffSections"
+                class="px-3 py-1 text-[1.0625rem] font-semibold text-[var(--ui-ink)]"
+            >
+                Equipa Facturac
+            </p>
+            <Menu v-else as="div" class="relative w-full">
                 <MenuButton
-                    class="group flex w-full items-center gap-3 rounded-lg bg-[var(--ui-wash)] p-3 text-left focus-ring transition hover:bg-zinc-900/[0.07] dark:hover:bg-white/10"
+                    class="group flex w-full items-center gap-3 rounded-xl bg-[var(--surface-raised)] p-3 text-left shadow-[var(--ui-control-shadow)] focus-ring transition hover:bg-zinc-900/[0.07] dark:hover:bg-white/10"
                     :aria-label="`Mudar de espaço de trabalho. Actual: ${displayName}`"
                 >
                     <span
-                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-400 text-sm font-bold text-brand-950"
+                        class="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[var(--ui-ink)] text-sm font-semibold text-[var(--surface-raised)]"
                         aria-hidden="true"
                         >{{ initials(displayName) }}</span
                     >
@@ -168,11 +187,11 @@ function initials(name: string): string {
             </Menu>
 
             <nav aria-label="Navegação principal">
-                <ul role="list" class="flex flex-col gap-y-5">
-                    <li v-for="group in groups" :key="group.key">
+                <ul role="list" class="flex flex-col gap-y-4">
+                    <li v-for="group in sections" :key="group.key">
                         <p
                             v-if="group.items.length > 1"
-                            class="px-3 eyebrow text-zinc-500 dark:text-zinc-400"
+                            class="px-3 text-[0.6875rem] font-semibold tracking-[0.075em] text-[var(--ui-ink-3)] uppercase"
                         >
                             {{ group.name }}
                         </p>
@@ -192,9 +211,9 @@ function initials(name: string): string {
                                     "
                                     :class="[
                                         activeItem === item
-                                            ? 'bg-zinc-900/[0.06] font-semibold text-zinc-950 dark:bg-white/10 dark:text-white'
-                                            : 'text-zinc-700 hover:bg-zinc-900/[0.04] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white',
-                                        'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm focus-ring transition',
+                                            ? 'bg-[var(--ui-gold-wash)] font-semibold text-[var(--ui-ink)]'
+                                            : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]',
+                                        'flex min-h-11 items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm focus-ring transition-colors',
                                     ]"
                                     @click="$emit('navigate')"
                                 >
@@ -202,15 +221,19 @@ function initials(name: string): string {
                                         :is="item.icon"
                                         :class="[
                                             activeItem === item
-                                                ? 'text-accent-600 dark:text-accent-400'
-                                                : 'text-zinc-400',
+                                                ? 'text-[var(--ui-gold-ink)]'
+                                                : 'text-[var(--ui-ink-3)]',
                                             'size-5 shrink-0',
                                         ]"
                                         :stroke-width="1.75"
                                         aria-hidden="true"
                                     />
                                     <span class="truncate">{{
-                                        item.name
+                                        group.key === 'dashboard'
+                                            ? staffSections
+                                                ? 'Área de cliente'
+                                                : 'Hoje'
+                                            : item.name
                                     }}</span>
                                 </Link>
                             </li>
@@ -221,7 +244,7 @@ function initials(name: string): string {
         </div>
 
         <div
-            v-if="canPrepareDocuments"
+            v-if="canPrepareDocuments && !staffSections"
             class="shrink-0 border-t border-zinc-900/[0.06] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-white/10"
         >
             <AppButton

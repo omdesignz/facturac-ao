@@ -38,6 +38,7 @@ class TransactionReportController extends Controller
             'establishments' => $company->establishments()->orderBy('name')->get(['public_id', 'name'])->map(fn ($establishment): array => ['value' => $establishment->public_id, 'label' => $establishment->name]),
             'paymentMethods' => PaymentMethod::options(),
             'companyName' => $company->legal_name,
+            'today' => now('Africa/Luanda')->toDateString(),
             'preferencesKey' => 'transaction-export:'.$company->public_id.':'.$request->user()->id,
             'maxDocuments' => TransactionReport::MAX_DOCUMENTS,
             'exports' => $this->recentExports($request),

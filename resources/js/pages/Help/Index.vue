@@ -275,11 +275,13 @@ const whatsappHref = computed(
                     <form class="space-y-5 p-5" @submit.prevent="submit">
                         <div class="grid gap-5 sm:grid-cols-2">
                             <FormField
+                                for="complaint-category"
                                 class="sm:col-span-2"
                                 label="Assunto da reclamação"
                                 :error="form.errors.category"
                                 ><div>
                                     <SelectInput
+                                        id="complaint-category"
                                         v-model="form.category"
                                         :options="categoryOptions"
                                     /></div
@@ -330,7 +332,9 @@ const whatsappHref = computed(
                                 for="complaint-email"
                                 label="Email para resposta"
                                 :error="form.errors.contact_email"
+                                #default="{ validation }"
                                 ><input
+                                    v-bind="validation"
                                     id="complaint-email"
                                     v-model="form.contact_email"
                                     type="email"

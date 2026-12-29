@@ -20,6 +20,20 @@ class StartSubscriptionCheckoutRequest extends FormRequest
     /** @return array<string, ValidationRule|array<mixed>|string> */
     public function rules(): array
     {
+        $phone = ['required', 'string', 'regex:/\A9\d{8}\z/'];
+        if ($this->routeIs('billing.documents')) {
+            return [
+                'workspace_public_id' => ['required', 'string', Rule::in([$this->attributes->get('currentWorkspace')->public_id])],
+                'pack_public_id' => ['required', 'string', 'ulid'],
+                'pack_revision' => ['required', 'integer', 'min:1', 'max:2147483647'],
+                'customer_phone' => $phone,
+                'plan_public_id' => ['prohibited'],
+                'coupon_code' => ['prohibited'],
+                'amount_minor' => ['prohibited'],
+                'quantity' => ['prohibited'],
+            ];
+        }
+
         return [
             'plan_public_id' => [
                 'required',
@@ -27,7 +41,7 @@ class StartSubscriptionCheckoutRequest extends FormRequest
                 Rule::exists('subscription_plans', 'public_id')
                     ->where('is_active', true),
             ],
-            'customer_phone' => ['required', 'string', 'regex:/\A9\d{8}\z/'],
+            'customer_phone' => $phone,
             'coupon_code' => ['nullable', 'string', 'max:32', 'regex:'.PreviewSubscriptionCouponRequest::CODE_PATTERN],
         ];
     }
@@ -36,6 +50,9 @@ class StartSubscriptionCheckoutRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'workspace_public_id.in' => 'A empresa activa mudou. Actualize a página antes de comprar.',
+            'pack_public_id.required' => 'Escolha o pacote de documentos que pretende comprar.',
+            'pack_revision.required' => 'Actualize a página para confirmar a oferta disponível.',
             'customer_phone.required' => 'Indique o telemóvel para o pagamento.',
             'customer_phone.regex' => 'Use nove dígitos, começando por 9, sem o indicativo +244.',
             'coupon_code.regex' => 'Este código não existe ou já não está disponível.',

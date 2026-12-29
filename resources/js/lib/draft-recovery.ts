@@ -112,6 +112,7 @@ export function invoiceRecoveryDocument(
     type: string,
     repeatSourceId?: string,
     correctedSourceId?: string,
+    initialCustomerId?: string,
 ): string {
     if (publicId !== null) {
         return `invoice:${publicId}`;
@@ -119,6 +120,10 @@ export function invoiceRecoveryDocument(
 
     if (repeatSourceId) {
         return `invoice:repeat:${repeatSourceId}`;
+    }
+
+    if (initialCustomerId && !correctedSourceId) {
+        return 'invoice:' + type + ':customer:' + initialCustomerId;
     }
 
     return correctedSourceId

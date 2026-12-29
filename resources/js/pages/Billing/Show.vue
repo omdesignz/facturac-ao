@@ -16,6 +16,8 @@ import {
 } from '@inertiajs/vue3';
 import {
     BadgeCheck,
+    ArrowRight,
+    CalendarRange,
     Banknote,
     CheckCircle2,
     CircleAlert,
@@ -35,7 +37,9 @@ import {
 import { computed, ref, watch } from 'vue';
 import AccountSettingsNav from '@/components/AccountSettingsNav.vue';
 import AppButton from '@/components/AppButton.vue';
+import DocumentPackCheckout from '@/components/billing/DocumentPackCheckout.vue';
 import PeriodSwitch from '@/components/billing/PeriodSwitch.vue';
+import DocumentAllowance from '@/components/dashboard/DocumentAllowance.vue';
 import DataTable from '@/components/DataTable.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
@@ -47,8 +51,11 @@ import {
     formatMinor,
     formatMinorWhole,
     initialPeriod,
+    monthlyDocumentLabel,
     periodOptions,
 } from '@/lib/packages';
+import type { DocumentPack } from '@/lib/packages';
+import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
 import { checkout } from '@/routes/billing';
 import {
@@ -69,6 +76,7 @@ interface SubscriptionPlan {
     currency_code: string;
     interval: string;
     interval_label: string;
+    monthly_document_limit: number | null;
     trial_days: number;
     features: string[];
     limits: Record<string, unknown>;
@@ -87,6 +95,7 @@ interface BillingPackage {
     name: string;
     summary: string | null;
     features: string[];
+    monthly_document_limit: number | null;
     trial_days: number;
     is_featured: boolean;
     plans: PackagePlan[];
@@ -136,6 +145,7 @@ interface SubscriptionCharge {
 
 interface HostedPayment {
     public_id: string;
+    extra_documents: number | null;
     provider_id: string | null;
     amount_minor: number;
     currency_code: string;
@@ -161,6 +171,7 @@ const props = defineProps<{
     packages: BillingPackage[];
     subscription: Subscription | null;
     activePayment: HostedPayment | null;
+    documentPacks: DocumentPack[];
     charges: SubscriptionCharge[];
     gateway: Gateway;
     canManage: boolean;
@@ -168,6 +179,14 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
+const usage = computed(() => page.props.subscriptionAccess?.document_usage);
+const canOfferPacks = computed(
+    () =>
+        usage.value?.remaining === 0 &&
+        props.documentPacks?.length > 0 &&
+        !props.activePayment &&
+        page.props.subscriptionAccess?.features.invoicing,
+);
 const selectedPlan = ref<SubscriptionPlan | null>(null);
 const checkoutForm = useForm({
     plan_public_id: '',
@@ -397,6 +416,7 @@ const { start: startPaymentPolling, stop: stopPaymentPolling } = usePoll(
             'activePayment',
             'subscription',
             'subscriptionAccess',
+            'documentPacks',
             'charges',
         ],
     },
@@ -529,32 +549,17 @@ function submitCheckout(): void {
         <Head title="Plano e cobrança" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-8">
+            <div class="page-shell space-y-6">
                 <AccountSettingsNav />
                 <FlashBanner />
-                <PageHeader
-                    eyebrow="Configuração"
-                    title="Plano e cobrança"
-                    :description="
-                        gateway.available
-                            ? 'Escolha o plano e pague na página segura da WiPay. O plano fica activo quando o pagamento é confirmado.'
-                            : 'Escolha o plano e aplique o seu código de dias grátis para activar a assinatura sem pagamento.'
-                    "
-                >
-                    <template #meta>
+                <PageHeader eyebrow="Configuração" title="Plano e cobrança">
+                    <template v-if="gateway.available" #actions>
                         <StatusBadge
-                            v-if="gateway.available"
-                            label="Pagamento seguro com WiPay"
-                            tone="info"
-                        />
-                        <StatusBadge
-                            v-if="gateway.available"
-                            :label="gateway.method"
+                            :label="gateway.provider + ' · ' + gateway.method"
                             tone="neutral"
                         />
                     </template>
                 </PageHeader>
-
                 <section
                     v-if="
                         gateway.available && gateway.environment === 'sandbox'
@@ -587,23 +592,7 @@ function submitCheckout(): void {
                 </section>
 
                 <section
-                    v-if="!gateway.available"
-                    class="rounded-2xl surface p-5"
-                    role="status"
-                >
-                    <h2
-                        class="text-sm font-semibold text-zinc-950 dark:text-white"
-                    >
-                        Pagamentos temporariamente indisponíveis
-                    </h2>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                        Para activar um plano com dias grátis, escolha o plano e
-                        aplique o código de desconto. Não é necessário pagar.
-                    </p>
-                </section>
-
-                <section
-                    v-if="!mfaEnabled"
+                    v-if="!mfaEnabled && !canOfferPacks && canManage"
                     class="rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-600/15 dark:bg-sky-400/10 dark:ring-sky-400/20"
                     aria-labelledby="mfa-heading"
                 >
@@ -658,7 +647,16 @@ function submitCheckout(): void {
                                 id="hosted-payment-heading"
                                 class="text-base font-semibold text-zinc-950 dark:text-white"
                             >
-                                Pagamento WiPay
+                                <template v-if="activePayment.extra_documents">
+                                    {{
+                                        plural(
+                                            activePayment.extra_documents,
+                                            'documento extra',
+                                            'documentos extra',
+                                        )
+                                    }}
+                                </template>
+                                <template v-else>Pagamento WiPay</template>
                             </h2>
                             <StatusBadge
                                 :label="activePayment.status_label"
@@ -685,8 +683,12 @@ function submitCheckout(): void {
                             >
                             <template
                                 v-else-if="activePayment.status === 'paid'"
-                                >Pagamento confirmado. Estamos a actualizar a
-                                assinatura.</template
+                                >Pagamento confirmado. Estamos a actualizar
+                                {{
+                                    activePayment.extra_documents
+                                        ? 'o limite de documentos'
+                                        : 'a assinatura'
+                                }}.</template
                             >
                             <template
                                 v-else-if="activePayment.status === 'rejected'"
@@ -745,55 +747,66 @@ function submitCheckout(): void {
                     </section>
 
                     <aside
-                        class="overflow-hidden rounded-2xl surface"
+                        class="@container/subscription min-w-0 overflow-hidden rounded-2xl surface"
                         aria-labelledby="subscription-heading"
                     >
                         <div
-                            class="border-b border-zinc-200 px-5 py-5 sm:px-6 dark:border-white/10"
+                            class="flex flex-col gap-5 p-5 sm:p-6 @min-[38rem]/subscription:flex-row @min-[38rem]/subscription:items-center @min-[38rem]/subscription:justify-between"
                         >
-                            <div
-                                class="flex items-center justify-between gap-3"
-                            >
-                                <h2
-                                    id="subscription-heading"
-                                    class="text-base font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    Assinatura actual
-                                </h2>
-                                <StatusBadge
-                                    v-if="subscription"
-                                    :label="subscription.status_label"
-                                    :tone="statusTone(subscription.status)"
-                                />
-                            </div>
-                        </div>
-
-                        <div
-                            v-if="subscription"
-                            :class="[
-                                'p-5 sm:p-6',
-                                activePayment
-                                    ? ''
-                                    : 'lg:flex lg:items-center lg:justify-between lg:gap-10',
-                            ]"
-                        >
-                            <div class="flex items-start gap-4">
+                            <div class="flex min-w-0 items-center gap-4">
                                 <span
-                                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"
+                                    v-if="subscription"
+                                    :class="[
+                                        'grid size-12 shrink-0 place-items-center rounded-2xl',
+                                        statusTone(subscription.status) ===
+                                        'success'
+                                            ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
+                                            : 'bg-[var(--ui-well)] text-[var(--ui-ink-2)]',
+                                    ]"
                                 >
                                     <BadgeCheck
+                                        v-if="
+                                            statusTone(subscription.status) ===
+                                            'success'
+                                        "
+                                        class="size-6"
+                                        aria-hidden="true"
+                                    />
+                                    <CreditCard
+                                        v-else
                                         class="size-6"
                                         aria-hidden="true"
                                     />
                                 </span>
                                 <div class="min-w-0">
-                                    <p
-                                        class="text-2xl display text-zinc-950 dark:text-white"
+                                    <div
+                                        class="flex flex-wrap items-center gap-x-2.5 gap-y-1"
                                     >
-                                        {{ subscription.plan.name }}
+                                        <h2
+                                            id="subscription-heading"
+                                            class="text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                                        >
+                                            Assinatura actual
+                                        </h2>
+                                        <StatusBadge
+                                            v-if="subscription"
+                                            :label="subscription.status_label"
+                                            :tone="
+                                                statusTone(subscription.status)
+                                            "
+                                        />
+                                    </div>
+                                    <p
+                                        class="mt-1 text-[1.375rem] font-semibold tracking-[-0.03em] [overflow-wrap:anywhere] text-[var(--ui-ink)]"
+                                    >
+                                        {{
+                                            subscription?.plan.name ??
+                                            'Sem assinatura activa'
+                                        }}
                                     </p>
                                     <p
-                                        class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"
+                                        v-if="subscription"
+                                        class="mt-1 text-[0.8125rem] text-[var(--ui-ink-3)] tabular-nums"
                                     >
                                         {{
                                             formatMoney(
@@ -803,26 +816,33 @@ function submitCheckout(): void {
                                         }}
                                         · {{ subscription.plan.interval_label }}
                                     </p>
+                                    <p
+                                        v-else
+                                        class="mt-1 text-[0.84375rem] text-[var(--ui-ink-2)]"
+                                    >
+                                        Escolha um plano para começar a
+                                        facturar. Os documentos já emitidos
+                                        ficam guardados.
+                                    </p>
                                 </div>
                             </div>
                             <dl
-                                :class="[
-                                    'mt-6 space-y-4 border-t border-zinc-100 pt-5 dark:border-white/5',
-                                    activePayment
-                                        ? ''
-                                        : 'lg:mt-0 lg:min-w-80 lg:border-t-0 lg:pt-0',
-                                ]"
+                                v-if="subscription"
+                                class="flex shrink-0 flex-wrap gap-y-4 border-t border-[var(--ui-line)] pt-4 text-[0.8125rem] @min-[38rem]/subscription:border-t-0 @min-[38rem]/subscription:pt-0"
                             >
                                 <div
-                                    class="flex items-center justify-between gap-4"
+                                    class="flex-1 pe-5 @min-[38rem]/subscription:flex-none @min-[38rem]/subscription:pe-8"
                                 >
                                     <dt
-                                        class="text-sm text-zinc-500 dark:text-zinc-400"
+                                        class="inline-flex items-center gap-1.5 whitespace-nowrap text-[var(--ui-ink-3)]"
                                     >
-                                        Início do período
+                                        <CalendarRange
+                                            class="size-3.5"
+                                            aria-hidden="true"
+                                        />Início
                                     </dt>
                                     <dd
-                                        class="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                                        class="mt-1 font-semibold text-[var(--ui-ink)] tabular-nums"
                                     >
                                         {{
                                             formatDate(
@@ -832,15 +852,18 @@ function submitCheckout(): void {
                                     </dd>
                                 </div>
                                 <div
-                                    class="flex items-center justify-between gap-4"
+                                    class="flex-1 border-s border-[var(--ui-line)] ps-5 @min-[38rem]/subscription:ps-8"
                                 >
                                     <dt
-                                        class="text-sm text-zinc-500 dark:text-zinc-400"
+                                        class="inline-flex items-center gap-1.5 whitespace-nowrap text-[var(--ui-ink-3)]"
                                     >
-                                        Válida até
+                                        <CalendarRange
+                                            class="size-3.5"
+                                            aria-hidden="true"
+                                        />Válida até
                                     </dt>
                                     <dd
-                                        class="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                                        class="mt-1 font-semibold text-[var(--ui-ink)] tabular-nums"
                                     >
                                         {{
                                             formatDate(
@@ -851,322 +874,307 @@ function submitCheckout(): void {
                                 </div>
                             </dl>
                         </div>
-
-                        <div v-else class="p-6 text-center">
-                            <PackageOpen
-                                class="mx-auto size-10 text-zinc-300 dark:text-zinc-600"
+                        <div
+                            v-if="
+                                !gateway.available ||
+                                (canManage && assignedCoupons?.length)
+                            "
+                            class="flex items-start gap-3 border-t border-[var(--ui-line)] bg-[var(--ui-head)] px-5 py-3.5 text-[0.8125rem]/5 text-[var(--ui-ink-2)] sm:px-6"
+                            role="status"
+                        >
+                            <TicketPercent
+                                class="mt-0.5 size-4 shrink-0 text-[var(--ui-gold-ink)]"
                                 aria-hidden="true"
                             />
-                            <p
-                                class="mt-3 text-sm font-semibold text-zinc-900 dark:text-white"
-                            >
-                                Sem assinatura activa
-                            </p>
-                            <p
-                                class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                            >
-                                Escolha um plano abaixo para continuar a
-                                facturar. Os documentos que já emitiu não se
-                                perdem.
-                            </p>
-                        </div>
-
-                        <div
-                            class="border-t border-zinc-200 bg-zinc-50 px-5 py-4 dark:border-white/10 dark:bg-white/[0.025]"
-                        >
-                            <div
-                                class="flex items-start gap-2 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                            >
-                                <ShieldCheck
-                                    class="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                    aria-hidden="true"
-                                />
-                                Valor exacto do plano em AOA. Não guardamos PINs
-                                nem dados bancários; o método é escolhido na
-                                página segura da WiPay.
+                            <div>
+                                <p
+                                    v-if="!gateway.available"
+                                    class="font-medium text-[var(--ui-ink)]"
+                                >
+                                    Pagamentos temporariamente indisponíveis
+                                </p>
+                                <p v-if="canManage && assignedCoupons?.length">
+                                    <strong
+                                        class="font-semibold text-[var(--ui-ink)]"
+                                        >{{
+                                            assignedCoupons.length === 1
+                                                ? 'Tem um código de ' +
+                                                  daysLabel(
+                                                      assignedCoupons[0].days,
+                                                  ) +
+                                                  ' grátis.'
+                                                : 'Tem ' +
+                                                  assignedCoupons.length +
+                                                  ' códigos de dias grátis.'
+                                        }}</strong
+                                    >
+                                    Escolha um plano e reveja o código antes de
+                                    confirmar. Não precisa de pagar.
+                                </p>
+                                <p v-else-if="canManage">
+                                    Se tem um código de dias grátis, escolha um
+                                    plano e aplique o código para activar a
+                                    assinatura sem pagamento.
+                                </p>
                             </div>
                         </div>
                     </aside>
+                    <DocumentAllowance class="col-span-full" billing />
+                    <DocumentPackCheckout
+                        v-if="canOfferPacks"
+                        :packs="documentPacks"
+                        :can-manage="canManage"
+                        :gateway-available="gateway.available"
+                    />
                 </div>
-
-                <section aria-labelledby="plans-heading">
-                    <div class="mx-auto max-w-3xl text-center">
-                        <h2
-                            id="plans-heading"
-                            class="text-2xl display text-zinc-950 dark:text-white"
-                        >
-                            {{ subscription ? 'Mudar ou renovar' : 'Planos' }}
-                        </h2>
-                        <p
-                            class="mt-2 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
-                            O preço de cada plano é o total do período, em
-                            kwanzas.
-                        </p>
-                        <p
-                            v-if="checkoutBlockedReason"
-                            class="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
-                        >
-                            <LockKeyhole class="size-3.5" aria-hidden="true" />
-                            {{ checkoutBlockedReason }}
-                            <Link
-                                v-if="
-                                    canManage &&
-                                    !mfaEnabled &&
-                                    activePayment === null
-                                "
-                                :href="security.url()"
-                                class="underline underline-offset-2 hover:text-[var(--ui-ink)]"
-                                >Activar</Link
+                <section aria-labelledby="plans-heading" class="pt-2">
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-4"
+                    >
+                        <div>
+                            <h2
+                                id="plans-heading"
+                                class="text-xl font-semibold tracking-[-0.025em] text-[var(--ui-ink)]"
                             >
-                        </p>
-                    </div>
-
-                    <template v-if="packages.length > 0">
-                        <div
-                            v-if="periods.length > 1"
-                            class="mt-8 flex justify-center"
-                        >
-                            <PeriodSwitch
-                                :model-value="activePeriod"
-                                :options="periods"
-                                label="Período de pagamento"
-                                @update:model-value="choosePeriod"
-                            />
+                                {{
+                                    subscription
+                                        ? 'Mudar ou renovar'
+                                        : 'Escolher plano'
+                                }}
+                            </h2>
+                            <p
+                                class="mt-1 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                            >
+                                Preço total do período em kwanzas. O limite é
+                                mensal e aplica-se à emissão fiscal em produção.
+                            </p>
+                            <p
+                                v-if="checkoutBlockedReason"
+                                class="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                            >
+                                <LockKeyhole
+                                    class="size-3.5"
+                                    aria-hidden="true"
+                                />
+                                {{ checkoutBlockedReason }}
+                                <Link
+                                    v-if="
+                                        canManage &&
+                                        !mfaEnabled &&
+                                        activePayment === null
+                                    "
+                                    :href="security.url()"
+                                    class="underline underline-offset-2 hover:text-[var(--ui-ink)]"
+                                    >Activar</Link
+                                >
+                            </p>
                         </div>
+
+                        <PeriodSwitch
+                            v-if="packages.length && periods.length > 1"
+                            :model-value="activePeriod"
+                            :options="periods"
+                            label="Período de pagamento"
+                            compact
+                            @update:model-value="choosePeriod"
+                        />
+                    </div>
+                    <template v-if="packages.length > 0">
                         <p class="sr-only" role="status" aria-live="polite">
                             {{ periodAnnouncement }}
                         </p>
 
                         <div
-                            class="mx-auto mt-8 grid max-w-7xl grid-cols-1 items-stretch gap-5 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]"
+                            class="mx-auto mt-5 grid max-w-7xl grid-cols-1 items-stretch gap-4 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]"
                         >
                             <article
                                 v-for="card in packageCards"
                                 :key="card.offer.public_id"
                                 :aria-labelledby="`package-${card.offer.public_id}`"
                                 :class="[
-                                    'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)]',
-                                    card.offer.is_featured
+                                    'flex min-w-0 flex-col rounded-2xl bg-[var(--surface-raised)] p-5 text-[var(--ui-ink)] shadow-[var(--ui-card-shadow)] xl:p-6',
+                                    card.offer.is_featured &&
+                                    !card.isCurrentPlan
                                         ? 'ring-[1.5px] ring-accent-400'
-                                        : card.isCurrentPlan
-                                          ? 'ring-2 ring-[var(--ui-ink)]'
-                                          : 'ring-1 ring-[var(--ui-line)]',
-                                    'relative flex rounded-xl p-7 sm:p-8',
+                                        : '',
                                 ]"
                             >
-                                <!-- On the card's top edge, so it adds nothing to the flow and the cards stay aligned. -->
-                                <p
-                                    v-if="card.offer.is_featured"
+                                <div
+                                    class="flex min-h-7 flex-wrap items-center justify-between gap-2"
+                                >
+                                    <h3
+                                        :id="`package-${card.offer.public_id}`"
+                                        class="text-[1.0625rem] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]"
+                                    >
+                                        {{ card.offer.name }}
+                                    </h3>
+                                    <StatusBadge
+                                        v-if="card.isCurrentPlan"
+                                        label="Plano actual"
+                                        tone="success"
+                                    />
+                                    <StatusBadge
+                                        v-else-if="card.isCurrentPackage"
+                                        label="O seu pacote"
+                                        tone="neutral"
+                                    />
+                                    <span
+                                        v-else-if="card.offer.is_featured"
+                                        class="rounded-md bg-[var(--ui-gold-wash)] px-2 py-1 text-xs font-[550] text-[var(--ui-gold-ink)]"
+                                        >Recomendado</span
+                                    >
+                                </div>
+                                <div
                                     :class="[
-                                        'bg-white text-zinc-800 dark:bg-zinc-900 dark:text-accent-300',
-                                        'absolute start-7 -top-3 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-[1.5px] ring-accent-400 sm:start-8',
+                                        'mt-4',
+                                        card.plan && card.plan.months > 1
+                                            ? 'md:min-h-[4.75rem]'
+                                            : '',
                                     ]"
                                 >
-                                    Recomendado
-                                </p>
-                                <div class="flex w-full min-w-0 flex-col">
-                                    <div
-                                        class="flex items-start justify-between gap-4"
-                                    >
-                                        <div class="min-w-0">
-                                            <h3
-                                                :id="`package-${card.offer.public_id}`"
-                                                :class="[
-                                                    'text-brand-700 dark:text-brand-300',
-                                                    'text-base font-semibold [overflow-wrap:anywhere]',
-                                                ]"
-                                            >
-                                                {{ card.offer.name }}
-                                            </h3>
-                                        </div>
-                                        <StatusBadge
-                                            v-if="card.isCurrentPlan"
-                                            label="Plano actual"
-                                            tone="success"
-                                        />
-                                        <StatusBadge
-                                            v-else-if="card.isCurrentPackage"
-                                            label="O seu pacote"
-                                            tone="neutral"
-                                        />
-                                    </div>
-
-                                    <!--
-                                        The price block keeps one height whatever
-                                        the period: tabular figures, the period on
-                                        its own line, and room for two lines of
-                                        saving, so switching never moves the card.
-                                    -->
-                                    <div class="mt-5 min-h-[7.25rem]">
-                                        <template v-if="card.plan">
-                                            <p
-                                                class="flex items-baseline gap-x-2"
-                                            >
-                                                <span
-                                                    class="numeric text-4xl leading-10 font-semibold tracking-tight [overflow-wrap:anywhere]"
-                                                >
-                                                    {{
-                                                        formatMinor(
-                                                            card.plan
-                                                                .amount_minor,
-                                                        )
-                                                    }}
-                                                </span>
-                                                <span
-                                                    :class="[
-                                                        'text-zinc-500 dark:text-zinc-400',
-                                                        'text-sm font-medium',
-                                                    ]"
-                                                >
-                                                    {{
-                                                        currencyLabel(
-                                                            card.plan
-                                                                .currency_code,
-                                                        )
-                                                    }}
-                                                </span>
-                                            </p>
-                                            <p
-                                                :class="[
-                                                    'text-zinc-500 dark:text-zinc-400',
-                                                    'mt-1 text-sm/5',
-                                                ]"
-                                            >
-                                                {{ card.plan.period_label }}
-                                            </p>
-                                            <p
-                                                :class="[
-                                                    'text-zinc-600 dark:text-zinc-300',
-                                                    'mt-2 min-h-10 numeric text-sm/5',
-                                                ]"
-                                            >
-                                                <template
-                                                    v-if="card.plan.months > 1"
-                                                >
-                                                    ≈
-                                                    {{
-                                                        formatMinorWhole(
-                                                            card.plan
-                                                                .monthly_equivalent_minor,
-                                                        )
-                                                    }}
-                                                    {{
-                                                        currencyLabel(
-                                                            card.plan
-                                                                .currency_code,
-                                                        )
-                                                    }}
-                                                    por mês<template
-                                                        v-if="
-                                                            card.plan
-                                                                .saving_percentage !==
-                                                            null
-                                                        "
-                                                    >
-                                                        · poupa
-                                                        {{
-                                                            card.plan
-                                                                .saving_percentage
-                                                        }}%</template
-                                                    >
-                                                </template>
-                                            </p>
-                                        </template>
+                                    <template v-if="card.plan">
                                         <p
-                                            v-else
-                                            :id="`package-${card.offer.public_id}-unavailable`"
-                                            :class="[
-                                                'text-zinc-600 dark:text-zinc-300',
-                                                'text-sm/6 font-medium',
-                                            ]"
+                                            class="flex flex-wrap items-baseline gap-x-1.5"
                                         >
-                                            Não disponível neste período
-                                        </p>
-                                    </div>
-
-                                    <p
-                                        :class="[
-                                            'text-zinc-600 dark:text-zinc-300',
-                                            'mt-3 text-sm/6 [overflow-wrap:anywhere]',
-                                        ]"
-                                    >
-                                        {{
-                                            card.offer.summary ??
-                                            'Facturação electrónica preparada para crescer consigo.'
-                                        }}
-                                    </p>
-                                    <ul
-                                        role="list"
-                                        :class="[
-                                            'text-zinc-600 dark:text-zinc-300',
-                                            'mt-6 flex-1 space-y-3 text-sm/6',
-                                        ]"
-                                    >
-                                        <li
-                                            v-for="feature in card.offer
-                                                .features"
-                                            :key="feature"
-                                            class="flex gap-x-3"
-                                        >
-                                            <CheckCircle2
-                                                :class="[
-                                                    'text-emerald-600 dark:text-emerald-400',
-                                                    'mt-0.5 size-5 shrink-0',
-                                                ]"
-                                                aria-hidden="true"
-                                            />
                                             <span
-                                                class="min-w-0 [overflow-wrap:anywhere]"
-                                                >{{ feature }}</span
+                                                class="text-[1.75rem] leading-9 font-semibold tracking-[-0.04em] [overflow-wrap:anywhere] tabular-nums"
+                                                >{{
+                                                    formatMinor(
+                                                        card.plan.amount_minor,
+                                                    )
+                                                }}</span
                                             >
-                                        </li>
-                                    </ul>
-                                    <!-- An offer to try it means nothing to
-                                         someone already on a plan. -->
+                                            <span
+                                                class="text-sm font-medium text-[var(--ui-ink-2)]"
+                                                >{{
+                                                    currencyLabel(
+                                                        card.plan.currency_code,
+                                                    )
+                                                }}</span
+                                            ><span
+                                                class="text-[0.8125rem] text-[var(--ui-ink-3)]"
+                                                >{{
+                                                    card.plan.period_label
+                                                }}</span
+                                            >
+                                        </p>
+                                        <p
+                                            v-if="card.plan.months > 1"
+                                            class="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs/5 text-[var(--ui-ink-2)] tabular-nums"
+                                        >
+                                            <span
+                                                >≈
+                                                {{
+                                                    formatMinorWhole(
+                                                        card.plan
+                                                            .monthly_equivalent_minor,
+                                                    )
+                                                }}
+                                                {{
+                                                    currencyLabel(
+                                                        card.plan.currency_code,
+                                                    )
+                                                }}
+                                                por mês</span
+                                            >
+                                            <span
+                                                v-if="
+                                                    card.plan
+                                                        .saving_percentage !==
+                                                    null
+                                                "
+                                                class="font-semibold text-[var(--ui-positive)]"
+                                                >Poupa
+                                                {{
+                                                    card.plan.saving_percentage
+                                                }}%</span
+                                            >
+                                        </p>
+                                    </template>
                                     <p
-                                        v-if="
-                                            card.offer.trial_days > 0 &&
-                                            subscription === null
-                                        "
-                                        :class="[
-                                            'text-zinc-600 dark:text-zinc-300',
-                                            'mt-6 text-sm/6 font-medium',
-                                        ]"
+                                        v-else
+                                        :id="`package-${card.offer.public_id}-unavailable`"
+                                        class="mt-2 text-sm/6 font-medium text-[var(--ui-ink-2)]"
                                     >
-                                        {{
-                                            card.offer.trial_days === 1
-                                                ? '1 dia de experiência'
-                                                : `${card.offer.trial_days} dias de experiência desde a criação do espaço`
-                                        }}
+                                        Não disponível neste período
                                     </p>
-                                    <button
-                                        type="button"
-                                        :aria-describedby="
-                                            card.plan === null
-                                                ? `package-${card.offer.public_id}-unavailable`
-                                                : `package-${card.offer.public_id}`
-                                        "
-                                        :aria-disabled="card.plan === null"
-                                        :disabled="!canStartCheckout"
-                                        :class="[
-                                            buttonClass(
-                                                card.isCurrentPlan
-                                                    ? 'outline'
-                                                    : 'ink',
-                                                'lg',
-                                            ),
-                                            'mt-8 w-full',
-                                        ]"
-                                        @click="chooseCardPlan(card)"
+                                </div>
+                                <p
+                                    class="mt-2 text-[0.84375rem]/5 [overflow-wrap:anywhere] text-[var(--ui-ink-2)] md:min-h-10"
+                                >
+                                    {{
+                                        card.offer.summary ??
+                                        'Facturação electrónica'
+                                    }}
+                                </p>
+                                <p
+                                    class="mt-3 text-[0.8125rem] font-semibold text-[var(--ui-ink)] tabular-nums"
+                                >
+                                    {{
+                                        monthlyDocumentLabel(
+                                            card.offer.monthly_document_limit,
+                                        )
+                                    }}
+                                </p>
+                                <button
+                                    type="button"
+                                    :aria-describedby="
+                                        card.plan === null
+                                            ? `package-${card.offer.public_id}-unavailable`
+                                            : `package-${card.offer.public_id}`
+                                    "
+                                    :disabled="!canStartCheckout || !card.plan"
+                                    :class="[
+                                        buttonClass(
+                                            card.offer.is_featured &&
+                                                !card.isCurrentPlan
+                                                ? 'ink'
+                                                : 'outline',
+                                            'lg',
+                                        ),
+                                        'mt-5 h-auto! min-h-10 w-full py-2 whitespace-normal!',
+                                    ]"
+                                    @click="chooseCardPlan(card)"
+                                >
+                                    {{ packageButtonLabel(card)
+                                    }}<ArrowRight
+                                        v-if="canStartCheckout && card.plan"
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                                <p
+                                    v-if="
+                                        card.offer.trial_days > 0 &&
+                                        subscription === null
+                                    "
+                                    class="mt-4 text-[0.8125rem]/5 font-medium text-[var(--ui-ink-2)]"
+                                >
+                                    {{
+                                        card.offer.trial_days === 1
+                                            ? '1 dia de experiência'
+                                            : `${card.offer.trial_days} dias de experiência desde a criação do espaço`
+                                    }}
+                                </p>
+                                <ul
+                                    role="list"
+                                    class="mt-5 space-y-3 border-t border-[var(--ui-line)] pt-5 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                                >
+                                    <li
+                                        v-for="feature in card.offer.features"
+                                        :key="feature"
+                                        class="flex gap-2.5"
                                     >
-                                        <CreditCard
-                                            class="size-4"
+                                        <CheckCircle2
+                                            class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
                                             aria-hidden="true"
                                         />
-                                        {{ packageButtonLabel(card) }}
-                                    </button>
-                                </div>
+                                        <span
+                                            class="min-w-0 [overflow-wrap:anywhere]"
+                                            >{{ feature }}</span
+                                        >
+                                    </li>
+                                </ul>
                             </article>
                         </div>
                     </template>
@@ -1234,6 +1242,15 @@ function submitCheckout(): void {
                                     {{
                                         plan.summary ??
                                         'Facturação electrónica preparada para crescer consigo.'
+                                    }}
+                                </p>
+                                <p
+                                    class="mt-3 numeric text-sm font-semibold text-[var(--ui-ink)]"
+                                >
+                                    {{
+                                        monthlyDocumentLabel(
+                                            plan.monthly_document_limit,
+                                        )
                                     }}
                                 </p>
                                 <ul
@@ -1344,7 +1361,7 @@ function submitCheckout(): void {
                             <div class="inline-block min-w-full align-middle">
                                 <DataTable
                                     ><template #head>
-                                        <th scope="col">Plano</th>
+                                        <th scope="col">Compra</th>
                                         <th scope="col">Pagamento</th>
                                         <th scope="col">Data</th>
                                         <th scope="col">Estado</th>
@@ -1496,7 +1513,7 @@ function submitCheckout(): void {
                                 class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
                             >
                                 Só confirmamos o pagamento se o valor e a moeda
-                                forem os do plano.
+                                forem os da compra.
                             </p>
                         </div>
                     </div>
@@ -1647,6 +1664,24 @@ function submitCheckout(): void {
                                         <dt
                                             class="text-sm text-zinc-500 dark:text-zinc-400"
                                         >
+                                            Emissão em produção
+                                        </dt>
+                                        <dd
+                                            class="text-right numeric text-sm font-semibold text-[var(--ui-ink)]"
+                                        >
+                                            {{
+                                                monthlyDocumentLabel(
+                                                    selectedPlan.monthly_document_limit,
+                                                )
+                                            }}
+                                        </dd>
+                                    </div>
+                                    <div
+                                        class="flex items-center justify-between gap-4 px-4 py-3"
+                                    >
+                                        <dt
+                                            class="text-sm text-[var(--ui-ink-3)]"
+                                        >
                                             Período
                                         </dt>
                                         <dd
@@ -1715,7 +1750,12 @@ function submitCheckout(): void {
                                         <dt
                                             class="text-sm text-zinc-500 dark:text-zinc-400"
                                         >
-                                            Total a pagar
+                                            {{
+                                                !gateway.available &&
+                                                !appliedCoupon
+                                                    ? 'Preço sem código'
+                                                    : 'Total a pagar'
+                                            }}
                                         </dt>
                                         <dd
                                             class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
@@ -1978,7 +2018,7 @@ function submitCheckout(): void {
                                                 freeDays <= 0)
                                         "
                                         @click="submitCheckout"
-                                        class="w-full"
+                                        class="h-auto! min-h-10 w-full py-2 whitespace-normal! sm:w-auto"
                                     >
                                         <LoaderCircle
                                             v-if="checkoutForm.processing"
@@ -1986,7 +2026,10 @@ function submitCheckout(): void {
                                             aria-hidden="true"
                                         />
                                         <TicketPercent
-                                            v-else-if="freeDays > 0"
+                                            v-else-if="
+                                                freeDays > 0 ||
+                                                !gateway.available
+                                            "
                                             class="size-4"
                                             aria-hidden="true"
                                         />
@@ -2000,7 +2043,7 @@ function submitCheckout(): void {
                                                 ? `Activar ${daysLabel(freeDays)} grátis`
                                                 : gateway.available
                                                   ? 'Continuar para a WiPay'
-                                                  : 'Aplique um código de dias grátis'
+                                                  : 'Activar com código'
                                         }}
                                     </AppButton>
                                 </div>

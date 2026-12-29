@@ -6,6 +6,7 @@ use App\LegalEntityStatus;
 use App\Models\LegalEntity;
 use App\Models\User;
 use App\Models\WorkspaceMembership;
+use App\WorkspaceRole;
 
 class LegalEntityPolicy
 {
@@ -56,6 +57,13 @@ class LegalEntityPolicy
     public function updateBankDetails(User $user, LegalEntity $legalEntity): bool
     {
         return $this->activeMembership($user, $legalEntity)?->role->canManageWorkspace() === true;
+    }
+
+    public function viewPurchases(User $user, LegalEntity $legalEntity): bool
+    {
+        return in_array($this->activeMembership($user, $legalEntity)?->role, [
+            WorkspaceRole::Owner, WorkspaceRole::Administrator, WorkspaceRole::Accountant,
+        ], true) && ! session()->has((string) config('impersonation.session.impersonator'));
     }
 
     public function manageAgtConnection(User $user, LegalEntity $legalEntity): bool

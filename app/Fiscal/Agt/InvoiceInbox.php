@@ -260,6 +260,7 @@ final readonly class InvoiceInbox
     private function row(array $review, array $entry, string $direction): array
     {
         $production = array_key_exists('documentEntryResult', $entry);
+        $rejected = in_array('R', [$entry['customerAcceptance'] ?? null, $entry['documentConfirmStatus'] ?? null], true);
         $document = $entry;
         if ($production) {
             $document = $entry['documentEntryResult'];
@@ -283,6 +284,12 @@ final readonly class InvoiceInbox
         $currency = $totals['currency']['currencyCode'] ?? $totals['currencyCode'] ?? 'AOA';
         $status = $info['documentStatus'] ?? null;
         $acceptance = $entry['customerAcceptance'] ?? $info['customerAcceptance'] ?? null;
+        if ($rejected || in_array('R', [
+            $entry['documentConfirmStatus'] ?? null, $info['documentConfirmStatus'] ?? null,
+            $entry['customerAcceptance'] ?? null, $info['customerAcceptance'] ?? null,
+        ], true)) {
+            $acceptance = 'R';
+        }
         if ($production && $acceptance === '') {
             $acceptance = null;
         }

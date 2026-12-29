@@ -36,7 +36,9 @@ const page = usePage();
                 for="workspace-name"
                 label="Nome do espaço"
                 :error="errors.workspace_name"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="workspace-name"
                     name="workspace_name"
                     type="text"

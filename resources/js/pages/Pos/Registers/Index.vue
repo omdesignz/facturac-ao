@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { LoaderCircle, Pencil, Plus, Store, Trash2 } from '@lucide/vue';
+import { LoaderCircle, Plus, Store } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -8,18 +8,15 @@ import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RecordActions from '@/components/RecordActions.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { focusFirstInvalid } from '@/lib/focus';
-import {
-    buttonOutline,
-    formatClock,
-    wellItem,
-    wellSection,
-} from '@/lib/pos-ui';
+import { buttonOutline, formatClock, wellSection } from '@/lib/pos-ui';
+import { useRecordDialog } from '@/lib/use-record-dialog';
 import { index as establishmentsIndex } from '@/routes/establishments';
 import { show as posShow } from '@/routes/pos';
 import {
@@ -50,15 +47,17 @@ const props = defineProps<{
     canManage: boolean;
 }>();
 
-const dialogOpen = ref(false);
 const editing = ref<RegisterRow | null>(null);
 const formElement = ref<HTMLFormElement | null>(null);
 
-const form = useForm({
-    establishment_public_id: '',
+const freshRecord = () => ({
+    establishment_public_id: props.establishments[0]?.public_id ?? '',
     name: '',
     is_active: true,
 });
+const form = useForm(freshRecord());
+const { dialogOpen, confirmation, openRecord, closeDialog, markSave } =
+    useRecordDialog(form, freshRecord);
 
 const establishmentOptions = computed<SelectOption[]>(() =>
     props.establishments.map((establishment) => ({
@@ -69,23 +68,21 @@ const establishmentOptions = computed<SelectOption[]>(() =>
 
 function openCreate(): void {
     editing.value = null;
-    form.reset();
-    form.clearErrors();
-    form.establishment_public_id = props.establishments[0]?.public_id ?? '';
-    dialogOpen.value = true;
+    openRecord();
 }
 
 function openEdit(register: RegisterRow): void {
     editing.value = register;
-    form.clearErrors();
-    form.establishment_public_id = register.establishment.public_id;
-    form.name = register.name;
-    form.is_active = register.is_active;
-    dialogOpen.value = true;
+    openRecord({
+        establishment_public_id: register.establishment.public_id,
+        name: register.name,
+        is_active: register.is_active,
+    });
 }
 
 function submit(): void {
     const options = {
+        onBefore: markSave,
         preserveScroll: true,
         onSuccess: () => {
             dialogOpen.value = false;
@@ -130,13 +127,13 @@ function canDelete(register: RegisterRow): boolean {
         <Head title="Caixas" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="max-w-4xl space-y-6">
+            <div class="page-shell space-y-6">
                 <FlashBanner />
 
                 <PageHeader
                     eyebrow="Vender · Ponto de venda"
                     title="Caixas"
-                    description="Cada caixa é um balcão onde se vende, num estabelecimento. Só uma pessoa de cada vez tem um turno aberto numa caixa."
+                    description="Cada caixa pertence a um estabelecimento e só pode ter um turno aberto de cada vez."
                 >
                     <template #actions>
                         <AppButton
@@ -150,7 +147,11 @@ function canDelete(register: RegisterRow): boolean {
                         </AppButton>
                         <AppButton
                             variant="gold"
-                            v-if="canManage && establishments.length > 0"
+                            v-if="
+                                canManage &&
+                                establishments.length > 0 &&
+                                registers.length > 0
+                            "
                             @click="openCreate"
                         >
                             <Plus class="size-4" aria-hidden="true" />
@@ -182,6 +183,7 @@ function canDelete(register: RegisterRow): boolean {
                 <EmptyState
                     v-if="registers.length === 0 && establishments.length > 0"
                     :icon="Store"
+                    illustration="receipt"
                     title="Ainda não há caixas"
                     description="Crie a primeira para poder abrir um turno."
                 >
@@ -199,10 +201,14 @@ function canDelete(register: RegisterRow): boolean {
                     <li
                         v-for="register in registers"
                         :key="register.public_id"
-                        :class="[wellItem, 'p-4 sm:p-5']"
+                        class="rounded-2xl surface p-4 sm:p-5"
                     >
                         <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
+                            <span
+                                class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-400/15 text-amber-800 dark:text-amber-300"
+                                ><Store class="size-5" aria-hidden="true"
+                            /></span>
+                            <div class="min-w-0 grow">
                                 <p
                                     class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
                                 >
@@ -258,32 +264,14 @@ function canDelete(register: RegisterRow): boolean {
                                 </p>
                             </div>
 
-                            <div
+                            <RecordActions
                                 v-if="canManage"
-                                class="flex shrink-0 items-center gap-1"
-                            >
-                                <button
-                                    type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.06] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
-                                    @click="openEdit(register)"
-                                >
-                                    <span class="sr-only"
-                                        >Editar {{ register.name }}</span
-                                    >
-                                    <Pencil class="size-4" aria-hidden="true" />
-                                </button>
-                                <button
-                                    v-if="canDelete(register)"
-                                    type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                                    @click="remove(register)"
-                                >
-                                    <span class="sr-only"
-                                        >Remover {{ register.name }}</span
-                                    >
-                                    <Trash2 class="size-4" aria-hidden="true" />
-                                </button>
-                            </div>
+                                :name="register.name"
+                                :active="canDelete(register)"
+                                remove
+                                @edit="openEdit(register)"
+                                @deactivate="remove(register)"
+                            />
                         </div>
                     </li>
                 </ul>
@@ -293,9 +281,10 @@ function canDelete(register: RegisterRow): boolean {
         <RecordDialog
             eyebrow="Caixas"
             :open="dialogOpen"
+            :confirmation="confirmation"
             :title="editing === null ? 'Nova caixa' : `Editar ${editing.name}`"
             description="O nome identifica a caixa nos turnos e no fecho. Não pode repetir-se no mesmo estabelecimento."
-            @close="dialogOpen = false"
+            @close="closeDialog"
         >
             <form
                 ref="formElement"
@@ -357,7 +346,11 @@ function canDelete(register: RegisterRow): boolean {
                 <div
                     class="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end"
                 >
-                    <AppButton variant="outline" @click="dialogOpen = false">
+                    <AppButton
+                        variant="outline"
+                        @click="closeDialog"
+                        :disabled="form.processing"
+                    >
                         Cancelar
                     </AppButton>
                     <AppButton

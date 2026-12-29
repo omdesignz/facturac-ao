@@ -521,3 +521,16 @@ export function stepMinutes(minutes: number, direction: 1 | -1): number {
 
     return (next + 60) % 60;
 }
+
+const dates = new Intl.DateTimeFormat('pt', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+});
+export function displayDate(date: string): string {
+    return dates
+        .format(new Date(date + 'T00:00:00Z'))
+        .replaceAll(' de ', ' ')
+        .replace('.', '');
+}

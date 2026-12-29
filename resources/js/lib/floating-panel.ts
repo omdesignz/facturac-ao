@@ -53,7 +53,19 @@ export function useFloatingPanel(options: FloatingPanelOptions) {
 
         const rect = anchor.getBoundingClientRect();
         const viewportWidth = document.documentElement.clientWidth;
-        const viewportHeight = window.innerHeight;
+        const viewportHeight = window.visualViewport
+            ? Math.min(
+                  window.innerHeight,
+                  window.visualViewport.height +
+                      window.visualViewport.offsetTop,
+              )
+            : window.innerHeight;
+        const navigation = anchor.closest('[aria-modal="true"]')
+            ? null
+            : document.querySelector<HTMLElement>('[data-mobile-navigation]');
+        const bottom = navigation?.offsetHeight
+            ? Math.min(viewportHeight, navigation.getBoundingClientRect().top)
+            : viewportHeight;
         const gap = options.gap ?? 6;
         const ownWidth = options.width === 'content';
         const width = Math.min(
@@ -66,7 +78,7 @@ export function useFloatingPanel(options: FloatingPanelOptions) {
             Math.max(rect.left, VIEWPORT_MARGIN),
             viewportWidth - VIEWPORT_MARGIN - width,
         );
-        const spaceBelow = viewportHeight - rect.bottom - gap - VIEWPORT_MARGIN;
+        const spaceBelow = bottom - rect.bottom - gap - VIEWPORT_MARGIN;
         const spaceAbove = rect.top - gap - VIEWPORT_MARGIN;
         const measured = options.panel.value?.scrollHeight ?? 0;
         const wanted = measured > 0 ? measured : (options.estimatedHeight ?? 0);
@@ -123,6 +135,8 @@ export function useFloatingPanel(options: FloatingPanelOptions) {
         // `true` captures scrolls on inner containers, not just the window.
         window[method]('scroll', schedule, { capture: true, passive: true });
         window[method]('resize', schedule, { passive: true });
+        window.visualViewport?.[method]('resize', schedule, { passive: true });
+        window.visualViewport?.[method]('scroll', schedule, { passive: true });
     }
 
     watch(options.open, (open) => {

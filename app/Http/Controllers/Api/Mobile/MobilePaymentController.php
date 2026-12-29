@@ -43,13 +43,14 @@ class MobilePaymentController
         $customer = $this->customer($legalEntity, $customerPublicId);
         $user = $this->user($request);
         $documents = $this->payments->openDocuments($customer);
+        $access = $subscription->status($legalEntity->workspace_id);
 
         $reason = match (true) {
             Gate::denies('create', FiscalDocument::class) => 'A sua função nesta empresa não permite emitir recibos.',
-            ! $subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Invoicing) => 'O plano actual não inclui facturação. Veja a assinatura em facturac.ao.',
+            ! $access['features'][SubscriptionFeature::Invoicing->value] => 'O plano actual não inclui facturação. Veja a assinatura em facturac.ao.',
             ! IssuingVerification::satisfiedBy($user, $legalEntity->workspace_id) => 'Para emitir recibos, active a autenticação em dois passos em facturac.ao.',
-            ! $this->payments->canBeNumbered($legalEntity) => 'Não há série de Recibo disponível. Peça uma série à AGT em facturac.ao.',
-            default => null,
+            ($environment = $this->payments->issuingEnvironment($legalEntity)) === null => 'Não há série de Recibo disponível. Peça uma série à AGT em facturac.ao.',
+            default => $subscription->issuanceLimitReason($environment, $access['document_usage']),
         };
 
         return response()->json(['data' => [

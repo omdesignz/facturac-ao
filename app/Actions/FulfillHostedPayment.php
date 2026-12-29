@@ -2,6 +2,8 @@
 
 namespace App\Actions;
 
+use App\AgtEnvironment;
+use App\Billing\SubscriptionAccess;
 use App\Models\Payment;
 use App\Models\SubscriptionCharge;
 use App\Models\Workspace;
@@ -21,6 +23,8 @@ use Illuminate\Support\Facades\Notification;
 
 final class FulfillHostedPayment
 {
+    public function __construct(private readonly SubscriptionAccess $access) {}
+
     public function execute(Payment $payment): void
     {
         DB::transaction(function () use ($payment): void {
@@ -60,6 +64,16 @@ final class FulfillHostedPayment
             }
 
             $subscription = WorkspaceSubscription::query()->where('workspace_id', $locked->workspace_id)->lockForUpdate()->first();
+            if ($charge->extra_documents !== null) {
+                if ($subscription === null || $charge->workspace_subscription_id !== $subscription->id || $locked->paid_at === null) {
+                    throw new DomainException('Não foi possível associar os documentos extra ao pagamento confirmado.');
+                }
+
+                $this->creditDocuments($locked, $charge, $locked->paid_at->setTimezone('Africa/Luanda'));
+
+                return;
+            }
+
             $startsAt = CarbonImmutable::now('Africa/Luanda');
             $subscriptionStartsAt = $startsAt;
 
@@ -93,6 +107,28 @@ final class FulfillHostedPayment
             Notification::send($managers, new SubscriptionActivated($subscription->public_id, $charge->plan->name,
                 $endsAt->toIso8601String(), $locked->public_id, 'WiPay'));
         }, 5);
+    }
+
+    /** The signed WiPay confirmation fixes the month even if the worker runs after midnight. */
+    private function creditDocuments(Payment $payment, SubscriptionCharge $charge, CarbonImmutable $confirmedAt): void
+    {
+        $endsAt = $confirmedAt->startOfMonth()->addMonth();
+        $charge->forceFill([
+            'status' => SubscriptionChargeStatus::Paid,
+            'active_checkout_key' => null,
+            'paid_at' => $confirmedAt,
+            'period_starts_at' => $confirmedAt,
+            'period_ends_at' => $endsAt,
+            'documents_already_issued' => $this->access->issuedThisMonth($charge->workspace_id, $confirmedAt, AgtEnvironment::Production),
+        ])->save();
+        $payment->forceFill(['fulfilled_at' => now()])->save();
+        $payment->events()->create([
+            'event_type' => 'documents-credited',
+            'event_key' => hash('sha256', 'documents-credited'),
+            'payload_sha256' => hash('sha256', 'fulfil:'.$payment->public_id),
+            'safe_context' => ['extra_documents' => $charge->extra_documents, 'period_ends_at' => $endsAt->toIso8601String()],
+            'occurred_at' => now(),
+        ]);
     }
 
     /** Determine the purchased interval from frozen charge dates, not the mutable plan. */

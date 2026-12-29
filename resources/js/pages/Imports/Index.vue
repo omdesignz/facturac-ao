@@ -9,6 +9,7 @@ import {
     Download,
     FileUp,
     History,
+    Inbox,
     LoaderCircle,
     LockKeyhole,
     Package,
@@ -22,11 +23,12 @@ import DataTable from '@/components/DataTable.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FileInput from '@/components/FileInput.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import PageStat from '@/components/PageStat.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
+import { useNavigation } from '@/lib/navigation';
+import { inbox } from '@/routes/agt';
 import { commit, destroy, index, store } from '@/routes/imports';
 import { update as updateMapping } from '@/routes/imports/mapping';
 import { security } from '@/routes/settings';
@@ -238,12 +240,86 @@ function stepState(step: number): StepState {
     return step === 1 ? 'current' : 'upcoming';
 }
 
+const { groups } = useNavigation();
+const showInbox = computed(() =>
+    groups.value.some((group) =>
+        group.items.some((item) => item.href === inbox.url()),
+    ),
+);
+const fileIssue = computed(() => {
+    const file = uploadForm.file;
+
+    if (!file) {
+        return '';
+    }
+
+    if (file.size === 0) {
+        return 'O ficheiro está vazio. Escolha um ficheiro com dados.';
+    }
+
+    if (file.size > props.guardrails.maximum_file_size_mb * 1024 * 1024) {
+        return (
+            'O ficheiro ultrapassa ' +
+            props.guardrails.maximum_file_size_mb +
+            ' MB. Divida os dados em ficheiros mais pequenos.'
+        );
+    }
+
+    const name = file.name.toLowerCase();
+
+    if (
+        !props.guardrails.accepted_extensions.some((extension) =>
+            name.endsWith(extension),
+        )
+    ) {
+        return 'Escolha um ficheiro XLSX, XLS ou CSV.';
+    }
+
+    if (
+        (uploadForm.source === 'csv' && !name.endsWith('.csv')) ||
+        (uploadForm.source === 'excel' && name.endsWith('.csv'))
+    ) {
+        return 'O formato do ficheiro não corresponde à origem seleccionada.';
+    }
+
+    return '';
+});
+
 function chooseFile(event: Event): void {
     const target = event.target as HTMLInputElement;
+    uploadForm.clearErrors('file');
     uploadForm.file = target.files?.[0] ?? null;
+    const file = uploadForm.file;
+
+    if (!file || uploadForm.source === 'other_application') {
+        return;
+    }
+
+    if (/\.csv$/i.test(file.name)) {
+        uploadForm.source = 'csv';
+    }
+
+    if (/\.xlsx?$/i.test(file.name)) {
+        uploadForm.source = 'excel';
+    }
+}
+function removeFile(): void {
+    fileField.value?.reset();
+    uploadForm.file = null;
+    uploadForm.clearErrors('file');
+    fileField.value?.input?.focus();
 }
 
 function submitUpload(): void {
+    if (
+        fileIssue.value ||
+        !uploadForm.file ||
+        uploadForm.processing ||
+        !props.permissions.create
+    ) {
+        return;
+    }
+
     uploadForm.post(store.url(), {
         forceFormData: true,
         preserveScroll: true,
@@ -338,33 +414,18 @@ function historyUrl(publicId: string): string {
         <Head title="Importar dados" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-8">
+            <div class="page-shell space-y-5 sm:space-y-7">
                 <PageHeader
-                    eyebrow="Configuração · Importar dados"
+                    :eyebrow="company.legal_name"
                     title="Importar dados"
-                    description="Importe clientes, produtos e serviços a partir do Excel, CSV ou da exportação de outra aplicação. Mostramos tudo o que vai entrar antes de gravar seja o que for."
+                    description="Carregue um ficheiro com clientes ou artigos. Reveja os dados antes de os adicionar à empresa."
                 >
-                    <template #meta>
-                        <StatusBadge
-                            label="Nada é gravado sem confirmar"
-                            tone="info"
-                        />
-                        <StatusBadge
-                            label="Ficheiros privados"
-                            tone="neutral"
-                        />
-                    </template>
-                    <template #stats>
-                        <PageStat
-                            label="Limite"
-                            :value="`${guardrails.maximum_rows.toLocaleString('pt-AO')} linhas`"
-                            compact
-                        />
-                        <PageStat
-                            label="Empresa"
-                            :value="company.legal_name"
-                            compact
-                        />
+                    <template v-if="showInbox" #actions>
+                        <AppButton
+                            :href="inbox.url({ query: { recebidas: 1 } })"
+                            ><Inbox class="size-4" aria-hidden="true" />Importar
+                            despesas da AGT</AppButton
+                        >
                     </template>
                 </PageHeader>
 
@@ -657,7 +718,7 @@ function historyUrl(publicId: string): string {
                             aria-labelledby="mapping-heading"
                         >
                             <div
-                                class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                                class="flex flex-wrap items-start justify-between gap-3"
                             >
                                 <div>
                                     <p
@@ -667,7 +728,7 @@ function historyUrl(publicId: string): string {
                                     </p>
                                     <h2
                                         id="mapping-heading"
-                                        class="mt-1 text-lg font-semibold text-zinc-950 dark:text-white"
+                                        class="text-base font-semibold text-[var(--ui-ink)]"
                                     >
                                         Diga-nos o que significa cada coluna
                                     </h2>
@@ -1124,25 +1185,15 @@ function historyUrl(publicId: string): string {
                         aria-labelledby="new-import-heading"
                     >
                         <div
-                            class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                            class="flex flex-wrap items-start justify-between gap-3"
                         >
                             <div>
-                                <p
-                                    class="text-[0.8125rem] text-[var(--ui-ink-3)]"
-                                >
-                                    Nova importação
-                                </p>
                                 <h2
                                     id="new-import-heading"
-                                    class="mt-1 text-lg font-semibold text-zinc-950 dark:text-white"
+                                    class="text-base font-semibold text-[var(--ui-ink)]"
                                 >
-                                    Escolha a origem e o ficheiro
+                                    Clientes e artigos
                                 </h2>
-                                <p
-                                    class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Use o nosso modelo para reduzir correcções.
-                                </p>
                             </div>
                             <a
                                 v-if="selectedTemplate"
@@ -1155,7 +1206,7 @@ function historyUrl(publicId: string): string {
                         </div>
 
                         <form
-                            class="mt-6 space-y-5"
+                            class="mt-4 space-y-4 sm:mt-6 sm:space-y-5"
                             @submit.prevent="submitUpload"
                         >
                             <div class="grid gap-4 sm:grid-cols-2">
@@ -1187,23 +1238,86 @@ function historyUrl(publicId: string): string {
 
                             <div>
                                 <FileInput
+                                    dropzone
                                     ref="fileField"
+                                    :accept="
+                                        guardrails.accepted_extensions.join(',')
+                                    "
                                     aria-label="Escolher o ficheiro a importar"
-                                    accept=".xlsx,.xls,.csv"
+                                    :disabled="
+                                        uploadForm.processing ||
+                                        !permissions.create
+                                    "
+                                    :invalid="
+                                        !!fileIssue || !!uploadForm.errors.file
+                                    "
+                                    :describedby="
+                                        fileIssue || uploadForm.errors.file
+                                            ? 'import-file-error'
+                                            : 'import-file-hint'
+                                    "
                                     @change="chooseFile"
-                                />
-                                <p class="field-hint">
-                                    XLSX, XLS ou CSV · até
-                                    {{ guardrails.maximum_file_size_mb }} MB
-                                </p>
+                                >
+                                    <template #hint>
+                                        <span id="import-file-hint">
+                                            <template v-if="uploadForm.file"
+                                                >{{
+                                                    formatBytes(
+                                                        uploadForm.file.size,
+                                                    )
+                                                }}
+                                                · Escolher outro
+                                                ficheiro</template
+                                            >
+                                            <template v-else
+                                                >XLSX, XLS ou CSV · Até
+                                                {{
+                                                    guardrails.maximum_file_size_mb
+                                                }}
+                                                MB e
+                                                {{
+                                                    guardrails.maximum_rows.toLocaleString(
+                                                        'pt-AO',
+                                                    )
+                                                }}
+                                                linhas</template
+                                            >
+                                        </span>
+                                    </template>
+                                </FileInput>
+                                <div
+                                    v-if="
+                                        uploadForm.file ||
+                                        uploadForm.errors.file
+                                    "
+                                    class="mt-2 flex flex-wrap items-center justify-between gap-2"
+                                >
+                                    <p
+                                        v-if="
+                                            fileIssue || uploadForm.errors.file
+                                        "
+                                        id="import-file-error"
+                                        role="alert"
+                                        class="min-w-0 text-sm/5 text-rose-700 dark:text-rose-300"
+                                    >
+                                        {{
+                                            fileIssue || uploadForm.errors.file
+                                        }}
+                                    </p>
+                                    <AppButton
+                                        v-if="uploadForm.file"
+                                        size="sm"
+                                        variant="quiet"
+                                        class="ms-auto"
+                                        :disabled="uploadForm.processing"
+                                        @click="removeFile"
+                                        ><Trash2
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />Remover ficheiro</AppButton
+                                    >
+                                </div>
                             </div>
-
-                            <p
-                                v-if="uploadForm.errors.file"
-                                class="text-sm text-rose-600 dark:text-rose-400"
-                            >
-                                {{ uploadForm.errors.file }}
-                            </p>
 
                             <div
                                 class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
@@ -1215,7 +1329,8 @@ function historyUrl(publicId: string): string {
                                         class="mt-0.5 size-3.5 shrink-0"
                                         aria-hidden="true"
                                     />
-                                    O ficheiro nunca recebe um endereço público.
+                                    O ficheiro é privado. Só o importamos após a
+                                    sua confirmação.
                                 </p>
                                 <AppButton
                                     variant="ink"
@@ -1223,6 +1338,7 @@ function historyUrl(publicId: string): string {
                                     :disabled="
                                         !permissions.create ||
                                         uploadForm.file === null ||
+                                        !!fileIssue ||
                                         uploadForm.processing
                                     "
                                 >
@@ -1250,7 +1366,9 @@ function historyUrl(publicId: string): string {
                             class="flex items-center justify-between border-b border-zinc-200 px-5 py-5 sm:px-6 dark:border-white/10"
                         >
                             <div>
-                                <p class="eyebrow text-zinc-400">Histórico</p>
+                                <p class="eyebrow text-[var(--ui-ink-3)]">
+                                    Histórico
+                                </p>
                                 <h2
                                     id="history-heading"
                                     class="mt-1 text-base font-semibold text-zinc-950 dark:text-white"
@@ -1332,45 +1450,22 @@ function historyUrl(publicId: string): string {
                             v-else
                             bare
                             :icon="FileUp"
+                            illustration="book"
                             title="Ainda não há importações"
-                            description="A primeira aparecerá aqui com o seu estado e evidência."
+                            description="Acompanhe aqui o estado dos ficheiros que carregar."
                         />
                     </section>
                 </div>
 
-                <section
-                    class="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-5 sm:p-6 dark:border-white/10 dark:bg-white/[0.02]"
-                    aria-labelledby="saft-heading"
+                <p
+                    class="flex items-start gap-2 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                 >
-                    <div
-                        class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <div class="flex items-start gap-3">
-                            <div
-                                class="grid size-10 shrink-0 place-items-center rounded-xl surface text-zinc-500 dark:text-zinc-300"
-                            >
-                                <Database class="size-4.5" aria-hidden="true" />
-                            </div>
-                            <div>
-                                <h2
-                                    id="saft-heading"
-                                    class="text-sm font-semibold text-zinc-950 dark:text-white"
-                                >
-                                    SAF-T (AO) terá um fluxo dedicado
-                                </h2>
-                                <p
-                                    class="mt-1 max-w-3xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Um SAF-T não é uma folha de cálculo
-                                    qualquer. Estamos a preparar a validação do
-                                    esquema, das contas e a entrega controlada à
-                                    AGT.
-                                </p>
-                            </div>
-                        </div>
-                        <StatusBadge label="Em preparação" tone="neutral" />
-                    </div>
-                </section>
+                    <Database
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />A importação de ficheiros SAF-T (AO) ainda não está
+                    disponível.
+                </p>
             </div>
         </div>
     </AppLayout>

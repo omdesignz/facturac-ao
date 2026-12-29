@@ -199,7 +199,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                         v-if="permissions.create"
                         variant="gold"
                         size="sm"
-                        class="h-[1.875rem] ps-2.5"
+                        class="ps-3"
                         :href="createTransportDocument.url()"
                     >
                         <Plus
@@ -299,6 +299,7 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                 v-if="documents.data.length === 0"
                 bare
                 class="flex-1 justify-center"
+                :illustration="summary.total === 0 ? 'truck' : undefined"
                 :icon="Truck"
                 :title="
                     summary.total === 0
@@ -310,11 +311,17 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                         ? 'A primeira guia começa como rascunho e só circula depois de a emitir.'
                         : 'Ajuste os filtros para ver outros movimentos.'
                 "
-            />
+                ><AppButton
+                    v-if="summary.total > 0"
+                    size="sm"
+                    @click="clearFilters"
+                    >Limpar filtros</AppButton
+                ></EmptyState
+            >
 
             <section v-else>
                 <div class="overflow-x-auto">
-                    <DataTable edge
+                    <DataTable interactive edge
                         ><template #head>
                             <th>Documento</th>
                             <th>Contraparte</th>

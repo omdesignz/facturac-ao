@@ -23,6 +23,10 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
  * @property string $checkout_token
  * @property string|null $active_checkout_key
  * @property int $amount_minor
+ * @property int|null $monthly_document_limit
+ * @property int|null $extra_documents
+ * @property int|null $document_pack_id
+ * @property int|null $documents_already_issued
  * @property string $currency_code
  * @property int $provider_fee_basis_points
  * @property int $estimated_provider_fee_minor
@@ -42,6 +46,10 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
     'checkout_token',
     'active_checkout_key',
     'amount_minor',
+    'monthly_document_limit',
+    'extra_documents',
+    'document_pack_id',
+    'documents_already_issued',
     'currency_code',
     'provider_fee_basis_points',
     'estimated_provider_fee_minor',
@@ -67,6 +75,21 @@ class SubscriptionCharge extends Model
     public function getRouteKeyName(): string
     {
         return 'public_id';
+    }
+
+    public function description(): string
+    {
+        return match ($this->extra_documents) {
+            null => $this->plan->name,
+            1 => '1 documento extra',
+            default => "{$this->extra_documents} documentos extra",
+        };
+    }
+
+    /** @return BelongsTo<DocumentPack, $this> */
+    public function documentPack(): BelongsTo
+    {
+        return $this->belongsTo(DocumentPack::class);
     }
 
     /** @return BelongsTo<Workspace, $this> */
@@ -116,6 +139,9 @@ class SubscriptionCharge extends Model
     {
         return [
             'status' => SubscriptionChargeStatus::class,
+            'monthly_document_limit' => 'integer',
+            'extra_documents' => 'integer',
+            'documents_already_issued' => 'integer',
             'provider_fee_basis_points' => 'integer',
             'estimated_provider_fee_minor' => 'integer',
             'period_starts_at' => 'immutable_datetime',

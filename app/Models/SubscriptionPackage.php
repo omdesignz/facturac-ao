@@ -24,7 +24,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $name
  * @property string|null $summary
  * @property list<string>|null $features
- * @property array<string, int|string|bool>|null $limits
+ * @property array{monthly_document_limit?: int|null, ...<string, int|string|bool|null>}|null $limits
  * @property int $trial_days
  * @property string $currency_code
  * @property bool $is_active

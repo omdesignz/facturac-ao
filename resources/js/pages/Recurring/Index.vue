@@ -9,9 +9,10 @@ import {
     Trash2,
     Zap,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import DecimalInput from '@/components/DecimalInput.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
@@ -24,10 +25,13 @@ import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { localIsoDate } from '@/lib/dates';
+import { focusFirstInvalid } from '@/lib/focus';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
+import { useRecordDialog } from '@/lib/use-record-dialog';
 import { selectedVat, vatFields } from '@/lib/vat';
 import type { VatTreatment } from '@/lib/vat';
+import { index as customersIndex } from '@/routes/customers';
 import {
     destroy as destroyProfile,
     run as runProfiles,
@@ -92,7 +96,6 @@ const props = defineProps<{
     currencyCode: string;
 }>();
 
-const dialogOpen = ref(false);
 const editing = ref<Profile | null>(null);
 
 function setLineVat(line: ProfileLine, value: string) {
@@ -114,10 +117,10 @@ function emptyLine(): ProfileLine {
     };
 }
 
-const form = useForm({
+const freshRecord = () => ({
     name: '',
-    customer_public_id: '',
-    establishment_public_id: '',
+    customer_public_id: String(props.customers[0]?.value ?? ''),
+    establishment_public_id: String(props.establishments[0]?.value ?? ''),
     document_type: 'FT',
     frequency: 'monthly',
     starts_on: localIsoDate(),
@@ -127,6 +130,9 @@ const form = useForm({
     notes: '',
     lines: [emptyLine()],
 });
+const form = useForm(freshRecord());
+const { dialogOpen, confirmation, openRecord, closeDialog, markSave } =
+    useRecordDialog(form, freshRecord);
 
 const catalogueOptions = computed<SelectOption[]>(() => [
     { value: '', label: 'Escrever manualmente' },
@@ -138,29 +144,24 @@ const catalogueOptions = computed<SelectOption[]>(() => [
 
 function openCreate(): void {
     editing.value = null;
-    form.reset();
-    form.clearErrors();
-    form.customer_public_id = String(props.customers[0]?.value ?? '');
-    form.establishment_public_id = String(props.establishments[0]?.value ?? '');
-    form.lines = [emptyLine()];
-    dialogOpen.value = true;
+    openRecord();
 }
 
 function openEdit(profile: Profile): void {
     editing.value = profile;
-    form.clearErrors();
-    form.name = profile.name;
-    form.customer_public_id = profile.customer_public_id;
-    form.establishment_public_id = profile.establishment_public_id;
-    form.document_type = profile.document_type;
-    form.frequency = profile.frequency;
-    form.starts_on = profile.starts_on.slice(0, 10);
-    form.ends_on = profile.ends_on?.slice(0, 10) ?? '';
-    form.is_active = profile.is_active;
-    form.auto_issue = profile.auto_issue;
-    form.notes = profile.notes ?? '';
-    form.lines = profile.lines.map((line) => ({ ...line }));
-    dialogOpen.value = true;
+    openRecord({
+        name: profile.name,
+        customer_public_id: profile.customer_public_id,
+        establishment_public_id: profile.establishment_public_id,
+        document_type: profile.document_type,
+        frequency: profile.frequency,
+        starts_on: profile.starts_on.slice(0, 10),
+        ends_on: profile.ends_on?.slice(0, 10) ?? '',
+        is_active: profile.is_active,
+        auto_issue: profile.auto_issue,
+        notes: profile.notes ?? '',
+        lines: profile.lines.map((line) => ({ ...line })),
+    });
 }
 
 function applyCatalogueItem(line: ProfileLine, publicId: string): void {
@@ -169,6 +170,8 @@ function applyCatalogueItem(line: ProfileLine, publicId: string): void {
     );
 
     if (item === undefined) {
+        line.product_code = null;
+
         return;
     }
 
@@ -189,8 +192,41 @@ function catalogueItemValue(line: ProfileLine): string {
     );
 }
 
+function addLine(): void {
+    if (form.lines.length >= 50) {
+        return;
+    }
+
+    form.lines.push(emptyLine());
+    void nextTick(() =>
+        document
+            .getElementById('recurring-item-' + (form.lines.length - 1))
+            ?.focus(),
+    );
+}
+
+function removeLine(index: number): void {
+    form.lines.splice(index, 1);
+    const lineKeys = Object.keys(form.errors).filter((key) =>
+        key.startsWith('lines.'),
+    ) as (keyof typeof form.errors)[];
+
+    if (lineKeys.length) {
+        form.clearErrors(...lineKeys);
+    }
+
+    const next = Math.min(index, form.lines.length - 1);
+    void nextTick(() =>
+        document.getElementById('recurring-item-' + next)?.focus(),
+    );
+}
+
 function submit(): void {
     const options = {
+        onBefore: markSave,
+        onError: () => {
+            void focusFirstInvalid();
+        },
         preserveScroll: true,
         onSuccess: () => {
             dialogOpen.value = false;
@@ -263,7 +299,7 @@ const dueCount = computed(
                 <PageHeader
                     eyebrow="Vender"
                     title="Avenças"
-                    description="Facturação que se repete sozinha, na frequência que escolher. Por omissão deixamos um rascunho para rever — emitir é irreversível, por isso só acontece se o pedir."
+                    description="Escolha a frequência. Por defeito, cada vencimento cria um rascunho para rever."
                 >
                     <template #actions>
                         <div class="flex flex-wrap items-center gap-3">
@@ -291,10 +327,22 @@ const dueCount = computed(
 
                 <EmptyState
                     v-if="profiles.length === 0"
+                    illustration="calendar"
                     :icon="CalendarSync"
                     title="Ainda não há avenças"
-                    description="Crie uma para facturar um serviço contínuo sem ter de se lembrar todos os meses."
-                />
+                    :description="
+                        customers.length
+                            ? 'Programe a próxima cobrança de um serviço regular e escolha a data de início.'
+                            : 'Adicione o primeiro cliente para começar a programar cobranças.'
+                    "
+                >
+                    <AppButton
+                        v-if="!customers.length"
+                        :href="customersIndex.url()"
+                        ><Plus class="size-4" aria-hidden="true" />Ir para
+                        clientes</AppButton
+                    >
+                </EmptyState>
 
                 <ul v-else class="space-y-4">
                     <li
@@ -325,7 +373,7 @@ const dueCount = computed(
                             <StatusBadge
                                 v-if="profile.auto_issue"
                                 tone="warning"
-                                label="Emite sozinha"
+                                label="Automática em teste"
                             />
 
                             <p
@@ -433,9 +481,10 @@ const dueCount = computed(
         <RecordDialog
             eyebrow="Avenças"
             :open="dialogOpen"
+            :confirmation="confirmation"
             :title="editing ? `Editar ${editing.name}` : 'Nova avença'"
-            description="Facturação que se repete sozinha na frequência escolhida."
-            @close="dialogOpen = false"
+            description="Escolha o cliente, a frequência e os artigos a incluir em cada rascunho."
+            @close="closeDialog"
         >
             <form class="space-y-5" @submit.prevent="submit">
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -446,6 +495,7 @@ const dueCount = computed(
                         :error="form.errors.name"
                         ><input
                             id="profile-name"
+                            :aria-invalid="!!form.errors.name"
                             v-model="form.name"
                             type="text"
                             placeholder="Ex.: manutenção mensal"
@@ -453,34 +503,42 @@ const dueCount = computed(
                     /></FormField>
 
                     <FormField
+                        for="recurring-customer"
                         label="Cliente"
                         :error="form.errors.customer_public_id"
                         ><div>
                             <SelectInput
+                                id="recurring-customer"
+                                :invalid="!!form.errors.customer_public_id"
                                 v-model="form.customer_public_id"
                                 :options="customers"
                             /></div
                     ></FormField>
 
-                    <FormField label="Estabelecimento"
+                    <FormField
+                        for="recurring-establishment"
+                        label="Estabelecimento"
                         ><div>
                             <SelectInput
+                                id="recurring-establishment"
                                 v-model="form.establishment_public_id"
                                 :options="establishments"
                             /></div
                     ></FormField>
 
-                    <FormField label="Frequência"
+                    <FormField for="recurring-frequency" label="Frequência"
                         ><div>
                             <SelectInput
+                                id="recurring-frequency"
                                 v-model="form.frequency"
                                 :options="frequencies"
                             /></div
                     ></FormField>
 
-                    <FormField label="Documento a emitir"
+                    <FormField for="recurring-type" label="Documento a emitir"
                         ><div>
                             <SelectInput
+                                id="recurring-type"
                                 v-model="form.document_type"
                                 :options="documentTypes"
                             /></div
@@ -492,6 +550,7 @@ const dueCount = computed(
                         :error="form.errors.starts_on"
                         ><DateInput
                             id="profile-start"
+                            :invalid="!!form.errors.starts_on"
                             v-model="form.starts_on"
                             :clearable="false"
                             aria-label="Data em que a avença começa"
@@ -504,6 +563,7 @@ const dueCount = computed(
                         :error="form.errors.ends_on"
                         ><DateInput
                             id="profile-end"
+                            :invalid="!!form.errors.ends_on"
                             v-model="form.ends_on"
                             :min-date="form.starts_on"
                             placeholder="Sem fim"
@@ -512,121 +572,203 @@ const dueCount = computed(
                 </div>
 
                 <div
-                    class="space-y-3 rounded-xl bg-zinc-50 p-4 dark:bg-white/5"
+                    class="space-y-4 border-y border-[var(--ui-hairline)] py-5"
                 >
-                    <div
+                    <fieldset
                         v-for="(line, index) in form.lines"
                         :key="index"
-                        class="grid gap-3 sm:grid-cols-12"
+                        class="min-w-0 space-y-3 border-[var(--ui-hairline)] not-first:border-t not-first:pt-4"
                     >
-                        <div class="sm:col-span-6">
-                            <SelectInput
-                                :model-value="catalogueItemValue(line)"
-                                :options="catalogueOptions"
-                                @update:model-value="
-                                    (value) =>
-                                        applyCatalogueItem(line, String(value))
+                        <legend class="sr-only">Artigo {{ index + 1 }}</legend>
+                        <div class="flex items-center justify-between gap-2">
+                            <p
+                                class="text-sm font-semibold text-[var(--ui-ink)]"
+                            >
+                                {{
+                                    form.lines.length > 1
+                                        ? 'Artigo ' + (index + 1)
+                                        : 'Artigos e serviços'
+                                }}
+                            </p>
+                            <AppButton
+                                v-if="form.lines.length > 1"
+                                size="sm"
+                                variant="quiet"
+                                class="text-rose-700! dark:text-rose-300!"
+                                :aria-label="'Remover linha ' + (index + 1)"
+                                @click="removeLine(index)"
+                            >
+                                <Trash2
+                                    class="size-4"
+                                    aria-hidden="true"
+                                />Remover</AppButton
+                            >
+                        </div>
+                        <div class="grid min-w-0 grid-cols-12 gap-x-3 gap-y-4">
+                            <FormField
+                                class="col-span-12 min-w-0 sm:col-span-6"
+                                :for="'recurring-item-' + index"
+                                label="Artigo"
+                                :error="
+                                    form.errors[`lines.${index}.product_code`]
                                 "
-                            />
-                            <SelectInput
-                                class="mt-2"
-                                :aria-label="'IVA da linha ' + (index + 1)"
-                                :model-value="
-                                    selectedVat(taxTreatments, line)?.value ??
-                                    ''
+                            >
+                                <SelectInput
+                                    :id="'recurring-item-' + index"
+                                    :model-value="catalogueItemValue(line)"
+                                    :options="catalogueOptions"
+                                    @update:model-value="
+                                        (value) =>
+                                            applyCatalogueItem(
+                                                line,
+                                                String(value),
+                                            )
+                                    "
+                                />
+                            </FormField>
+                            <FormField
+                                class="col-span-12 min-w-0 sm:col-span-6"
+                                :for="'recurring-vat-' + index"
+                                label="Tratamento de IVA"
+                                :error="
+                                    form.errors[
+                                        `lines.${index}.tax_percentage`
+                                    ] ||
+                                    form.errors[`lines.${index}.tax_type`] ||
+                                    form.errors[
+                                        `lines.${index}.tax_exemption_code`
+                                    ] ||
+                                    form.errors[`lines.${index}.tax_code`]
                                 "
-                                :options="taxTreatments"
-                                @update:model-value="
-                                    (value) => setLineVat(line, String(value))
-                                "
-                            />
-                            <FormError
-                                :message="
-                                    form.errors[`lines.${index}.tax_percentage`]
-                                "
-                            />
-                            <input
-                                v-model="line.product_description"
-                                type="text"
-                                placeholder="Descrição"
-                                class="mt-2 form-input"
-                            />
-                            <FormError
-                                :message="
+                            >
+                                <SelectInput
+                                    :id="'recurring-vat-' + index"
+                                    :model-value="
+                                        selectedVat(taxTreatments, line)
+                                            ?.value ?? ''
+                                    "
+                                    :options="taxTreatments"
+                                    @update:model-value="
+                                        (value) =>
+                                            setLineVat(line, String(value))
+                                    "
+                                />
+                            </FormField>
+                            <FormField
+                                class="col-span-12 sm:col-span-6"
+                                :for="'recurring-description-' + index"
+                                label="Descrição"
+                                :error="
                                     form.errors[
                                         `lines.${index}.product_description`
                                     ]
                                 "
-                            />
-                        </div>
-                        <div class="sm:col-span-2">
-                            <input
-                                v-model="line.quantity"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="Qtd."
-                                class="form-input numeric"
-                            />
-                        </div>
-                        <div class="sm:col-span-3">
-                            <input
-                                v-model="line.unit_price"
-                                type="text"
-                                inputmode="decimal"
-                                placeholder="Preço"
-                                class="form-input numeric"
-                            />
-                        </div>
-                        <div class="flex items-start sm:col-span-1">
-                            <button
-                                v-if="form.lines.length > 1"
-                                type="button"
-                                class="icon-button text-zinc-400 focus-ring transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-400/10"
-                                @click="form.lines.splice(index, 1)"
                             >
-                                <span class="sr-only">Remover linha</span>
-                                <Trash2 class="size-4" aria-hidden="true" />
-                            </button>
+                                <input
+                                    :id="'recurring-description-' + index"
+                                    v-model="line.product_description"
+                                    type="text"
+                                    maxlength="255"
+                                    class="form-input"
+                                    placeholder="O que vai facturar?"
+                                    :aria-invalid="
+                                        !!form.errors[
+                                            `lines.${index}.product_description`
+                                        ]
+                                    "
+                                />
+                            </FormField>
+                            <FormField
+                                class="col-span-5 min-w-0 sm:col-span-2"
+                                :for="'recurring-quantity-' + index"
+                                label="Quantidade"
+                                :error="form.errors[`lines.${index}.quantity`]"
+                            >
+                                <DecimalInput
+                                    :id="'recurring-quantity-' + index"
+                                    v-model="line.quantity"
+                                    :scale="4"
+                                    class="text-right"
+                                    :aria-invalid="
+                                        !!form.errors[`lines.${index}.quantity`]
+                                    "
+                                />
+                            </FormField>
+                            <FormField
+                                class="col-span-7 min-w-0 sm:col-span-4"
+                                :for="'recurring-price-' + index"
+                                :label="
+                                    'Preço unitário (' +
+                                    currencyLabel(currencyCode) +
+                                    ')'
+                                "
+                                :error="
+                                    form.errors[`lines.${index}.unit_price`]
+                                "
+                            >
+                                <DecimalInput
+                                    :id="'recurring-price-' + index"
+                                    v-model="line.unit_price"
+                                    :scale="2"
+                                    fixed
+                                    class="text-right"
+                                    :aria-invalid="
+                                        !!form.errors[
+                                            `lines.${index}.unit_price`
+                                        ]
+                                    "
+                                />
+                            </FormField>
                         </div>
-                    </div>
-
-                    <button
-                        type="button"
-                        class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-700 ring-1 ring-zinc-300 focus-ring transition hover:bg-white dark:text-zinc-200 dark:ring-white/15"
-                        @click="form.lines.push(emptyLine())"
+                    </fieldset>
+                    <FormError :message="form.errors.lines" />
+                    <AppButton
+                        size="sm"
+                        :disabled="form.lines.length >= 50"
+                        @click="addLine"
                     >
                         <Plus class="size-4" aria-hidden="true" />
-                        Linha
-                    </button>
+                        {{
+                            form.lines.length >= 50
+                                ? 'Limite de 50 linhas'
+                                : 'Adicionar linha'
+                        }}</AppButton
+                    >
                 </div>
-
                 <ToggleSwitch v-model="form.is_active">
-                    <template #label>Activa</template>
+                    <template #label>Avença activa</template>
+                    <template #description>{{
+                        form.is_active
+                            ? 'Prepara o documento em cada data agendada.'
+                            : 'O calendário fica em pausa até reactivar a avença.'
+                    }}</template>
                 </ToggleSwitch>
-
                 <label
-                    class="flex w-fit items-start gap-3 text-sm text-zinc-700 dark:text-zinc-300"
+                    v-if="form.is_active"
+                    class="flex cursor-pointer items-start! gap-3 text-sm text-[var(--ui-ink)]"
                 >
                     <input
                         v-model="form.auto_issue"
                         type="checkbox"
                         class="form-checkbox mt-0.5"
                     />
-                    <span>
-                        Autorizar emissão automática por 30 dias
+                    <span class="font-medium"
+                        >Autorizar emissão automática de teste por 30 dias
                         <span
-                            class="block text-xs text-zinc-500 dark:text-zinc-400"
+                            class="mt-1 block text-xs/5 font-normal text-[var(--ui-ink-3)]"
                         >
-                            Sem isto fica um rascunho para rever. Com isto o
-                            documento é comunicado à AGT sem ninguém confirmar.
-                        </span>
-                    </span>
+                            A autorização só abrange testes. Os documentos reais
+                            continuam a precisar de aprovação no dispositivo.
+                        </span></span
+                    >
                 </label>
-
-                <div
-                    class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"
-                >
-                    <AppButton variant="outline" @click="dialogOpen = false">
+                <FormError :message="form.errors.auto_issue" />
+                <div class="record-actions">
+                    <AppButton
+                        variant="outline"
+                        @click="closeDialog"
+                        :disabled="form.processing"
+                    >
                         Cancelar
                     </AppButton>
                     <AppButton
@@ -639,7 +781,11 @@ const dueCount = computed(
                             class="size-4 animate-spin"
                             aria-hidden="true"
                         />
-                        Guardar
+                        {{
+                            form.auto_issue && form.is_active
+                                ? 'Guardar e autorizar'
+                                : 'Guardar avença'
+                        }}
                     </AppButton>
                 </div>
             </form>

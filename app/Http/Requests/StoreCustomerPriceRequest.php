@@ -13,7 +13,7 @@ class StoreCustomerPriceRequest extends FormRequest
     {
         return [
             'catalogue_item' => ['required', 'string'],
-            'unit_price' => ['required', 'numeric', 'min:0', 'max:1000000000'],
+            'unit_price' => ['required', 'numeric', 'min:0', 'max:1000000000', 'regex:/\A(?:0|[1-9]\d*)(?:\.\d{1,2})?\z/'],
             'note' => ['nullable', 'string', 'max:255'],
         ];
     }

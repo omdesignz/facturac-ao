@@ -60,7 +60,12 @@ for (const [next, state, label, href] of [
     ['series', 'confirmed', 'Escolher ano da série', '/agt/taxpayer-keys'],
     ['series', 'connected', 'Ver séries e assinatura', '/agt/connection'],
     ['billing', 'connected', 'Ver planos e códigos', '/settings/billing'],
-    ['draft', 'connected', 'Preparar factura', '/documents/invoices/create'],
+    [
+        'draft',
+        'connected',
+        'Preparar factura',
+        '/documents/invoices/create?type=FT',
+    ],
     ['permission', null, 'Aprovação do representante', null],
     ['unavailable', 'connected', 'Emissão temporariamente indisponível', null],
 ]) {
@@ -90,6 +95,12 @@ for (const [next, state, label, href] of [
                 }),
             );
             assert.ok(html.includes(label));
+            assert.match(html, /aria-label="Progresso de configuração"/);
+
+            if (items.some((item) => item.key === next)) {
+                assert.match(html, /aria-current="step"/);
+            }
+
             assert.doesNotMatch(
                 html,
                 /homologa|ambiente de testes|apoio Facturac|API do produtor|support\/agt|method="post"/i,

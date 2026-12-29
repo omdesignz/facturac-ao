@@ -3,13 +3,24 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 export type Appearance = 'light' | 'dark' | 'system';
 
 const storageKey = 'vap-appearance';
+let temporaryAppearance: Appearance | null = null;
 
 export function getStoredAppearance(): Appearance {
-    const storedAppearance = window.localStorage.getItem(storageKey);
+    if (temporaryAppearance !== null) {
+        return temporaryAppearance;
+    }
 
-    return storedAppearance === 'light' || storedAppearance === 'dark'
+    let storedAppearance: string | null;
+
+    try {
+        storedAppearance = window.localStorage.getItem(storageKey);
+    } catch {
+        return 'light';
+    }
+
+    return storedAppearance === 'system' || storedAppearance === 'dark'
         ? storedAppearance
-        : 'system';
+        : 'light';
 }
 
 export function applyAppearance(appearance: Appearance): void {
@@ -40,7 +51,7 @@ export function applyAppearance(appearance: Appearance): void {
 
 /** Keep every visible theme control in step, including the account menu. */
 export function useAppearance() {
-    const appearance = ref<Appearance>('system');
+    const appearance = ref<Appearance>('light');
     const sync = (): void => {
         appearance.value = getStoredAppearance();
     };
@@ -48,22 +59,32 @@ export function useAppearance() {
     onMounted(() => {
         sync();
         window.addEventListener('appearance-changed', sync);
-        window.addEventListener('storage', sync);
     });
     onBeforeUnmount(() => {
         window.removeEventListener('appearance-changed', sync);
-        window.removeEventListener('storage', sync);
     });
 
     return { appearance, changeAppearance: storeAppearance };
 }
 
 export function storeAppearance(appearance: Appearance): void {
-    window.localStorage.setItem(storageKey, appearance);
+    try {
+        window.localStorage.setItem(storageKey, appearance);
+        temporaryAppearance = null;
+    } catch {
+        temporaryAppearance = appearance;
+    }
+
     applyAppearance(appearance);
 }
 
 export function watchSystemAppearance(): void {
+    window.addEventListener('storage', ({ key }) => {
+        if (key === storageKey || key === null) {
+            temporaryAppearance = null;
+            applyAppearance(getStoredAppearance());
+        }
+    });
     window
         .matchMedia('(prefers-color-scheme: dark)')
         .addEventListener('change', () => {

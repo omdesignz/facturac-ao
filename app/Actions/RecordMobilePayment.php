@@ -80,9 +80,9 @@ final readonly class RecordMobilePayment
         })->all());
     }
 
-    public function canBeNumbered(LegalEntity $legalEntity): bool
+    public function issuingEnvironment(LegalEntity $legalEntity): ?string
     {
-        return $this->invoices->canBeNumbered($legalEntity, FiscalDocumentType::Receipt);
+        return $this->invoices->issuingEnvironment($legalEntity, FiscalDocumentType::Receipt);
     }
 
     /**

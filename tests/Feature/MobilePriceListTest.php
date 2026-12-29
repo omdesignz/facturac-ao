@@ -5,6 +5,7 @@ use App\Models\Customer;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
 use App\WorkspaceRole;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
@@ -39,6 +40,16 @@ test('the mobile table can be recovered, renamed, made default and removed witho
     $this->getJson($recovery)->assertOk()->assertJsonPath('data.state', 'deleted');
     $this->postJson($this->base, $this->config)->assertNotFound();
     expect(PriceList::count())->toBe(0);
+});
+
+test('the mobile price editor finds an article by code or by its Portuguese name', function (): void {
+    $this->item->update(['name' => 'Café do Sul', 'code' => 'ART591']);
+    $name = DB::getDriverName() === 'pgsql' ? 'cafe' : 'café';
+    foreach ([$name, 'art591'] as $term) {
+        $this->getJson($this->detail.'/items?q='.rawurlencode($term))->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.catalogue_item', $this->item->public_id);
+    }
+    $this->getJson($this->detail.'/items?q=missing')->assertJsonPath('meta.total', 0);
 });
 
 test('special prices keep a true zero, reject partial writes and notice a simultaneous web edit', function () {

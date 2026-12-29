@@ -2,8 +2,10 @@
 
 use App\Actions\SignInMobileDevice;
 use App\Models\Establishment;
+use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
 use App\Models\SubscriptionCharge;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\WorkspaceSubscription;
 use Illuminate\Support\Facades\Http;
@@ -31,6 +33,37 @@ test('the mobile billing report distinguishes a trial, subscription and expired 
     $sub->update(['current_period_started_at' => now()->subMonths(2), 'current_period_ends_at' => now()->subMonth()]);
     $this->getJson($url)->assertOk()->assertJsonPath('data.access_status', 'expired')->assertJsonPath('data.features.0.included', false);
     expect($this->workspace->subscriptionCharges()->count())->toBe(0);
+});
+
+test('mobile billing shows the production allowance separately from test documents by issue time', function () {
+    $plan = SubscriptionPlan::factory()->create(['limits' => ['entitlement_version' => 1, 'feature_invoicing' => true, 'monthly_document_limit' => 5]]);
+    WorkspaceSubscription::factory()->create(['workspace_id' => $this->workspace->id, 'subscription_plan_id' => $plan->id]);
+    foreach (['production', 'homologation'] as $environment) {
+        FiscalDocument::factory()->issued()->create([
+            'legal_entity_id' => $this->entity->id, 'establishment_id' => $this->office->id,
+            'environment' => $environment, 'document_date' => now()->subMonths(2)->toDateString(),
+        ]);
+    }
+
+    $this->getJson(route('mobile.v1.company.subscription'))->assertOk()
+        ->assertJsonPath('data.document_usage.limit', 5)->assertJsonPath('data.document_usage.remaining', 4)
+        ->assertJsonPath('data.document_usage.used', 1)->assertJsonPath('data.usage.0.count', 1)->assertJsonPath('data.usage.1.count', 1);
+});
+
+test('mobile billing includes paid extra documents in the allowance and names the purchase in history', function (): void {
+    $plan = SubscriptionPlan::factory()->create(['limits' => ['monthly_document_limit' => 100]]);
+    $subscription = WorkspaceSubscription::factory()->create(['workspace_id' => $this->workspace->id, 'subscription_plan_id' => $plan->id]);
+    SubscriptionCharge::factory()->paid()->create([
+        'workspace_id' => $this->workspace->id, 'workspace_subscription_id' => $subscription->id,
+        'subscription_plan_id' => $plan->id, 'extra_documents' => 50, 'documents_already_issued' => 100,
+        'amount_minor' => 150000, 'period_ends_at' => now()->startOfMonth()->addMonth(),
+    ]);
+
+    $this->getJson(route('mobile.v1.company.subscription'))->assertOk()
+        ->assertJsonPath('data.document_usage.limit', 150)->assertJsonPath('data.document_usage.extra_documents', 50);
+    $this->getJson(route('mobile.v1.company.subscription.charges'))->assertOk()
+        ->assertJsonPath('data.0.plan_name', '50 documentos extra')
+        ->assertJsonPath('data.0.extra_documents', 50)->assertJsonPath('data.0.amount_minor', 150000);
 });
 
 test('only charges of the pinned company are paginated and payment credentials stay private', function () {

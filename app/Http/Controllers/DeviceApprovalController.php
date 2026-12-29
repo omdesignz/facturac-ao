@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ImportReceivedInvoices;
 use App\Actions\IssueFiscalDocument;
 use App\Actions\RequestDeviceSeries;
 use App\Exceptions\FiscalFinalizationBlocked;
@@ -32,7 +33,7 @@ use Illuminate\Validation\ValidationException;
 class DeviceApprovalController extends Controller
 {
     public function __invoke(DeviceApprovalRequest $request, string $purpose, IssueFiscalDocument $issue,
-        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer, TaxpayerLookup $lookup, InvoiceInbox $inbox): JsonResponse
+        DeviceChallenge $challenge, RequestDeviceSeries $activation, InvoiceRehearsal $rehearsal, DeviceProducer $producer, TaxpayerLookup $lookup, InvoiceInbox $inbox, ImportReceivedInvoices $imports): JsonResponse
     {
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
@@ -50,7 +51,8 @@ class DeviceApprovalController extends Controller
                 $review = $inbox->review($company, $connection, $data);
                 if ($approved) {
                     $challenge->consume($review, $company, $actor, $connection->device_signing['taxpayer_public'], $data);
-                    $result = ['inbox' => $inbox->retrieve($company, $connection, $review, $data['signature'])];
+                    $retrieved = $inbox->retrieve($company, $connection, $review, $data['signature']);
+                    $result = ['inbox' => $imports->prepare($company, $actor, $retrieved)];
                 }
             } elseif ($purpose === 'issue') {
                 $document = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();

@@ -119,3 +119,42 @@ export function readGuideProgress(
         return empty;
     }
 }
+
+/** Link the help button to the task already on screen. */
+export function chapterForScreen(component: string): string | undefined {
+    const chapters: Record<string, string> = {
+        Onboarding: 'empresa',
+        'Establishments/Index': 'empresa',
+        'Agt/Connection/Show': 'agt',
+        'Agt/TaxpayerKeys': 'empreendedor-agt',
+        'Agt/Submissions/Index': 'agt',
+        'Agt/Inbox': 'caixa-agt',
+        'Purchases/Expenses': 'caixa-agt',
+        'Purchases/Suppliers': 'caixa-agt',
+        'Documents/Index': 'documentos',
+        'Invoices/Create': 'documentos',
+        'Customers/Index': 'clientes',
+        'Customers/Show': 'clientes',
+        'Catalogue/Index': 'artigos',
+        'PriceLists/Index': 'artigos',
+        'Stock/Index': 'artigos',
+        'Quotes/Index': 'orcamentos',
+        'Quotes/Form': 'orcamentos',
+        'TransportDocuments/Index': 'guias',
+        'TransportDocuments/Form': 'guias',
+        'Pos/Index': 'pos',
+        'Pos/Registers/Index': 'pos',
+        'Pos/Sessions/Show': 'pos',
+        'Pos/Sessions/Index': 'pos',
+        'Analytics/Index': 'relatorios',
+        'Analytics/Export': 'relatorios',
+        'Saft/Index': 'saft',
+        'Settings/Security': 'seguranca',
+        'Settings/Account': 'seguranca',
+        'Imports/Index': 'importar',
+        'Debts/Index': 'cobrancas',
+        'Recurring/Index': 'avencas',
+    };
+
+    return Object.hasOwn(chapters, component) ? chapters[component] : undefined;
+}

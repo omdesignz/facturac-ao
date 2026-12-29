@@ -508,6 +508,7 @@ const triggerClasses = computed(() =>
             :aria-invalid="invalid ? 'true' : undefined"
             :aria-describedby="describedby"
             :disabled="disabled"
+            :title="size === 'sm' ? selected?.label : undefined"
             v-bind="inputAttrs()"
             :class="[
                 triggerClasses,
@@ -520,10 +521,24 @@ const triggerClasses = computed(() =>
             <span
                 :class="[
                     'min-w-0 flex-1 truncate',
+                    selected?.compactLabel &&
+                        size !== 'sm' &&
+                        '@container/selection',
                     selected ? '' : 'text-zinc-500 dark:text-zinc-400',
                 ]"
-                >{{ selected ? selected.label : placeholder }}</span
             >
+                <template v-if="selected?.compactLabel && size !== 'sm'">
+                    <span class="@min-[9rem]/selection:hidden">{{
+                        selected.compactLabel
+                    }}</span>
+                    <span class="@max-[9rem]/selection:hidden">{{
+                        selected.label
+                    }}</span>
+                </template>
+                <template v-else>{{
+                    selected?.compactLabel ?? selected?.label ?? placeholder
+                }}</template>
+            </span>
             <ChevronsUpDown
                 class="size-4 shrink-0 text-zinc-500 dark:text-zinc-400"
                 aria-hidden="true"
@@ -534,6 +549,10 @@ const triggerClasses = computed(() =>
             <div
                 v-if="open"
                 ref="panel"
+                role="region"
+                :aria-label="
+                    ariaLabel ? 'Opções de ' + ariaLabel : 'Escolher uma opção'
+                "
                 :style="floatingStyle"
                 :data-menu-motion="openedByPointer ? 'true' : undefined"
                 class="z-[100] flex flex-col overflow-clip menu-panel text-sm"

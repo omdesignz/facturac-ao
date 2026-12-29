@@ -53,6 +53,8 @@ function environmentDocument(): FiscalDocument
 }
 
 test('environment migration derives linked evidence and quarantines unknown without changing fiscal bytes', function () {
+    $issuanceIndex = require database_path('migrations/2026_12_28_143025_add_workspace_issuance_index_to_fiscal_documents_table.php');
+    $issuanceIndex->down();
     $billingIndex = require database_path('migrations/2026_10_07_220542_add_billing_analytics_month_index.php');
     $billingIndex->down();
     $migration = require database_path('migrations/2026_10_07_111342_bind_fiscal_environment_identity.php');
@@ -72,6 +74,7 @@ test('environment migration derives linked evidence and quarantines unknown with
     $before = DB::table('fiscal_documents')->where('id', $known)->first();
     $migration->up();
     $billingIndex->up();
+    $issuanceIndex->up();
     $after = DB::table('fiscal_documents')->where('id', $known)->first();
     expect($after->environment)->toBe('homologation');
     unset($after->environment);
@@ -81,6 +84,8 @@ test('environment migration derives linked evidence and quarantines unknown with
 });
 
 test('environment preflight rejects contradictory legacy connection evidence before any mutation', function () {
+    $issuanceIndex = require database_path('migrations/2026_12_28_143025_add_workspace_issuance_index_to_fiscal_documents_table.php');
+    $issuanceIndex->down();
     $billingIndex = require database_path('migrations/2026_10_07_220542_add_billing_analytics_month_index.php');
     $billingIndex->down();
     $migration = require database_path('migrations/2026_10_07_111342_bind_fiscal_environment_identity.php');
@@ -99,6 +104,7 @@ test('environment preflight rejects contradictory legacy connection evidence bef
         DB::table('fiscal_documents')->where('id', $id)->update(['agt_connection_id' => $series->agt_connection_id]);
         $migration->up();
         $billingIndex->up();
+        $issuanceIndex->up();
     }
 });
 
@@ -115,9 +121,9 @@ test('document number uniqueness is per entity and environment and connection li
     $production->environment = 'production';
     $production->save();
     expect(FiscalDocument::count())->toBe(2);
-    expect(fn () => $document->replicate()->save())->toThrow(QueryException::class);
+    expect(fn () => DB::transaction(fn () => $document->replicate()->save()))->toThrow(QueryException::class);
     $connection = AgtConnection::factory()->create(['workspace_id' => $document->workspace_id, 'legal_entity_id' => $document->legal_entity_id]);
-    expect(fn () => DB::table('fiscal_documents')->where('id', $production->id)->update(['agt_connection_id' => $connection->id]))->toThrow(QueryException::class);
+    expect(fn () => DB::transaction(fn () => DB::table('fiscal_documents')->where('id', $production->id)->update(['agt_connection_id' => $connection->id])))->toThrow(QueryException::class);
 });
 
 test('read capability is explicitly scoped independently of mutable browser workspace and records attribution', function () {
@@ -187,7 +193,13 @@ test('capability read distinguishes immutable issue evidence from authoritative 
 test('AGT jobs fail closed before outbound calls if legacy evidence is inconsistent', function (string $job) {
     Http::preventStrayRequests();
     $submission = AgtSubmission::factory()->create(['status' => $job === 'poll' ? AgtSubmissionStatus::Received : AgtSubmissionStatus::Pending, 'request_id' => 'known-request']);
-    DB::statement('PRAGMA defer_foreign_keys = ON');
+    $postgres = DB::getDriverName() === 'pgsql';
+    if ($postgres) {
+        DB::statement('ALTER TABLE agt_submissions ALTER CONSTRAINT submission_document_environment_fk DEFERRABLE');
+        DB::statement('SET CONSTRAINTS submission_document_environment_fk DEFERRED');
+    } else {
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+    }
     DB::table('fiscal_documents')->where('id', $submission->fiscal_document_id)->update(['environment' => 'unresolved']);
     try {
         $worker = $job === 'poll' ? new PollAgtSubmissionStatus($submission->id) : new SubmitAgtDocument($submission->id);
@@ -196,6 +208,11 @@ test('AGT jobs fail closed before outbound calls if legacy evidence is inconsist
         Http::assertNothingSent();
     } finally {
         DB::table('fiscal_documents')->where('id', $submission->fiscal_document_id)->update(['environment' => 'homologation']);
-        DB::statement('PRAGMA defer_foreign_keys = OFF');
+        if ($postgres) {
+            DB::statement('SET CONSTRAINTS submission_document_environment_fk IMMEDIATE');
+            DB::statement('ALTER TABLE agt_submissions ALTER CONSTRAINT submission_document_environment_fk NOT DEFERRABLE');
+        } else {
+            DB::statement('PRAGMA defer_foreign_keys = OFF');
+        }
     }
 })->with(['poll', 'submit']);

@@ -9,6 +9,8 @@ import {
     axisAmount,
     axisNumber,
     niceTicks,
+    rangeTicks,
+    smoothPath,
 } from '../resources/js/lib/chart-axis.ts';
 
 const server = await createServer({
@@ -71,6 +73,50 @@ test('the trend chart labels its value axis and can be read from the keyboard', 
     // The comparison is a quieter solid line, not a dashed "projection".
     assert.doesNotMatch(html, /stroke-dasharray/);
     assert.match(html, /var\(--viz-comparison\)/);
+});
+
+test('paired columns give equal values distinct positions and label both revenue types', async () => {
+    const html = await render(
+        '/resources/js/components/charts/ChartTrend.vue',
+        {
+            points: [{ label: '01/12', value: 500, comparison: 500 }],
+            format: String,
+            seriesLabel: 'Novas subscrições',
+            comparisonLabel: 'Renovações',
+            columns: true,
+            groupedColumns: true,
+        },
+    );
+    assert.match(html, /Novas subscrições e Renovações por período/);
+    const positions = [...html.matchAll(/<path d="M([0-9.]+),/g)].map((match) =>
+        Number(match[1]),
+    );
+    assert.equal(positions.length, 2);
+    assert.ok(positions[1] > positions[0] + 30);
+    assert.doesNotMatch(html, /var\(--viz-column-before\)|NaN/);
+});
+
+test('amounts that stand alone day by day are columns, never a line between them', async () => {
+    const html = await render(
+        '/resources/js/components/charts/ChartTrend.vue',
+        {
+            points: [
+                { label: '1', value: 500, comparison: 300 },
+                { label: '2', value: 0, comparison: 200 },
+                { label: '3', value: 900, comparison: 0 },
+            ],
+            format: (value) => `${value}`,
+            seriesLabel: 'Este mês',
+            comparisonLabel: 'Mês anterior',
+            columns: true,
+            highlightLast: true,
+        },
+    );
+
+    assert.doesNotMatch(html, /stroke-linejoin/);
+    assert.match(html, /var\(--viz-column-before\)/);
+    // Today is the gold one.
+    assert.equal(html.split('fill="var(--color-accent-400)"').length - 1, 1);
 });
 
 test('a lone bar is shown as its figure, without a full bar that compares to nothing', async () => {
@@ -160,4 +206,44 @@ test('a stat tile signs its change so it reads without colour', async () => {
     assert.match(down, /--ui-critical-wash/);
     assert.match(text(up), /\+12%/);
     assert.match(up, /--ui-positive-wash/);
+});
+
+test('small changes remain visible and a rise from zero is never given a percentage', async () => {
+    const tile = '/resources/js/components/charts/StatTile.vue';
+    const detail = {
+        label: 'IVA liquidado',
+        value: '10 001',
+        unit: 'Kz',
+        current: 10001,
+        previous: 10000,
+    };
+    const small = await render(tile, detail);
+    assert.match(small, /&lt;0,1%/);
+    assert.doesNotMatch(small, /sem variação/);
+    const fresh = await render(tile, { ...detail, previous: 0 });
+    assert.match(fresh, /novo neste período/);
+    assert.doesNotMatch(fresh, /%|Infinity/);
+});
+
+test('a series with credits preserves negative values and zero', () => {
+    assert.deepEqual(
+        rangeTicks([-15000, 23000], 4),
+        [-20000, -10000, 0, 10000, 20000, 30000],
+    );
+    assert.deepEqual(rangeTicks([0, 0], 4), [0]);
+    assert.deepEqual(rangeTicks([-200, 0], 4), [-200, -150, -100, -50, 0]);
+});
+
+test('the smooth line passes through all samples and turns at measured extrema', () => {
+    const d = smoothPath([
+        { x: 0, y: 0 },
+        { x: 3, y: 9 },
+        { x: 6, y: 3 },
+        { x: 9, y: 3 },
+    ]);
+    assert.equal(
+        d,
+        'M0.00,0.00 C1.00,3.00 2.00,9.00 3.00,9.00 C4.00,9.00 5.00,3.00 6.00,3.00 C7.00,3.00 8.00,3.00 9.00,3.00',
+    );
+    assert.equal(smoothPath([]), '');
 });

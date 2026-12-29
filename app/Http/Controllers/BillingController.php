@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Billing\WiPay\WiPayConfiguration;
+use App\Models\DocumentPack;
 use App\Models\EmisPaymentReference;
 use App\Models\Payment;
 use App\Models\SubscriptionCharge;
@@ -25,7 +26,7 @@ class BillingController extends Controller
     /** @return list<array{code:string,days:int}> */
     private function assignedCoupons(Workspace $workspace): array
     {
-        return SubscriptionCoupon::query()
+        return array_values(SubscriptionCoupon::query()
             ->join('subscription_coupon_assignments as a', 'a.subscription_coupon_id', '=', 'subscription_coupons.id')
             ->join('legal_entities as e', 'e.id', '=', 'a.legal_entity_id')
             ->where('a.workspace_id', $workspace->id)->whereColumn('e.workspace_id', 'a.workspace_id')
@@ -35,8 +36,8 @@ class BillingController extends Controller
             ->withCount('heldRedemptions')->get()
             ->filter(fn (SubscriptionCoupon $coupon): bool => ! $coupon->hasExpired()
                 && ($coupon->max_redemptions === null || $coupon->held_redemptions_count < $coupon->max_redemptions)
-                && hash_equals($coupon->identity_hash, hash('sha256', (string) $coupon->tax_identification_number)))
-            ->map(fn (SubscriptionCoupon $coupon): array => ['code' => $coupon->code, 'days' => $coupon->grantedFreeDays()])->values()->all();
+                && hash_equals($coupon->getAttribute('identity_hash'), hash('sha256', (string) $coupon->getAttribute('tax_identification_number'))))
+            ->map(fn (SubscriptionCoupon $coupon): array => ['code' => $coupon->code, 'days' => $coupon->grantedFreeDays()])->all());
     }
 
     public function __invoke(Request $request, WiPayConfiguration $configuration): Response
@@ -92,6 +93,8 @@ class BillingController extends Controller
                 'plan' => $this->planProps($subscription->plan),
             ],
             'activePayment' => $activePayment === null ? null : $this->paymentProps($activePayment, $configuration, $gatewayAvailable),
+            'documentPacks' => fn () => DocumentPack::available()->orderBy('quantity')->orderBy('amount_minor')
+                ->get()->map(fn (DocumentPack $pack): array => $pack->offer()),
             'charges' => $charges->map(fn (SubscriptionCharge $charge): array => [
                 'public_id' => $charge->public_id,
                 'amount_minor' => $charge->amount_minor,
@@ -100,13 +103,14 @@ class BillingController extends Controller
                 'status_label' => $charge->status->label(),
                 'created_at' => $charge->created_at?->toIso8601String(),
                 'paid_at' => $charge->paid_at?->toIso8601String(),
-                'plan_name' => $charge->plan->name,
+                'plan_name' => $charge->description(),
+                'extra_documents' => $charge->extra_documents,
                 'coupon' => $charge->couponRedemption === null ? null : [
                     'code' => $charge->couponRedemption->coupon->code,
                     'list_amount_minor' => $charge->couponRedemption->list_amount_minor,
                     'discount_minor' => $charge->couponRedemption->discount_minor,
                 ],
-                'payment' => $charge->hostedPayment === null ? null : $this->paymentProps($charge->hostedPayment, $configuration, $gatewayAvailable),
+                'payment' => $charge->hostedPayment === null ? null : $this->paymentProps($charge->hostedPayment, $configuration, $gatewayAvailable, $charge),
                 'reference' => $charge->paymentReference === null
                     ? null
                     : $this->referenceProps($charge->paymentReference),
@@ -131,6 +135,7 @@ class BillingController extends Controller
             'name' => $package->name,
             'summary' => $package->summary,
             'features' => $package->featureList(),
+            'monthly_document_limit' => $package->limits['monthly_document_limit'] ?? null,
             'trial_days' => $package->trial_days,
             'is_featured' => $package->is_featured,
             'plans' => $package->plans->map(fn (SubscriptionPlan $plan): array => [
@@ -157,15 +162,19 @@ class BillingController extends Controller
             'interval_label' => $plan->interval->label(),
             'trial_days' => $plan->trial_days,
             'features' => $plan->features ?? [],
+            'monthly_document_limit' => $plan->monthlyDocumentLimit(),
             'limits' => $plan->limits ?? [],
         ];
     }
 
     /** @return array<string, mixed> */
-    private function paymentProps(Payment $payment, WiPayConfiguration $configuration, bool $gatewayAvailable): array
+    private function paymentProps(Payment $payment, WiPayConfiguration $configuration, bool $gatewayAvailable, ?SubscriptionCharge $charge = null): array
     {
+        $charge ??= $payment->payable;
+
         return [
             'public_id' => $payment->public_id,
+            'extra_documents' => $charge instanceof SubscriptionCharge && $charge->workspace_id === $payment->workspace_id ? $charge->extra_documents : null,
             'provider_id' => $payment->provider_payment_id,
             'amount_minor' => $payment->amount_minor,
             'currency_code' => $payment->currency_code,

@@ -31,6 +31,7 @@ class StoreSubscriptionPackageRequest extends FormRequest
             'summary' => ['nullable', 'string', 'max:500'],
             'entitlements' => ['sometimes', 'array', 'min:1', Rule::contains([SubscriptionFeature::Invoicing->value])],
             'entitlements.*' => ['required', Rule::enum(SubscriptionFeature::class), 'distinct'],
+            'monthly_document_limit' => ['nullable', 'regex:/\A[1-9]\d{0,8}\z/'],
             'features' => ['nullable', 'array', 'max:20'],
             'features.*' => ['required', 'string', 'min:2', 'max:160', 'distinct:ignore_case'],
             'trial_days' => ['required', 'integer', 'min:0', 'max:90'],
@@ -82,6 +83,7 @@ class StoreSubscriptionPackageRequest extends FormRequest
             'name.min' => 'O nome precisa de pelo menos 2 caracteres.',
             'name.max' => 'O nome não pode ter mais de 80 caracteres.',
             'summary.max' => 'O resumo não pode ter mais de 500 caracteres.',
+            'monthly_document_limit.regex' => 'Indique um número inteiro de 1 a 999 999 999 ou deixe em branco para emissão ilimitada.',
             'features.max' => 'Um pacote pode ter no máximo 20 funcionalidades.',
             'features.*.min' => 'Cada funcionalidade precisa de pelo menos 2 caracteres.',
             'features.*.max' => 'Cada funcionalidade não pode ter mais de 160 caracteres.',
@@ -146,6 +148,7 @@ class StoreSubscriptionPackageRequest extends FormRequest
      * @return array{
      *     code?: string,
      *     entitlements?: list<string>,
+     *     monthly_document_limit?: int|null,
      *     name: string,
      *     summary: string|null,
      *     features: list<string>,
@@ -183,6 +186,11 @@ class StoreSubscriptionPackageRequest extends FormRequest
 
         if (isset($validated['entitlements'])) {
             $data['entitlements'] = array_values(array_map('strval', $validated['entitlements']));
+        }
+
+        if (array_key_exists('monthly_document_limit', $validated)) {
+            $data['monthly_document_limit'] = $validated['monthly_document_limit'] === null
+                ? null : (int) $validated['monthly_document_limit'];
         }
 
         if (isset($validated['code'])) {

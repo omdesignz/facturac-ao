@@ -85,7 +85,9 @@ function onError(): void {
                 label="Código de recuperação"
                 :error="errors.recovery_code"
                 error-id="recovery-code-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="recovery-code"
                     ref="recoveryInput"
                     name="recovery_code"
@@ -95,10 +97,6 @@ function onError(): void {
                     spellcheck="false"
                     required
                     data-auth-autofocus
-                    :aria-invalid="errors.recovery_code ? 'true' : undefined"
-                    :aria-describedby="
-                        errors.recovery_code ? 'recovery-code-error' : undefined
-                    "
                     class="block form-input font-mono tracking-wider uppercase"
             /></FormField>
             <FormField

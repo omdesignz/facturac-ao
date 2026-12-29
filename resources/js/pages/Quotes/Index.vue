@@ -5,13 +5,19 @@ import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import EntityAvatar from '@/components/EntityAvatar.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
+import RegisterFooter from '@/components/RegisterFooter.vue';
+import SearchField from '@/components/SearchField.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { currencyLabel } from '@/lib/pos-ui';
+import { useRegisterSearch } from '@/lib/use-register-search';
 import { create as createQuote, edit as editQuote } from '@/routes/quotes';
-import type { SelectOption } from '@/types/select';
+import { index as quotesIndex } from '@/routes/quotes';
+import type { Register } from '@/types/register';
 
 interface QuoteRow {
     public_id: string;
@@ -32,36 +38,36 @@ interface QuoteRow {
     } | null;
 }
 
-interface PaginationLink {
-    url: string | null;
-    label: string;
-    active: boolean;
-}
-
 const props = defineProps<{
-    quotes: { data: QuoteRow[]; links: PaginationLink[]; total: number };
-    filters: { status: string };
+    quotes: Register<QuoteRow>;
+    filters: { status: string; search: string };
     statuses: { value: string; label: string }[];
     currencyCode: string;
+    counts: Record<string, number>;
 }>();
+const search = ref(props.filters.search);
+const filterOptions = computed(() =>
+    [
+        { value: 'open', label: 'Em aberto' },
+        { value: 'all', label: 'Todos' },
+        ...props.statuses,
+    ].map((option) => ({ ...option, count: props.counts[option.value] })),
+);
 
-const statusFilter = ref(props.filters.status);
-
-const filterOptions = computed<SelectOption[]>(() => [
-    { value: 'open', label: 'Em aberto' },
-    { value: 'all', label: 'Todos' },
-    ...props.statuses,
-]);
-
-function changeFilter(value: string): void {
-    statusFilter.value = value;
+function filterBy(status: string) {
     router.get(
-        '/orcamentos',
-        { status: value },
-        { preserveState: true, replace: true, only: ['quotes', 'filters'] },
+        quotesIndex.url(),
+        { status, search: search.value.trim().slice(0, 120) || undefined },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            only: ['quotes', 'filters', 'counts'],
+        },
     );
 }
 
+useRegisterSearch(search, () => filterBy(props.filters.status));
 const moneyFormatter = new Intl.NumberFormat('pt-AO', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -71,7 +77,10 @@ function money(minor: number): string {
     return `${moneyFormatter.format(minor / 100)} ${currencyLabel(props.currencyCode)}`;
 }
 
-const dateFormatter = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium' });
+const dateFormatter = new Intl.DateTimeFormat('pt-PT', {
+    dateStyle: 'short',
+    timeZone: 'Africa/Luanda',
+});
 
 function formatDate(value: string): string {
     return dateFormatter.format(new Date(value));
@@ -86,15 +95,6 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
         expired: 'neutral',
         converted: 'success',
     };
-
-/** Laravel emits &laquo;/&raquo; entities for the previous and next links. */
-function decodeEntities(label: string): string {
-    return label
-        .replace(/&laquo;/g, '«')
-        .replace(/&raquo;/g, '»')
-        .replace(/&nbsp;/g, ' ')
-        .trim();
-}
 </script>
 
 <template>
@@ -104,14 +104,15 @@ function decodeEntities(label: string): string {
         <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
             <div class="px-4 empty:hidden sm:px-6"><FlashBanner /></div>
 
-            <TitleBar section="Vender" title="Orçamentos">
+            <TitleBar section="Vender" title="Orçamentos" register>
                 <template #actions>
-                    <AppButton
-                        variant="gold"
-                        size="sm"
-                        class="h-[1.875rem] ps-2.5"
-                        :href="createQuote.url()"
-                    >
+                    <SearchField
+                        v-model="search"
+                        class="register-search"
+                        label="Procurar orçamentos"
+                        placeholder="Cliente, NIF ou referência"
+                    />
+                    <AppButton variant="ink" :href="createQuote.url()">
                         <Plus
                             class="size-3.5"
                             :stroke-width="2.2"
@@ -123,25 +124,14 @@ function decodeEntities(label: string): string {
             </TitleBar>
 
             <div
-                class="flex min-h-11 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-b border-[var(--ui-line)] px-4 py-1.5 sm:px-6"
-                role="group"
-                aria-label="Filtrar por estado"
+                class="mx-4 -mt-1 border-b border-[var(--ui-hairline)] sm:mx-6 lg:mx-8"
             >
-                <button
-                    v-for="option in filterOptions"
-                    :key="String(option.value)"
-                    type="button"
-                    :aria-pressed="statusFilter === option.value"
-                    class="inline-flex h-[1.625rem] shrink-0 items-center rounded-md px-2 text-[0.78125rem] focus-ring transition-colors pointer-coarse:h-9"
-                    :class="
-                        statusFilter === option.value
-                            ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
-                            : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
-                    "
-                    @click="changeFilter(String(option.value))"
-                >
-                    {{ option.label }}
-                </button>
+                <FilterTabs
+                    label="Filtrar por estado"
+                    :model-value="filters.status"
+                    :options="filterOptions"
+                    @update:model-value="filterBy"
+                />
             </div>
 
             <EmptyState
@@ -149,22 +139,32 @@ function decodeEntities(label: string): string {
                 bare
                 class="flex-1 justify-center"
                 :icon="FileText"
-                :title="
-                    statusFilter === 'all'
-                        ? 'Ainda não há orçamentos'
-                        : 'Nenhum orçamento neste filtro'
+                :illustration="
+                    !counts.all && !filters.search ? 'receipt' : undefined
                 "
-                description="Uma proposta não é uma factura: o rascunho fica editável e congela quando o enviar. O SAF-T regista-o como documento de trabalho."
+                :title="
+                    filters.search
+                        ? 'Nenhum orçamento corresponde à procura'
+                        : !counts.all
+                          ? 'Ainda não há orçamentos'
+                          : 'Nenhum orçamento neste estado'
+                "
+                :description="
+                    filters.search || counts.all
+                        ? 'Experimente outra referência, cliente ou estado.'
+                        : 'Crie uma proposta para o cliente. Pode editá-la até a enviar.'
+                "
             >
-                <AppButton variant="gold" size="sm" :href="createQuote.url()">
-                    <Plus class="size-3.5" aria-hidden="true" />
-                    Novo orçamento
-                </AppButton>
+                <AppButton
+                    v-if="filters.search || counts.all"
+                    size="sm"
+                    :href="quotesIndex({ query: { status: 'all' } }).url"
+                    >Limpar filtros</AppButton
+                >
             </EmptyState>
-
             <template v-else>
                 <div class="overflow-x-auto">
-                    <DataTable edge
+                    <DataTable interactive edge
                         ><template #head>
                             <th>Referência</th>
                             <th class="max-sm:hidden">Cliente</th>
@@ -202,7 +202,7 @@ function decodeEntities(label: string): string {
                                     {{ quote.customer_name }}
                                 </p>
                                 <p
-                                    class="mt-1 flex items-center gap-2 text-xs sm:hidden"
+                                    class="mt-1 flex flex-wrap items-center gap-1.5 text-xs sm:hidden"
                                 >
                                     <StatusBadge
                                         :tone="
@@ -226,9 +226,17 @@ function decodeEntities(label: string): string {
                                 </p>
                             </td>
                             <td
-                                class="text-[0.8125rem] text-[var(--ui-ink)] max-sm:hidden"
+                                class="text-sm text-[var(--ui-ink)] max-sm:hidden"
                             >
-                                {{ quote.customer_name }}
+                                <div class="flex items-center gap-2.5">
+                                    <EntityAvatar
+                                        :name="quote.customer_name"
+                                        class="max-lg:hidden"
+                                    /><span
+                                        class="max-w-[25vw] truncate font-medium"
+                                        >{{ quote.customer_name }}</span
+                                    >
+                                </div>
                             </td>
                             <td
                                 class="numeric text-[0.8125rem] whitespace-nowrap max-sm:hidden"
@@ -257,28 +265,7 @@ function decodeEntities(label: string): string {
                     </DataTable>
                 </div>
 
-                <nav
-                    v-if="quotes.links.length > 3"
-                    class="flex flex-wrap gap-1 px-4 py-3 sm:px-6"
-                    aria-label="Paginação"
-                >
-                    <Link
-                        v-for="link in quotes.links"
-                        :key="link.label"
-                        :href="link.url ?? '#'"
-                        :class="[
-                            link.active
-                                ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
-                                : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]',
-                            link.url === null
-                                ? 'pointer-events-none opacity-40'
-                                : '',
-                            'rounded-md px-2.5 py-1 text-[0.78125rem] focus-ring',
-                        ]"
-                    >
-                        <span v-text="decodeEntities(link.label)" />
-                    </Link>
-                </nav>
+                <RegisterFooter :page="quotes" class="mx-4 sm:mx-6 lg:mx-8" />
             </template>
         </div>
     </AppLayout>

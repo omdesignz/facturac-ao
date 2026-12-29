@@ -10,6 +10,7 @@ use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\AgtOperation;
 use App\AgtSubmissionStatus;
+use App\Billing\SubscriptionAccess;
 use App\Fiscal\Agt\Contracts\AgtGateway;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\Fiscal\Documents\FiscalDocumentNumber;
@@ -31,8 +32,10 @@ use App\Models\FiscalDocumentLineTax;
 use App\Models\FiscalSeries;
 use App\Models\LegalEntity;
 use App\Models\RecurringInvoice;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\WorkspaceMembership;
+use App\Models\WorkspaceSubscription;
 use App\WorkspaceRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
@@ -903,3 +906,49 @@ test('adjustment issuance freezes the original line reference or blocks without 
     }
     Http::assertNothingSent();
 })->with([FiscalDocumentType::CreditNote, FiscalDocumentType::DebitNote])->with([3, null, 99]);
+
+test('a full production allowance blocks before numbering while homologation and an upgrade still allow issuance', function (bool $useProduction) {
+    Queue::fake();
+    Http::preventStrayRequests();
+    config(['agt.environments.production.enabled' => true]);
+    $company = phaseFourState();
+    $draft = $company['draft'];
+    $production = $company['connection']->replicate();
+    $production->environment = AgtEnvironment::Production;
+    $production->save();
+    $series = $company['series']->replicate();
+    $series->agt_connection_id = $production->id;
+    $series->environment = 'production';
+    $series->save();
+    $limits = ['entitlement_version' => 1, 'feature_invoicing' => true, 'monthly_document_limit' => 1];
+    $plan = SubscriptionPlan::factory()->create(['limits' => $limits]);
+    $subscription = WorkspaceSubscription::factory()->create(['workspace_id' => $draft->workspace_id, 'subscription_plan_id' => $plan->id]);
+    FiscalDocument::factory()->issued()->create([
+        ...$draft->only(['workspace_id', 'legal_entity_id', 'establishment_id']), 'environment' => 'production',
+    ]);
+
+    $this->actingAs($company['user'])->withSession(phaseFourPasswordSession())
+        ->post(route('invoices.issue', $draft), ['revision' => $draft->revision, 'series_public_id' => $series->public_id])
+        ->assertSessionHas('error', fn (string $message): bool => str_contains($message, 'limite mensal') && str_contains($message, now('Africa/Luanda')->startOfMonth()->addMonth()->format('d/m/Y')));
+    expect($series->fresh()->next_number)->toBe(100)
+        ->and($draft->refresh()->isMutable())->toBeTrue()
+        ->and($draft->document_no)->toBeNull()->and($draft->issued_at)->toBeNull()->and($draft->document_jws)->toBeNull()
+        ->and($draft->printRecord()->exists())->toBeFalse()->and($draft->events()->exists())->toBeFalse()
+        ->and(AgtSubmission::count())->toBe(0);
+    Queue::assertNothingPushed();
+    $this->get(route('invoices.edit', $draft))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('subscriptionAccess.document_usage.remaining', 0));
+
+    if ($useProduction) {
+        $upgrade = SubscriptionPlan::factory()->create(['limits' => [...$limits, 'monthly_document_limit' => 2]]);
+        $subscription->update(['subscription_plan_id' => $upgrade->id]);
+    }
+
+    $selected = $useProduction ? $series : $company['series'];
+    app(IssueFiscalDocument::class)->execute($draft, $company['user'], $selected->public_id, $draft->revision);
+    $usage = app(SubscriptionAccess::class)->status($draft->workspace_id)['document_usage'];
+    expect($usage['used'])->toBe($useProduction ? 2 : 1)->and($usage['remaining'])->toBe(0)
+        ->and($draft->fresh()->environment)->toBe($selected->environment)
+        ->and($selected->fresh()->next_number)->toBe(101)->and(AgtSubmission::count())->toBe(1);
+    Http::assertNothingSent();
+})->with(['test issuance' => false, 'last place on the upgraded plan' => true]);

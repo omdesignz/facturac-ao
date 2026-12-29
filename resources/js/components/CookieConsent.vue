@@ -58,7 +58,7 @@ function saveSelection(): void {
     >
         <div
             v-if="visible"
-            class="fixed inset-x-0 bottom-0 z-[70] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+            class="fixed inset-x-0 bottom-0 z-[45] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
             role="region"
             aria-label="Consentimento de cookies"
         >

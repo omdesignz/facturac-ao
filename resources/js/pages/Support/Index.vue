@@ -8,17 +8,25 @@ import {
     LifeBuoy,
     LoaderCircle,
     Pencil,
-    Search,
+    Clock3,
+    History,
+    Mail,
+    ShieldCheck,
     ShieldAlert,
     UserRoundSearch,
 } from '@lucide/vue';
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
+import EntityAvatar from '@/components/EntityAvatar.vue';
 import FormField from '@/components/FormField.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
+import SearchField from '@/components/SearchField.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { plural } from '@/lib/plural';
+import { useRegisterSearch } from '@/lib/use-register-search';
+import { index as support } from '@/routes/support';
 import { store as startImpersonation } from '@/routes/support/impersonation';
 
 interface SupportUser {
@@ -59,21 +67,17 @@ const search = ref(props.filters.search);
 const dialogOpen = ref(false);
 const target = ref<SupportUser | null>(null);
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-
-watch(search, (value) => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-        router.get(
-            '/support',
-            { search: value || undefined },
-            {
-                preserveState: true,
-                replace: true,
-                only: ['results', 'filters'],
-            },
-        );
-    }, 300);
+useRegisterSearch(search, () => {
+    router.get(
+        support.url(),
+        { search: search.value.trim() || undefined },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            only: ['results', 'filters'],
+        },
+    );
 });
 
 const form = useForm({ reason: '' });
@@ -122,152 +126,198 @@ const endedByLabel: Record<string, string> = {
 
 <template>
     <AppLayout>
-        <Head title="Apoio" />
+        <Head title="Apoio ao cliente" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
             <div class="page-shell space-y-6">
-                <header>
-                    <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                        Interno
-                    </p>
-                    <h1
-                        class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                    >
-                        Apoio ao cliente
-                    </h1>
-                    <p
-                        class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                    >
-                        Entre na conta de um cliente para reproduzir o problema
-                        que ele descreveu. Cada sessão dura no máximo
-                        {{ maxMinutes }} minutos, fica registada com o motivo
-                        que escrever, e as operações irreversíveis continuam
-                        bloqueadas. O cliente é avisado por email assim que
-                        entrar.
-                    </p>
-                </header>
-
+                <PageHeader
+                    eyebrow="Atendimento"
+                    title="Apoio ao cliente"
+                    description="Localize a conta do cliente para investigar o problema que comunicou."
+                />
                 <div
-                    class="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                    class="grid items-start gap-5 md:grid-cols-[minmax(0,1.7fr)_minmax(17rem,1fr)]"
                 >
-                    <ShieldAlert
-                        class="mt-0.5 size-5 shrink-0"
-                        aria-hidden="true"
-                    />
-                    <p>
-                        Está a ver dados reais de um cliente. Ele recebe um
-                        email com o motivo que escrever, por isso escreva-o a
-                        pensar em quem o vai ler. Emitir documentos, mexer em
-                        pagamentos ou alterar credenciais fica bloqueado — para
-                        isso, oriente o cliente.
-                    </p>
-                </div>
-
-                <div class="overflow-hidden rounded-2xl surface">
-                    <div
-                        class="border-b border-zinc-100 p-4 dark:border-white/10"
+                    <section
+                        class="min-w-0 overflow-hidden rounded-2xl surface"
+                        aria-labelledby="support-search-title"
                     >
-                        <label class="relative block w-full sm:max-w-md">
-                            <span class="sr-only">Procurar cliente</span>
-                            <Search
-                                class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
-                                aria-hidden="true"
-                            />
-                            <input
+                        <div class="p-5">
+                            <h2
+                                id="support-search-title"
+                                class="mb-3 text-[0.9375rem] font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
+                            >
+                                Procurar cliente
+                            </h2>
+                            <SearchField
                                 v-model="search"
-                                type="search"
+                                label="Procurar cliente"
                                 placeholder="Email ou nome do cliente"
-                                class="w-full rounded-xl border-0 bg-zinc-50 py-2.5 pr-3 pl-9 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset placeholder:text-zinc-400 dark:bg-white/5 dark:text-white dark:ring-white/10"
+                                class="md:w-full!"
                             />
-                        </label>
-                    </div>
-
-                    <div
-                        v-if="filters.search === ''"
-                        class="flex flex-col items-center gap-2 px-4 py-12 text-center"
-                    >
-                        <UserRoundSearch
-                            class="size-8 text-zinc-300 dark:text-zinc-600"
-                            aria-hidden="true"
-                        />
-                        <p class="text-sm/6 text-zinc-500 dark:text-zinc-400">
-                            Procure pelo email que o cliente usou para o
-                            contactar.
-                        </p>
-                    </div>
-
-                    <div
-                        v-else-if="results.length === 0"
-                        class="px-4 py-12 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
-                        Nenhuma conta corresponde a “{{ filters.search }}”.
-                    </div>
-
-                    <ul
-                        v-else
-                        class="divide-y divide-zinc-100 dark:divide-white/10"
-                    >
-                        <li
-                            v-for="user in results"
-                            :key="user.id"
-                            class="flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
-                        >
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-semibold text-zinc-950 dark:text-white"
+                        </div>
+                        <div aria-live="polite">
+                            <div
+                                v-if="search.trim() !== filters.search"
+                                class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-[var(--ui-ink-3)]"
+                            >
+                                <LoaderCircle
+                                    class="size-4 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                />
+                                A procurar contas…
+                            </div>
+                            <div
+                                v-else-if="!filters.search || !results.length"
+                                class="flex flex-col items-center gap-2 px-5 pt-4 pb-9 text-center"
+                            >
+                                <span
+                                    class="grid size-12 place-items-center rounded-2xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
                                 >
-                                    {{ user.name }}
-                                </p>
-                                <p
-                                    class="truncate text-sm text-zinc-500 dark:text-zinc-400"
+                                    <UserRoundSearch
+                                        class="size-6"
+                                        :stroke-width="1.7"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                                <h3
+                                    class="mt-1 text-[0.875rem] font-semibold tracking-[-0.012em] text-[var(--ui-ink)]"
                                 >
-                                    {{ user.email }}
-                                    <span v-if="user.workspace">
-                                        · {{ user.workspace }}</span
-                                    >
+                                    {{
+                                        filters.search
+                                            ? 'Não encontrámos esta conta'
+                                            : 'Identifique a conta'
+                                    }}
+                                </h3>
+                                <p
+                                    class="max-w-[21rem] text-[0.8125rem]/5 wrap-anywhere text-[var(--ui-ink-3)]"
+                                >
+                                    {{
+                                        filters.search
+                                            ? 'Confirme o endereço de email ou experimente parte do nome.'
+                                            : 'Use o email do pedido de apoio para distinguir clientes com nomes parecidos.'
+                                    }}
                                 </p>
                             </div>
-
-                            <span
-                                v-if="user.last_impersonated_at"
-                                class="text-xs text-zinc-400 dark:text-zinc-500"
+                            <ul
+                                v-else
+                                class="divide-y divide-[var(--ui-line)] border-t border-[var(--ui-line)]"
                             >
-                                Último diagnóstico
-                                {{ formatMoment(user.last_impersonated_at) }}
-                            </span>
-
-                            <AppButton variant="ink" @click="openStart(user)">
-                                <LifeBuoy class="size-4" aria-hidden="true" />
-                                Diagnosticar
-                            </AppButton>
-                        </li>
-                    </ul>
-                </div>
-
-                <section class="overflow-hidden rounded-2xl surface">
-                    <header
-                        class="border-b border-zinc-100 p-4 dark:border-white/10"
+                                <li
+                                    v-for="user in results"
+                                    :key="user.id"
+                                    class="flex flex-wrap items-center gap-3 p-4 sm:px-5"
+                                >
+                                    <EntityAvatar :name="user.name" />
+                                    <div
+                                        class="min-w-[min(100%,9rem)] flex-1 text-[0.8125rem]/5 wrap-anywhere text-[var(--ui-ink-2)]"
+                                    >
+                                        <p
+                                            class="font-semibold text-[var(--ui-ink)]"
+                                        >
+                                            {{ user.name }}
+                                        </p>
+                                        <p>{{ user.email }}</p>
+                                        <p
+                                            v-if="user.workspace"
+                                            class="text-xs text-[var(--ui-ink-3)]"
+                                        >
+                                            {{ user.workspace }}
+                                        </p>
+                                        <p
+                                            v-if="user.last_impersonated_at"
+                                            class="mt-1 text-xs text-[var(--ui-ink-3)]"
+                                        >
+                                            Último diagnóstico
+                                            {{
+                                                formatMoment(
+                                                    user.last_impersonated_at,
+                                                )
+                                            }}
+                                        </p>
+                                    </div>
+                                    <AppButton
+                                        size="sm"
+                                        class="max-sm:w-full"
+                                        @click="openStart(user)"
+                                    >
+                                        <LifeBuoy
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />
+                                        Diagnosticar<span class="sr-only">
+                                            {{ user.name }}</span
+                                        >
+                                    </AppButton>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                    <aside
+                        class="min-w-0 rounded-2xl border border-[var(--ui-line)] p-5 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
                     >
                         <h2
-                            class="text-sm font-semibold text-zinc-950 dark:text-white"
+                            class="flex items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
                         >
+                            <ShieldCheck
+                                class="size-[1.125rem] text-[var(--ui-positive)]"
+                                aria-hidden="true"
+                            />
+                            Antes de entrar
+                        </h2>
+                        <ul
+                            class="mt-4 grid gap-3.5 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-[var(--ui-ink-3)]"
+                        >
+                            <li class="flex gap-2.5">
+                                <Clock3 aria-hidden="true" /><span
+                                    >Cada sessão fica registada e dura até
+                                    <strong class="font-semibold"
+                                        >{{ maxMinutes }} minutos</strong
+                                    >.</span
+                                >
+                            </li>
+                            <li class="flex gap-2.5">
+                                <Mail aria-hidden="true" /><span
+                                    >O cliente recebe um email com o motivo
+                                    assim que entrar.</span
+                                >
+                            </li>
+                            <li class="flex gap-2.5">
+                                <ShieldAlert aria-hidden="true" /><span
+                                    >Vai aceder a dados reais. A emissão de
+                                    documentos, os pagamentos e as alterações de
+                                    credenciais ficam bloqueados.</span
+                                >
+                            </li>
+                        </ul>
+                    </aside>
+                </div>
+                <section class="overflow-hidden rounded-2xl surface">
+                    <header
+                        class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-line)] px-5 py-4"
+                    >
+                        <h2
+                            class="flex items-center gap-2.5 text-[0.9375rem] font-semibold tracking-[-0.015em] text-[var(--ui-ink)]"
+                        >
+                            <History
+                                class="size-[1.125rem] text-[var(--ui-ink-3)]"
+                                aria-hidden="true"
+                            />
                             Sessões recentes
                         </h2>
                         <p
-                            class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
+                            v-if="sessions.length"
+                            class="text-[0.8125rem] text-[var(--ui-ink-3)]"
                         >
-                            O registo completo fica no histórico de actividade;
-                            aqui ficam as últimas 25.
+                            Últimas 25 sessões
                         </p>
                     </header>
-
                     <div
                         v-if="sessions.length === 0"
-                        class="px-4 py-12 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
+                        class="px-5 py-10 text-center text-[0.8125rem] text-[var(--ui-ink-3)]"
                     >
                         Ainda não houve nenhuma sessão de diagnóstico.
                     </div>
-
                     <div v-else class="overflow-x-auto">
                         <DataTable
                             ><template #head>
@@ -415,19 +465,33 @@ const endedByLabel: Record<string, string> = {
             @close="dialogOpen = false"
         >
             <form class="space-y-5" @submit.prevent="submit">
+                <div
+                    v-if="target"
+                    class="flex items-center gap-3 rounded-xl bg-[var(--ui-wash)] p-3 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                >
+                    <EntityAvatar :name="target.name" />
+                    <div class="min-w-0 wrap-anywhere">
+                        <p class="font-semibold text-[var(--ui-ink)]">
+                            {{ target.email }}
+                        </p>
+                        <p v-if="target.workspace">{{ target.workspace }}</p>
+                    </div>
+                </div>
                 <FormField
                     class="space-y-2"
                     for="impersonation-reason"
                     label="Motivo"
                     :error="form.errors.reason"
+                    #default="{ validation }"
                 >
                     <textarea
+                        v-bind="validation"
                         id="impersonation-reason"
                         v-model="form.reason"
                         rows="3"
                         :minlength="reasonMinLength"
                         placeholder="Ex.: cliente não consegue guardar o rascunho da factura FT 2026/14."
-                        class="w-full rounded-xl border-0 bg-white px-3 py-2.5 text-sm text-zinc-950 ring-1 ring-zinc-200 focus-ring ring-inset placeholder:text-zinc-400 dark:bg-white/5 dark:text-white dark:ring-white/10"
+                        class="block form-input"
                     />
                 </FormField>
 

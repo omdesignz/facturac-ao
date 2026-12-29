@@ -29,6 +29,7 @@ class SaveSubscriptionPackage
      * @param  array{
      *     code?: string,
      *     entitlements?: list<string>,
+     *     monthly_document_limit?: int|null,
      *     name: string,
      *     summary: string|null,
      *     features: list<string>,
@@ -51,10 +52,17 @@ class SaveSubscriptionPackage
         }
 
         return DB::transaction(function () use ($package, $data, $periods, $actor): SubscriptionPackage {
+            $locked = $package === null ? null : SubscriptionPackage::query()->lockForUpdate()->findOrFail($package->id);
+            $limits = $locked->limits ?? [];
+            if (array_key_exists('monthly_document_limit', $data)) {
+                $limits['monthly_document_limit'] = $data['monthly_document_limit'];
+            }
+            $features = array_values(array_diff($data['features'], ['Documentos sem limite de quantidade']));
             $attributes = [
                 'name' => $data['name'],
                 'summary' => $data['summary'],
-                'features' => $data['features'],
+                'features' => $features,
+                'limits' => $limits,
                 'trial_days' => $data['trial_days'],
                 'currency_code' => $data['currency_code'],
                 'is_active' => $data['is_active'],
@@ -64,7 +72,7 @@ class SaveSubscriptionPackage
 
             if (isset($data['entitlements']) || $package === null) {
                 $enabled = $data['entitlements'] ?? [SubscriptionFeature::Invoicing->value];
-                $attributes['limits'] = ['entitlement_version' => 1];
+                $attributes['limits']['entitlement_version'] = 1;
                 foreach (SubscriptionFeature::cases() as $feature) {
                     $attributes['limits'][$feature->key()] = $feature === SubscriptionFeature::Invoicing || in_array($feature->value, $enabled, true);
                 }
@@ -73,10 +81,9 @@ class SaveSubscriptionPackage
                     $labels = array_map(fn (SubscriptionFeature $feature): string => $feature->label(), SubscriptionFeature::cases());
                     $included = array_map(fn (SubscriptionFeature $feature): string => $feature->label(), array_filter(SubscriptionFeature::cases(), fn (SubscriptionFeature $feature): bool => $attributes['limits'][$feature->key()] === true));
                     $attributes['features'] = array_values(array_unique([
-                        'Documentos sem limite de quantidade',
                         'Consulta dos documentos emitidos',
                         ...$included,
-                        ...array_diff($data['features'], $labels),
+                        ...array_diff($features, $labels),
                     ]));
                     if (count($attributes['features']) > 20) {
                         throw ValidationException::withMessages(['features' => 'Use no máximo 20 linhas, incluindo as funcionalidades seleccionadas.']);
@@ -84,8 +91,7 @@ class SaveSubscriptionPackage
                 }
             }
 
-            if ($package instanceof SubscriptionPackage) {
-                $locked = SubscriptionPackage::query()->whereKey($package->id)->lockForUpdate()->firstOrFail();
+            if ($locked instanceof SubscriptionPackage) {
                 $locked->fill($attributes)->save();
             } else {
                 $code = $data['code'] ?? throw new InvalidArgumentException('A new package needs a code.');

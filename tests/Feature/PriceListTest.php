@@ -315,3 +315,65 @@ test('the invoice builder offers the tabela price', function () {
                 ->toBe('8500.00');
         });
 });
+
+test('agreed and list prices reject values that would silently lose precision', function (string $price) {
+    $fixture = pricingFixture();
+    $list = makeList($fixture);
+    $customer = Customer::factory()->create([
+        'workspace_id' => $fixture['legalEntity']->workspace_id,
+        'legal_entity_id' => $fixture['legalEntity']->id,
+    ]);
+    $payload = ['catalogue_item' => $fixture['item']->public_id, 'unit_price' => $price];
+
+    $this->actingAs($fixture['owner'])
+        ->post(route('price-lists.prices.store', $list), ['prices' => [$payload]])
+        ->assertSessionHasErrors('prices.0.unit_price');
+
+    $this->post(route('customers.prices.store', $customer), $payload)->assertSessionHasErrors('unit_price');
+    expect($list->items()->count())->toBe(0)
+        ->and(CustomerPrice::query()->count())->toBe(0);
+})->with(['99.999', '1e4', '-10', '1000000000.01']);
+
+test('partial price edits leave other articles alone and require explicit removal', function () {
+    $fixture = pricingFixture();
+    $list = makeList($fixture);
+    $existing = priceOn($list, $fixture['item'], 98765);
+    $other = CatalogueItem::factory()->create([
+        'workspace_id' => $fixture['legalEntity']->workspace_id,
+        'legal_entity_id' => $fixture['legalEntity']->id,
+    ]);
+    $endpoint = route('price-lists.prices.store', $list);
+    $edit = ['catalogue_item' => $other->public_id, 'unit_price' => '0.00'];
+
+    $this->actingAs($fixture['owner'])->post($endpoint, ['prices' => [$edit]])->assertSessionHasNoErrors();
+    $this->post($endpoint, ['prices' => [['catalogue_item' => $fixture['item']->public_id]]])
+        ->assertSessionHasErrors('prices.0.unit_price');
+    $this->post($endpoint, ['prices' => [$edit, $edit]])->assertSessionHasErrors('prices.1.catalogue_item');
+    expect($existing->refresh()->unit_price_minor)->toBe(98765)
+        ->and($list->items()->where('catalogue_item_id', $other->id)->sole()->unit_price_minor)->toBe(0);
+});
+
+test('a bulk discount is limited to active articles in this company and currency and cannot partially save', function () {
+    $fixture = pricingFixture();
+    $list = makeList($fixture);
+    $owner = $fixture['legalEntity'];
+    $visible = priceOn($list, $fixture['item'], 10000);
+    $excluded = [pricingFixture()['item']];
+    foreach ([['is_active' => false], ['currency_code' => 'EUR']] as $attributes) {
+        $excluded[] = CatalogueItem::factory()->create([
+            'workspace_id' => $owner->workspace_id,
+            'legal_entity_id' => $owner->id,
+            ...$attributes,
+        ]);
+    }
+
+    $this->actingAs($fixture['owner'])->get(route('price-lists.index'))->assertInertia(fn (Assert $page) => $page
+        ->has('selected.rows', 1)->where('selected.rows.0.catalogue_item', $fixture['item']->public_id));
+    foreach ($excluded as $article) {
+        $this->post(route('price-lists.prices.store', $list), ['prices' => [
+            ['catalogue_item' => $fixture['item']->public_id, 'unit_price' => '80.01'],
+            ['catalogue_item' => $article->public_id, 'unit_price' => '15'],
+        ]])->assertSessionHasErrors('prices');
+        expect($visible->refresh()->unit_price_minor)->toBe(10000)->and($list->items()->count())->toBe(1);
+    }
+});

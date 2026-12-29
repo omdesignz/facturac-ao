@@ -2,6 +2,7 @@
 
 namespace App\Analytics;
 
+use App\ExpenseCategory;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
@@ -27,6 +28,33 @@ class DashboardQuery
         private DocumentSnapshot $snapshot,
         private ReminderHistory $reminders,
     ) {}
+
+    /**
+     * @return array{from:string,to:string,pending:int,totals:list<array{currency:string,amount:string,count:int,suppliers:int}>}|null
+     */
+    public function monthlyExpenses(LegalEntity $company, CarbonImmutable $now): ?array
+    {
+        $today = $now->setTimezone('Africa/Luanda');
+        $from = $today->startOfMonth()->toDateString();
+        $totals = $company->expenses()->where('workspace_id', $company->workspace_id)
+            ->where('document_date', '>=', $from)
+            ->where('document_date', '<', $today->addDay()->toDateString())
+            ->toBase()
+            ->selectRaw('currency_code, COUNT(*) AS quantity, COUNT(DISTINCT supplier_id) AS suppliers, SUM(gross_total_minor) AS gross')
+            ->selectRaw('SUM(CASE WHEN category = ? THEN 1 ELSE 0 END) AS pending', [ExpenseCategory::Uncategorised->value])
+            ->groupBy('currency_code')->orderBy('currency_code')->get();
+        if ($totals->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'from' => $from, 'to' => $today->toDateString(), 'pending' => (int) $totals->sum('pending'),
+            'totals' => array_values($totals->map(fn (object $total): array => [
+                'currency' => $total->currency_code, 'amount' => (string) $total->gross,
+                'count' => (int) $total->quantity, 'suppliers' => (int) $total->suppliers,
+            ])->all()),
+        ];
+    }
 
     /**
      * Today's figures, each against something a reader can check.
@@ -174,6 +202,31 @@ class DashboardQuery
             'issued' => $issued,
             'total' => $issued + $drafts,
         ];
+    }
+
+    /**
+     * @return list<array{id:string,number:?string,customer:string,date:string,gross:int,balance:string}>
+     */
+    public function recentSales(LegalEntity $legalEntity, CarbonImmutable $now): array
+    {
+        $sales = $this->receivables->forLegalEntity($legalEntity)
+            ->whereIn('document_type', ReceivablesQuery::billableTypes())
+            ->where('document_date', '<=', $now->endOfDay())
+            ->latest('document_date')->latest('issued_at')->latest('id')->limit(5);
+
+        return array_values($this->receivables->withBalances($sales)->get()->map(function (FiscalDocument $document) use ($now): array {
+            $balance = match (true) {
+                $this->receivables->isReturnedByAgt($document) => 'review',
+                $this->receivables->outstandingMinor($document) === 0 => 'cleared',
+                $document->due_date && $document->due_date->toDateString() < $now->toDateString() => 'overdue',
+                default => 'current',
+            };
+
+            return [
+                'id' => $document->public_id, 'number' => $document->document_no, 'customer' => $document->customer_name,
+                'date' => $document->document_date->toDateString(), 'gross' => $document->gross_total_minor, 'balance' => $balance,
+            ];
+        })->all());
     }
 
     /**

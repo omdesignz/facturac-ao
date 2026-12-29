@@ -56,7 +56,7 @@ export function useDraftRecovery<T extends Record<string, unknown>>(options: {
 
             writeRecovery(storage, key, version, options.data());
             message.value =
-                'Cópia guardada neste separador. Use Guardar para a guardar na empresa.';
+                'Cópia guardada apenas neste separador. Guarde o documento para o disponibilizar à equipa.';
         } catch {
             message.value =
                 'Não foi possível guardar a cópia neste separador. Guarde o rascunho antes de sair.';

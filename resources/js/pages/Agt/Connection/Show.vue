@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ShieldCheck } from '@lucide/vue';
+import {
+    ShieldCheck,
+    ArrowUpRight,
+    CalendarClock,
+    FileCheck2,
+    Plus,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
 import DeviceKeyManager from '@/components/DeviceKeyManager.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import SeriesFields from '@/components/SeriesFields.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { VerifiedStorage } from '@/lib/device-key-store';
@@ -75,7 +82,7 @@ function formatDate(value: string | null): string {
         <Head title="Ligação AGT" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-8">
+            <div class="page-shell space-y-6">
                 <PageHeader
                     eyebrow="Facturação"
                     title="Ligação à AGT"
@@ -90,7 +97,7 @@ function formatDate(value: string | null): string {
                     v-if="productionSigning"
                     id="authorized-series"
                     aria-labelledby="device-title"
-                    class="rounded-2xl surface p-5 sm:p-7"
+                    class="scroll-mt-20 rounded-2xl surface p-5 sm:p-6"
                 >
                     <div
                         class="flex flex-wrap items-center justify-between gap-3"
@@ -119,7 +126,7 @@ function formatDate(value: string | null): string {
                         dispositivo. A chave privada fica consigo.
                     </p>
                     <dl
-                        class="mt-5 grid grid-cols-2 gap-4 border-t border-zinc-200 pt-4 text-sm sm:grid-cols-4 dark:border-zinc-800"
+                        class="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl bg-[var(--ui-wash)] p-4 text-[0.84375rem] sm:grid-cols-4 sm:p-5 [&_dd]:wrap-anywhere [&_dt]:text-xs [&_dt]:text-[var(--ui-ink-3)]"
                     >
                         <div>
                             <dt class="text-zinc-500 dark:text-zinc-400">
@@ -175,44 +182,99 @@ function formatDate(value: string | null): string {
                         >
                             Ano encerrado para emissão.
                         </p>
-                        <p
-                            v-for="item in deviceApproval.otherSeries"
-                            :key="item.code"
-                            class="mt-3 text-sm break-words"
+                        <ul
+                            v-if="deviceApproval.otherSeries.length"
+                            aria-label="Outras séries autorizadas"
+                            class="mt-4 divide-y divide-[var(--ui-line)]"
                         >
-                            <strong
-                                >{{ item.type ?? 'FT' }} · {{ item.year }} ·
-                                {{ item.code }}</strong
+                            <li
+                                v-for="item in deviceApproval.otherSeries"
+                                :key="item.code"
+                                class="flex flex-wrap items-center gap-3 py-3 text-[0.8125rem]"
                             >
-                            <span v-if="item.year > deviceApproval.currentYear">
-                                · Válida a partir de 1 de Janeiro de
-                                {{ item.year }} (hora de Luanda)</span
-                            >
-                            <span
-                                v-else-if="
-                                    item.year < deviceApproval.currentYear
-                                "
-                            >
-                                · Ano encerrado para emissão</span
-                            >
-                            <span v-else>
-                                {{
-                                    item.available
-                                        ? '· Ano actual'
-                                        : '· Série indisponível para emissão'
-                                }}
+                                <span
+                                    :class="[
+                                        'grid size-9 shrink-0 place-items-center rounded-xl',
+                                        item.year ===
+                                            deviceApproval.currentYear &&
+                                        item.available
+                                            ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
+                                            : 'bg-[var(--ui-wash)] text-[var(--ui-ink-3)]',
+                                    ]"
+                                >
+                                    <CalendarClock
+                                        v-if="
+                                            item.year !==
+                                            deviceApproval.currentYear
+                                        "
+                                        class="size-[1.125rem]"
+                                        aria-hidden="true"
+                                    />
+                                    <FileCheck2
+                                        v-else
+                                        class="size-[1.125rem]"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                                <div class="min-w-[min(100%,10rem)] flex-1">
+                                    <p
+                                        class="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold text-[var(--ui-ink)]"
+                                    >
+                                        {{ item.type ?? 'FT' }} ·
+                                        {{ item.year }}
+                                        <span
+                                            class="font-mono font-medium wrap-anywhere text-[var(--ui-ink-2)]"
+                                            >{{ item.code }}</span
+                                        >
+                                    </p>
+                                    <p
+                                        class="mt-1 text-xs/5 text-[var(--ui-ink-3)]"
+                                    >
+                                        <template
+                                            v-if="
+                                                item.year >
+                                                deviceApproval.currentYear
+                                            "
+                                            >Válida a partir de 1 de Janeiro de
+                                            {{ item.year }} (hora de
+                                            Luanda)</template
+                                        >
+                                        <template
+                                            v-else-if="
+                                                item.year <
+                                                deviceApproval.currentYear
+                                            "
+                                            >Ano encerrado para
+                                            emissão</template
+                                        >
+                                        <template v-else>{{
+                                            item.available
+                                                ? 'Ano actual'
+                                                : 'Série indisponível para emissão'
+                                        }}</template>
+                                    </p>
+                                </div>
                                 <Link
-                                    v-if="deviceApproval.live && item.available"
-                                    class="ml-2 font-semibold underline focus-ring"
+                                    v-if="
+                                        deviceApproval.live &&
+                                        item.available &&
+                                        item.year === deviceApproval.currentYear
+                                    "
+                                    class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-[var(--ui-ink)] focus-ring transition hover:bg-[var(--ui-wash)] pointer-coarse:min-h-11"
                                     :href="
                                         createInvoice.url({
                                             query: { type: item.type ?? 'FT' },
                                         })
                                     "
-                                    >Preparar {{ item.type ?? 'FT' }}</Link
                                 >
-                            </span>
-                        </p>
+                                    Preparar {{ item.type ?? 'FT' }}
+                                    <ArrowUpRight
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                </Link>
+                            </li>
+                        </ul>
                         <p class="mt-3 text-sm/6 text-[var(--ui-ink-2)]">
                             Cada tipo de documento tem numeração própria. Para
                             testar sem emitir, guarde o rascunho, seleccione a
@@ -220,56 +282,30 @@ function formatDate(value: string | null): string {
                         </p>
                         <div
                             v-if="choice && year"
-                            class="mt-5 space-y-4 rounded-xl border border-[var(--ui-line)] p-4"
+                            class="mt-5 space-y-4 rounded-xl border border-[var(--ui-line)] p-4 sm:p-5"
                         >
-                            <h3 class="font-semibold">Pedir outra série</h3>
-                            <div class="grid gap-3 sm:grid-cols-3">
-                                <label
-                                    class="block text-sm font-medium sm:col-span-2"
-                                    >Tipo de documento
-                                    <select
-                                        class="mt-1 form-input w-full"
-                                        :value="choice.value"
-                                        @change="
-                                            selected = (
-                                                $event.target as HTMLSelectElement
-                                            ).value;
-                                            selectedYear = undefined;
-                                        "
-                                    >
-                                        <option
-                                            v-for="option in choices"
-                                            :key="option.value"
-                                            :value="option.value"
-                                        >
-                                            {{ option.value }} ·
-                                            {{ option.label }}
-                                        </option>
-                                    </select></label
-                                >
-                                <label class="block text-sm font-medium"
-                                    >Ano da série
-                                    <select
-                                        class="mt-1 form-input w-full"
-                                        :value="year"
-                                        @change="
-                                            selectedYear = Number(
-                                                (
-                                                    $event.target as HTMLSelectElement
-                                                ).value,
-                                            )
-                                        "
-                                    >
-                                        <option
-                                            v-for="y in choice.years"
-                                            :key="y"
-                                            :value="y"
-                                        >
-                                            {{ y }}
-                                        </option>
-                                    </select></label
-                                >
-                            </div>
+                            <h3
+                                class="flex items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.015em]"
+                            >
+                                <span
+                                    class="grid size-7 place-items-center rounded-lg bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
+                                    ><Plus
+                                        class="size-4"
+                                        :stroke-width="2.2"
+                                        aria-hidden="true" /></span
+                                >Pedir outra série
+                            </h3>
+                            <SeriesFields
+                                :types="choices"
+                                :years="choice.years"
+                                :document-type="choice.value"
+                                :year="year"
+                                @update:document-type="
+                                    selected = $event;
+                                    selectedYear = undefined;
+                                "
+                                @update:year="selectedYear = $event"
+                            />
                             <p class="text-sm/6">
                                 {{
                                     year === deviceApproval.currentYear

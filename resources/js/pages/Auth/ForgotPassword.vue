@@ -42,7 +42,9 @@ const status = computed(() => (page.props.flash as { status?: string }).status);
                 label="Email"
                 :error="errors.email"
                 error-id="email-error"
+                #default="{ validation }"
                 ><input
+                    v-bind="validation"
                     id="email"
                     name="email"
                     type="email"
@@ -52,8 +54,6 @@ const status = computed(() => (page.props.flash as { status?: string }).status);
                     spellcheck="false"
                     required
                     data-auth-autofocus
-                    :aria-invalid="errors.email ? 'true' : undefined"
-                    :aria-describedby="errors.email ? 'email-error' : undefined"
                     class="block form-input"
                     placeholder="nome@empresa.ao"
             /></FormField>

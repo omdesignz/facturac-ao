@@ -149,7 +149,7 @@ const linkClass =
                         <dd class="numeric text-zinc-950 dark:text-white">
                             {{ formatMinor(summary.expected_cash_minor)
                             }}<span
-                                class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
+                                class="ms-1 text-xs font-normal text-[var(--ui-ink-2)]"
                                 >{{ suffix }}</span
                             >
                         </dd>

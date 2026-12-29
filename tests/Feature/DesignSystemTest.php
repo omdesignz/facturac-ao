@@ -30,7 +30,6 @@ test('the screens that used a banner now use the shared page header', function (
     'Imports/Index',
     'Onboarding',
     'Customers/Show',
-    'PriceLists/Index',
     'Stock/Index',
     'Recurring/Index',
     'Pos/Registers/Index',
@@ -44,7 +43,16 @@ test('the work surfaces open on the shared title row and run edge to edge', func
         ->toMatch('/<TitleBar\b|<header\s+class="[^"]*(\bpt-6 pb-5\b|h-\[3\.25rem\])/')
         ->not->toContain('<PageHeader')
         ->not->toContain('page-shell');
-})->with(['Documents/Index', 'Debts/Index', 'Invoices/Create', 'Customers/Index', 'Catalogue/Index', 'Quotes/Index', 'TransportDocuments/Index', 'Agt/Submissions/Index']);
+})->with(['Documents/Index', 'Debts/Index', 'Customers/Index', 'Catalogue/Index', 'PriceLists/Index', 'Quotes/Index', 'TransportDocuments/Index', 'Agt/Submissions/Index']);
+
+test('the composer keeps draft actions visible above a bounded sheet and a separate issuance summary', function (): void {
+    $source = (string) file_get_contents(resource_path('js/pages/Invoices/Create.vue'));
+    expect($source)
+        ->toContain('page-shell', 'sticky inset-bs-16', 'aria-keyshortcuts="Control+S Meta+S"', 'aria-label="Totais e emissão"')
+        ->toContain('xl:sticky', 'useUnsavedChanges(')
+        ->not->toContain('window.confirm(', '<PageHeader');
+    expect(substr_count($source, 'Guardar rascunho'))->toBe(1);
+});
 
 test('the title bar is one row of title and actions with the content edge to edge below it', function () {
     expect((string) file_get_contents(resource_path('js/components/TitleBar.vue')))
@@ -234,8 +242,8 @@ test('the form family is declared once, in the stylesheet', function () {
         expect($css)->toContain("@utility {$utility} {");
     }
 
-    // Text fields are 40px, and 44px under a coarse pointer.
-    expect($css)->toMatch('/@utility form-input \{\s*width: 100%;\s*min-block-size: 2\.5rem;/')
+    // Text fields are 42px, and 44px under a coarse pointer.
+    expect($css)->toMatch('/@utility form-input \{\s*appearance: none;\s*width: 100%;\s*min-block-size: 2\.625rem;/')
         ->toContain('min-block-size: 2.75rem;');
 });
 
@@ -328,6 +336,23 @@ test('the phone gets a tab bar of four words and one ink action, and a header th
         ->not->toContain('Abrir navegação');
 });
 
+test('keyboard focus stays clear of the mobile tabs and active selection trays', function () {
+    $css = File::get(resource_path('css/app.css'));
+
+    expect($css)->toContain('scroll-padding-block-end:')
+        ->toContain('var(--selection-clearance, 0px)')
+        ->toContain('var(--mobile-clearance, 0px)')
+        ->toContain('html:has([data-mobile-navigation])')
+        ->toContain('html:has([data-selection-tray])');
+
+    expect(File::get(resource_path('js/components/SelectionTray.vue')))->toContain('data-selection-tray')
+        ->and(File::get(resource_path('js/layouts/AppLayout.vue')))->toContain('<MobileTabBar v-if="!selecting"');
+
+    foreach (['Documents/Index', 'Agt/Inbox'] as $page) {
+        expect(File::get(resource_path("js/pages/{$page}.vue")))->toContain('<SelectionTray', '<AppLayout :selecting=');
+    }
+});
+
 test('the desktop navigation is a sidebar that folds to a rail of icons', function () {
     $sidebar = (string) file_get_contents(resource_path('js/components/AppSidebar.vue'));
     $state = (string) file_get_contents(resource_path('js/lib/sidebar.ts'));
@@ -339,20 +364,20 @@ test('the desktop navigation is a sidebar that folds to a rail of icons', functi
         expect($map)->toContain("{$word}'");
     }
 
-    // The company, the AGT and the account live in the sidebar; search sits
-    // alone in the bar above the page.
+    // The header keeps search, breadcrumbs and help next to the sidebar.
     expect($sidebar)->toContain('aria-current')
         ->toContain('Nova factura')
         ->toContain('switchWorkspace')
-        ->toContain('PRIMARY_PLACES')
+        ->toContain('const pinned =')
+        ->toContain("label: 'Compras'")
         ->toContain('<AccountMenu')
         ->and($state)->toContain("'vap-sidebar'")
         ->toContain("event.key === '\\\\'")
         ->and($layout)->toContain('<AppSidebar />')
-        ->toContain("'ps-[5.5rem] pe-4'")
-        ->toContain("'ps-[17rem] pe-4'")
+        ->toContain("'ps-[4.5rem]'")
+        ->toContain("'ps-[15.5rem]'")
         ->and($header)->not->toContain('AppTopNav')
-        ->toContain('<GlobalSearch class="lg:max-w-64" />');
+        ->toContain('<GlobalSearch v-if="!staffSections" class="lg:max-w-72" />');
 
     // The width toggle lives in the bar above the page, outside the sidebar,
     // so it stays put whichever width the sidebar has.
@@ -363,7 +388,7 @@ test('the desktop navigation is a sidebar that folds to a rail of icons', functi
         ->not->toContain('@click="toggleSidebar"')
         ->and($toggle)->toContain('@click="toggleSidebar"')
         ->toContain(':aria-expanded="!sidebarCompact"')
-        ->not->toContain('@lucide/vue');
+        ->toContain('<PanelLeft');
 
     expect(file_exists(resource_path('js/components/AppTopNav.vue')))->toBeFalse()
         ->and(file_exists(resource_path('js/components/AppRail.vue')))->toBeFalse();
@@ -443,11 +468,27 @@ test('no working screen leaves the date to the browser, so every date reads dd/m
     expect($native)->toBe([]);
 });
 
+test('the sales and inventory forms use local decimal controls and reachable actions', function (): void {
+    foreach (['Customers/Index', 'Catalogue/Index', 'Stock/Index', 'Recurring/Index'] as $name) {
+        expect(file_get_contents(resource_path("js/pages/{$name}.vue")))
+            ->toContain('<DecimalInput', 'record-actions')
+            ->not->toContain('type="number"');
+    }
+
+    expect(file_get_contents(resource_path('js/pages/Recurring/Index.vue')))
+        ->toContain('Guardar e autorizar', 'Guardar avença', 'Adicionar linha', 'Remover linha', 'recurring-quantity-', 'recurring-price-', 'auto_issue && form.is_active')
+        ->and(file_get_contents(resource_path('js/pages/TransportDocuments/Form.vue')))
+        ->toContain('<CountInput', 'guide-weight-error', 'guide-volumes-error')->not->toContain('type="number"');
+});
+
 test('the export page follows the theme through light-dark, not a dark override that can drop out', function () {
     $page = (string) file_get_contents(resource_path('js/pages/Analytics/Export.vue'));
 
-    expect($page)->toContain('light-dark(')
-        ->and($page)->not->toContain(':global(.dark)');
+    $preview = (string) file_get_contents(resource_path('js/components/TransactionReportPreview.vue'));
+
+    expect($page)->toContain('<TransactionReportPreview')
+        ->and($preview)->toContain('light-dark(')
+        ->and($page.$preview)->not->toContain(':global(.dark)');
 });
 
 test('a count agrees with its noun, never "documento(s)"', function () {
@@ -468,15 +509,15 @@ test('a count agrees with its noun, never "documento(s)"', function () {
 test('status columns are wide enough for the whole AGT and collection labels', function () {
     $documents = (string) file_get_contents(resource_path('js/pages/Documents/Index.vue'));
 
-    expect($documents)->toContain('_7.75rem_minmax(10rem,1.5fr)]')
+    expect($documents)->toContain('_minmax(7.75rem,0.95fr)_minmax(10rem,1fr)]')
         ->and($documents)->toContain('class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"');
 });
 
 test('the debts table drops its age columns while the reminder sits beside it, instead of clipping them', function () {
     $debts = (string) file_get_contents(resource_path('js/pages/Debts/Index.vue'));
 
-    expect(substr_count($debts, 'max-lg:hidden xl:max-[100rem]:hidden'))->toBeGreaterThanOrEqual(8)
-        ->and($debts)->toContain('xl:grid-cols-[2.75rem_minmax(11rem,1fr)_6.5rem_9.5rem] min-[100rem]:grid-cols-');
+    expect(substr_count($debts, '@max-[56rem]/debts:hidden'))->toBeGreaterThanOrEqual(8)
+        ->and($debts)->toContain('@container/debts', '@min-[56rem]/debts:grid-cols-', 'aria-label="Lembrete a rever"', 'confirmAction(', 'visibleSelection');
 });
 
 test('plan cards share one surface and the button recipe, and say why checkout is off', function () {
@@ -512,8 +553,9 @@ test('lists that squeeze on a phone fold their secondary columns under the first
 
     expect(substr_count($quotes, 'max-sm:hidden'))->toBeGreaterThanOrEqual(6)
         ->and($quotes)->toContain('class="mt-0.5 truncate text-xs text-[var(--ui-ink-2)] sm:hidden"')
-        ->and($monitor)->toContain('xl:max-2xl:block')
-        ->and($monitor)->toContain('<td class="min-w-[16.5rem]">');
+        ->and($monitor)->toContain('@container/monitor', '@min-[33rem]/monitor', 'RecordDialog')
+        ->and($monitor)->toContain('data-nav-row', '<RegisterFooter')
+        ->and($monitor)->not->toContain('min-w-[16.5rem]');
 });
 
 test('money in a page figure carries its currency, and counters pair up on a phone', function () {
@@ -537,12 +579,20 @@ test('till dates read dd/mm/aaaa like the rest of the app', function () {
 });
 
 test('invoice prices read 9 800,00 and reach the server as 9800.00', function () {
+    foreach (['Invoices/Create', 'Quotes/Form', 'TransportDocuments/Form'] as $editor) {
+        expect((string) file_get_contents(resource_path("js/pages/{$editor}.vue")))
+            ->toContain('<DecimalInput')
+            ->toContain('v-model="line.unit_price"')
+            ->toContain('v-model="line.quantity"');
+    }
+
+    expect((string) file_get_contents(resource_path('js/components/DecimalInput.vue')))
+        ->toContain('canonicalDecimal(value)')
+        ->toContain('displayDecimal(model,');
     expect((string) file_get_contents(resource_path('js/pages/Invoices/Create.vue')))
-        ->toContain(':value="priceValue(line)"')
         ->toContain('unit_price: canonicalDecimal(line.unit_price)')
         ->toContain('quantity: canonicalDecimal(line.quantity)')
-        ->toContain('discount_percentage: canonicalDecimal(')
-        ->not->toContain('v-model="line.unit_price"');
+        ->toContain('discount_percentage: canonicalDecimal(');
 });
 
 test('the customer document page never scrolls sideways on a phone, and prints unchanged', function () {
@@ -581,7 +631,12 @@ test('the assistant names a document by its date as dd/mm/aaaa', function () {
 
 test('the document filter row shows on a phone that it scrolls', function () {
     expect((string) file_get_contents(resource_path('js/pages/Documents/Index.vue')))
-        ->toContain('max-md:[mask-image:linear-gradient(to_right,#000_82%,transparent)]');
+        ->toContain('<FilterTabs')
+        ->and((string) file_get_contents(resource_path('js/components/FilterTabs.vue')))
+        ->toContain('overflow-x-auto')
+        ->toContain('maskImage:')
+        ->toContain('@scroll.passive="measure"')
+        ->toContain('revealActive');
 });
 
 test('every trend chart labels its value axis in amounts, and type mixes show shares in one ink', function (string $page) {
@@ -620,4 +675,27 @@ test('the sign-in screenshot is drawn from 2x pixels in its frame shape, and the
                 ->and($size[0] / $size[1])->toBe(1.6);
         }
     }
+});
+
+test('all three document editors guard unsaved work and keep their own saves free of prompts', function () {
+    foreach (['Invoices/Create', 'Quotes/Form', 'TransportDocuments/Form'] as $page) {
+        expect((string) file_get_contents(resource_path("js/pages/{$page}.vue")))
+            ->toContain("from '@/lib/use-unsaved-changes'", 'useUnsavedChanges(', 'onBefore: markOwnVisit');
+    }
+    expect((string) file_get_contents(resource_path('js/lib/use-unsaved-changes.ts')))
+        ->toContain('warnBeforeUnload', 'confirmAction(', 'visit.prefetch', 'ownVisits.has(visit)', 'removeGuard?.()');
+});
+
+test('interactive tables activate just their own row, without overlay links across controls', function (string $register): void {
+    $source = (string) file_get_contents(resource_path("js/pages/{$register}.vue"));
+    expect($source)
+        ->toMatch('/<DataTable\s+interactive\b/')
+        ->toContain('data-nav-row')
+        ->not->toContain('after:absolute after:inset-0');
+})->with(['Purchases/Expenses', 'Purchases/Suppliers', 'Quotes/Index', 'Customers/Index', 'Catalogue/Index', 'TransportDocuments/Index']);
+
+test('the authenticated disclosure uses a single custom chevron and a larger touch area', function (): void {
+    $css = (string) file_get_contents(resource_path('css/app.css'));
+
+    expect($css)->toContain('details > summary:not(:has(svg))::after', 'summary::-webkit-details-marker', 'details[open] > summary:not(:has(svg))::after', 'min-height: 2.75rem');
 });

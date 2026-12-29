@@ -2,7 +2,7 @@
 import { BookOpen } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 
-defineProps<{ href: string }>();
+defineProps<{ href: string; compact?: boolean }>();
 </script>
 
 <template>
@@ -11,9 +11,10 @@ defineProps<{ href: string }>();
         external
         target="_blank"
         rel="noopener noreferrer"
-        size="sm"
+        variant="outline"
     >
         <BookOpen class="size-4" aria-hidden="true" />
-        Guia ilustrado (PDF)
+        <span :class="{ 'max-sm:sr-only': compact }">Guia ilustrado (PDF)</span>
+        <span v-if="compact" class="sm:hidden" aria-hidden="true">Guia</span>
     </AppButton>
 </template>

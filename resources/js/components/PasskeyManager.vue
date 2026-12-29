@@ -138,41 +138,40 @@ async function remove(passkey: Passkey): Promise<void> {
 </script>
 
 <template>
-    <section class="overflow-clip rounded-2xl surface">
-        <div
-            class="flex flex-col gap-5 border-b border-zinc-100 p-6 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+    <section
+        id="passkeys"
+        class="scroll-mt-24 overflow-clip rounded-2xl surface"
+    >
+        <header
+            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-[var(--ui-hairline)] p-4 sm:gap-x-4 sm:gap-y-1 sm:p-6"
         >
-            <div class="flex gap-4">
-                <span
-                    class="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-400/10 dark:text-brand-300"
-                >
-                    <Fingerprint class="size-5" aria-hidden="true" />
-                </span>
-                <div>
-                    <h2 class="font-semibold text-zinc-950 dark:text-white">
-                        Passkeys
-                    </h2>
-                    <p
-                        class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
-                        Entre com a impressão digital, o rosto ou o PIN do
-                        aparelho, sem escrever a palavra-passe. A chave nunca
-                        sai do seu dispositivo, por isso não há nada que possa
-                        ser roubado num ataque.
-                    </p>
-                </div>
-            </div>
+            <span
+                class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-400/15 text-amber-800 sm:row-span-2 sm:self-start dark:text-amber-200"
+            >
+                <Fingerprint class="size-5" aria-hidden="true" />
+            </span>
+            <h2 class="font-semibold text-[var(--ui-ink)]">Passkeys</h2>
             <StatusBadge
                 :label="
                     props.passkeys.length > 0
-                        ? `${props.passkeys.length} ${props.passkeys.length === 1 ? 'registada' : 'registadas'}`
+                        ? props.passkeys.length +
+                          (props.passkeys.length === 1
+                              ? ' registada'
+                              : ' registadas')
                         : 'Nenhuma'
                 "
                 :tone="props.passkeys.length > 0 ? 'success' : 'neutral'"
             />
-        </div>
+            <p
+                class="col-span-full max-w-xl text-sm/6 text-pretty text-[var(--ui-ink-3)] sm:col-start-2"
+            >
+                Entre com a impressão digital, o rosto ou o PIN do dispositivo.
+                A sua passkey pode também proteger a chave da AGT neste
+                navegador.
+            </p>
+        </header>
 
-        <div v-if="!isSupported" class="p-6">
+        <div v-if="!isSupported" class="p-4 sm:p-6">
             <p
                 class="rounded-xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
             >

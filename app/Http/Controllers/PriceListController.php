@@ -15,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -70,7 +71,7 @@ class PriceListController extends Controller
                         'name' => $customer->name,
                     ])->all()),
             ],
-            'currencyCode' => $legalEntity->currency_code,
+            'currencyCode' => $selected->currency_code ?? $legalEntity->currency_code,
             'canManage' => Gate::allows('create', Customer::class),
         ]);
     }
@@ -138,21 +139,22 @@ class PriceListController extends Controller
         abort_unless($priceList->legal_entity_id === $legalEntity->id, 404);
         Gate::authorize('create', Customer::class);
 
-        $items = CatalogueItem::query()
-            ->where('legal_entity_id', $legalEntity->id)
-            ->whereIn(
-                'public_id',
-                array_column($request->prices(), 'catalogue_item'),
-            )
-            ->get()
-            ->keyBy('public_id');
+        $prices = $request->prices();
+        DB::transaction(function () use ($prices, $priceList, $legalEntity): void {
+            $items = $legalEntity->catalogueItems()
+                ->where('is_active', true)
+                ->where('currency_code', $priceList->currency_code)
+                ->whereIn('public_id', array_column($prices, 'catalogue_item'))
+                ->sharedLock()
+                ->get()
+                ->keyBy('public_id');
 
-        DB::transaction(function () use ($request, $priceList, $items): void {
-            foreach ($request->prices() as $row) {
+            foreach ($prices as $row) {
                 $item = $items->get($row['catalogue_item']);
-
                 if (! $item instanceof CatalogueItem) {
-                    continue;
+                    throw ValidationException::withMessages([
+                        'prices' => 'Um dos artigos já não está disponível nesta tabela. Actualize a página antes de voltar a guardar.',
+                    ]);
                 }
 
                 if ($row['unit_price_minor'] === null) {
@@ -213,6 +215,7 @@ class PriceListController extends Controller
 
         return array_values($legalEntity->catalogueItems()
             ->where('is_active', true)
+            ->where('currency_code', $list->currency_code)
             ->orderBy('name')
             ->get()
             ->map(function (CatalogueItem $item) use ($priced): array {

@@ -39,16 +39,21 @@ export function isTypingInFormField(target: EventTarget | null): boolean {
     );
 }
 
-/** A dialog already has the user's attention, and the page behind it is inert. */
-export function isDialogOpen(): boolean {
-    return (
-        document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+/** Headless UI keeps some closed menus in the DOM for transitions. */
+function hasVisibleOverlay(selector: string): boolean {
+    return Array.from(document.querySelectorAll<HTMLElement>(selector)).some(
+        (element) =>
+            element.getClientRects().length > 0 &&
+            !element.closest('[hidden],[inert],[aria-hidden=true]'),
     );
 }
 
-/** An open menu or list owns the arrow keys and every letter (it type-aheads). */
+export function isDialogOpen(): boolean {
+    return hasVisibleOverlay('[role="dialog"], [role="alertdialog"]');
+}
+
 export function isPopupOpen(): boolean {
-    return document.querySelector('[role="menu"], [role="listbox"]') !== null;
+    return hasVisibleOverlay('[role="menu"], [role="listbox"]');
 }
 
 /** The till itself, not the shift and register lists filed under the same path. */
@@ -58,7 +63,11 @@ export function isTillUrl(url: string): boolean {
 
 /** The rows a list has marked for j/k, in the order they are on screen. */
 export function navigableRows(): HTMLElement[] {
-    return [...document.querySelectorAll<HTMLElement>('[data-nav-row]')];
+    return [...document.querySelectorAll<HTMLElement>('[data-nav-row]')].filter(
+        (row) =>
+            row.getClientRects().length > 0 &&
+            !row.matches(':disabled,[aria-disabled=true]'),
+    );
 }
 
 /**

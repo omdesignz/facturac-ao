@@ -8,15 +8,23 @@ import {
 } from '@headlessui/vue';
 import { useHttp } from '@inertiajs/vue3';
 import {
-    ChevronDown,
+    Banknote,
     CircleAlert,
     CircleCheck,
+    CreditCard,
+    Ellipsis,
+    FileText,
+    Landmark,
     LoaderCircle,
     Printer,
+    ReceiptText,
+    WalletCards,
 } from '@lucide/vue';
+import { useMediaQuery } from '@vueuse/core';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
+import SelectInput from '@/components/SelectInput.vue';
 import {
     attemptFor,
     describeSaleFailure,
@@ -34,7 +42,7 @@ import type { SaleAttempt, SaleFailure, SaleLinePayload } from '@/lib/pos';
 import {
     buttonGold,
     buttonInk,
-    buttonOutline,
+    buttonOutlineSmall,
     currencyLabel,
 } from '@/lib/pos-ui';
 import { store as storeSale } from '@/routes/pos/sales';
@@ -116,6 +124,8 @@ const result = ref<PosSaleResponse | null>(null);
 const announcement = ref('');
 const changeAnnouncement = ref('');
 
+const touch = useMediaQuery('(pointer: coarse)');
+const paymentIntro = ref<HTMLElement | null>(null);
 const tenderField = ref<HTMLInputElement | null>(null);
 const failureWell = ref<HTMLElement | null>(null);
 const newSaleButton = ref<HTMLButtonElement | null>(null);
@@ -494,8 +504,15 @@ function reload(): void {
     window.location.reload();
 }
 
-const methodPill =
-    'flex min-h-10 cursor-pointer items-center justify-center rounded-full px-4 py-2 text-center text-sm font-medium text-zinc-700 ring-1 ring-zinc-900/10 ring-inset select-none hover:bg-zinc-900/[0.04] has-checked:bg-brand-950 has-checked:text-white has-checked:ring-brand-950 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 pointer-coarse:min-h-11 dark:text-zinc-200 dark:ring-white/15 dark:hover:bg-white/5 dark:has-checked:bg-zinc-100 dark:has-checked:text-brand-950 dark:has-checked:ring-zinc-100';
+const methodIcons: Record<string, typeof Banknote> = {
+    NU: Banknote,
+    CD: WalletCards,
+    CC: CreditCard,
+    TB: Landmark,
+};
+
+const choiceClass =
+    'flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[var(--ui-pop)] px-2.5 py-2 text-center text-[0.8125rem]/[1.125rem] font-medium text-[var(--ui-ink-2)] shadow-[var(--ui-control-shadow)] transition-colors select-none hover:bg-[var(--ui-wash)] has-checked:bg-[var(--ui-ink)] has-checked:text-[var(--ui-pop)] has-checked:shadow-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--ui-gold-ink)] has-disabled:cursor-not-allowed has-disabled:opacity-50';
 </script>
 
 <template>
@@ -506,7 +523,7 @@ const methodPill =
     >
         <Dialog
             class="relative z-50"
-            :initial-focus="tenderField"
+            :initial-focus="touch ? paymentIntro : tenderField"
             @close="requestClose"
         >
             <TransitionChild
@@ -535,7 +552,8 @@ const methodPill =
                         leave-to="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
                     >
                         <DialogPanel
-                            class="relative w-full max-w-xl dialog-panel p-6 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8"
+                            class="relative w-full max-w-xl dialog-panel max-sm:rounded-b-none"
+                            :class="{ 'p-6 sm:p-8': stage === 'done' }"
                         >
                             <p class="sr-only" role="status" aria-live="polite">
                                 {{ announcement }}
@@ -664,378 +682,432 @@ const methodPill =
                             </div>
 
                             <!-- ------------------------------------- charge -->
-                            <form v-else novalidate @submit.prevent="confirm">
-                                <div :inert="isSending">
-                                    <DialogTitle
-                                        class="eyebrow text-zinc-500 dark:text-zinc-400"
-                                    >
-                                        Cobrar
-                                    </DialogTitle>
-                                    <p
-                                        class="mt-2 numeric text-[clamp(1.875rem,9vw,2.5rem)] leading-none font-semibold tracking-[-0.03em] text-zinc-950 dark:text-white"
-                                    >
-                                        {{ formatMinor(snapshot.total)
-                                        }}<span
-                                            class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
-                                            >{{ suffix }}</span
-                                        >
-                                    </p>
-                                    <p
-                                        class="mt-2 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
-                                    >
-                                        {{ snapshot.customerLabel }} ·
-                                        {{ snapshot.units }}
-                                        {{
-                                            snapshot.units === 1
-                                                ? 'artigo'
-                                                : 'artigos'
-                                        }}
-                                    </p>
-
-                                    <fieldset
-                                        class="[margin-block-start:1.5rem] flex flex-col gap-3"
-                                        :disabled="
-                                            isSending || documentChoiceLocked
-                                        "
-                                    >
-                                        <legend class="eyebrow">
-                                            Documento
-                                        </legend>
-                                        <div class="flex flex-wrap gap-2">
-                                            <label
-                                                :class="methodPill"
-                                                class="has-disabled:cursor-not-allowed has-disabled:opacity-50"
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name="pos-document-type"
-                                                    class="sr-only"
-                                                    value="FR"
-                                                    :checked="
-                                                        documentType === 'FR'
-                                                    "
-                                                    @change="
-                                                        chooseDocument('FR')
-                                                    "
-                                                />
-                                                Factura-recibo
-                                            </label>
-                                            <label
-                                                :class="methodPill"
-                                                class="has-disabled:cursor-not-allowed has-disabled:opacity-50"
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name="pos-document-type"
-                                                    class="sr-only"
-                                                    value="TV"
-                                                    :checked="
-                                                        documentType === 'TV'
-                                                    "
-                                                    :disabled="
-                                                        !salesTicketSeriesAvailable
-                                                    "
-                                                    @change="
-                                                        chooseDocument('TV')
-                                                    "
-                                                />
-                                                Talão de venda
-                                            </label>
-                                        </div>
-                                        <p
-                                            v-if="!salesTicketSeriesAvailable"
-                                            class="text-sm"
-                                        >
-                                            TV requer uma série autorizada neste
-                                            estabelecimento.
-                                        </p>
-                                        <template v-if="documentType === 'TV'">
-                                            <label
-                                                for="pos-tv-basis"
-                                                class="text-sm font-medium"
-                                                >Operação abrangida pelo artigo
-                                                5.º</label
-                                            >
-                                            <div class="field-adorned">
-                                                <select
-                                                    id="pos-tv-basis"
-                                                    v-model="tvBasis"
-                                                    class="form-input appearance-none"
-                                                    @change="
-                                                        tvConditionsConfirmed = false
-                                                    "
-                                                >
-                                                    <option
-                                                        :value="null"
-                                                        disabled
-                                                    >
-                                                        Escolha a operação
-                                                    </option>
-                                                    <option
-                                                        v-for="basis in salesTicketBases"
-                                                        :key="basis.value"
-                                                        :value="basis.value"
-                                                    >
-                                                        {{ basis.label }}
-                                                    </option>
-                                                </select>
-                                                <ChevronDown
-                                                    class="field-adornment-end size-4"
-                                                    aria-hidden="true"
-                                                />
-                                            </div>
-                                            <label
-                                                class="flex min-h-11 items-start gap-3 text-sm"
-                                            >
-                                                <input
-                                                    v-model="
-                                                        tvConditionsConfirmed
-                                                    "
-                                                    type="checkbox"
-                                                    class="form-checkbox"
-                                                />
-                                                <span
-                                                    >Confirmo que o comprador é
-                                                    uma pessoa singular, a
-                                                    compra é pessoal, sem
-                                                    ligação a actividade
-                                                    profissional ou empresarial,
-                                                    e não foi solicitada
-                                                    factura-recibo.</span
-                                                >
-                                            </label>
-                                            <p class="text-sm">
-                                                Se o cliente solicitar
-                                                factura-recibo, ou a operação
-                                                não estiver abrangida, escolha
-                                                Factura-recibo.
-                                            </p>
-                                        </template>
-                                    </fieldset>
-
-                                    <fieldset class="mt-6">
-                                        <legend
-                                            class="mb-2.5 eyebrow text-zinc-500 dark:text-zinc-400"
-                                        >
-                                            Meio de pagamento
-                                        </legend>
-                                        <div
-                                            class="flex flex-wrap gap-2"
-                                            role="radiogroup"
-                                            aria-label="Meio de pagamento"
-                                        >
-                                            <label
-                                                v-for="option in paymentMethods"
-                                                :key="option.value"
-                                                :class="methodPill"
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name="pos-payment-method"
-                                                    class="sr-only"
-                                                    :value="option.value"
-                                                    :checked="
-                                                        method === option.value
-                                                    "
-                                                    @change="
-                                                        chooseMethod(
-                                                            option.value,
-                                                        )
-                                                    "
-                                                />
-                                                {{ option.label }}
-                                            </label>
-                                        </div>
-                                    </fieldset>
-
-                                    <FormField
-                                        v-if="isCash"
-                                        class="mt-6"
-                                        for="pos-tendered"
-                                        label="Recebido"
-                                        ><div class="relative">
-                                            <input
-                                                id="pos-tendered"
-                                                ref="tenderField"
-                                                v-model="tenderedText"
-                                                type="text"
-                                                inputmode="decimal"
-                                                autocomplete="off"
-                                                spellcheck="false"
-                                                enterkeyhint="done"
-                                                class="block form-input h-14 pe-14 text-end numeric text-2xl"
-                                                :aria-invalid="
-                                                    tenderedMinor === null
-                                                        ? 'true'
-                                                        : undefined
-                                                "
-                                                aria-describedby="pos-change"
-                                                @focus="selectAll"
-                                            />
-                                            <span
-                                                class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
-                                                aria-hidden="true"
-                                                >{{ suffix }}</span
-                                            >
-                                        </div>
-
-                                        <div
-                                            v-if="tenders.length > 1"
-                                            class="mt-3 flex flex-wrap gap-2"
-                                        >
-                                            <button
-                                                v-for="(
-                                                    amount, index
-                                                ) in tenders"
-                                                :key="amount"
-                                                type="button"
-                                                :class="[
-                                                    buttonOutline,
-                                                    'numeric',
-                                                ]"
-                                                @click="chooseTender(amount)"
-                                            >
-                                                {{
-                                                    index === 0
-                                                        ? 'Valor exacto'
-                                                        : formatWholeMinor(
-                                                              amount,
-                                                          )
-                                                }}
-                                            </button>
-                                        </div>
-
-                                        <div
-                                            id="pos-change"
-                                            class="mt-4 flex min-h-12 items-center justify-between gap-4 rounded-lg bg-[var(--ui-wash)] px-4 py-2"
-                                        >
-                                            <template
-                                                v-if="
-                                                    changeMinor !== null &&
-                                                    changeMinor < 0
-                                                "
-                                            >
-                                                <span
-                                                    class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
-                                                >
-                                                    <CircleAlert
-                                                        class="size-4 shrink-0"
-                                                        aria-hidden="true"
-                                                    />
-                                                    Faltam
-                                                </span>
-                                                <span
-                                                    class="numeric text-lg font-semibold text-rose-700 dark:text-rose-400"
-                                                    >{{
-                                                        formatMinor(
-                                                            -changeMinor,
-                                                        )
-                                                    }}<span
-                                                        class="ms-1 text-xs font-normal"
-                                                        >{{ suffix }}</span
-                                                    ></span
-                                                >
-                                            </template>
-                                            <template v-else-if="tenderTooHigh">
-                                                <span
-                                                    class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
-                                                >
-                                                    <CircleAlert
-                                                        class="size-4 shrink-0"
-                                                        aria-hidden="true"
-                                                    />
-                                                    O valor recebido está muito
-                                                    acima do total. Confirme-o.
-                                                </span>
-                                            </template>
-                                            <template
-                                                v-else-if="changeMinor === null"
-                                            >
-                                                <span
-                                                    class="text-sm text-zinc-600 dark:text-zinc-400"
-                                                    >Indique o valor recebido,
-                                                    por exemplo 5 000.</span
-                                                >
-                                            </template>
-                                            <template v-else>
-                                                <span
-                                                    class="text-sm font-medium text-zinc-700 dark:text-zinc-300"
-                                                    >Troco</span
-                                                >
-                                                <span
-                                                    class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
-                                                    >{{
-                                                        formatMinor(
-                                                            changeMinor,
-                                                        )
-                                                    }}<span
-                                                        class="ms-1 text-xs font-normal text-zinc-500 dark:text-zinc-400"
-                                                        >{{ suffix }}</span
-                                                    ></span
-                                                >
-                                            </template>
-                                        </div></FormField
-                                    >
-                                    <p
-                                        v-else
-                                        class="mt-6 text-sm/6 text-zinc-600 dark:text-zinc-400"
-                                    >
-                                        Confirme o pagamento no terminal antes
-                                        de emitir.
-                                    </p>
-                                </div>
-
-                                <p
-                                    v-if="doubt"
-                                    class="mt-4 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
-                                >
-                                    A tentativa anterior ficou sem resposta.
-                                    Antes de cobrar, veja no resumo do turno se
-                                    essa venda foi emitida.
-                                </p>
-
+                            <form
+                                v-else
+                                class="flex max-h-[calc(100dvh-2.5rem)] flex-col sm:max-h-[calc(100dvh-3rem)]"
+                                novalidate
+                                @submit.prevent="confirm"
+                            >
                                 <div
-                                    v-if="failure"
-                                    ref="failureWell"
-                                    tabindex="-1"
-                                    role="alert"
-                                    class="mt-4 flex gap-3 rounded-2xl bg-rose-50 p-4 text-sm/6 text-rose-800 ring-1 ring-rose-200 outline-hidden dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20"
+                                    class="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 sm:px-7 sm:py-6"
                                 >
-                                    <CircleAlert
-                                        class="mt-0.5 size-5 shrink-0"
-                                        aria-hidden="true"
-                                    />
-                                    <div class="min-w-0">
-                                        <p>{{ failure.message }}</p>
+                                    <div :inert="isSending">
                                         <div
-                                            v-if="
-                                                mismatch ||
-                                                failure.kind === 'expired'
-                                            "
-                                            class="mt-3 flex flex-wrap gap-2"
+                                            ref="paymentIntro"
+                                            tabindex="-1"
+                                            class="outline-none"
                                         >
-                                            <AppButton
-                                                variant="outline"
-                                                v-if="mismatch"
-                                                @click="review"
+                                            <DialogTitle
+                                                class="text-[0.8125rem] font-semibold text-[var(--ui-ink-2)]"
                                             >
-                                                Rever venda
-                                            </AppButton>
-                                            <AppButton
-                                                variant="outline"
+                                                Cobrar
+                                            </DialogTitle>
+                                            <p
+                                                class="mt-1.5 numeric text-[clamp(1.875rem,9vw,2.25rem)] leading-none font-semibold tracking-[-0.035em] [overflow-wrap:anywhere] text-[var(--ui-ink)]"
+                                            >
+                                                {{ formatMinor(snapshot.total)
+                                                }}<span
+                                                    class="ms-2 text-base font-normal tracking-normal text-zinc-500 dark:text-zinc-400"
+                                                    >{{ suffix }}</span
+                                                >
+                                            </p>
+                                            <p
+                                                class="mt-2 text-sm [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-400"
+                                            >
+                                                {{ snapshot.customerLabel }} ·
+                                                {{ snapshot.units }}
+                                                {{
+                                                    snapshot.units === 1
+                                                        ? 'artigo'
+                                                        : 'artigos'
+                                                }}
+                                            </p>
+                                        </div>
+                                        <fieldset
+                                            class="mt-5 flex min-w-0 flex-col gap-3"
+                                            :disabled="
+                                                isSending ||
+                                                documentChoiceLocked
+                                            "
+                                        >
+                                            <legend
+                                                class="mb-2 text-[0.8125rem] font-semibold text-[var(--ui-ink-2)]"
+                                            >
+                                                Documento
+                                            </legend>
+                                            <div
+                                                class="grid grid-cols-2 gap-2.5"
+                                            >
+                                                <label :class="choiceClass">
+                                                    <input
+                                                        type="radio"
+                                                        name="pos-document-type"
+                                                        class="sr-only"
+                                                        value="FR"
+                                                        :checked="
+                                                            documentType ===
+                                                            'FR'
+                                                        "
+                                                        @change="
+                                                            chooseDocument('FR')
+                                                        "
+                                                    />
+                                                    <FileText
+                                                        class="hidden size-4 shrink-0 min-[23rem]:block"
+                                                        aria-hidden="true"
+                                                    />
+                                                    Factura-recibo
+                                                </label>
+                                                <label :class="choiceClass">
+                                                    <input
+                                                        type="radio"
+                                                        name="pos-document-type"
+                                                        class="sr-only"
+                                                        value="TV"
+                                                        :checked="
+                                                            documentType ===
+                                                            'TV'
+                                                        "
+                                                        :disabled="
+                                                            !salesTicketSeriesAvailable
+                                                        "
+                                                        @change="
+                                                            chooseDocument('TV')
+                                                        "
+                                                    />
+                                                    <ReceiptText
+                                                        class="hidden size-4 shrink-0 min-[23rem]:block"
+                                                        aria-hidden="true"
+                                                    />
+                                                    Talão de venda
+                                                </label>
+                                            </div>
+                                            <p
                                                 v-if="
+                                                    !salesTicketSeriesAvailable
+                                                "
+                                                class="text-sm"
+                                            >
+                                                TV requer uma série autorizada
+                                                neste estabelecimento.
+                                            </p>
+                                            <template
+                                                v-if="documentType === 'TV'"
+                                            >
+                                                <FormField
+                                                    for="pos-tv-basis"
+                                                    label="Operação abrangida pelo artigo 5.º"
+                                                >
+                                                    <SelectInput
+                                                        id="pos-tv-basis"
+                                                        :model-value="
+                                                            tvBasis ?? ''
+                                                        "
+                                                        :options="
+                                                            salesTicketBases
+                                                        "
+                                                        placeholder="Escolha a operação"
+                                                        @update:model-value="
+                                                            tvBasis = $event;
+                                                            tvConditionsConfirmed = false;
+                                                        "
+                                                    />
+                                                </FormField>
+                                                <label
+                                                    class="flex min-h-11 items-start gap-3 rounded-xl bg-[var(--ui-head)] p-3.5 text-[0.8125rem]/5"
+                                                >
+                                                    <input
+                                                        v-model="
+                                                            tvConditionsConfirmed
+                                                        "
+                                                        type="checkbox"
+                                                        class="form-checkbox mt-0.5 shrink-0 self-start"
+                                                    />
+                                                    <span
+                                                        >Confirmo que o
+                                                        comprador é uma pessoa
+                                                        singular, a compra é
+                                                        pessoal, sem ligação a
+                                                        actividade profissional
+                                                        ou empresarial, e não
+                                                        foi solicitada
+                                                        factura-recibo.</span
+                                                    >
+                                                </label>
+                                                <p
+                                                    class="text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                                                >
+                                                    Se o cliente solicitar
+                                                    factura-recibo, ou a
+                                                    operação não estiver
+                                                    abrangida, escolha
+                                                    Factura-recibo.
+                                                </p>
+                                            </template>
+                                        </fieldset>
+
+                                        <fieldset class="mt-5 min-w-0">
+                                            <legend
+                                                class="mb-2 text-[0.8125rem] font-semibold text-[var(--ui-ink-2)]"
+                                            >
+                                                Meio de pagamento
+                                            </legend>
+                                            <div
+                                                class="grid grid-cols-2 gap-2.5 sm:grid-cols-6"
+                                                role="radiogroup"
+                                                aria-label="Meio de pagamento"
+                                            >
+                                                <label
+                                                    v-for="(
+                                                        option, index
+                                                    ) in paymentMethods"
+                                                    :key="option.value"
+                                                    :class="[
+                                                        choiceClass,
+                                                        'max-sm:min-h-12',
+                                                        index < 3
+                                                            ? 'sm:col-span-2'
+                                                            : 'sm:col-span-3',
+                                                        paymentMethods.length %
+                                                            2 !==
+                                                            0 &&
+                                                            index ===
+                                                                paymentMethods.length -
+                                                                    1 &&
+                                                            'max-sm:col-span-2',
+                                                    ]"
+                                                >
+                                                    <input
+                                                        type="radio"
+                                                        name="pos-payment-method"
+                                                        class="sr-only"
+                                                        :value="option.value"
+                                                        :checked="
+                                                            method ===
+                                                            option.value
+                                                        "
+                                                        @change="
+                                                            chooseMethod(
+                                                                option.value,
+                                                            )
+                                                        "
+                                                    />
+                                                    <component
+                                                        :is="
+                                                            methodIcons[
+                                                                option.value
+                                                            ] ?? Ellipsis
+                                                        "
+                                                        class="size-4 shrink-0 max-[23rem]:hidden"
+                                                        aria-hidden="true"
+                                                    />
+                                                    {{ option.label }}
+                                                </label>
+                                            </div>
+                                        </fieldset>
+
+                                        <FormField
+                                            v-if="isCash"
+                                            class="mt-5"
+                                            for="pos-tendered"
+                                            label="Recebido"
+                                            ><div class="relative">
+                                                <input
+                                                    id="pos-tendered"
+                                                    ref="tenderField"
+                                                    v-model="tenderedText"
+                                                    type="text"
+                                                    inputmode="decimal"
+                                                    autocomplete="off"
+                                                    spellcheck="false"
+                                                    enterkeyhint="done"
+                                                    class="block form-input min-h-12 pe-14 text-end numeric text-xl font-semibold"
+                                                    :aria-invalid="
+                                                        tenderedMinor === null
+                                                            ? 'true'
+                                                            : undefined
+                                                    "
+                                                    aria-describedby="pos-change"
+                                                    @focus="selectAll"
+                                                />
+                                                <span
+                                                    class="pointer-events-none absolute inset-y-0 inset-e-4 grid place-items-center text-sm text-zinc-500 dark:text-zinc-400"
+                                                    aria-hidden="true"
+                                                    >{{ suffix }}</span
+                                                >
+                                            </div>
+
+                                            <div
+                                                v-if="tenders.length > 1"
+                                                class="mt-2.5 flex flex-wrap gap-2"
+                                            >
+                                                <button
+                                                    v-for="(
+                                                        amount, index
+                                                    ) in tenders"
+                                                    :key="amount"
+                                                    type="button"
+                                                    :class="[
+                                                        buttonOutlineSmall,
+                                                        'min-w-fit flex-1 numeric',
+                                                    ]"
+                                                    @click="
+                                                        chooseTender(amount)
+                                                    "
+                                                >
+                                                    {{
+                                                        index === 0
+                                                            ? 'Valor exacto'
+                                                            : formatWholeMinor(
+                                                                  amount,
+                                                              )
+                                                    }}
+                                                </button>
+                                            </div>
+
+                                            <div
+                                                id="pos-change"
+                                                class="mt-3 flex min-h-12 items-center justify-between gap-4 rounded-lg bg-[var(--ui-wash)] px-4 py-2"
+                                            >
+                                                <template
+                                                    v-if="
+                                                        changeMinor !== null &&
+                                                        changeMinor < 0
+                                                    "
+                                                >
+                                                    <span
+                                                        class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
+                                                    >
+                                                        <CircleAlert
+                                                            class="size-4 shrink-0"
+                                                            aria-hidden="true"
+                                                        />
+                                                        Faltam
+                                                    </span>
+                                                    <span
+                                                        class="numeric text-lg font-semibold text-rose-700 dark:text-rose-400"
+                                                        >{{
+                                                            formatMinor(
+                                                                -changeMinor,
+                                                            )
+                                                        }}<span
+                                                            class="ms-1 text-xs font-normal"
+                                                            >{{ suffix }}</span
+                                                        ></span
+                                                    >
+                                                </template>
+                                                <template
+                                                    v-else-if="tenderTooHigh"
+                                                >
+                                                    <span
+                                                        class="flex items-center gap-2 text-sm font-medium text-rose-700 dark:text-rose-400"
+                                                    >
+                                                        <CircleAlert
+                                                            class="size-4 shrink-0"
+                                                            aria-hidden="true"
+                                                        />
+                                                        O valor recebido está
+                                                        muito acima do total.
+                                                        Confirme-o.
+                                                    </span>
+                                                </template>
+                                                <template
+                                                    v-else-if="
+                                                        changeMinor === null
+                                                    "
+                                                >
+                                                    <span
+                                                        class="text-sm text-zinc-600 dark:text-zinc-400"
+                                                        >Indique o valor
+                                                        recebido, por exemplo 5
+                                                        000.</span
+                                                    >
+                                                </template>
+                                                <template v-else>
+                                                    <span
+                                                        class="text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                                                        >Troco</span
+                                                    >
+                                                    <span
+                                                        class="numeric text-lg font-semibold text-zinc-950 dark:text-white"
+                                                        >{{
+                                                            formatMinor(
+                                                                changeMinor,
+                                                            )
+                                                        }}<span
+                                                            class="ms-1 text-xs font-normal text-[var(--ui-ink-2)]"
+                                                            >{{ suffix }}</span
+                                                        ></span
+                                                    >
+                                                </template>
+                                            </div></FormField
+                                        >
+                                        <p
+                                            v-else
+                                            class="mt-6 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                        >
+                                            {{
+                                                method === 'TB'
+                                                    ? 'Confirme a entrada da transferência antes de emitir.'
+                                                    : method === 'OU'
+                                                      ? 'Verifique o pagamento antes de emitir.'
+                                                      : 'Confirme o pagamento no terminal antes de emitir.'
+                                            }}
+                                        </p>
+                                    </div>
+
+                                    <p
+                                        v-if="doubt"
+                                        class="mt-4 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
+                                    >
+                                        A tentativa anterior ficou sem resposta.
+                                        Antes de cobrar, veja no resumo do turno
+                                        se essa venda foi emitida.
+                                    </p>
+
+                                    <div
+                                        v-if="failure"
+                                        ref="failureWell"
+                                        tabindex="-1"
+                                        role="alert"
+                                        class="mt-4 flex gap-3 rounded-2xl bg-rose-50 p-4 text-sm/6 text-rose-800 ring-1 ring-rose-200 outline-hidden dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20"
+                                    >
+                                        <CircleAlert
+                                            class="mt-0.5 size-5 shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        <div class="min-w-0">
+                                            <p>{{ failure.message }}</p>
+                                            <div
+                                                v-if="
+                                                    mismatch ||
                                                     failure.kind === 'expired'
                                                 "
-                                                @click="reload"
+                                                class="mt-2.5 flex flex-wrap gap-2"
                                             >
-                                                Recarregar a página
-                                            </AppButton>
+                                                <AppButton
+                                                    variant="outline"
+                                                    v-if="mismatch"
+                                                    @click="review"
+                                                >
+                                                    Rever venda
+                                                </AppButton>
+                                                <AppButton
+                                                    variant="outline"
+                                                    v-if="
+                                                        failure.kind ===
+                                                        'expired'
+                                                    "
+                                                    @click="reload"
+                                                >
+                                                    Recarregar a página
+                                                </AppButton>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-
                                 <div
-                                    class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
+                                    class="flex shrink-0 items-center justify-end gap-2.5 border-t border-[var(--ui-line)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-4"
                                 >
                                     <AppButton
                                         variant="outline"
@@ -1052,7 +1124,10 @@ const methodPill =
                                         :aria-busy="
                                             isSending ? 'true' : undefined
                                         "
-                                        :class="[buttonInk, 'sm:min-w-60']"
+                                        :class="[
+                                            buttonInk,
+                                            'min-w-0 shrink whitespace-normal max-sm:flex-1 sm:min-w-60',
+                                        ]"
                                         @click="
                                             !canConfirm &&
                                             $event.preventDefault()

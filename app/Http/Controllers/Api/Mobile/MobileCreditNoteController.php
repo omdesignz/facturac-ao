@@ -44,13 +44,15 @@ class MobileCreditNoteController
         $legalEntity = $this->legalEntity($request);
         $source = $this->source($legalEntity, $documentPublicId);
         $user = $this->user($request);
+        $access = $subscription->status($legalEntity->workspace_id);
 
         $reason = match (true) {
             Gate::denies('create', FiscalDocument::class) => 'A sua função nesta empresa não permite emitir notas de crédito.',
-            ! $subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Invoicing) => 'O plano actual não inclui facturação. Veja a assinatura em facturac.ao.',
+            ! $access['features'][SubscriptionFeature::Invoicing->value] => 'O plano actual não inclui facturação. Veja a assinatura em facturac.ao.',
             ! IssuingVerification::satisfiedBy($user, $legalEntity->workspace_id) => 'Para emitir, active a autenticação em dois passos em facturac.ao.',
-            default => $this->notes->refusal($source)
-                ?? ($this->notes->canBeNumbered($source) ? null : 'Não há série de Nota de Crédito disponível. Peça uma série à AGT em facturac.ao.'),
+            ($refusal = $this->notes->refusal($source)) !== null => $refusal,
+            ($environment = $this->notes->issuingEnvironment($source)) === null => 'Não há série de Nota de Crédito disponível. Peça uma série à AGT em facturac.ao.',
+            default => $subscription->issuanceLimitReason($environment, $access['document_usage']),
         };
 
         return response()->json(['data' => [

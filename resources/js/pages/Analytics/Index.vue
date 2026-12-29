@@ -4,12 +4,18 @@ import {
     CircleCheck,
     CircleDashed,
     CircleX,
+    FileSpreadsheet,
+    HandCoins,
+    ReceiptText,
+    Percent,
+    Files,
     FileClock,
     Package,
     Timer,
     Users,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AppButton from '@/components/AppButton.vue';
 import ChartBars from '@/components/charts/ChartBars.vue';
 import ChartFrame from '@/components/charts/ChartFrame.vue';
 import ChartLegend from '@/components/charts/ChartLegend.vue';
@@ -18,8 +24,12 @@ import StatTile from '@/components/charts/StatTile.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { axisAmount } from '@/lib/chart-axis';
+import { displayDate } from '@/lib/dates';
+import { formatMinor } from '@/lib/packages';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
+import { index as analytics } from '@/routes/analytics';
+import { index as transactionReports } from '@/routes/transaction-reports';
 import type { SelectOption } from '@/types/select';
 
 interface Summary {
@@ -71,10 +81,22 @@ const periodOptions = computed<SelectOption[]>(() => props.periods);
 function changePeriod(value: string): void {
     selectedPeriod.value = value;
     router.get(
-        '/analises',
+        analytics.url(),
         { period: value },
         { preserveState: true, replace: true },
     );
+}
+
+const dates = computed(() => ({
+    from: props.period.start.slice(0, 10),
+    to: props.period.end.slice(0, 10),
+}));
+const periodLabel = computed(() =>
+    [dates.value.from, dates.value.to].map(displayDate).join(' – '),
+);
+const unit = computed(() => currencyLabel(props.currencyCode));
+function amount(minor: number): string {
+    return (minor < 0 ? '−' : '') + formatMinor(Math.abs(minor));
 }
 
 const moneyFormatter = new Intl.NumberFormat('pt-AO', {
@@ -176,150 +198,198 @@ const submissionHealth = computed(() => [
 <template>
     <AppLayout>
         <Head title="Análises" />
-        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-6">
+        <div class="page-shell px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <div class="min-w-0 space-y-5">
                 <header
-                    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+                    class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center"
                 >
                     <div>
-                        <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                            Fiscal
-                        </p>
-                        <h1
-                            class="mt-0.5 text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                        >
-                            Análises
-                        </h1>
+                        <h1>Análises</h1>
                         <p
-                            class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
+                            class="mt-1.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                         >
-                            Cada número é mostrado contra
-                            {{ period.comparison_label.toLowerCase() }}, para
-                            que a variação signifique alguma coisa.
+                            {{ periodLabel }} · Comparação com
+                            {{ period.comparison_label.toLowerCase() }}
                         </p>
                     </div>
-
-                    <div class="w-full sm:max-w-[15rem]">
+                    <div class="flex min-w-0 flex-wrap items-center gap-3">
                         <SelectInput
+                            class="min-w-0 flex-1 lg:min-w-48"
+                            aria-label="Período de análise"
                             :model-value="selectedPeriod"
                             :options="periodOptions"
                             @update:model-value="
                                 (value) => changePeriod(String(value))
                             "
                         />
+                        <AppButton
+                            :href="transactionReports.url({ query: dates })"
+                            aria-label="Exportar transacções"
+                            class="max-sm:size-[2.625rem] max-sm:px-0"
+                        >
+                            <FileSpreadsheet
+                                class="size-4"
+                                aria-hidden="true"
+                            /><span class="max-sm:sr-only">Exportar</span>
+                        </AppButton>
                     </div>
                 </header>
-
                 <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                     <StatTile
                         label="Facturado"
-                        :value="money(summary.billed_minor)"
+                        :icon="ReceiptText"
+                        accent="gold"
+                        :unit="unit"
+                        :value="amount(summary.billed_minor)"
                         :current="summary.billed_minor"
                         :previous="previousSummary.billed_minor"
-                        :comparison-label="period.comparison_label"
+                        :previous-value="
+                            amount(previousSummary.billed_minor) + ' ' + unit
+                        "
                     />
                     <StatTile
                         label="Recebido até hoje"
-                        :value="money(summary.paid_minor)"
+                        :icon="HandCoins"
+                        accent="teal"
+                        :unit="unit"
+                        :value="amount(summary.paid_minor)"
                         :current="summary.paid_minor"
                         :previous="previousSummary.paid_minor"
-                        :comparison-label="period.comparison_label"
+                        :previous-value="
+                            amount(previousSummary.paid_minor) + ' ' + unit
+                        "
                         :tone="summary.paid_minor > 0 ? 'good' : 'neutral'"
                     />
                     <StatTile
                         label="IVA liquidado"
-                        :value="money(summary.tax_minor)"
+                        :icon="Percent"
+                        accent="purple"
+                        :unit="unit"
+                        :value="amount(summary.tax_minor)"
                         :current="summary.tax_minor"
                         :previous="previousSummary.tax_minor"
-                        :comparison-label="period.comparison_label"
+                        :previous-value="
+                            amount(previousSummary.tax_minor) + ' ' + unit
+                        "
                     />
                     <StatTile
                         label="Documentos"
+                        :icon="Files"
+                        accent="blue"
                         :value="String(summary.document_count)"
                         :current="summary.document_count"
                         :previous="previousSummary.document_count"
-                        :comparison-label="period.comparison_label"
+                        :previous-value="String(previousSummary.document_count)"
                     />
                 </section>
 
-                <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                    <StatTile
-                        label="Em dívida"
-                        :value="money(summary.outstanding_minor)"
-                        :current="summary.outstanding_minor"
-                        :previous="previousSummary.outstanding_minor"
-                        :comparison-label="period.comparison_label"
-                        :higher-is-better="false"
-                        :tone="
-                            summary.outstanding_minor > 0
-                                ? 'warning'
-                                : 'neutral'
-                        "
-                    />
-                    <StatTile
-                        label="Vencido"
-                        :value="money(summary.overdue_minor)"
-                        :current="summary.overdue_minor"
-                        :previous="previousSummary.overdue_minor"
-                        :comparison-label="period.comparison_label"
-                        :higher-is-better="false"
-                        :tone="
-                            summary.overdue_minor > 0 ? 'critical' : 'neutral'
-                        "
-                        :detail="
-                            plural(
-                                summary.overdue_count,
-                                'documento',
-                                'documentos',
-                            )
-                        "
-                    />
-                    <StatTile
-                        label="Notas de crédito"
-                        :value="money(summary.credited_minor)"
-                        :current="summary.credited_minor"
-                        :previous="previousSummary.credited_minor"
-                        :comparison-label="period.comparison_label"
-                        :higher-is-better="false"
-                    />
-                    <StatTile
-                        label="Base tributável"
-                        :value="money(summary.net_minor)"
-                        :current="summary.net_minor"
-                        :previous="previousSummary.net_minor"
-                        :comparison-label="period.comparison_label"
-                    />
-                </section>
-
-                <ChartFrame
-                    title="Facturação ao longo do período"
-                    :subtitle="`${period.label} contra ${period.comparison_label.toLowerCase()}, no mesmo ponto do calendário.`"
-                    :columns="[
-                        'Período',
-                        period.label,
-                        period.comparison_label,
-                    ]"
-                    :rows="trendRows"
-                    :empty="summary.document_count === 0"
-                    empty-message="Nenhum documento emitido neste período."
+                <div
+                    class="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.9fr)_minmax(19rem,1fr)]"
                 >
-                    <template #legend>
-                        <ChartLegend :items="trendLegend" />
-                    </template>
+                    <ChartFrame
+                        title="Evolução da facturação"
+                        class="dash-chart"
+                        :columns="[
+                            'Período',
+                            period.label,
+                            period.comparison_label,
+                        ]"
+                        :rows="trendRows"
+                        :empty="summary.document_count === 0"
+                        empty-message="Nenhum documento emitido neste período."
+                    >
+                        <template #legend>
+                            <ChartLegend :items="trendLegend" />
+                        </template>
 
-                    <ChartTrend
-                        :points="trend"
-                        :format="money"
-                        :tick-format="axisAmount"
-                        :series-label="period.label"
-                        :comparison-label="period.comparison_label"
-                    />
-                </ChartFrame>
+                        <ChartTrend
+                            smooth
+                            highlight-last
+                            :height="234"
+                            :points="trend"
+                            :format="money"
+                            :tick-format="axisAmount"
+                            :series-label="period.label"
+                            :comparison-label="
+                                trendLegend.length > 1
+                                    ? period.comparison_label
+                                    : undefined
+                            "
+                        />
+                    </ChartFrame>
 
-                <div class="grid gap-6 lg:grid-cols-2">
+                    <section
+                        class="min-w-0 rounded-2xl bg-[var(--surface-raised)] px-5 shadow-[var(--ui-card-shadow)]"
+                    >
+                        <h2
+                            class="pt-5 pb-2 text-[0.9375rem] font-semibold tracking-[-0.02em]"
+                        >
+                            Saldos e impostos
+                        </h2>
+                        <div class="grid divide-y divide-[var(--ui-line)]">
+                            <StatTile
+                                row
+                                label="Em dívida"
+                                :unit="unit"
+                                :value="amount(summary.outstanding_minor)"
+                                :current="summary.outstanding_minor"
+                                :previous="previousSummary.outstanding_minor"
+                                :comparison-label="period.comparison_label"
+                                :higher-is-better="false"
+                                :tone="
+                                    summary.outstanding_minor > 0
+                                        ? 'warning'
+                                        : 'neutral'
+                                "
+                            />
+                            <StatTile
+                                row
+                                label="Vencido"
+                                :unit="unit"
+                                :value="amount(summary.overdue_minor)"
+                                :current="summary.overdue_minor"
+                                :previous="previousSummary.overdue_minor"
+                                :comparison-label="period.comparison_label"
+                                :higher-is-better="false"
+                                :tone="
+                                    summary.overdue_minor > 0
+                                        ? 'critical'
+                                        : 'neutral'
+                                "
+                                :detail="
+                                    plural(
+                                        summary.overdue_count,
+                                        'documento',
+                                        'documentos',
+                                    )
+                                "
+                            />
+                            <StatTile
+                                row
+                                label="Notas de crédito"
+                                :unit="unit"
+                                :value="amount(summary.credited_minor)"
+                                :current="summary.credited_minor"
+                                :previous="previousSummary.credited_minor"
+                                :comparison-label="period.comparison_label"
+                                :higher-is-better="false"
+                            />
+                            <StatTile
+                                row
+                                label="Base tributável"
+                                :unit="unit"
+                                :value="amount(summary.net_minor)"
+                                :current="summary.net_minor"
+                                :previous="previousSummary.net_minor"
+                                :comparison-label="period.comparison_label"
+                            />
+                        </div>
+                    </section>
+                </div>
+                <div class="grid gap-5 lg:grid-cols-2">
                     <ChartFrame
                         title="Principais clientes"
-                        subtitle="Quem mais facturou neste período."
+                        subtitle="Clientes com maior valor facturado."
                         :columns="['Cliente', 'Documentos', 'Facturado']"
                         :rows="customerRows"
                         :empty="topCustomers.length === 0"
@@ -332,7 +402,7 @@ const submissionHealth = computed(() => [
 
                     <ChartFrame
                         title="Por tipo de documento"
-                        subtitle="Onde está o valor emitido."
+                        subtitle="Peso de cada tipo no valor emitido."
                         :columns="['Tipo', 'Quantidade', 'Valor']"
                         :rows="mixRows"
                         :empty="typeMix.length === 0"
@@ -353,8 +423,8 @@ const submissionHealth = computed(() => [
                         <p
                             class="mt-0.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                         >
-                            Se os documentos estão a chegar à AGT, quanto tempo
-                            demoram, e o que ficou por fechar.
+                            Estado das comunicações à AGT e actividade da
+                            empresa.
                         </p>
                     </header>
 
@@ -407,7 +477,9 @@ const submissionHealth = computed(() => [
                         class="grid gap-px border-t border-zinc-100 bg-zinc-100 sm:grid-cols-2 lg:grid-cols-4 dark:border-white/10 dark:bg-white/10"
                     >
                         <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">Aceitação AGT</p>
+                            <p class="eyebrow text-[var(--ui-ink-3)]">
+                                Aceitação AGT
+                            </p>
                             <p
                                 class="mt-2 text-xl font-semibold text-zinc-950 lining-nums dark:text-white"
                             >
@@ -431,7 +503,7 @@ const submissionHealth = computed(() => [
                         </div>
 
                         <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">
+                            <p class="eyebrow text-[var(--ui-ink-3)]">
                                 Rascunhos por fechar
                             </p>
                             <p
@@ -451,7 +523,7 @@ const submissionHealth = computed(() => [
                         </div>
 
                         <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">
+                            <p class="eyebrow text-[var(--ui-ink-3)]">
                                 Clientes activos
                             </p>
                             <p
@@ -468,7 +540,7 @@ const submissionHealth = computed(() => [
                         </div>
 
                         <div class="bg-white p-4 dark:bg-zinc-900">
-                            <p class="eyebrow text-zinc-500">
+                            <p class="eyebrow text-[var(--ui-ink-3)]">
                                 Valor em armazém
                             </p>
                             <p

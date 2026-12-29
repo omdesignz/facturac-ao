@@ -8,6 +8,8 @@ import {
 } from '@headlessui/vue';
 import { X } from '@lucide/vue';
 import { watch } from 'vue';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import type { ConfirmScope } from '@/lib/confirm';
 import { restoreDialogFocus } from '@/lib/focus';
 
 /**
@@ -21,6 +23,7 @@ const props = defineProps<{
     description?: string;
     /** A short label above the title naming the register, e.g. "Artigos". */
     eyebrow?: string;
+    confirmation?: ConfirmScope;
 }>();
 
 const emit = defineEmits<{ close: []; afterLeave: [] }>();
@@ -49,7 +52,7 @@ function afterLeave(): void {
 
 <template>
     <TransitionRoot as="template" :show="open" @after-leave="afterLeave">
-        <Dialog class="relative z-50" @close="$emit('close')">
+        <Dialog class="fixed inset-0 z-50" @close="$emit('close')">
             <TransitionChild
                 as="template"
                 enter="ease-out duration-200"
@@ -76,28 +79,30 @@ function afterLeave(): void {
                         leave-to="max-sm:translate-y-full sm:scale-95 sm:opacity-0"
                     >
                         <DialogPanel
-                            class="relative w-full max-w-2xl dialog-panel p-6 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8"
+                            class="relative w-full max-w-2xl dialog-panel p-5 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-7"
                         >
-                            <p
-                                v-if="eyebrow"
-                                class="eyebrow text-zinc-500 dark:text-zinc-400"
-                            >
-                                {{ eyebrow }}
-                            </p>
+                            <slot name="context"
+                                ><p
+                                    v-if="eyebrow"
+                                    class="eyebrow font-medium text-[var(--ui-ink-3)]"
+                                >
+                                    {{ eyebrow }}
+                                </p>
+                            </slot>
                             <DialogTitle
-                                class="pr-12 text-[1.625rem] leading-[1.12] display text-zinc-950 dark:text-white"
+                                class="pr-10 text-[1.375rem] leading-[1.25] display text-zinc-950 dark:text-white"
                                 :class="eyebrow ? 'mt-2' : ''"
                             >
                                 {{ title }}
                             </DialogTitle>
                             <p
                                 v-if="description"
-                                class="mt-2 max-w-[34rem] text-sm/6 text-zinc-500 dark:text-zinc-400"
+                                class="mt-2 max-w-[34rem] text-sm/5 text-[var(--ui-ink-3)]"
                             >
                                 {{ description }}
                             </p>
 
-                            <div class="mt-7">
+                            <div class="mt-6">
                                 <slot />
                             </div>
 
@@ -109,8 +114,12 @@ function afterLeave(): void {
                                 @click="$emit('close')"
                             >
                                 <span class="sr-only">Fechar</span>
-                                <X class="size-4" aria-hidden="true" />
+                                <X class="size-[1.125rem]" aria-hidden="true" />
                             </button>
+                            <ConfirmDialog
+                                v-if="confirmation"
+                                :scope="confirmation"
+                            />
                         </DialogPanel>
                     </TransitionChild>
                 </div>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Analytics\AgingQuery;
 use App\Analytics\AnalyticsPeriod;
 use App\Analytics\ReceivablesQuery;
 use App\FiscalDocumentStatus;
@@ -129,6 +130,58 @@ test('an invoice-receipt is paid the moment it is issued', function () {
     expect($receivables->outstandingMinor(withBalances($document)))->toBe(0)
         ->and($receivables->paidMinor(withBalances($document)))->toBe(750_000);
 });
+
+test('sales paid on issue stay on the statement without increasing the running balance', function (): void {
+    $fixture = analyticsFixture();
+    $invoice = issueDocument($fixture, FiscalDocumentType::Invoice, 500_000);
+    $invoiceReceipt = issueDocument($fixture, FiscalDocumentType::InvoiceReceipt, 150_000);
+    $ticket = issueDocument($fixture, FiscalDocumentType::SalesTicket, 25_000);
+    $receipt = issueDocument($fixture, FiscalDocumentType::Receipt, 200_000);
+    settle($receipt, $invoice, 200_000);
+
+    $this->actingAs($fixture['owner'])
+        ->get(route('customers.show', $fixture['customer']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.paid_minor', 375_000)
+            ->where('summary.outstanding_minor', 300_000)
+            ->has('statement', 4)
+            ->where('statement.0.balance_minor', 500_000)
+            ->where('statement.1.public_id', $invoiceReceipt->public_id)
+            ->where('statement.1.movement_minor', 0)
+            ->where('statement.1.balance_minor', 500_000)
+            ->where('statement.2.public_id', $ticket->public_id)
+            ->where('statement.2.movement_minor', 0)
+            ->where('statement.2.balance_minor', 500_000)
+            ->where('statement.3.movement_minor', -200_000)
+            ->where('statement.3.balance_minor', 300_000)
+        );
+});
+
+test('crediting a sale paid on issue is listed without lowering what the customer owes', function (FiscalDocumentType $paidOnIssue): void {
+    $fixture = analyticsFixture();
+    $invoice = issueDocument($fixture, FiscalDocumentType::Invoice, 500_000);
+    $paid = issueDocument($fixture, $paidOnIssue, 150_000);
+    $paidCredit = issueDocument($fixture, FiscalDocumentType::CreditNote, 150_000, references: $paid);
+    issueDocument($fixture, FiscalDocumentType::CreditNote, 100_000, references: $invoice);
+    issueDocument($fixture, FiscalDocumentType::CreditNote, 50_000);
+
+    $this->actingAs($fixture['owner'])
+        ->get(route('customers.show', $fixture['customer']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.outstanding_minor', 350_000)
+            ->has('statement', 5)
+            ->where('statement.1.balance_minor', 500_000)
+            ->where('statement.2.public_id', $paidCredit->public_id)
+            ->where('statement.2.movement_minor', 0)
+            ->where('statement.2.balance_minor', 500_000)
+            ->where('statement.3.movement_minor', -100_000)
+            ->where('statement.3.balance_minor', 400_000)
+            ->where('statement.4.movement_minor', -50_000)
+            ->where('statement.4.balance_minor', 350_000)
+        );
+})->with([FiscalDocumentType::InvoiceReceipt, FiscalDocumentType::SalesTicket]);
 
 test('a credit note reduces the invoice it references', function () {
     $fixture = analyticsFixture();
@@ -531,6 +584,28 @@ test('a credit note tied to no invoice still comes off the total', function () {
         );
 });
 
+test('receipt allocations are totalled with the statement even for a customer with many receipts', function (): void {
+    $fixture = analyticsFixture();
+    $first = issueDocument($fixture, FiscalDocumentType::Invoice, 400_000);
+    $last = issueDocument($fixture, FiscalDocumentType::Invoice, 200_000);
+    foreach (range(1, 10) as $ignored) {
+        $receipt = issueDocument($fixture, FiscalDocumentType::Receipt, 45_000);
+        settle($receipt, $first, 30_000);
+        settle($receipt, $last, 15_000);
+    }
+
+    $query = ReceivablesQuery::issued($fixture['customer']->fiscalDocuments()->getQuery());
+    DB::enableQueryLog();
+    $rows = app(AgingQuery::class)->statement($query);
+    $queries = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    expect($queries)->toHaveCount(1)
+        ->and($rows)->toHaveCount(12)
+        ->and($rows[2]['movement_minor'])->toBe(-45_000)
+        ->and($rows[11]['balance_minor'])->toBe(150_000);
+});
+
 test('the summary is one grouped query however many documents there are', function () {
     $fixture = analyticsFixture();
 
@@ -566,4 +641,42 @@ test('the document table is paged rather than loaded whole', function () {
             // The summary still covers all thirty, not just the page.
             ->where('summary.billed_minor', 300_000)
         );
+});
+
+test('starting a blank invoice from the customer profile includes the active buyer even outside the first page without writing', function () {
+    $fixture = analyticsFixture();
+    $customer = $fixture['customer'];
+    $customer->update(['payment_terms_days' => 14, 'name' => 'Zumbi']);
+    Customer::factory()->count(250)->sequence(fn ($row) => [
+        'name' => 'A '.$row->index,
+        'tax_identification_number' => (string) (5110000000 + $row->index),
+    ])->create(['workspace_id' => $customer->workspace_id, 'legal_entity_id' => $customer->legal_entity_id]);
+
+    $this->actingAs($fixture['owner'])->get(route('invoices.create', ['cliente' => $customer->public_id]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('Invoices/Create')
+        ->where('initialCustomerId', $customer->public_id)
+        ->where('customers.250.public_id', $customer->public_id)
+        ->where('customers.250.payment_terms_days', 14)
+        ->where('document.document_type', 'FT')
+        ->where('document.public_id', null)
+        ->where('document.document_no', null));
+    expect(FiscalDocument::query()->count())->toBe(0);
+});
+
+test('a profile shortcut never seeds a disabled, unrelated or ambiguous invoice recipient', function () {
+    $fixture = analyticsFixture();
+    $customer = $fixture['customer'];
+    $other = analyticsFixture()['customer'];
+
+    $this->actingAs($fixture['owner'])
+        ->get(route('invoices.create', ['cliente' => $other->public_id]))->assertNotFound();
+    $this->get(route('invoices.create', ['cliente' => $customer->public_id, 'type' => 'NC']))->assertNotFound();
+    foreach (['repeat', 'corrigir'] as $key) {
+        $this->get(route('invoices.create', ['cliente' => $customer->public_id, $key => $other->public_id]))
+            ->assertSessionHasErrors('cliente');
+    }
+    $customer->update(['is_active' => false]);
+    $this->get(route('invoices.create', ['cliente' => $customer->public_id]))->assertNotFound();
+    expect(FiscalDocument::query()->count())->toBe(0);
 });

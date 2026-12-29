@@ -91,8 +91,8 @@ final class SaftExportSummary
                 'ready' => $incompleteDocumentCount === 0,
                 'blocking' => true,
                 'detail' => $incompleteDocumentCount === 0
-                    ? 'Todos os documentos numerados têm os detalhes exigidos pelo esquema.'
-                    : "{$incompleteDocumentCount} documento(s) numerado(s) não têm linhas ou liquidações: {$incompleteDocumentSample}. Exigem reparação controlada e não serão omitidos do SAF-T.",
+                    ? 'Todos os documentos numerados têm os dados necessários.'
+                    : "Faltam linhas ou liquidações em {$incompleteDocumentCount} documento(s), incluindo {$incompleteDocumentSample}. Peça ao apoio Facturac para rever estes registos.",
             ],
             [
                 'key' => 'company',
@@ -110,7 +110,7 @@ final class SaftExportSummary
                 'blocking' => false,
                 'detail' => $producerTaxId !== ''
                     ? 'Produtor do software identificado.'
-                    : 'Defina AGT_SOFTWARE_COMPANY_TAX_ID antes da entrega oficial.',
+                    : 'O NIF do produtor está por confirmar. Contacte o apoio Facturac antes da entrega.',
             ],
             [
                 'key' => 'validation',
@@ -119,7 +119,7 @@ final class SaftExportSummary
                 'blocking' => false,
                 'detail' => $hasValidValidationNumber
                     ? "Validação {$validationNumber}."
-                    : 'Use o formato n.º/AGT/ano; durante a homologação o SAF-T indica software ainda não validado.',
+                    : 'Falta a confirmação do número de validação. O apoio Facturac pode verificar a ligação.',
             ],
             [
                 'key' => 'addresses',

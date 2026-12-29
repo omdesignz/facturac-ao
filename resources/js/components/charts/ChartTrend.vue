@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onClickOutside, useElementSize } from '@vueuse/core';
 import { computed, ref, useId, watch } from 'vue';
-import { axisNumber, niceTicks } from '@/lib/chart-axis';
+import { axisNumber, rangeTicks, smoothPath } from '@/lib/chart-axis';
 
 export interface TrendPoint {
     label: string;
+    detail?: string;
     value: number;
     comparison?: number;
+    comparisonDate?: string;
 }
 
 const props = withDefaults(
@@ -21,6 +23,14 @@ const props = withDefaults(
         height?: number;
         highlightLast?: boolean;
         area?: boolean;
+        smooth?: boolean;
+        /**
+         * Columns instead of a line, for amounts that stand on their own day by
+         * day: a line between two busy days would draw sales that never happened.
+         */
+        columns?: boolean;
+        /** Two measures for the same interval, shown side by side. */
+        groupedColumns?: boolean;
     }>(),
     {
         height: 220,
@@ -28,6 +38,9 @@ const props = withDefaults(
         tickFormat: axisNumber,
         highlightLast: false,
         area: true,
+        smooth: false,
+        columns: false,
+        groupedColumns: false,
     },
 );
 
@@ -65,7 +78,7 @@ const WIDTH = computed(() =>
 const hasComparison = computed(
     () =>
         props.comparisonLabel !== undefined &&
-        props.points.some((point) => (point.comparison ?? 0) > 0),
+        props.points.some((point) => point.comparison !== undefined),
 );
 
 const plotHeight = computed(() => props.height - PADDING.top - PADDING.bottom);
@@ -75,18 +88,17 @@ const plotHeight = computed(() => props.height - PADDING.top - PADDING.bottom);
  * them, three on a short chart, so they never crowd the line they frame.
  */
 const ticks = computed(() => {
-    const peak = Math.max(
-        0,
-        ...props.points.flatMap((point) => [
-            point.value,
-            hasComparison.value ? (point.comparison ?? 0) : 0,
-        ]),
-    );
+    const values = props.points.flatMap((point) => [
+        point.value,
+        hasComparison.value ? (point.comparison ?? 0) : 0,
+    ]);
 
-    return niceTicks(peak, plotHeight.value >= 150 ? 4 : 3);
+    return rangeTicks(values, plotHeight.value >= 150 ? 4 : 3);
 });
-
-const maxValue = computed(() => ticks.value[ticks.value.length - 1] || 1);
+const minValue = computed(() => ticks.value[0] ?? 0);
+const spanValue = computed(
+    () => ticks.value[ticks.value.length - 1] - minValue.value || 1,
+);
 
 const tickLabels = computed(() =>
     ticks.value.map((value) => props.tickFormat(value)),
@@ -103,7 +115,22 @@ const left = computed(
 
 const plotWidth = computed(() => WIDTH.value - left.value - PADDING.right);
 
+/** Each point's own share of the width when drawn as columns. */
+const band = computed(() => plotWidth.value / Math.max(1, props.points.length));
+
+const columnWidth = computed(() =>
+    props.groupedColumns
+        ? Math.min(30, band.value * 0.36)
+        : Math.min(28, band.value * 0.56),
+);
+
+const asColumns = computed(() => props.columns || props.groupedColumns);
+
 function x(index: number): number {
+    if (asColumns.value) {
+        return left.value + band.value * (index + 0.5);
+    }
+
     if (props.points.length <= 1) {
         return left.value + plotWidth.value / 2;
     }
@@ -112,10 +139,43 @@ function x(index: number): number {
 }
 
 function y(value: number): number {
-    return PADDING.top + plotHeight.value * (1 - value / maxValue.value);
+    return (
+        PADDING.top +
+        plotHeight.value * (1 - (value - minValue.value) / spanValue.value)
+    );
+}
+
+/** A column with a square foot and a softly rounded head; nothing sold draws nothing. */
+function columnPath(
+    index: number,
+    value: number,
+    width: number,
+    offset = 0,
+): string {
+    const base = y(0);
+    const top = Math.min(y(value), value > 0 ? base - 1.5 : base);
+
+    if (value <= 0) {
+        return '';
+    }
+
+    const start = x(index) + offset - width / 2;
+    const end = start + width;
+    const radius = Math.min(4, width / 2, base - top);
+
+    return `M${start},${base} V${top + radius} Q${start},${top} ${start + radius},${top} H${end - radius} Q${end},${top} ${end},${top + radius} V${base} Z`;
 }
 
 function path(pick: (point: TrendPoint) => number): string {
+    if (props.smooth) {
+        return smoothPath(
+            props.points.map((point, index) => ({
+                x: x(index),
+                y: y(pick(point)),
+            })),
+        );
+    }
+
     return props.points
         .map(
             (point, index) =>
@@ -138,6 +198,12 @@ const areaPath = computed(() => {
 });
 
 const hoverIndex = ref<number | null>(null);
+watch(
+    () => props.points,
+    () => {
+        hoverIndex.value = null;
+    },
+);
 
 const hovered = computed(() =>
     hoverIndex.value === null ? null : props.points[hoverIndex.value],
@@ -218,6 +284,7 @@ function step(event: KeyboardEvent): void {
 }
 
 onClickOutside(box, clearHover);
+watch(() => props.points, clearHover);
 
 /**
  * Keeps the tooltip inside the chart in pixels, using its measured width, so
@@ -284,6 +351,15 @@ const endLabel = computed(() => {
 });
 
 const summary = computed(() => {
+    if (props.groupedColumns) {
+        return (
+            props.seriesLabel +
+            ' e ' +
+            props.comparisonLabel +
+            ' por período. Use as setas para consultar os valores.'
+        );
+    }
+
     const first = props.points[0];
     const last = props.points[props.points.length - 1];
 
@@ -320,7 +396,7 @@ const summary = computed(() => {
                     <stop
                         offset="0"
                         stop-color="var(--viz-primary)"
-                        stop-opacity="0.12"
+                        :stop-opacity="smooth ? 0.31 : 0.12"
                     />
                     <stop
                         offset="1"
@@ -358,49 +434,122 @@ const summary = computed(() => {
                 </template>
             </g>
 
-            <path
-                v-if="hasComparison"
-                :d="comparisonPath"
-                fill="none"
-                stroke="var(--viz-comparison)"
-                stroke-width="1.5"
-                stroke-linejoin="round"
-                stroke-linecap="round"
-            />
-
-            <path v-if="area" :d="areaPath" :fill="`url(#${fillId})`" />
-            <path
-                :d="linePath"
-                fill="none"
-                stroke="var(--viz-primary)"
-                stroke-width="2"
-                stroke-linejoin="round"
-                stroke-linecap="round"
-            />
-
-            <template v-if="highlightLast && endLabel && hoverIndex === null">
-                <circle
-                    :cx="x(lastIndex)"
-                    :cy="y(points[lastIndex].value)"
-                    r="4.5"
-                    fill="var(--color-accent-400)"
-                    stroke="var(--viz-surface)"
-                    stroke-width="2"
-                />
-                <text
-                    :x="endLabel.x"
-                    :y="endLabel.y"
-                    text-anchor="end"
-                    class="text-xs font-semibold tabular-nums"
-                    fill="var(--ui-ink)"
-                    stroke="var(--viz-surface)"
-                    stroke-width="4"
-                    paint-order="stroke"
+            <!-- The earlier period stands behind, wider and paler, so each
+                 column is read against its own day. -->
+            <g v-if="groupedColumns" aria-hidden="true">
+                <g
+                    v-for="(point, index) in points"
+                    :key="index"
+                    :opacity="
+                        hoverIndex === null || hoverIndex === index ? 1 : 0.4
+                    "
                 >
-                    {{ endLabel.text }}
-                </text>
-            </template>
+                    <path
+                        :d="
+                            columnPath(
+                                index,
+                                point.value,
+                                columnWidth,
+                                -columnWidth * 0.56,
+                            )
+                        "
+                        fill="var(--viz-primary)"
+                    />
+                    <path
+                        :d="
+                            columnPath(
+                                index,
+                                point.comparison ?? 0,
+                                columnWidth,
+                                columnWidth * 0.56,
+                            )
+                        "
+                        fill="var(--viz-comparison)"
+                    />
+                </g>
+            </g>
+            <g v-else-if="columns" aria-hidden="true">
+                <template v-for="(point, index) in points" :key="index">
+                    <path
+                        v-if="hasComparison"
+                        :d="
+                            columnPath(
+                                index,
+                                point.comparison ?? 0,
+                                Math.min(band * 0.9, columnWidth * 1.5),
+                            )
+                        "
+                        fill="var(--viz-column-before)"
+                    />
+                    <path
+                        :d="columnPath(index, point.value, columnWidth)"
+                        :fill="
+                            highlightLast && index === lastIndex
+                                ? 'var(--color-accent-400)'
+                                : 'var(--viz-primary)'
+                        "
+                        class="transition-opacity duration-150"
+                        :opacity="
+                            hoverIndex === null || hoverIndex === index
+                                ? 1
+                                : 0.45
+                        "
+                    />
+                </template>
+            </g>
 
+            <template v-else>
+                <path
+                    v-if="hasComparison"
+                    :d="comparisonPath"
+                    fill="none"
+                    stroke="var(--viz-comparison)"
+                    :stroke-dasharray="smooth ? '5 5' : undefined"
+                    :stroke-width="smooth ? 1.8 : 1.5"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                />
+
+                <path v-if="area" :d="areaPath" :fill="`url(#${fillId})`" />
+                <path
+                    :d="linePath"
+                    fill="none"
+                    stroke="var(--viz-primary)"
+                    :stroke-width="smooth ? 2.75 : 2"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                />
+
+                <template
+                    v-if="
+                        (highlightLast || smooth) &&
+                        endLabel &&
+                        hoverIndex === null
+                    "
+                >
+                    <circle
+                        :cx="x(lastIndex)"
+                        :cy="y(points[lastIndex].value)"
+                        r="4.5"
+                        fill="var(--color-accent-400)"
+                        stroke="var(--viz-surface)"
+                        stroke-width="2"
+                    />
+                    <text
+                        v-if="highlightLast"
+                        :x="endLabel.x"
+                        :y="endLabel.y"
+                        text-anchor="end"
+                        class="text-xs font-semibold tabular-nums"
+                        fill="var(--ui-ink)"
+                        stroke="var(--viz-surface)"
+                        stroke-width="4"
+                        paint-order="stroke"
+                    >
+                        {{ endLabel.text }}
+                    </text>
+                </template>
+            </template>
             <template v-if="hoverIndex !== null">
                 <line
                     :x1="x(hoverIndex)"
@@ -412,7 +561,7 @@ const summary = computed(() => {
                     shape-rendering="crispEdges"
                 />
                 <circle
-                    v-if="hasComparison"
+                    v-if="hasComparison && !asColumns"
                     :cx="x(hoverIndex)"
                     :cy="y(points[hoverIndex].comparison ?? 0)"
                     r="4"
@@ -421,6 +570,7 @@ const summary = computed(() => {
                     stroke-width="2"
                 />
                 <circle
+                    v-if="!asColumns"
                     :cx="x(hoverIndex)"
                     :cy="y(points[hoverIndex].value)"
                     r="4.5"
@@ -458,7 +608,7 @@ const summary = computed(() => {
             aria-live="polite"
         >
             <p class="text-[var(--ui-ink-3)] first-letter:uppercase">
-                {{ hovered.label }}
+                {{ hovered.detail ?? hovered.label }}
             </p>
             <p class="flex items-center gap-2">
                 <span
@@ -479,7 +629,7 @@ const summary = computed(() => {
                     aria-hidden="true"
                 />
                 <span class="text-[var(--ui-ink-2)]">{{
-                    comparisonLabel
+                    hovered.comparisonDate ?? comparisonLabel
                 }}</span>
                 <span class="ms-auto ps-3 numeric text-[var(--ui-ink-2)]">{{
                     format(hovered.comparison ?? 0)

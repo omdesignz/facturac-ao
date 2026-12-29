@@ -212,11 +212,34 @@ test('the stock page lists levels and the running total', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('Stock/Index')
             ->where('summary.tracked_items', 1)
+            ->where('trackedItems.0.scale', 3)
             ->where('summary.total_value_minor', 100_000)
             ->where('levels.0.code', 'ART-0001')
             ->where('levels.0.quantity', '4')
         );
 });
+
+test('the stock form rejects quantities and costs it cannot record exactly', function (int $scale, string $quantity, string $cost, string $error): void {
+    $fixture = stockFixture();
+    $fixture['item']->stock_scale = $scale;
+    $fixture['item']->save();
+
+    $this->actingAs($fixture['owner'])
+        ->post(route('stock.movements.store'), [
+            'catalogue_item' => $fixture['item']->public_id,
+            'establishment' => $fixture['establishment']->public_id,
+            'type' => 'purchase',
+            'quantity' => $quantity,
+            'unit_cost' => $cost,
+        ])->assertSessionHasErrors($error);
+
+    expect(StockMovement::query()->count())->toBe(0);
+})->with([
+    'boxes' => [0, '1.5', '400', 'quantity'],
+    'kilograms' => [3, '1.1112', '400', 'quantity'],
+    'exponent' => [3, '5e2', '400', 'quantity'],
+    'fractions of a minor unit' => [3, '0.500', '1.123456789', 'unit_cost'],
+]);
 
 test('a movement can be recorded through the interface', function () {
     $fixture = stockFixture();

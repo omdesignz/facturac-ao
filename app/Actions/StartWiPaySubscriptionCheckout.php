@@ -2,11 +2,13 @@
 
 namespace App\Actions;
 
+use App\Billing\SubscriptionAccess;
 use App\Billing\SubscriptionCouponPricer;
 use App\Billing\WiPay\WiPayConfiguration;
 use App\BillingPaymentEventType;
 use App\EmisPaymentReferenceStatus;
 use App\Exceptions\BillingActionRefused;
+use App\Models\DocumentPack;
 use App\Models\Payment;
 use App\Models\SubscriptionCharge;
 use App\Models\SubscriptionCoupon;
@@ -28,6 +30,7 @@ final readonly class StartWiPaySubscriptionCheckout
         private WiPayConfiguration $configuration,
         private CreateHostedPayment $createPayment,
         private SubscriptionCouponPricer $couponPricer,
+        private SubscriptionAccess $access,
     ) {}
 
     /**
@@ -39,10 +42,28 @@ final readonly class StartWiPaySubscriptionCheckout
     {
         $couponCode = $couponCode === null || trim($couponCode) === '' ? null : SubscriptionCoupon::normaliseCode($couponCode);
 
+        return $this->start($workspace, $actor, $customer, $plan, $couponCode);
+    }
+
+    public function buyDocuments(Workspace $workspace, User $actor, string $customer, string $packPublicId, int $packRevision): Payment
+    {
+        return $this->start($workspace, $actor, $customer, packPublicId: $packPublicId, packRevision: $packRevision);
+    }
+
+    private function start(
+        Workspace $workspace,
+        User $actor,
+        string $customer,
+        ?SubscriptionPlan $plan = null,
+        ?string $couponCode = null,
+        ?string $packPublicId = null,
+        ?int $packRevision = null,
+    ): Payment {
         $this->configuration->assertAvailable();
 
-        if (! $actor->can('update', $workspace) || ! $plan->is_active || $plan->currency_code !== 'AOA'
-            || $plan->amount_minor <= 0 || $plan->amount_minor > (int) config('billing.wipay.maximum_amount_minor')
+        if (! $actor->can('update', $workspace)
+            || ($plan !== null && (! $plan->is_active || $plan->currency_code !== 'AOA'
+                || $plan->amount_minor <= 0 || $plan->amount_minor > (int) config('billing.wipay.maximum_amount_minor')))
             || preg_match('/\A9\d{8}\z/', $customer) !== 1) {
             throw new DomainException('Não é possível iniciar este pagamento. Verifique o plano e o telemóvel.');
         }
@@ -51,8 +72,17 @@ final readonly class StartWiPaySubscriptionCheckout
             throw new DomainException('Os pagamentos de teste não podem activar assinaturas em produção.');
         }
 
-        $payment = DB::transaction(function () use ($workspace, $plan, $actor, $customer, $couponCode): Payment {
+        $payment = DB::transaction(function () use ($workspace, $plan, $actor, $customer, $couponCode, $packPublicId, $packRevision): Payment {
             Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            $pack = null;
+            if ($plan === null) {
+                $pack = DocumentPack::available()->where('public_id', $packPublicId)
+                    ->where('revision', $packRevision)->sharedLock()->first();
+                if ($pack === null) {
+                    throw new DomainException('A oferta de documentos mudou. Reveja os pacotes e o preço antes de pagar.');
+                }
+            }
+
             $existing = SubscriptionCharge::query()->with(['hostedPayment', 'paymentReference', 'couponRedemption.coupon'])
                 ->where('workspace_id', $workspace->id)->where('active_checkout_key', (string) $workspace->id)
                 ->lockForUpdate()->first();
@@ -66,8 +96,10 @@ final readonly class StartWiPaySubscriptionCheckout
                     throw new DomainException('Existe uma cobrança antiga por reconciliar. Contacte o apoio antes de iniciar outro pagamento.');
                 }
 
-                if ($existing->subscription_plan_id !== $plan->id) {
-                    throw new DomainException('Conclua ou verifique o pagamento pendente antes de escolher outro plano.');
+                if ($existing->document_pack_id !== $pack?->id || $existing->extra_documents !== $pack?->quantity
+                    || ($plan !== null && $existing->subscription_plan_id !== $plan->id)
+                    || ($pack !== null && $existing->amount_minor !== $pack->amount_minor)) {
+                    throw new DomainException('Conclua ou verifique o pagamento pendente antes de iniciar outra compra.');
                 }
 
                 if ($couponCode !== null && $existing->couponRedemption?->coupon->code !== $couponCode) {
@@ -77,7 +109,8 @@ final readonly class StartWiPaySubscriptionCheckout
                 return $existing->hostedPayment;
             }
 
-            $quote = $couponCode === null ? null : $this->couponPricer->quote($workspace, $plan, $couponCode, lockForUpdate: true);
+            $subscription = $plan === null ? $this->access->lockForDocumentPack($workspace->id) : null;
+            $quote = $couponCode === null || $plan === null ? null : $this->couponPricer->quote($workspace, $plan, $couponCode, lockForUpdate: true);
 
             if ($quote?->isFree() === true) {
                 throw BillingActionRefused::because('Este código dá tempo grátis e não precisa de pagamento.');
@@ -85,17 +118,21 @@ final readonly class StartWiPaySubscriptionCheckout
             $startsAt = CarbonImmutable::now('Africa/Luanda');
             $charge = SubscriptionCharge::query()->create([
                 'workspace_id' => $workspace->id,
-                'subscription_plan_id' => $plan->id,
+                'subscription_plan_id' => $plan->id ?? $subscription->subscription_plan_id,
+                'workspace_subscription_id' => $subscription?->id,
                 'created_by_user_id' => $actor->id,
                 'checkout_token' => (string) Str::ulid(),
                 'active_checkout_key' => (string) $workspace->id,
-                'amount_minor' => $quote?->amountMinor() ?? $plan->amount_minor,
-                'currency_code' => $plan->currency_code,
+                'amount_minor' => $quote?->amountMinor() ?? $pack->amount_minor ?? $plan->amount_minor,
+                'monthly_document_limit' => $plan?->monthlyDocumentLimit(),
+                'document_pack_id' => $pack?->id,
+                'extra_documents' => $pack?->quantity,
+                'currency_code' => 'AOA',
                 'provider_fee_basis_points' => 0,
                 'estimated_provider_fee_minor' => 0,
                 'status' => SubscriptionChargeStatus::Creating,
                 'period_starts_at' => $startsAt,
-                'period_ends_at' => $plan->interval->advance($startsAt),
+                'period_ends_at' => $plan?->interval->advance($startsAt) ?? $startsAt->startOfMonth()->addMonth(),
                 'due_at' => $startsAt->addMinutes(max(5, (int) config('billing.wipay.review_after_minutes'))),
             ]);
 

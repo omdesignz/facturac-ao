@@ -35,7 +35,12 @@ class CustomerController extends Controller
 
         $search = trim((string) $request->string('search'));
 
-        $customers = $legalEntity->customers()
+        $status = (string) $request->string('status');
+        if (! in_array($status, ['active', 'inactive'], true)) {
+            $status = 'all';
+        }
+
+        $matching = $legalEntity->customers()->getQuery()
             ->with('priceList:id,public_id,name')
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($nested) use ($search): void {
@@ -43,9 +48,20 @@ class CustomerController extends Controller
                         ->orWhereSearchLike('tax_identification_number', "%{$search}%")
                         ->orWhereSearchLike('email', "%{$search}%");
                 });
-            })
+            });
+
+        $counts = ['all' => 0, 'active' => 0, 'inactive' => 0];
+        $totals = (clone $matching)->toBase()->selectRaw('is_active, count(*) as total')->groupBy('is_active')->get();
+        foreach ($totals as $total) {
+            $counts[$total->is_active ? 'active' : 'inactive'] = (int) $total->total;
+            $counts['all'] += (int) $total->total;
+        }
+
+        $customers = $matching
+            ->when($status !== 'all', fn ($query) => $query->where('is_active', $status === 'active'))
             ->orderBy('name')
-            ->paginate(15)
+            ->orderBy('id')
+            ->paginate(15, total: $counts[$status])
             ->withQueryString();
 
         return Inertia::render('Customers/Index', [
@@ -56,7 +72,8 @@ class CustomerController extends Controller
                     ->all(),
                 'total' => $customers->total(),
             ], metadata: ScrollMetadata::fromPaginator($customers)),
-            'filters' => ['search' => $search],
+            'counts' => $counts,
+            'filters' => ['search' => $search, 'status' => $status],
             'priceLists' => array_values(PriceList::query()
                 ->where('legal_entity_id', $legalEntity->id)
                 ->active()

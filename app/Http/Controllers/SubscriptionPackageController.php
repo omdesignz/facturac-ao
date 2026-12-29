@@ -127,6 +127,7 @@ class SubscriptionPackageController extends Controller
             'name' => $package->name,
             'summary' => $package->summary,
             'features' => $package->featureList(),
+            'monthly_document_limit' => $package->limits['monthly_document_limit'] ?? null,
             'entitlements' => array_values(array_map(fn (SubscriptionFeature $feature): string => $feature->value, array_filter(SubscriptionFeature::cases(), fn (SubscriptionFeature $feature): bool => ! isset($package->limits['entitlement_version']) || ($package->limits[$feature->key()] ?? false) === true))),
             'trial_days' => $package->trial_days,
             'currency_code' => $package->currency_code,

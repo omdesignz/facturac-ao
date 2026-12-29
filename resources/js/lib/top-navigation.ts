@@ -1,14 +1,6 @@
-/**
- * The desktop's top bar speaks in five words, not seven places: Hoje, Vender,
- * Cobrar, Registos, Fiscal. Anything that belongs to none of them (setup,
- * account, help, the assistant, the staff console) waits under a sixth, Mais.
- *
- * The pages themselves still come from lib/navigation, so the phone's menu and
- * this bar can never disagree about where a page lives; this only says which
- * word a page sits under.
- */
+/** Keep the desktop and phone navigation in the same order. */
 export type DestinationKey =
-    'today' | 'sell' | 'collect' | 'records' | 'fiscal' | 'more';
+    'today' | 'sell' | 'collect' | 'records' | 'purchases' | 'fiscal' | 'more';
 
 export interface Destination<T> {
     key: DestinationKey;
@@ -22,6 +14,7 @@ const PLACES: Record<Exclude<DestinationKey, 'more'>, string[]> = {
     sell: ['/ponto-de-venda', '/orcamentos', '/guias', '/avencas'],
     collect: ['/dividas', '/customers'],
     records: ['/documentos', '/catalogue', '/tabelas-de-precos', '/inventario'],
+    purchases: ['/agt/inbox', '/despesas', '/fornecedores'],
     fiscal: [
         '/agt/submissions',
         '/agt/connection',
@@ -36,6 +29,7 @@ const NAMES: Record<DestinationKey, string> = {
     sell: 'Vender',
     collect: 'Cobrar',
     records: 'Registos',
+    purchases: 'Compras',
     fiscal: 'Fiscal',
     more: 'Mais',
 };

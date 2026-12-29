@@ -65,6 +65,7 @@ class FiscalDocumentController extends Controller
         $request->validate([
             'repeat' => ['sometimes', 'nullable', 'string', 'max:26'],
             'corrigir' => ['sometimes', 'nullable', 'string', 'max:26'],
+            'cliente' => ['sometimes', 'nullable', 'ulid', 'prohibits:repeat,corrigir'],
         ]);
 
         if ($request->filled('corrigir')) {
@@ -78,7 +79,7 @@ class FiscalDocumentController extends Controller
                 return redirect()->route('documents.index', ['documento' => $request->query('repeat')])
                     ->with('error', collect($exception->errors())->flatten()->first());
             }
-            $props = $this->pageProps($legalEntity, repeatSeed: $seed);
+            $props = $this->pageProps($legalEntity, initialCustomer: $seed['customer'], initialItems: $seed['items']);
             $customer = $seed['customer'];
             $props['repeatSource'] = ['public_id' => $seed['source']->public_id, 'document_no' => $seed['source']->document_no];
             $props['document']['customer_public_id'] = $customer->public_id;
@@ -96,6 +97,19 @@ class FiscalDocumentController extends Controller
                 ...array_intersect_key($line, $this->emptyLine(SupportedTaxTreatment::forCompany($legalEntity))),
                 'operation_date' => now('Africa/Luanda')->toDateString(),
             ], $seed['lines']);
+
+            return Inertia::render('Invoices/Create', $props);
+        }
+
+        if ($request->filled('cliente')) {
+            abort_unless($requestedType === FiscalDocumentType::Invoice, 404);
+            $customer = $legalEntity->customers()
+                ->where('workspace_id', $legalEntity->workspace_id)
+                ->where('is_active', true)
+                ->where('public_id', $request->query('cliente'))->firstOrFail();
+            Gate::authorize('view', $customer);
+            $props = $this->pageProps($legalEntity, initialCustomer: $customer);
+            $props['initialCustomerId'] = $customer->public_id;
 
             return Inertia::render('Invoices/Create', $props);
         }
@@ -218,14 +232,15 @@ class FiscalDocumentController extends Controller
     }
 
     /**
-     * @param  array{customer: Customer, items: Collection<int, CatalogueItem>}|null  $repeatSeed
+     * @param  Collection<int, CatalogueItem>|null  $initialItems
      * @return array<string, mixed>
      */
     private function pageProps(
         LegalEntity $legalEntity,
         ?FiscalDocument $document = null,
         FiscalDocumentType $requestedType = FiscalDocumentType::Invoice,
-        ?array $repeatSeed = null,
+        ?Customer $initialCustomer = null,
+        ?Collection $initialItems = null,
     ): array {
         $establishments = $legalEntity->establishments()
             ->where('is_active', true)
@@ -237,8 +252,8 @@ class FiscalDocumentController extends Controller
             ->orderBy('name')
             ->limit(250)
             ->get();
-        if ($repeatSeed !== null) {
-            $customers = $customers->merge([$repeatSeed['customer']]);
+        if ($initialCustomer !== null) {
+            $customers = $customers->merge([$initialCustomer]);
         }
         $agreedPrices = $this->resolvePrices->forCustomers($customers);
         $catalogueItems = $legalEntity->catalogueItems()
@@ -246,8 +261,8 @@ class FiscalDocumentController extends Controller
             ->orderBy('name')
             ->limit(500)
             ->get();
-        if ($repeatSeed !== null) {
-            $catalogueItems = $catalogueItems->merge($repeatSeed['items']);
+        if ($initialItems !== null) {
+            $catalogueItems = $catalogueItems->merge($initialItems);
         }
         $adjustable = $legalEntity->fiscalDocuments()
             ->with(['customer', 'submissions', 'lines'])
@@ -590,7 +605,7 @@ class FiscalDocumentController extends Controller
             $tax->tax_code,
             (string) CanonicalNumber::fromBasisPoints($tax->tax_rate_basis_points),
             $tax->tax_exemption_code,
-        )?->value ?? '';
+        )->value ?? '';
     }
 
     /** @return array<string, string> */

@@ -20,9 +20,6 @@ const props = defineProps<{
     onCompanyPage?: boolean;
     onConnectionPage?: boolean;
 }>();
-const nextItem = computed(() =>
-    props.progress.items.find((item) => item.key === props.progress.next_step),
-);
 const nextLink = computed(() => {
     if (props.progress.next_step === 'permission') {
         return {
@@ -46,7 +43,7 @@ const nextLink = computed(() => {
     }
 
     if (props.progress.next_step === 'security') {
-        return { href: security.url(), label: 'Proteger a minha conta' };
+        return { href: security.url(), label: 'Activar dois factores' };
     }
 
     return {
@@ -55,9 +52,9 @@ const nextLink = computed(() => {
             : `${connectionShow.url()}#${props.progress.next_step === 'association' ? 'taxpayer-association' : props.progress.next_step === 'verification' ? 'connection-check' : 'authorized-series'}`,
         label:
             props.progress.next_step === 'association'
-                ? 'Preparar o meu acesso'
+                ? 'Rever acesso'
                 : props.progress.next_step === 'verification'
-                  ? 'Verificar o meu acesso'
+                  ? 'Consultar requisitos'
                   : 'Preparar a série FT',
     };
 });
@@ -65,96 +62,93 @@ const nextLink = computed(() => {
 
 <template>
     <section
-        class="rounded-2xl surface p-5 sm:p-7"
-        aria-label="Configuração da empresa"
+        class="rounded-xl surface p-5 max-xl:p-4"
+        aria-labelledby="setup-heading"
     >
-        <div>
-            <div class="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <p class="eyebrow text-zinc-500 dark:text-zinc-400">
-                        Ambiente de testes
-                    </p>
-                    <h2 id="setup-heading" class="mt-1 text-xl font-semibold">
-                        {{
-                            progress.ready_for_draft
-                                ? 'Pode preparar a sua factura de teste'
-                                : 'Prepare uma factura de teste'
-                        }}
-                    </h2>
-                    <p
-                        class="mt-2 max-w-2xl text-sm/6 text-zinc-600 dark:text-zinc-400"
-                    >
-                        Ambiente de testes. Estes passos não activam a emissão
-                        em produção. A homologação do software é
-                        responsabilidade do produtor Facturac.
-                    </p>
-                </div>
-                <span
-                    class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-400/10 dark:text-amber-300"
-                    >Homologação</span
-                >
-            </div>
-            <ol
-                class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
-                aria-label="Progresso de configuração"
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="setup-heading" class="text-[0.9375rem] font-semibold">
+                Ambiente de testes
+            </h2>
+            <span
+                class="rounded-md bg-[var(--ui-gold-wash)] px-2 py-1 text-[0.71875rem] font-semibold text-[var(--ui-gold-ink)]"
+                >Homologação</span
             >
-                <li
-                    v-for="item in progress.items"
-                    :key="item.key"
-                    :aria-current="
-                        item.key === progress.next_step ? 'step' : undefined
+        </div>
+        <ol
+            class="my-4 max-xl:my-2 max-xl:[&_li]:pb-0 max-xl:[&_li]:before:hidden"
+            aria-label="Progresso de configuração"
+        >
+            <li
+                v-for="item in progress.items"
+                :key="item.key"
+                :class="{ 'max-xl:hidden': item.key !== progress.next_step }"
+                :aria-current="
+                    item.key === progress.next_step ? 'step' : undefined
+                "
+                class="relative flex items-start gap-3 pb-3.5 text-[0.84375rem] leading-5 before:absolute before:start-[0.588rem] before:top-5 before:bottom-0 before:w-px before:bg-[var(--ui-line)] last:pb-0 last:before:hidden"
+            >
+                <span
+                    class="grid size-5 shrink-0 place-items-center rounded-full"
+                    :class="
+                        item.done
+                            ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
+                            : item.key === progress.next_step
+                              ? 'bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]'
+                              : 'text-[var(--ui-ink-3)]'
                     "
-                    class="flex gap-3"
                 >
-                    <component
-                        :is="item.done ? Check : CircleDashed"
-                        class="mt-0.5 size-5 shrink-0"
-                        :class="
-                            item.done ? 'text-emerald-600' : 'text-zinc-400'
-                        "
+                    <Check
+                        v-if="item.done"
+                        class="size-3.5"
                         aria-hidden="true"
                     />
-                    <div>
-                        <p class="text-sm font-semibold">
-                            {{ item.label
-                            }}<span class="sr-only">{{
-                                item.done ? ': concluído' : ': por concluir'
-                            }}</span>
-                        </p>
-                        <p
-                            class="mt-1 text-xs/5 text-zinc-500 dark:text-zinc-400"
-                        >
-                            {{ item.detail }}
-                        </p>
-                    </div>
-                </li>
-            </ol>
-            <div
-                class="mt-6 flex flex-wrap items-center gap-4 border-t border-zinc-100 pt-5 dark:border-white/10"
+                    <span
+                        v-else-if="item.key === progress.next_step"
+                        aria-hidden="true"
+                        class="size-2 rounded-full bg-accent-500"
+                    ></span>
+                    <CircleDashed v-else class="size-4" aria-hidden="true" />
+                </span>
+                <div>
+                    <p
+                        :class="
+                            item.key === progress.next_step
+                                ? 'font-semibold'
+                                : 'font-medium text-[var(--ui-ink-2)]'
+                        "
+                    >
+                        {{ item.label
+                        }}<span class="sr-only">{{
+                            item.done ? ', concluído' : ', por concluir'
+                        }}</span>
+                    </p>
+                    <p
+                        v-if="item.key === progress.next_step"
+                        class="mt-1 text-[0.8125rem] text-[var(--ui-ink-3)]"
+                    >
+                        {{ item.detail }}
+                    </p>
+                </div>
+            </li>
+        </ol>
+        <AppButton
+            v-if="nextLink.href.startsWith('#')"
+            external
+            :href="nextLink.href"
+            class="w-full max-xl:mt-1"
+            >{{ nextLink.label }}</AppButton
+        >
+        <AppButton v-else :href="nextLink.href" class="w-full max-xl:mt-1">{{
+            nextLink.label
+        }}</AppButton>
+        <p class="mt-3 text-xs/5 text-[var(--ui-ink-3)]">
+            <template v-if="progress.ready_for_draft"
+                >Use apenas uma série de homologação. Guardar um rascunho não
+                emite a factura.</template
             >
-                <AppButton
-                    variant="gold"
-                    size="lg"
-                    external
-                    v-if="nextLink.href.startsWith('#')"
-                    :href="nextLink.href"
-                    >{{ nextLink.label }}</AppButton
-                >
-                <AppButton
-                    variant="gold"
-                    size="lg"
-                    v-else
-                    :href="nextLink.href"
-                    >{{ nextLink.label }}</AppButton
-                >
-                <p class="max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400">
-                    {{
-                        nextItem
-                            ? `Próximo passo: ${nextItem.label.toLowerCase()}.`
-                            : 'Comece pelo cliente e pelos artigos. Guardar um rascunho não emite a factura.'
-                    }}
-                </p>
-            </div>
-        </div>
+            <template v-else
+                >Estes passos não activam a emissão em produção.</template
+            >
+        </p>
     </section>
 </template>

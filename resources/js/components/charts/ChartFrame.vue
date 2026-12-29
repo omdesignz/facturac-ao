@@ -26,10 +26,12 @@ const showTable = ref(false);
 <template>
     <section class="viz overflow-clip rounded-2xl surface">
         <header
-            class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5"
+            class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 pt-5"
         >
-            <div class="min-w-0">
-                <h2 class="text-sm font-semibold text-[var(--ui-ink)]">
+            <div class="min-w-0" :class="{ 'flex-1': !$slots.legend }">
+                <h2
+                    class="text-[0.9375rem] font-semibold tracking-[-0.02em] text-[var(--ui-ink)]"
+                >
                     {{ title }}
                 </h2>
                 <p
@@ -40,7 +42,7 @@ const showTable = ref(false);
                 </p>
             </div>
 
-            <div class="flex shrink-0 items-center gap-3">
+            <div class="ms-auto flex min-w-0 items-center gap-3">
                 <slot name="legend" />
 
                 <button
@@ -57,6 +59,9 @@ const showTable = ref(false);
                     <Table2 class="size-4" aria-hidden="true" />
                 </button>
             </div>
+            <div v-if="$slots.lead" class="min-w-0 basis-full">
+                <slot name="lead" />
+            </div>
         </header>
 
         <div
@@ -68,13 +73,15 @@ const showTable = ref(false);
 
         <div
             v-else-if="showTable"
-            class="mt-4 overflow-x-auto border-t border-[var(--ui-line)]"
+            class="mt-4 max-h-80 overflow-auto border-t border-[var(--ui-line)]"
         >
             <table
                 class="min-w-full text-left text-sm"
                 :aria-label="`${title}, em tabela`"
             >
-                <thead class="border-b border-[var(--ui-line)]">
+                <thead
+                    class="sticky top-0 border-b border-[var(--ui-line)] bg-[var(--surface-raised)]"
+                >
                     <tr>
                         <th
                             v-for="(column, index) in columns"

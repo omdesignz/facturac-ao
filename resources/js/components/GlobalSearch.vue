@@ -20,6 +20,8 @@ import {
     Search,
     Truck,
     UserRound,
+    Store,
+    ReceiptText,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Component } from 'vue';
@@ -36,9 +38,12 @@ import {
 } from '@/lib/keyboard';
 import { useCanPrepareDocuments, useNavigation } from '@/lib/navigation';
 import { paletteActions } from '@/lib/palette-actions';
+import { purchaseReference } from '@/lib/purchases';
+import type { Supplier } from '@/lib/purchases';
 import { search } from '@/routes';
 import { show as showCustomer } from '@/routes/customers';
 import { index as documentsIndex } from '@/routes/documents';
+import { index as expenseIndex } from '@/routes/expenses';
 import { create as createInvoice } from '@/routes/invoices';
 import { create as createQuote } from '@/routes/quotes';
 import { create as createTransportDocument } from '@/routes/transport-documents';
@@ -62,7 +67,19 @@ interface CustomerHit {
     is_active: boolean;
 }
 
+interface ExpenseHit {
+    id: string;
+    type: string;
+    number: string;
+    date: string;
+    supplier: string;
+    gross: number;
+    currency: string;
+}
+
 interface SearchResponse {
+    suppliers?: Supplier[];
+    expenses?: ExpenseHit[];
     documents: DocumentHit[];
     customers: CustomerHit[];
 }
@@ -110,6 +127,18 @@ const open = ref(false);
 const query = ref('');
 const documents = ref<DocumentHit[]>([]);
 const customers = ref<CustomerHit[]>([]);
+const suppliers = ref<Supplier[]>([]);
+const expenses = ref<ExpenseHit[]>([]);
+const canReadPurchases = computed(() =>
+    navigationGroups.value.some((group) => group.key === 'purchases'),
+);
+function resetResults(): void {
+    documents.value = [];
+    customers.value = [];
+    suppliers.value = [];
+    expenses.value = [];
+    http.response = null;
+}
 /** The query the current server results answer, so stale hits never show. */
 const answeredQuery = ref('');
 const isApplePlatform = ref(false);
@@ -291,6 +320,33 @@ const resultGroups = computed<ResultGroup[]>(() => {
           }))
         : [];
 
+    const supplierResults: Result[] =
+        showServerHits && canReadPurchases.value
+            ? suppliers.value.map((supplier) => ({
+                  key: 'supplier:' + supplier.id,
+                  label: supplier.name ?? 'NIF ' + supplier.nif,
+                  hint: supplier.name
+                      ? 'NIF ' + supplier.nif + ' · Ver despesas'
+                      : 'Ver despesas do fornecedor',
+                  icon: Store,
+                  detail: true,
+                  href: expenseIndex.url({ query: { supplier: supplier.id } }),
+              }))
+            : [];
+    const expenseResults: Result[] =
+        showServerHits && canReadPurchases.value
+            ? expenses.value.map((expense) => ({
+                  key: 'expense:' + expense.id,
+                  label: purchaseReference(expense),
+                  hint: [expense.supplier, shortDate(expense.date)].join(' · '),
+                  icon: ReceiptText,
+                  detail: true,
+                  mono: true,
+                  amount: formatAmount(expense.gross, expense.currency),
+                  href: expenseIndex.url({ query: { expense: expense.id } }),
+              }))
+            : [];
+
     const everywhere: Result[] =
         trimmedQuery.value.length >= MIN_QUERY_LENGTH
             ? [
@@ -313,6 +369,8 @@ const resultGroups = computed<ResultGroup[]>(() => {
         },
         { name: 'Documentos', results: documentResults },
         { name: 'Clientes', results: customerResults },
+        { name: 'Fornecedores', results: supplierResults },
+        { name: 'Despesas', results: expenseResults },
         {
             name: 'Páginas',
             results: pages.value.filter(matchesQuery).slice(0, 5),
@@ -332,7 +390,11 @@ const resultGroups = computed<ResultGroup[]>(() => {
 const isShowingStaleHits = computed(
     () =>
         isSearching.value &&
-        documents.value.length + customers.value.length > 0,
+        documents.value.length +
+            customers.value.length +
+            suppliers.value.length +
+            expenses.value.length >
+            0,
 );
 
 const resultCount = computed(() =>
@@ -406,12 +468,14 @@ async function runSearch(term: string): Promise<void> {
 
         documents.value = response.documents;
         customers.value = response.customers;
+        suppliers.value = response.suppliers ?? [];
+        expenses.value = response.expenses ?? [];
+        http.response = null;
         answeredQuery.value = term;
     } catch {
         // A cancelled or failed lookup leaves the local results in place.
         if (term === trimmedQuery.value) {
-            documents.value = [];
-            customers.value = [];
+            resetResults();
             answeredQuery.value = term;
         }
     }
@@ -422,8 +486,7 @@ watch(trimmedQuery, (term) => {
 
     if (term.length < MIN_QUERY_LENGTH) {
         http.cancel();
-        documents.value = [];
-        customers.value = [];
+        resetResults();
         answeredQuery.value = term;
 
         return;
@@ -444,8 +507,7 @@ function resetPalette(): void {
     clearTimeout(debounceTimer);
     http.cancel();
     query.value = '';
-    documents.value = [];
-    customers.value = [];
+    resetResults();
     answeredQuery.value = '';
     const origin = paletteOrigin;
     paletteOrigin = null;
@@ -508,7 +570,7 @@ onBeforeUnmount(() => {
     <div
         :class="
             props.trigger === 'bar'
-                ? 'flex min-w-0 flex-1 items-center max-xl:justify-end'
+                ? 'flex min-w-10 flex-1 items-center max-xl:justify-end'
                 : 'flex shrink-0'
         "
     >
@@ -557,14 +619,14 @@ onBeforeUnmount(() => {
         <button
             v-else
             type="button"
-            class="group flex h-10 w-full max-w-md min-w-0 items-center gap-3 rounded-lg bg-[var(--surface-raised)] ps-3.5 pe-2 text-left text-sm text-zinc-500 shadow-[var(--ui-control-shadow)] focus-ring transition hover:bg-zinc-900/[0.07] hover:text-zinc-700 max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:px-0 xl:min-w-44 dark:bg-white/[0.06] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-200"
+            class="group flex h-9 w-full max-w-md min-w-0 items-center gap-2.5 rounded-[9px] bg-[var(--ui-head)] ps-3 pe-2 text-left text-[0.8125rem] text-[var(--ui-ink-3)] ring-1 ring-[var(--ui-hairline)] focus-ring transition hover:bg-[var(--ui-wash)] hover:text-zinc-700 max-xl:size-10 max-xl:w-10 max-xl:shrink-0 max-xl:justify-center max-xl:px-0 xl:min-w-44 dark:bg-white/[0.06] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-200"
             aria-haspopup="dialog"
             :aria-keyshortcuts="isApplePlatform ? 'Meta+K' : 'Control+K'"
             @click="openPalette"
         >
             <Search class="size-4 shrink-0" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate max-xl:sr-only">
-                Procurar…
+                Procurar na empresa…
             </span>
             <span
                 class="hidden shrink-0 items-center gap-1 xl:flex"
@@ -617,7 +679,11 @@ onBeforeUnmount(() => {
                                                 requestChoice
                                             "
                                             class="h-full min-w-0 flex-1 bg-transparent text-[0.9375rem] text-zinc-950 outline-hidden placeholder:text-zinc-500 dark:text-white dark:placeholder:text-zinc-400"
-                                            placeholder="Número, cliente, NIF ou página…"
+                                            :placeholder="
+                                                canReadPurchases
+                                                    ? 'Número, cliente, fornecedor ou NIF…'
+                                                    : 'Número, cliente, NIF ou página…'
+                                            "
                                             autocomplete="off"
                                             spellcheck="false"
                                             aria-label="Pesquisar"

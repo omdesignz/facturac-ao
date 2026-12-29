@@ -50,6 +50,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'companyReadiness' => $companyReadiness,
+            'setupProgress' => $progress,
             'simplifiedVat' => fn () => $legalEntity && Gate::allows('viewAny', FiscalDocument::class) ?
                 $vat->forMonth($legalEntity, $request->validate(['vat_month' => ['nullable', 'date_format:Y-m', 'after_or_equal:2000-01']])['vat_month'] ?? null) : null,
             'setupGuideUrl' => collect($progress['items'])->contains('done', false) ? config('user-guide.quick_start') : null,
@@ -83,6 +84,12 @@ class DashboardController extends Controller
             'collections' => Inertia::defer(fn (): ?array => $legalEntity instanceof LegalEntity
                 ? $this->dashboard->collections($legalEntity, 5)
                 : null),
+            'monthlyExpenses' => $companyReadiness['configured'] && $legalEntity && Gate::allows('viewPurchases', $legalEntity)
+                ? Inertia::defer(fn (): ?array => $this->dashboard->monthlyExpenses($legalEntity, $now))
+                : null,
+            'recentSales' => Inertia::defer(fn (): array => $legalEntity instanceof LegalEntity && Gate::allows('viewAny', FiscalDocument::class)
+                ? $this->dashboard->recentSales($legalEntity, $now)
+                : []),
             // Sixty days, so the last thirty can be compared with the thirty before.
             'trend' => Inertia::defer(fn (): ?array => $legalEntity instanceof LegalEntity
                 ? $this->dashboard->billingTrend($legalEntity, $now, 60)

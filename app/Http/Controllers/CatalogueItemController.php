@@ -36,20 +36,31 @@ class CatalogueItemController extends Controller
         $search = trim((string) $request->string('search'));
         $type = (string) $request->string('type');
 
-        $items = $legalEntity->catalogueItems()
+        if (! in_array($type, ['product', 'service'], true)) {
+            $type = '';
+        }
+
+        $matching = $legalEntity->catalogueItems()->getQuery()
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($nested) use ($search): void {
                     $nested->whereSearchLike('name', "%{$search}%")
                         ->orWhereSearchLike('code', "%{$search}%")
                         ->orWhereSearchLike('description', "%{$search}%");
                 });
-            })
-            ->when(
-                in_array($type, ['product', 'service'], true),
-                fn ($query) => $query->where('type', $type),
-            )
+            });
+
+        $counts = ['all' => 0, 'product' => 0, 'service' => 0];
+        $totals = (clone $matching)->toBase()->selectRaw('type, count(*) as total')->groupBy('type')->get();
+        foreach ($totals as $total) {
+            $counts[$total->type] = (int) $total->total;
+            $counts['all'] += (int) $total->total;
+        }
+
+        $items = $matching
+            ->when($type !== '', fn ($query) => $query->where('type', $type))
             ->orderBy('name')
-            ->paginate(15)
+            ->orderBy('id')
+            ->paginate(15, total: $counts[$type ?: 'all'])
             ->withQueryString();
 
         return Inertia::render('Catalogue/Index', [
@@ -61,6 +72,7 @@ class CatalogueItemController extends Controller
                     ->all(),
                 'total' => $items->total(),
             ], metadata: ScrollMetadata::fromPaginator($items)),
+            'counts' => $counts,
             'filters' => ['search' => $search, 'type' => $type],
             'types' => array_map(
                 fn (CatalogueItemType $case): array => [

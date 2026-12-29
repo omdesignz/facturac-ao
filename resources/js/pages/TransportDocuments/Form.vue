@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import {
-    ArrowLeft,
     Ban,
     Box,
+    ChevronDown,
     CircleCheck,
     FileDown,
     LoaderCircle,
@@ -16,9 +16,12 @@ import {
     Truck,
     UserRound,
 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import CountInput from '@/components/CountInput.vue';
 import DateInput from '@/components/DateInput.vue';
+import DecimalInput from '@/components/DecimalInput.vue';
+import DraftHeader from '@/components/DraftHeader.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
@@ -28,7 +31,9 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
+import { displayDecimal, parseScaled } from '@/lib/decimal';
 import { currencyLabel } from '@/lib/pos-ui';
+import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import {
     cancel as cancelTransportDocument,
     index as transportDocumentsIndex,
@@ -200,7 +205,8 @@ const form = useForm({
         vehicle_registration: '',
     },
     gross_weight_kg: props.transportDocument?.gross_weight_kg ?? '',
-    package_count: props.transportDocument?.package_count ?? null,
+    package_count: (props.transportDocument?.package_count ?? null) as
+        number | string | null,
     notes: props.transportDocument?.notes ?? '',
     lines: props.transportDocument?.lines ?? [emptyLine()],
 });
@@ -304,6 +310,7 @@ function applyCatalogueItem(line: TransportLineInput): void {
 
 function addLine(): void {
     form.lines.push(emptyLine());
+    focusGuideField('guide-line-' + (form.lines.length - 1));
 }
 
 function removeLine(index: number): void {
@@ -312,39 +319,131 @@ function removeLine(index: number): void {
     }
 }
 
-function numeric(value: string | number | null): number {
-    const parsed = Number(String(value ?? '0').replace(',', '.'));
+function lineTotalMinor(line: TransportLineInput): bigint | null {
+    const quantity = parseScaled(line.quantity, 3);
+    const price = parseScaled(line.unit_price || '0', 2);
 
-    return Number.isFinite(parsed) ? parsed : 0;
+    return quantity === null || price === null
+        ? null
+        : (quantity * price) / 1000n;
 }
 
-function lineTotalMinor(line: TransportLineInput): number {
-    const quantityUnits = Math.round(numeric(line.quantity) * 1000);
-    const unitPriceMinor = Math.round(numeric(line.unit_price) * 100);
+const totalMinor = computed(() => {
+    let total = 0n;
 
-    return Math.trunc((quantityUnits * unitPriceMinor) / 1000);
-}
+    for (const line of form.lines) {
+        const amount = lineTotalMinor(line);
 
-const totalMinor = computed(() =>
-    form.lines.reduce((total, line) => total + lineTotalMinor(line), 0),
-);
-const moneyFormatter = new Intl.NumberFormat('pt-AO', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+        if (amount === null) {
+            return null;
+        }
+
+        total += amount;
+    }
+
+    return total;
 });
 
-function money(minor: number): string {
-    return `${moneyFormatter.format(minor / 100)} ${currencyLabel(props.currencyCode)}`;
+function money(minor: bigint | null): string {
+    if (minor === null) {
+        return '—';
+    }
+
+    const value =
+        (minor / 100n).toString() +
+        '.' +
+        (minor % 100n).toString().padStart(2, '0');
+
+    return (
+        displayDecimal(value, 2, true) + ' ' + currencyLabel(props.currencyCode)
+    );
 }
 
+const markOwnVisit = useUnsavedChanges(
+    () => !readOnly.value && form.isDirty,
+    () => form.processing,
+);
+
+function focusGuideField(id: string) {
+    void nextTick(() => {
+        const element = document.getElementById(id);
+        element?.focus({ preventScroll: true });
+        element?.scrollIntoView({ block: 'center' });
+    });
+}
+
+const validateDecimals = ref(false);
+function lineError(index: number, field: 'quantity' | 'unit_price') {
+    const value = form.lines[index][field];
+
+    if (
+        validateDecimals.value &&
+        parseScaled(
+            value || (field === 'quantity' ? '' : '0'),
+            field === 'quantity' ? 3 : 2,
+        ) === null
+    ) {
+        return field === 'quantity'
+            ? 'Use uma quantidade com até três casas decimais.'
+            : 'Use um preço com até duas casas decimais.';
+    }
+
+    return fieldError('lines.' + index + '.' + field);
+}
+
+const volumesError = computed(() =>
+    typeof form.package_count === 'string'
+        ? 'Indique um número inteiro de 0 a 1 000 000 000.'
+        : form.errors.package_count,
+);
+
 function submit(): void {
+    validateDecimals.value = true;
+
+    if (totalMinor.value === null) {
+        const index = form.lines.findIndex(
+            (line) => lineTotalMinor(line) === null,
+        );
+        const field =
+            parseScaled(form.lines[index].quantity, 3) === null
+                ? 'quantity'
+                : 'unit_price';
+        focusGuideField('guide-line-' + index + '-' + field);
+
+        return;
+    }
+
+    if (form.gross_weight_kg && parseScaled(form.gross_weight_kg, 3) === null) {
+        form.setError(
+            'gross_weight_kg',
+            'Use um peso com até três casas decimais.',
+        );
+        focusGuideField('guide-weight');
+
+        return;
+    }
+
+    if (typeof form.package_count === 'string') {
+        form.setError(
+            'package_count',
+            'Indique um número inteiro de 0 a 1 000 000 000.',
+        );
+        focusGuideField('guide-volumes');
+
+        return;
+    }
+
     if (props.transportDocument === null) {
-        form.post(storeTransportDocument.url(), { preserveScroll: true });
+        form.post(storeTransportDocument.url(), {
+            preserveScroll: true,
+            onBefore: markOwnVisit,
+        });
 
         return;
     }
 
     form.put(updateTransportDocument.url(props.transportDocument.public_id), {
+        onBefore: markOwnVisit,
         preserveScroll: true,
     });
 }
@@ -416,50 +515,21 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
         <Head :title="transportDocument?.document_no ?? 'Nova guia'" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="page-shell space-y-6">
-                <FlashBanner />
-
-                <header
-                    class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
+            <div class="page-shell space-y-5">
+                <DraftHeader
+                    :back="transportDocumentsIndex.url()"
+                    back-label="Voltar a guias e transporte"
+                    :title="transportDocument?.document_no ?? 'Nova guia'"
                 >
-                    <div>
-                        <Link
-                            :href="transportDocumentsIndex.url()"
-                            class="inline-flex items-center gap-2 rounded text-sm font-semibold text-zinc-600 focus-ring hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white pointer-coarse:min-h-11"
-                        >
-                            <ArrowLeft class="size-4" aria-hidden="true" />
-                            Guias e transporte
-                        </Link>
-                        <div class="mt-4 flex flex-wrap items-center gap-3">
-                            <h1
-                                class="text-[1.375rem] leading-[1.2] font-[650] tracking-[-0.025em] text-balance text-[var(--ui-ink)]"
-                            >
-                                {{
-                                    transportDocument?.document_no ??
-                                    'Nova guia'
-                                }}
-                            </h1>
-                            <StatusBadge
-                                v-if="transportDocument"
-                                :label="transportDocument.status_label"
-                                :tone="statusTone"
-                            />
-                        </div>
-                        <p
-                            class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            A guia acompanha a mercadoria desde a origem ao
-                            destino. Confirme datas, moradas e quantidades antes
-                            de emitir.
-                        </p>
-                    </div>
-
-                    <div
-                        v-if="transportDocument?.document_no"
-                        class="flex flex-wrap items-center gap-2"
-                    >
+                    <template #status
+                        ><StatusBadge
+                            v-if="transportDocument"
+                            :label="transportDocument.status_label"
+                            :tone="statusTone"
+                    /></template>
+                    <template v-if="transportDocument?.document_no">
                         <AppButton
-                            variant="outline"
+                            size="sm"
                             external
                             :href="
                                 printTransportDocument.url(
@@ -467,12 +537,13 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 )
                             "
                             target="_blank"
+                            ><Printer
+                                class="size-4"
+                                aria-hidden="true"
+                            />Imprimir</AppButton
                         >
-                            <Printer class="size-4" aria-hidden="true" />
-                            Imprimir
-                        </AppButton>
                         <AppButton
-                            variant="outline"
+                            size="sm"
                             external
                             :href="
                                 transportDocumentPdf.url(
@@ -480,13 +551,67 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 )
                             "
                             target="_blank"
+                            ><FileDown
+                                class="size-4"
+                                aria-hidden="true"
+                            />PDF</AppButton
                         >
-                            <FileDown class="size-4" aria-hidden="true" />
-                            PDF
-                        </AppButton>
-                    </div>
-                </header>
-
+                    </template>
+                    <AppButton
+                        v-if="!readOnly"
+                        :variant="
+                            transportDocument?.can_issue && !form.isDirty
+                                ? 'outline'
+                                : 'ink'
+                        "
+                        type="submit"
+                        form="guide-editor"
+                        :disabled="form.processing"
+                    >
+                        <LoaderCircle
+                            v-if="form.processing"
+                            class="size-4 animate-spin"
+                            aria-hidden="true"
+                        /><Save v-else class="size-4" aria-hidden="true" />{{
+                            transportDocument
+                                ? 'Guardar alterações'
+                                : 'Guardar rascunho'
+                        }}
+                    </AppButton>
+                    <AppButton
+                        variant="ink"
+                        v-if="transportDocument?.can_issue"
+                        :disabled="form.isDirty || form.processing"
+                        @click="issueDocument"
+                    >
+                        <CircleCheck class="size-4" aria-hidden="true" />Emitir
+                        guia
+                    </AppButton>
+                </DraftHeader>
+                <FlashBanner />
+                <div
+                    class="flex flex-wrap items-center justify-between gap-3 text-[0.84375rem]/5 text-[var(--ui-ink-2)]"
+                >
+                    <p v-if="readOnly">
+                        Os dados ficam bloqueados após a emissão.
+                    </p>
+                    <p v-else-if="form.isDirty && transportDocument">
+                        Guarde as alterações antes de emitir.
+                    </p>
+                    <p v-else>
+                        Confirme o percurso, as datas e as quantidades antes de
+                        emitir.
+                    </p>
+                    <AppButton
+                        v-if="transportDocument?.can_cancel"
+                        variant="quiet"
+                        size="sm"
+                        class="text-[var(--ui-critical)]!"
+                        @click="cancelDialogOpen = true"
+                        ><Ban class="size-4" aria-hidden="true" />Anular
+                        guia</AppButton
+                    >
+                </div>
                 <div
                     v-if="transportDocument?.status === 'cancelled'"
                     class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200"
@@ -497,10 +622,10 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                     </p>
                 </div>
 
-                <form class="space-y-6" @submit.prevent="submit">
+                <form id="guide-editor" @submit.prevent="submit">
                     <fieldset
                         :disabled="readOnly"
-                        class="space-y-6 disabled:opacity-90"
+                        class="min-w-0 space-y-5 disabled:opacity-90"
                     >
                         <section class="rounded-2xl surface p-5 sm:p-6">
                             <SectionHeading :icon="Truck">
@@ -512,33 +637,39 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             >
 
                             <div
-                                class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
+                                class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
                             >
                                 <FormField
+                                    for="guide-type"
                                     label="Tipo de guia"
                                     :error="fieldError('document_type')"
                                     ><SelectInput
+                                        id="guide-type"
                                         v-model="form.document_type"
                                         :options="types"
                                         :disabled="readOnly"
                                 /></FormField>
                                 <FormField
-                                    class="xl:col-span-2"
+                                    class="min-w-0"
+                                    for="guide-place"
                                     label="Estabelecimento emissor"
                                     :error="
                                         fieldError('establishment_public_id')
                                     "
                                     ><SelectInput
+                                        id="guide-place"
                                         v-model="form.establishment_public_id"
                                         :options="establishments"
                                         :disabled="readOnly"
                                         @change="selectEstablishment"
                                 /></FormField>
                                 <FormField
+                                    for="guide-direction"
                                     label="Sentido do movimento"
                                     :error="fieldError('movement_direction')"
                                     ><SelectInput
                                         :disabled="readOnly"
+                                        id="guide-direction"
                                         v-model="form.movement_direction"
                                         :options="[
                                             {
@@ -573,7 +704,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         :clearable="false"
                                 /></FormField>
                                 <FormField
-                                    class="sm:col-span-2 xl:col-span-2 xl:col-start-4"
+                                    class="min-w-0"
                                     for="guide-end"
                                     label="Fim previsto"
                                     optional
@@ -587,7 +718,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             </div>
                         </section>
 
-                        <section class="grid gap-6 xl:grid-cols-2">
+                        <section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
                             <article class="rounded-2xl surface p-5 sm:p-6">
                                 <SectionHeading :icon="UserRound">
                                     {{
@@ -597,9 +728,8 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     }}
                                     <template #description>
                                         <template v-if="isReturnNote">
-                                            Registe o fornecedor a quem os bens
-                                            serão devolvidos. O SAF-T irá
-                                            identificá-lo como SupplierID.
+                                            Identifique o fornecedor a quem vai
+                                            devolver os bens.
                                         </template>
                                         <template v-else>
                                             Seleccione um cliente ou registe os
@@ -609,18 +739,22 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 >
                                 <div class="mt-5 space-y-4">
                                     <FormField
+                                        for="guide-customer"
                                         v-if="!isReturnNote"
                                         label="Cliente guardado"
                                         :error="
                                             fieldError('customer_public_id')
                                         "
                                         ><SelectInput
+                                            id="guide-customer"
                                             v-model="form.customer_public_id"
                                             :options="customerOptions"
                                             :disabled="readOnly"
                                             @change="selectCustomer"
                                     /></FormField>
-                                    <div class="grid gap-4 sm:grid-cols-2">
+                                    <div
+                                        class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                    >
                                         <label class="block sm:col-span-2">
                                             <span
                                                 class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
@@ -688,7 +822,9 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         mesmo quando o destino físico é outro.
                                     </template></SectionHeading
                                 >
-                                <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                                <div
+                                    class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                >
                                     <label class="block sm:col-span-2">
                                         <span
                                             class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
@@ -744,14 +880,18 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                     onde a mercadoria será entregue.
                                 </template></SectionHeading
                             >
-                            <div class="mt-5 grid gap-6 lg:grid-cols-2">
+                            <div
+                                class="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2"
+                            >
                                 <div
                                     class="rounded-xl border border-zinc-200 p-4 dark:border-white/10"
                                 >
-                                    <p class="eyebrow text-zinc-500">
+                                    <p class="eyebrow text-[var(--ui-ink-3)]">
                                         Origem / carga
                                     </p>
-                                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                                    <div
+                                        class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                    >
                                         <label class="block sm:col-span-2"
                                             ><span
                                                 class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
@@ -802,10 +942,12 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <div
                                     class="rounded-xl border border-zinc-200 p-4 dark:border-white/10"
                                 >
-                                    <p class="eyebrow text-zinc-500">
+                                    <p class="eyebrow text-[var(--ui-ink-3)]">
                                         Destino / descarga
                                     </p>
-                                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                                    <div
+                                        class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                    >
                                         <label class="block sm:col-span-2"
                                             ><span
                                                 class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
@@ -872,8 +1014,8 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <SectionHeading :icon="Box">
                                     Mercadorias
                                     <template #description>
-                                        Quantidade e unidade são obrigatórias; o
-                                        valor unitário alimenta o SAF-T.
+                                        Indique a quantidade e a unidade de cada
+                                        artigo.
                                     </template></SectionHeading
                                 >
                                 <AppButton variant="outline" @click="addLine">
@@ -886,21 +1028,26 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                 <article
                                     v-for="(line, index) in form.lines"
                                     :key="index"
-                                    class="rounded-xl border border-zinc-200 p-4 dark:border-white/10"
+                                    class="@container/goods rounded-xl border border-[var(--ui-line)] p-4"
                                 >
-                                    <div class="grid gap-4 lg:grid-cols-12">
-                                        <div class="lg:col-span-4">
+                                    <div
+                                        class="grid grid-cols-12 items-start gap-x-3 gap-y-4 @min-[42rem]/goods:gap-x-4"
+                                    >
+                                        <div
+                                            class="col-span-12 min-w-0 @min-[42rem]/goods:col-span-5"
+                                        >
                                             <label
+                                                :for="`guide-line-${index}`"
                                                 class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
                                                 >Artigo</label
                                             >
                                             <SelectInput
+                                                :id="`guide-line-${index}`"
                                                 :model-value="
                                                     line.catalogue_item_public_id ??
                                                     ''
                                                 "
                                                 :options="catalogueOptions"
-                                                size="sm"
                                                 :disabled="readOnly"
                                                 @update:model-value="
                                                     line.catalogue_item_public_id =
@@ -911,7 +1058,8 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                 "
                                             />
                                         </div>
-                                        <label class="block lg:col-span-2"
+                                        <label
+                                            class="col-span-12 min-w-0 @min-[42rem]/goods:col-span-2"
                                             ><span
                                                 class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
                                                 >Código</span
@@ -925,7 +1073,8 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                     )
                                                 "
                                         /></label>
-                                        <label class="block lg:col-span-3"
+                                        <label
+                                            class="col-span-12 min-w-0 @min-[42rem]/goods:col-span-5"
                                             ><span
                                                 class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
                                                 >Descrição</span
@@ -941,21 +1090,27 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                     )
                                                 "
                                         /></label>
-                                        <label class="block lg:col-span-1"
+                                        <label
+                                            class="col-span-6 min-w-0 @min-[42rem]/goods:col-span-2"
                                             ><span
                                                 class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
                                                 >Qtd.</span
-                                            ><input
+                                            ><DecimalInput
+                                                :id="`guide-line-${index}-quantity`"
+                                                :scale="3"
                                                 v-model="line.quantity"
-                                                inputmode="decimal"
-                                                class="form-input text-right numeric" /><FormError
+                                                :aria-invalid="
+                                                    lineError(index, 'quantity')
+                                                        ? true
+                                                        : undefined
+                                                "
+                                                class="text-right" /><FormError
                                                 :message="
-                                                    fieldError(
-                                                        `lines.${index}.quantity`,
-                                                    )
+                                                    lineError(index, 'quantity')
                                                 "
                                         /></label>
-                                        <label class="block lg:col-span-1"
+                                        <label
+                                            class="col-span-6 min-w-0 @min-[42rem]/goods:col-span-2"
                                             ><span
                                                 class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
                                                 >Un.</span
@@ -964,40 +1119,36 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                 type="text"
                                                 class="form-input text-center uppercase"
                                         /></label>
-                                        <div
-                                            class="flex items-end justify-end lg:col-span-1"
-                                        >
-                                            <button
-                                                type="button"
-                                                class="icon-button text-zinc-400 focus-ring hover:bg-rose-50 hover:text-rose-700 disabled:hidden dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
-                                                :disabled="
-                                                    form.lines.length === 1
-                                                "
-                                                aria-label="Remover linha"
-                                                @click="removeLine(index)"
-                                            >
-                                                <Trash2
-                                                    class="size-4"
-                                                    aria-hidden="true"
-                                                />
-                                            </button>
-                                        </div>
+
                                         <label
-                                            class="block lg:col-span-2 lg:col-start-9"
+                                            class="col-span-12 min-w-0 @min-[42rem]/goods:col-span-3"
                                             ><span
                                                 class="mb-1.5 block text-xs font-semibold text-zinc-600 dark:text-zinc-400"
                                                 >Preço unitário</span
-                                            ><input
+                                            ><DecimalInput
+                                                :id="`guide-line-${index}-unit_price`"
+                                                :scale="2"
+                                                fixed
                                                 v-model="line.unit_price"
-                                                inputmode="decimal"
-                                                class="form-input text-right numeric" /><FormError
+                                                :aria-invalid="
+                                                    lineError(
+                                                        index,
+                                                        'unit_price',
+                                                    )
+                                                        ? true
+                                                        : undefined
+                                                "
+                                                class="text-right" /><FormError
                                                 :message="
-                                                    fieldError(
-                                                        `lines.${index}.unit_price`,
+                                                    lineError(
+                                                        index,
+                                                        'unit_price',
                                                     )
                                                 "
                                         /></label>
-                                        <div class="text-right lg:col-span-2">
+                                        <div
+                                            class="col-span-9 min-w-0 self-center [overflow-wrap:anywhere] @min-[42rem]/goods:col-span-4 @min-[42rem]/goods:text-end"
+                                        >
                                             <p
                                                 class="mb-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-400"
                                             >
@@ -1011,14 +1162,38 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                                 }}
                                             </p>
                                         </div>
+                                        <div
+                                            class="col-span-3 flex items-end justify-end self-end @min-[42rem]/goods:col-span-1"
+                                        >
+                                            <button
+                                                type="button"
+                                                class="icon-button text-zinc-400 focus-ring hover:bg-rose-50 hover:text-rose-700 disabled:hidden dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                                                :disabled="
+                                                    form.lines.length === 1
+                                                "
+                                                :aria-label="
+                                                    'Remover linha ' +
+                                                    (index + 1)
+                                                "
+                                                @click="removeLine(index)"
+                                            >
+                                                <Trash2
+                                                    class="size-4"
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                        </div>
                                     </div>
                                 </article>
                             </div>
-                            <details class="mt-4">
+                            <details class="group mt-4">
                                 <summary
-                                    class="cursor-pointer text-sm font-semibold"
+                                    class="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-[var(--ui-ink-2)] focus-ring hover:text-[var(--ui-ink)] [&::-webkit-details-marker]:hidden"
                                 >
-                                    Documentos de origem por artigo
+                                    <ChevronDown
+                                        class="size-4 shrink-0 text-[var(--ui-ink-3)] group-open:rotate-180 motion-safe:transition-transform"
+                                        aria-hidden="true"
+                                    />Documentos de origem por artigo
                                 </summary>
                                 <div
                                     v-for="(line, index) in form.lines"
@@ -1099,32 +1274,32 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             <div
                                 class="mt-5 flex justify-end border-t border-zinc-100 pt-5 dark:border-white/10"
                             >
-                                <dl class="w-full max-w-sm">
+                                <div class="w-full max-w-sm">
                                     <div
-                                        class="flex items-baseline justify-between gap-4"
+                                        class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
                                     >
-                                        <dt
+                                        <span
                                             class="text-sm font-medium text-zinc-600 dark:text-zinc-400"
                                         >
                                             Valor total da mercadoria
-                                        </dt>
-                                        <dd
+                                        </span>
+                                        <span
                                             class="numeric text-xl font-semibold text-zinc-950 dark:text-white"
                                         >
                                             {{ money(totalMinor) }}
-                                        </dd>
+                                        </span>
                                     </div>
                                     <p
-                                        class="mt-1 text-right text-xs text-zinc-500"
+                                        class="mt-1 text-right text-xs text-[var(--ui-ink-3)]"
                                     >
-                                        Sem incidência fiscal; este é um
-                                        documento de movimento.
+                                        Esta guia regista a movimentação dos
+                                        bens.
                                     </p>
-                                </dl>
+                                </div>
                             </div>
                         </section>
 
-                        <section class="grid gap-6 xl:grid-cols-2">
+                        <section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
                             <article class="rounded-2xl surface p-5 sm:p-6">
                                 <SectionHeading :icon="PackagePlus">
                                     Transporte e carga
@@ -1133,7 +1308,9 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         a carga.
                                     </template></SectionHeading
                                 >
-                                <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                                <div
+                                    class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                >
                                     <label class="block sm:col-span-2"
                                         ><span
                                             class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
@@ -1167,25 +1344,56 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                             type="text"
                                             class="form-input numeric uppercase"
                                     /></label>
-                                    <label class="block"
-                                        ><span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
-                                            >Peso bruto (kg)</span
-                                        ><input
+                                    <FormField
+                                        for="guide-weight"
+                                        label="Peso bruto (kg)"
+                                        :error="form.errors.gross_weight_kg"
+                                        error-id="guide-weight-error"
+                                    >
+                                        <DecimalInput
+                                            id="guide-weight"
                                             v-model="form.gross_weight_kg"
-                                            inputmode="decimal"
-                                            class="form-input numeric"
-                                    /></label>
-                                    <label class="block"
-                                        ><span
-                                            class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
-                                            >Volumes</span
-                                        ><input
+                                            :scale="3"
+                                            placeholder="0,000"
+                                            :aria-invalid="
+                                                !!form.errors.gross_weight_kg
+                                            "
+                                            :aria-describedby="
+                                                form.errors.gross_weight_kg
+                                                    ? 'guide-weight-error'
+                                                    : undefined
+                                            "
+                                            @update:model-value="
+                                                form.clearErrors(
+                                                    'gross_weight_kg',
+                                                )
+                                            "
+                                        />
+                                    </FormField>
+                                    <FormField
+                                        for="guide-volumes"
+                                        label="Volumes"
+                                        :error="volumesError"
+                                        error-id="guide-volumes-error"
+                                    >
+                                        <CountInput
+                                            id="guide-volumes"
                                             v-model="form.package_count"
-                                            type="number"
-                                            min="0"
-                                            class="form-input numeric"
-                                    /></label>
+                                            label="número de volumes"
+                                            :max="1000000000"
+                                            :aria-invalid="!!volumesError"
+                                            :aria-describedby="
+                                                volumesError
+                                                    ? 'guide-volumes-error'
+                                                    : undefined
+                                            "
+                                            @update:model-value="
+                                                form.clearErrors(
+                                                    'package_count',
+                                                )
+                                            "
+                                        />
+                                    </FormField>
                                 </div>
                             </article>
                             <article class="rounded-2xl surface p-5 sm:p-6">
@@ -1200,85 +1408,13 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                                         placeholder="Instruções de entrega, referência interna ou condição da mercadoria."
                                     />
                                 </label>
-                                <p class="mt-2 text-xs text-zinc-500">
-                                    As observações ficam congeladas com a
-                                    emissão.
+                                <p class="mt-2 text-xs text-[var(--ui-ink-3)]">
+                                    Depois de emitir, já não pode alterar as
+                                    observações.
                                 </p>
                             </article>
                         </section>
                     </fieldset>
-
-                    <section
-                        class="sticky bottom-4 z-20 rounded-2xl bg-white/95 p-4 shadow-xl ring-1 ring-zinc-900/10 backdrop-blur dark:bg-zinc-900/95 dark:ring-white/10"
-                    >
-                        <div
-                            class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                            <div
-                                class="text-sm text-zinc-500 dark:text-zinc-400"
-                            >
-                                <template v-if="readOnly"
-                                    >Documento legal congelado após
-                                    emissão.</template
-                                >
-                                <template
-                                    v-else-if="
-                                        form.isDirty && transportDocument
-                                    "
-                                    >Guarde as alterações antes de
-                                    emitir.</template
-                                >
-                                <template v-else
-                                    >Revise o percurso e as quantidades antes de
-                                    emitir.</template
-                                >
-                            </div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <button
-                                    v-if="transportDocument?.can_cancel"
-                                    type="button"
-                                    class="inline-flex h-10 items-center justify-center gap-2 rounded-full px-[1.125rem] text-sm font-semibold text-rose-700 ring-1 ring-rose-200 focus-ring ring-inset hover:bg-rose-50 dark:text-rose-300 dark:ring-rose-500/20 dark:hover:bg-rose-500/10"
-                                    @click="cancelDialogOpen = true"
-                                >
-                                    <Ban
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />Anular
-                                </button>
-                                <AppButton
-                                    variant="outline"
-                                    v-if="!readOnly"
-                                    type="submit"
-                                    :disabled="form.processing"
-                                >
-                                    <LoaderCircle
-                                        v-if="form.processing"
-                                        class="size-4 animate-spin"
-                                        aria-hidden="true"
-                                    /><Save
-                                        v-else
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />{{
-                                        transportDocument
-                                            ? 'Guardar alterações'
-                                            : 'Guardar rascunho'
-                                    }}
-                                </AppButton>
-                                <AppButton
-                                    variant="ink"
-                                    v-if="transportDocument?.can_issue"
-                                    :disabled="form.isDirty"
-                                    @click="issueDocument"
-                                >
-                                    <CircleCheck
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />Emitir guia
-                                </AppButton>
-                            </div>
-                        </div>
-                    </section>
                 </form>
             </div>
         </div>
@@ -1287,7 +1423,7 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
             eyebrow="Guias e transporte"
             :open="cancelDialogOpen"
             title="Anular guia"
-            description="A guia continuará no registo e no SAF-T com estado anulado."
+            description="A guia fica no registo com o estado anulado e o motivo indicado."
             @close="cancelDialogOpen = false"
         >
             <form class="space-y-4" @submit.prevent="submitCancellation">
@@ -1300,22 +1436,18 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                         rows="3"
                         maxlength="50"
                         class="form-input"
-                        placeholder="Ex.: Transporte cancelado pelo destinatário" /><FormError
+                        placeholder="Transporte cancelado pelo destinatário" /><FormError
                         :message="cancelForm.errors.reason"
                 /></label>
-                <div class="flex justify-end gap-2">
-                    <button
-                        type="button"
-                        class="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-zinc-600 focus-ring hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5"
-                        @click="cancelDialogOpen = false"
+                <div class="flex flex-wrap justify-end gap-2">
+                    <AppButton @click="cancelDialogOpen = false"
+                        >Manter guia</AppButton
                     >
-                        Manter guia</button
-                    ><button
+                    <AppButton
+                        variant="danger"
                         type="submit"
                         :disabled="cancelForm.processing"
-                        class="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-semibold text-white focus-ring hover:bg-rose-600 disabled:opacity-60"
-                    >
-                        <LoaderCircle
+                        ><LoaderCircle
                             v-if="cancelForm.processing"
                             class="size-4 animate-spin"
                             aria-hidden="true"
@@ -1323,8 +1455,8 @@ const statusTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(
                             v-else
                             class="size-4"
                             aria-hidden="true"
-                        />Confirmar anulação
-                    </button>
+                        />Confirmar anulação</AppButton
+                    >
                 </div>
             </form>
         </RecordDialog>

@@ -11,6 +11,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import type { Component } from 'vue';
+import AppButton from '@/components/AppButton.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import SelectInput from '@/components/SelectInput.vue';
@@ -26,6 +27,7 @@ import {
     read as markRead,
     readAll,
 } from '@/routes/notifications';
+import { security } from '@/routes/settings';
 import type { NotificationEntry } from '@/types/notification';
 import type { SelectOption } from '@/types/select';
 
@@ -173,9 +175,13 @@ function decodeEntities(label: string): string {
                             Só desta empresa, mais o que diz respeito à conta.
                             Escolha o que quer receber em
                             <Link
-                                :href="'/settings/security'"
+                                :href="
+                                    security.url({
+                                        query: { area: 'notificacoes' },
+                                    })
+                                "
                                 class="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
-                                >Conta e segurança</Link
+                                >Preferências de notificação</Link
                             >.
                         </p>
                     </div>
@@ -234,6 +240,7 @@ function decodeEntities(label: string): string {
                     <div class="w-full sm:w-64">
                         <SelectInput
                             v-model="topicFilter"
+                            aria-label="Tema das notificações"
                             :options="topicOptions"
                             placeholder="Todos os temas"
                         />
@@ -242,14 +249,29 @@ function decodeEntities(label: string): string {
 
                 <EmptyState
                     v-if="notifications.data.length === 0"
+                    illustration="bell"
                     :icon="BellOff"
                     :title="
-                        filters.estado === 'nao-lidas'
-                            ? 'Nada por ler'
-                            : 'Ainda não há notificações'
+                        filters.tema
+                            ? 'Nenhuma notificação neste tema'
+                            : filters.estado === 'nao-lidas'
+                              ? 'Está tudo em dia'
+                              : 'Ainda não há notificações'
                     "
-                    description="Avisamos quando a AGT responder a um documento, quando uma factura vencer, quando um orçamento for aceite e quando uma avença gerar o documento do período."
-                />
+                    :description="
+                        filters.tema
+                            ? 'Escolha outro tema para ver mais notificações.'
+                            : filters.estado === 'nao-lidas'
+                              ? 'Leu todas as notificações desta empresa.'
+                              : 'Receba aqui avisos sobre respostas da AGT, vencimentos, orçamentos e avenças.'
+                    "
+                    ><AppButton
+                        v-if="filters.tema || filters.estado === 'nao-lidas'"
+                        size="sm"
+                        :href="notificationsIndex.url()"
+                        >Ver todas</AppButton
+                    ></EmptyState
+                >
 
                 <ul v-else class="overflow-hidden rounded-2xl surface">
                     <li

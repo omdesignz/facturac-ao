@@ -6,6 +6,7 @@
  * and a lone series needs no key at all: the chart's title already names it.
  */
 defineProps<{
+    columns?: boolean;
     items: { label: string; color: string; muted?: boolean }[];
 }>();
 </script>
@@ -22,9 +23,17 @@ defineProps<{
             class="inline-flex items-center gap-1.5"
         >
             <span
-                class="w-3.5 shrink-0 rounded-full"
-                :class="item.muted ? 'h-[1.5px]' : 'h-0.5'"
+                class="shrink-0"
+                :class="
+                    columns
+                        ? 'size-2.5 rounded-[3px]'
+                        : [
+                              'w-3.5 rounded-full',
+                              item.muted ? 'h-[1.5px]' : 'h-0.5',
+                          ]
+                "
                 :style="{ background: item.color }"
+                :data-comparison="item.muted"
                 aria-hidden="true"
             />
             {{ item.label }}

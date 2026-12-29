@@ -64,7 +64,7 @@ const links = [
             class="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-start focus-ring transition-colors hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.04]"
         >
             <span
-                class="grid size-[1.625rem] shrink-0 place-items-center rounded-full bg-accent-100 text-[0.65625rem] font-bold text-[#8a5a00] dark:bg-accent-400/15 dark:text-accent-400"
+                class="grid size-8 shrink-0 place-items-center rounded-full bg-[#ffe6be] text-xs font-semibold text-[#894611] dark:bg-accent-400/15 dark:text-accent-400"
                 aria-hidden="true"
                 >{{ userInitials }}</span
             >
@@ -74,7 +74,7 @@ const links = [
                     >{{ currentUser?.name }}</span
                 >
                 <span
-                    class="block truncate text-[0.71875rem] leading-tight text-zinc-500 dark:text-zinc-400"
+                    class="mt-0.5 block truncate text-xs leading-tight text-zinc-500 dark:text-zinc-400"
                     >{{ currentUser?.email }}</span
                 >
             </span>

@@ -14,6 +14,7 @@ use App\Models\WorkspaceMembership;
 use App\Notifications\DataImportCompleted;
 use App\WorkspaceRole;
 use Illuminate\Http\Testing\File;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -144,6 +145,34 @@ test('the import workspace exposes real workflow guardrails and templates', func
 
     expect($templateResponse->streamedContent())->toContain('Nome;NIF');
 });
+
+test('a real semicolon CSV is accepted even though PHP reads it as plain text', function (string $name, string $source, bool $accepted): void {
+    $company = phaseSixCompany();
+    $handle = tmpfile();
+    fwrite($handle, "Nome;NIF;País\nPadaria Sol;5417000001;AO\n");
+    rewind($handle);
+    $path = stream_get_meta_data($handle)['uri'];
+    $file = new UploadedFile($path, $name, null, null, true);
+
+    expect($file->getMimeType())->toBe('text/plain');
+
+    $response = $this->actingAs($company['user'])->post(route('imports.store'), [
+        'type' => 'customers',
+        'source' => $source,
+        'file' => $file,
+    ]);
+    fclose($handle);
+
+    $accepted
+        ? $response->assertSessionHasNoErrors()
+        : $response->assertSessionHasErrors('file');
+})->with([
+    'csv' => ['clientes.csv', 'csv', true],
+    'uppercase csv from an external app' => ['clientes.CSV', 'other_application', true],
+    'plain text' => ['clientes.txt', 'csv', false],
+    'wrong source' => ['clientes.csv', 'excel', false],
+    'renamed to an excel workbook' => ['clientes.xlsx', 'excel', false],
+]);
 
 test('a CSV upload is privately staged with suggested mappings and encrypted rows', function () {
     $company = phaseSixCompany();

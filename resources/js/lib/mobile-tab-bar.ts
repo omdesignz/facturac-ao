@@ -2,14 +2,20 @@
  * Screens that take the whole phone: the till, and a document being made. The
  * tab bar steps aside so their own total and action stay under the thumb.
  */
-const FOCUSED_PREFIXES = ['/ponto-de-venda', '/documents/invoices/create'];
-
-const FOCUSED_SUFFIXES = ['/nova', '/novo'];
+const FOCUSED_SCREENS = new Set([
+    '/ponto-de-venda',
+    '/documents/invoices/create',
+    '/orcamentos/novo',
+    '/guias/nova',
+]);
 
 export function isFocusedPath(path: string): boolean {
+    const location = path.replace(/\/$/, '');
+
     return (
-        FOCUSED_PREFIXES.some(
-            (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-        ) || FOCUSED_SUFFIXES.some((suffix) => path.endsWith(suffix))
+        FOCUSED_SCREENS.has(location) ||
+        /^\/documents\/invoices\/[^/]+\/edit$/.test(location) ||
+        /^\/guias\/[^/]+\/editar$/.test(location) ||
+        /^\/orcamentos\/[^/]+$/.test(location)
     );
 }

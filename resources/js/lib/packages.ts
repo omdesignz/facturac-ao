@@ -17,6 +17,196 @@ export const MAXIMUM_AMOUNT_MINOR = 999_999_999_999;
 const NO_BREAK_SPACE = ' ';
 const MINUS_SIGN = '−';
 
+export interface DocumentPack {
+    public_id: string;
+    quantity: number;
+    amount_minor: number;
+    revision: number;
+}
+
+/** Display only. The checkout always uses the full price of the confirmed pack. */
+export function packUnitPrice(amountMinor: number, quantity: number): string {
+    if (
+        quantity <= 0 ||
+        !Number.isSafeInteger(quantity) ||
+        !Number.isSafeInteger(amountMinor) ||
+        amountMinor <= 0
+    ) {
+        return '—';
+    }
+
+    if (amountMinor < quantity) {
+        return '< 0,01 Kz';
+    }
+
+    const prefix = amountMinor % quantity === 0 ? '' : '≈ ';
+
+    return prefix + formatMinor(Math.round(amountMinor / quantity)) + ' Kz';
+}
+
+export interface SalesFigures {
+    sales_count: number;
+    revenue_minor: number;
+}
+
+export interface PackSales extends SalesFigures {
+    documents_count: number;
+}
+
+export type SalesPeriod = {
+    from: string | null;
+    to: string | null;
+};
+
+export interface SalesComparison extends SalesFigures {
+    previous_sales_count: number;
+    previous_revenue_minor: number;
+    sales_change_percent: number | null;
+    revenue_change_percent: number | null;
+}
+
+export interface SubscriptionBreakdown {
+    new: SalesFigures;
+    renewals: SalesFigures;
+    comparison: { new: SalesComparison; renewals: SalesComparison } | null;
+}
+
+export interface SubscriptionSales extends SalesFigures {
+    public_id: string;
+    companies_count: number;
+    breakdown: SubscriptionBreakdown;
+    comparison: SalesComparison | null;
+    trend: SubscriptionTrend | null;
+}
+
+export interface PlanSales extends SubscriptionSales {
+    name: string;
+    periods: (SubscriptionSales & { label: string })[];
+}
+
+export interface SalesCompanies {
+    search: string;
+    total: number;
+    current_page: number;
+    last_page: number;
+    data: (SalesFigures & {
+        public_id: string;
+        name: string;
+        last_paid_at: string;
+        documents_count?: number;
+    })[];
+}
+
+export interface PeriodComparison {
+    from: string;
+    to: string;
+    total: SalesComparison;
+}
+
+export function formatSalesPeriod({
+    from,
+    to,
+}: Pick<PeriodComparison, 'from' | 'to'>): string {
+    const date = (value: string) => value.split('-').reverse().join('/');
+
+    return from === to ? date(from) : date(from) + ' – ' + date(to);
+}
+
+export interface PackComparison extends PeriodComparison {
+    packs: Record<string, SalesComparison>;
+}
+
+interface RevenueTimeline {
+    granularity: 'hour' | 'day' | 'week' | 'month' | 'year';
+    points: { from: string; to: string }[];
+}
+
+export interface SubscriptionTrend extends RevenueTimeline {
+    points: {
+        from: string;
+        to: string;
+        new_revenue_minor: number;
+        renewal_revenue_minor: number;
+    }[];
+}
+
+export interface SalesTrend extends RevenueTimeline {
+    points: (SalesFigures & {
+        from: string;
+        to: string;
+    })[];
+}
+
+export function trendSubtitle(
+    trend: RevenueTimeline | null,
+): string | undefined {
+    const first = trend?.points[0];
+    const last = trend?.points.at(-1);
+
+    if (!trend || !first || !last) {
+        return undefined;
+    }
+
+    const years =
+        Number(first.to.slice(0, 4)) - Number(first.from.slice(0, 4)) + 1;
+    const interval = {
+        hour: 'Por hora',
+        day: 'Por dia',
+        week: 'Por semana',
+        month: 'Por mês',
+        year: years > 1 ? 'A cada ' + years + ' anos' : 'Por ano',
+    }[trend.granularity];
+
+    return (
+        interval +
+        ' · ' +
+        formatSalesPeriod({
+            from: first.from.slice(0, 10),
+            to: last.to.slice(0, 10),
+        })
+    );
+}
+
+/** Each timestamp already carries the Luanda offset. */
+export function trendLabels(
+    granularity: RevenueTimeline['granularity'],
+    from: string,
+    to: string,
+): { label: string; detail: string } {
+    const detail =
+        granularity === 'hour'
+            ? from.slice(11, 16) + ' – ' + to.slice(11, 16)
+            : formatSalesPeriod({
+                  from: from.slice(0, 10),
+                  to: to.slice(0, 10),
+              });
+    const label = {
+        hour: from.slice(11, 13) + 'h',
+        day: detail.slice(0, 5),
+        week: detail.slice(0, 5),
+        month: from.slice(5, 7) + '/' + from.slice(2, 4),
+        year: from.slice(0, 4),
+    }[granularity];
+
+    return { label, detail };
+}
+
+export interface StaffDocumentPack extends DocumentPack, PackSales {
+    is_active: boolean;
+    companies_count: number;
+}
+
+/** Payment frequency never changes the number available each month. */
+export function monthlyDocumentLabel(limit: number | null): string {
+    if (limit == null) {
+        return 'Documentos fiscais ilimitados';
+    }
+
+    return limit === 1
+        ? '1 documento fiscal por mês'
+        : `${limit.toLocaleString('pt-AO')} documentos fiscais por mês`;
+}
+
 /** What a period costs per month, rounded down: the server's `intdiv`. */
 export function monthlyEquivalentMinor(
     amountMinor: number,

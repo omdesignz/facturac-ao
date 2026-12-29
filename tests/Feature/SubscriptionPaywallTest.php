@@ -151,9 +151,12 @@ test('paying a catalogue plan activates exactly its advertised rights and price'
     $access = app(SubscriptionAccess::class);
     $reference = app(StartWiPaySubscriptionCheckout::class)->execute($workspace, $plan, $user, '900000000');
     expect($reference->amount_minor)->toBe($amount)->and($access->allows($workspace->id, SubscriptionFeature::Invoicing))->toBeFalse();
+    $purchasedLimit = $plan->monthlyDocumentLimit();
+    $plan->update(['limits' => [...$plan->limits, 'monthly_document_limit' => 3]]);
     sendHostedCallback(hostedCallback($reference))->assertAccepted();
     app(FulfillHostedPayment::class)->execute($reference);
     expect($access->allows($workspace->id, SubscriptionFeature::Invoicing))->toBeTrue()
+        ->and($access->status($workspace->id)['document_usage']['limit'])->toBe($purchasedLimit)
         ->and($access->allows($workspace->id, SubscriptionFeature::Pos))->toBe($pos)
         ->and($access->allows($workspace->id, SubscriptionFeature::Reports))->toBe($reports);
 })->with([

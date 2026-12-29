@@ -34,6 +34,22 @@ class StoreStockMovementRequest extends FormRequest
         ];
     }
 
+    /** The quantity precision is known only after the scoped catalogue lookup. */
+    public function validatePrecision(int $scale): void
+    {
+        $this->validate([
+            'quantity' => ['decimal:0,'.$scale],
+            'unit_cost' => ['nullable', 'decimal:0,8'],
+        ], [
+            'quantity.decimal' => match ($scale) {
+                0 => 'Este artigo exige uma quantidade inteira.',
+                1 => 'A quantidade admite uma casa decimal.',
+                default => "A quantidade admite até {$scale} casas decimais.",
+            },
+            'unit_cost.decimal' => 'Use um custo com até oito casas decimais.',
+        ]);
+    }
+
     /**
      * @return array<string, string>
      */

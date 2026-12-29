@@ -14,7 +14,11 @@ import BrandWordmark from '@/components/BrandWordmark.vue';
 import CookieConsent from '@/components/CookieConsent.vue';
 import DevicePhone from '@/components/DevicePhone.vue';
 import LandingDevelopers from '@/components/LandingDevelopers.vue';
-import { initialPeriod, periodOptions } from '@/lib/packages';
+import {
+    initialPeriod,
+    monthlyDocumentLabel,
+    periodOptions,
+} from '@/lib/packages';
 import { currencyLabel } from '@/lib/pos-ui';
 import { login, register } from '@/routes';
 import { show as legalShow } from '@/routes/legal';
@@ -26,6 +30,7 @@ const props = defineProps<{
         amount: string;
         currency: string;
         interval: string;
+        monthly_document_limit: number | null;
         trial_days: number;
         features: string[];
     }[];
@@ -34,6 +39,7 @@ const props = defineProps<{
         name: string;
         summary: string | null;
         features: string[];
+        monthly_document_limit: number | null;
         trial_days: number;
         is_featured: boolean;
         prices: {
@@ -147,7 +153,12 @@ const comparison = computed(() =>
 const showComparison = computed(
     () =>
         props.packages.length > 1 &&
-        comparison.value.some((row) => row.included.includes(false)),
+        (comparison.value.some((row) => row.included.includes(false)) ||
+            props.packages.some(
+                (offer) =>
+                    offer.monthly_document_limit !==
+                    props.packages[0]?.monthly_document_limit,
+            )),
 );
 
 /** What holds for every package, said once above the cards. */
@@ -157,8 +168,8 @@ const pricingTerms: { term: string; value: string }[] = [
         value: 'Abre a conta e experimenta sem dar dados de pagamento.',
     },
     {
-        term: 'Documentos sem limite',
-        value: 'O preço é por espaço de trabalho, não por documento emitido.',
+        term: 'Emissão mensal por empresa',
+        value: 'Só contam os documentos fiscais emitidos em produção. Testes, rascunhos e guias de transporte ficam de fora.',
     },
     {
         term: 'Arquivo sempre disponível',
@@ -376,7 +387,7 @@ function proofToneClasses(tone: 'valid' | 'pending' | 'neutral'): string {
 const forSmallBusiness = computed(() => [
     `Em português e em kwanzas, com as ${props.provinceCount} províncias.`,
     'Vários estabelecimentos na mesma conta.',
-    'Facturas noutras moedas, com o câmbio indicado.',
+    'Facturas e recibos em AOA (Kz).',
 ]);
 
 /** What the till promises, in the order a sale happens. */
@@ -1376,6 +1387,13 @@ const questions: { question: string; answer: string }[] = [
                                         Disponível: {{ card.otherPeriods }}.
                                     </p>
                                 </template>
+                                <p class="mt-3 numeric text-sm font-semibold">
+                                    {{
+                                        monthlyDocumentLabel(
+                                            card.offer.monthly_document_limit,
+                                        )
+                                    }}
+                                </p>
                             </div>
 
                             <div class="mt-6">
@@ -1494,7 +1512,7 @@ const questions: { question: string; answer: string }[] = [
                                 aria-hidden="true"
                             />
                         </summary>
-                        <div class="mt-8 overflow-x-auto">
+                        <div class="relative mt-8 overflow-x-auto">
                             <table class="w-full min-w-[36rem] text-left">
                                 <caption class="sr-only">
                                     O que cada pacote inclui
@@ -1528,6 +1546,32 @@ const questions: { question: string; answer: string }[] = [
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    <tr
+                                        class="border-b border-zinc-900/10 dark:border-white/10"
+                                    >
+                                        <th
+                                            scope="row"
+                                            class="py-3 pe-4 text-[0.95rem] font-normal"
+                                        >
+                                            Documentos fiscais por mês
+                                        </th>
+                                        <td
+                                            v-for="offer in packages"
+                                            :key="offer.name"
+                                            :class="[
+                                                offer.is_featured
+                                                    ? 'bg-accent-50 dark:bg-accent-400/[0.06]'
+                                                    : '',
+                                                'py-3 text-center numeric font-semibold',
+                                            ]"
+                                        >
+                                            {{
+                                                offer.monthly_document_limit?.toLocaleString(
+                                                    'pt-AO',
+                                                ) ?? 'Sem limite'
+                                            }}
+                                        </td>
+                                    </tr>
                                     <tr
                                         v-for="row in comparison"
                                         :key="row.feature"
@@ -1601,6 +1645,13 @@ const questions: { question: string; answer: string }[] = [
                                 class="text-sm font-medium text-brand-400 dark:text-zinc-500"
                                 >{{ plan.currency }} / {{ plan.interval }}</span
                             >
+                        </p>
+                        <p class="mt-3 numeric text-sm font-semibold">
+                            {{
+                                monthlyDocumentLabel(
+                                    plan.monthly_document_limit,
+                                )
+                            }}
                         </p>
                         <p
                             v-if="plan.summary"

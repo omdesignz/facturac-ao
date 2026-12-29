@@ -1,6 +1,40 @@
+import { purchaseReference } from '@/lib/purchases';
+
 export type Direction = 'EMITIDAS' | 'RECEBIDAS';
 export type Scope = Direction | 'BOTH';
+export interface ReviewedExpense {
+    id: string;
+    created: boolean;
+    supplier?: {
+        id: string;
+        name: string | null;
+        created: boolean;
+        recentCategory: string | null;
+    };
+}
+
+export type ExpenseState =
+    | {
+          state: 'ready';
+          token: string;
+          expiresAt?: number;
+          newSupplier: boolean;
+          supplierLabel: string | null;
+          recentCategory?: string | null;
+      }
+    | { state: 'imported'; id: string; supplierLabel?: string | null }
+    | { state: 'unavailable'; reason: string; supplierLabel?: string | null }
+    | {
+          state: 'conflict';
+          id: string;
+          reason: string;
+          supplierLabel?: string | null;
+      };
+
 export interface DocumentRow {
+    expense?: ExpenseState;
+    /** Canonical number from the approved purchase review. Never trusted on submit. */
+    expenseKey?: string;
     number: string;
     date: string;
     supplier: string;
@@ -14,7 +48,7 @@ export interface DocumentRow {
     summary?: boolean;
     payments?: string[];
     references?: string[];
-    acceptance?: 'N' | 'V' | 'R';
+    acceptance?: 'N' | 'V' | 'R' | null;
 }
 interface PageData {
     rows: DocumentRow[];
@@ -60,9 +94,9 @@ export function mergeListing(
         };
     }
 
-    const seen = new Set(current.rows.map(identity));
+    const seen = new Set(current.rows.map(pageIdentity));
 
-    if (part.rows.some((row) => seen.has(identity(row)))) {
+    if (part.rows.some((row) => seen.has(pageIdentity(row)))) {
         return {
             ...current,
             more: false,
@@ -72,9 +106,28 @@ export function mergeListing(
 
     return { rows, total: part.total, more: part.more, next: page + 1 };
 }
+function pageIdentity(row: DocumentRow) {
+    return row.supplier + '|' + (row.expenseKey ?? row.number);
+}
 function identity(row: DocumentRow) {
     return row.supplier + '|' + row.number;
 }
+/** An AGT row and a pasted line may use different padding for the same number. */
+function purchaseIdentity(row: DocumentRow): string {
+    if (row.expenseKey) {
+        return pageIdentity(row);
+    }
+
+    const reference = purchaseReference(row).trim().toUpperCase();
+    const parts = reference.match(
+        /^([A-Z]{2})\s+([A-Z0-9._-]+)\s*\/\s*0*([1-9]\d*)$/,
+    );
+
+    return parts && parts[1] === row.type
+        ? row.supplier + '|' + parts[1] + ' ' + parts[2] + '/' + parts[3]
+        : identity(row);
+}
+
 function receiptKey(row: DocumentRow) {
     return JSON.stringify([
         row.number,
@@ -101,8 +154,9 @@ export function compare(
     local: DocumentRow[] | null,
     direction: Direction,
 ) {
-    const fromAgt = group(list.rows);
-    const fromBooks = group(local ?? []);
+    const keyOf = direction === 'RECEBIDAS' ? purchaseIdentity : identity;
+    const fromAgt = group(list.rows, keyOf);
+    const fromBooks = group(local ?? [], keyOf);
     const needsReview =
         direction === 'RECEBIDAS' && list.rows.some((row) => !row.supplier);
     const candidates = group(needsReview ? (local ?? []) : [], receiptKey);
@@ -143,7 +197,9 @@ export function compare(
                 }
 
                 if (book.tax !== undefined && agt.tax !== book.tax) {
-                    differences.push('IVA');
+                    differences.push(
+                        direction === 'EMITIDAS' ? 'IVA' : 'Impostos',
+                    );
                 }
 
                 if (book.net !== undefined && agt.net !== book.net) {
@@ -166,8 +222,8 @@ export function compare(
                     : undefined;
             const candidate =
                 possible?.length === 1 &&
-                !fromAgt.has(identity(possible[0])) &&
-                fromBooks.get(identity(possible[0]))?.length === 1
+                !fromAgt.has(keyOf(possible[0])) &&
+                fromBooks.get(keyOf(possible[0]))?.length === 1
                     ? possible[0]
                     : undefined;
 

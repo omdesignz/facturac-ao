@@ -516,6 +516,7 @@ test('a free-time code previews as nothing to pay for its days', function () {
 test('a free-time code turns the plan on for its days with no payment', function () {
     $this->freezeSecond();
     $company = couponCompany(25_000_00);
+    $company['plan']->update(['limits' => ['entitlement_version' => 1, 'feature_invoicing' => true, 'monthly_document_limit' => 75]]);
     $coupon = SubscriptionCoupon::factory()->freeDays(30)->create(['code' => 'MES-GRATIS']);
 
     redeemFreeCoupon($company, 'MES-GRATIS')
@@ -530,6 +531,7 @@ test('a free-time code turns the plan on for its days with no payment', function
         ->and($subscription->subscription_plan_id)->toBe($company['plan']->id)
         ->and($subscription->current_period_ends_at->equalTo(now()->addDays(30)))->toBeTrue()
         ->and($charge->amount_minor)->toBe(0)
+        ->and($charge->monthly_document_limit)->toBe(75)
         ->and($charge->status)->toBe(SubscriptionChargeStatus::Paid)
         ->and($charge->active_checkout_key)->toBeNull()
         ->and($charge->workspace_subscription_id)->toBe($subscription->id)
@@ -540,6 +542,7 @@ test('a free-time code turns the plan on for its days with no payment', function
     $this->actingAs($company['user'])->get(route('billing.show'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('subscription.status', 'active')
+            ->where('subscriptionAccess.document_usage.remaining', 75)
             ->where('activePayment', null)
             ->where('charges.0.amount_minor', 0)
             ->where('charges.0.coupon.code', 'MES-GRATIS'));

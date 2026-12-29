@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Check, CircleDashed } from '@lucide/vue';
+import { ArrowRight, Check } from '@lucide/vue';
 import { computed } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import SetupGuideLink from '@/components/dashboard/SetupGuideLink.vue';
+import SecureDocumentIllustration from '@/components/SecureDocumentIllustration.vue';
 import type { KeyState } from '@/lib/taxpayer-key';
 import { onboarding } from '@/routes';
 import { show as connectionShow } from '@/routes/agt/connection';
@@ -14,15 +16,22 @@ export interface SetupProgress {
     ready_type?: string | null;
     production_ready: boolean;
     next_step: string;
-    items: { key: string; label: string; done: boolean }[];
+    items: { key: string; label: string; done: boolean; detail?: string }[];
 }
 
 const props = defineProps<{
     progress: SetupProgress;
     taxpayerKeyState?: KeyState | null;
     onCompanyPage?: boolean;
+    onDashboard?: boolean;
+    guideUrl?: string | null;
     onConnectionPage?: boolean;
 }>();
+const expanded = computed(
+    () =>
+        (props.onConnectionPage || props.onDashboard) &&
+        !props.progress.production_ready,
+);
 const completed = computed(
     () => props.progress.items.filter((item) => item.done).length,
 );
@@ -34,6 +43,15 @@ const action = computed(() => {
     switch (props.progress.next_step) {
         case 'company':
         case 'office':
+            if (props.onDashboard) {
+                return {
+                    title: 'Prepare a empresa para facturar',
+                    detail: 'Comece pelo NIF. Confira os dados que a AGT devolver e indique onde vai emitir as facturas.',
+                    label: 'Empresa e estabelecimento',
+                    href: profile,
+                };
+            }
+
             return {
                 title: 'Confirme os dados da empresa',
                 detail: 'Indique o NIF, a actividade e a morada da sede.',
@@ -119,56 +137,148 @@ const action = computed(() => {
 
 <template>
     <section
-        aria-labelledby="setup-heading"
-        class="rounded-2xl surface p-5 sm:p-7"
+        :aria-labelledby="onDashboard ? 'setup-title' : 'setup-heading'"
+        :class="[
+            '@container/setup overflow-hidden rounded-2xl surface',
+            expanded &&
+                'grid items-stretch lg:grid-cols-[minmax(0,1.3fr)_minmax(19rem,1fr)]',
+        ]"
     >
-        <div class="flex flex-wrap items-center justify-between gap-5">
-            <div class="max-w-2xl">
-                <p class="eyebrow text-zinc-500 dark:text-zinc-400">
+        <div
+            :class="
+                expanded
+                    ? 'flex min-w-0 flex-col items-start justify-center gap-5 p-5 sm:p-8 lg:pe-12'
+                    : 'flex flex-wrap items-center justify-between gap-5 p-5 sm:p-6'
+            "
+        >
+            <SecureDocumentIllustration
+                v-if="expanded"
+                :verified="
+                    progress.items.find((step) => step.key === 'key')?.done ??
+                    false
+                "
+                :class="
+                    onDashboard
+                        ? 'w-24 sm:w-32 lg:w-40'
+                        : 'hidden w-40 lg:block'
+                "
+            />
+            <div class="max-w-[36rem] min-w-0">
+                <p
+                    class="mb-2 flex items-center gap-2.5 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                >
+                    <span class="flex gap-0.5" aria-hidden="true">
+                        <span
+                            v-for="step in progress.items"
+                            :key="step.key"
+                            :class="[
+                                'h-1.5 w-3 rounded-sm',
+                                step.done
+                                    ? 'bg-[var(--ui-positive)]'
+                                    : step.key === progress.next_step
+                                      ? 'bg-accent-400'
+                                      : 'bg-[var(--ui-line-strong)]',
+                            ]"
+                        />
+                    </span>
                     {{ completed }} de {{ progress.items.length }} etapas
                     concluídas
                 </p>
-                <h2 id="setup-heading" class="mt-2 text-xl font-semibold">
+                <h2
+                    :id="onDashboard ? 'setup-title' : 'setup-heading'"
+                    :class="[
+                        'font-[640] tracking-[-0.032em] text-balance text-[var(--ui-ink)]',
+                        expanded ? 'text-[1.375rem]/7 sm:text-2xl' : 'text-xl',
+                    ]"
+                >
                     {{ action.title }}
                 </h2>
-                <p class="mt-1 text-sm/6 text-zinc-600 dark:text-zinc-400">
+                <p class="mt-1.5 text-sm/6 text-[var(--ui-ink-2)]">
                     {{ action.detail }}
                 </p>
             </div>
-            <AppButton
-                v-if="action.href"
-                variant="gold"
-                :external="action.href.startsWith('#')"
-                :href="action.href"
-                >{{ action.label }}</AppButton
+            <div
+                v-if="action.href || guideUrl"
+                class="flex flex-wrap items-center gap-2.5 max-sm:w-full"
             >
+                <AppButton
+                    v-if="action.href"
+                    variant="gold"
+                    :external="action.href.startsWith('#')"
+                    :href="action.href"
+                    class="max-sm:w-full"
+                >
+                    {{ action.label }}
+                    <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
+                </AppButton>
+                <SetupGuideLink
+                    v-if="guideUrl"
+                    :href="guideUrl"
+                    class="max-sm:w-full"
+                />
+            </div>
         </div>
         <ol
-            class="mt-5 grid gap-3 border-t border-[var(--ui-line)] pt-5 sm:grid-cols-2 xl:grid-cols-5"
             aria-label="Progresso de configuração"
+            :class="[
+                'grid min-w-0 border-[var(--ui-line)]',
+                expanded
+                    ? 'gap-1 border-t p-3 sm:p-5 lg:border-s lg:border-t-0'
+                    : 'gap-3 border-t p-5 sm:px-6 @min-[34rem]/setup:grid-cols-2 @min-[51rem]/setup:grid-cols-5',
+            ]"
         >
             <li
-                v-for="item in progress.items"
+                v-for="(item, index) in progress.items"
                 :key="item.key"
                 :aria-current="
                     item.key === progress.next_step ? 'step' : undefined
                 "
-                class="flex items-start gap-2 text-sm font-medium"
+                :class="[
+                    'flex min-w-0 items-start gap-2.5 text-[0.8125rem]/5',
+                    expanded && 'rounded-xl p-3',
+                    expanded &&
+                        item.key === progress.next_step &&
+                        'bg-[var(--ui-gold-wash)]',
+                ]"
             >
-                <component
-                    :is="item.done ? Check : CircleDashed"
-                    class="size-5 shrink-0"
-                    :class="
-                        item.done
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-zinc-400'
-                    "
+                <span
                     aria-hidden="true"
-                />
-                {{ item.label
-                }}<span class="sr-only">{{
-                    item.done ? 'Concluído' : 'Pendente'
-                }}</span>
+                    :class="[
+                        'grid size-[1.375rem] shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums',
+                        item.done
+                            ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
+                            : item.key === progress.next_step
+                              ? 'bg-accent-400 text-[#362004]'
+                              : 'bg-[var(--ui-wash)] text-[var(--ui-ink-3)] ring-1 ring-[var(--ui-line-strong)] ring-inset',
+                    ]"
+                >
+                    <Check
+                        v-if="item.done"
+                        class="size-3.5"
+                        :stroke-width="2.75"
+                    />
+                    <template v-else>{{ index + 1 }}</template>
+                </span>
+                <div>
+                    <p
+                        :class="
+                            item.key === progress.next_step
+                                ? 'font-semibold text-[var(--ui-ink)]'
+                                : 'font-medium text-[var(--ui-ink-2)]'
+                        "
+                    >
+                        {{ item.label }}
+                        <span class="sr-only">{{
+                            item.done ? 'Concluído' : 'Pendente'
+                        }}</span>
+                    </p>
+                    <p
+                        v-if="expanded && !item.done && item.detail"
+                        class="mt-0.5 text-xs/5 text-[var(--ui-ink-2)]"
+                    >
+                        {{ item.detail }}
+                    </p>
+                </div>
             </li>
         </ol>
     </section>

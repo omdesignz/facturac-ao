@@ -7,6 +7,8 @@ import {
     Layers,
     LoaderCircle,
     Pencil,
+    Star,
+    UsersRound,
     Plus,
     Trash2,
     TriangleAlert,
@@ -23,20 +25,22 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { confirmAction } from '@/lib/confirm';
+import { confirmAction, createConfirmScope } from '@/lib/confirm';
 import { focusFirstInvalid } from '@/lib/focus';
 import {
     costsMoreThanMonthly,
     formatMinorWhole,
     minorToInputText,
+    monthlyDocumentLabel,
     monthlyEquivalentMinor,
     parseAmount,
-    priceChipLabel,
+    formatPrice,
+    formatSaving,
     savingPercentage,
     slugFromName,
     splitPastedFeatures,
 } from '@/lib/packages';
-import { buttonGold, currencyLabel, wellItem, wellSection } from '@/lib/pos-ui';
+import { buttonGold, currencyLabel, wellSection } from '@/lib/pos-ui';
 import {
     destroy as destroyPackage,
     store as storePackage,
@@ -62,6 +66,7 @@ interface PackageRow {
     summary: string | null;
     features: string[];
     entitlements: string[];
+    monthly_document_limit: number | null;
     trial_days: number;
     currency_code: string;
     is_active: boolean;
@@ -102,6 +107,7 @@ const props = defineProps<{
     trialDays: number;
 }>();
 
+const editConfirm = createConfirmScope();
 const dialogOpen = ref(false);
 const editing = ref<PackageRow | null>(null);
 const formElement = ref<HTMLFormElement | null>(null);
@@ -130,6 +136,7 @@ const form = useForm({
     summary: '',
     features: [] as string[],
     entitlements: ['invoicing'] as string[],
+    monthly_document_limit: '',
     trial_days: String(props.trialDays),
     currency_code: 'AOA',
     sort_order: '0',
@@ -161,19 +168,25 @@ function activeMonthlyMinor(row: PackageRow): number | null {
     );
 }
 
-function chipText(row: PackageRow, period: PackagePeriod): string {
-    return priceChipLabel({
-        intervalLabel: period.interval_label,
-        amountMinor: period.amount_minor,
-        months: period.months,
-        currency: currencyLabel(row.currency_code),
-        // An inactive period is not offered, so it promises no saving.
-        monthlyAmountMinor: period.is_active ? activeMonthlyMinor(row) : null,
-    });
+function savingLabel(row: PackageRow, period: PackagePeriod): string | null {
+    if (!period.is_active) {
+        return null;
+    }
+
+    const saving = savingPercentage(
+        period.amount_minor,
+        period.months,
+        activeMonthlyMinor(row),
+    );
+
+    return saving === null ? null : formatSaving(saving);
 }
 
-function shownFeatures(row: PackageRow): string[] {
-    return row.features.slice(0, 4);
+const expandedPlans = ref(new Set<string>());
+function toggleFeatures(id: string): void {
+    if (!expandedPlans.value.delete(id)) {
+        expandedPlans.value.add(id);
+    }
 }
 
 function trialText(days: number): string {
@@ -225,6 +238,7 @@ interface DraftFields {
     summary: string;
     features: string[];
     entitlements: string[];
+    monthly_document_limit?: string;
     trial_days: string;
     currency_code: string;
     sort_order: string;
@@ -259,6 +273,7 @@ function storeDraft(): void {
             summary: form.summary,
             features: [...form.features],
             entitlements: [...form.entitlements],
+            monthly_document_limit: form.monthly_document_limit,
             trial_days: form.trial_days,
             currency_code: form.currency_code,
             sort_order: form.sort_order,
@@ -315,6 +330,8 @@ function readDraft(): StoredDraft | null {
             !isText(fields.code, 48) ||
             !isText(fields.name, 200) ||
             !isText(fields.summary, 1000) ||
+            (fields.monthly_document_limit !== undefined &&
+                !isText(fields.monthly_document_limit, 9)) ||
             !isText(fields.trial_days, 10) ||
             !isText(fields.currency_code, 3) ||
             !isText(fields.sort_order, 10) ||
@@ -362,6 +379,7 @@ function readDraft(): StoredDraft | null {
                 code: fields.code,
                 name: fields.name,
                 summary: fields.summary,
+                monthly_document_limit: fields.monthly_document_limit,
                 features: fields.features as string[],
                 entitlements: Array.isArray(fields.entitlements)
                     ? fields.entitlements.filter(
@@ -415,6 +433,8 @@ function restoreDraft(): void {
     form.code = fields.code;
     form.name = fields.name;
     form.summary = fields.summary;
+    form.monthly_document_limit =
+        fields.monthly_document_limit ?? form.monthly_document_limit;
     form.trial_days = String(props.trialDays);
     form.entitlements = [...new Set(['invoicing', ...fields.entitlements])];
     form.sort_order = fields.sort_order;
@@ -504,6 +524,7 @@ function openCreate(): void {
         summary: '',
         features: [],
         entitlements: ['invoicing'],
+        monthly_document_limit: '',
         trial_days: String(props.trialDays),
         currency_code: props.currencies[0] ?? 'AOA',
         sort_order: String(
@@ -533,6 +554,7 @@ function openEdit(row: PackageRow): void {
         summary: row.summary ?? '',
         features: [...row.features],
         entitlements: [...row.entitlements],
+        monthly_document_limit: String(row.monthly_document_limit ?? ''),
         trial_days: String(props.trialDays),
         currency_code: row.currency_code,
         sort_order: String(row.sort_order),
@@ -552,7 +574,7 @@ async function requestClose(): Promise<void> {
     }
 
     if (form.isDirty || restoredDraft.value) {
-        const discard = await confirmAction({
+        const discard = await editConfirm.confirmAction({
             title: 'Descartar as alterações?',
             message:
                 'O que escreveu neste pacote ainda não foi guardado e perde-se.',
@@ -903,6 +925,16 @@ function validate(): boolean {
         );
     }
 
+    if (
+        form.monthly_document_limit !== '' &&
+        !/^[1-9]\d{0,8}$/.test(form.monthly_document_limit)
+    ) {
+        form.setError(
+            'monthly_document_limit',
+            'Indique um número inteiro de 1 a 999 999 999 ou deixe em branco para emissão ilimitada.',
+        );
+    }
+
     if (!/^\d{1,3}$/.test(form.sort_order.trim())) {
         form.setError('sort_order', 'Indique a ordem, de 0 a 999.');
     }
@@ -986,6 +1018,10 @@ function submit(): void {
         summary: data.summary.trim() === '' ? null : data.summary.trim(),
         features: data.features,
         entitlements: data.entitlements,
+        monthly_document_limit:
+            data.monthly_document_limit === ''
+                ? null
+                : Number(data.monthly_document_limit),
         trial_days: Number(data.trial_days),
         currency_code: data.currency_code,
         sort_order: Number(data.sort_order),
@@ -1039,13 +1075,13 @@ const iconButton =
         <Head title="Pacotes de subscrição" />
 
         <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-            <div class="max-w-4xl space-y-6">
+            <div class="page-shell space-y-6">
                 <FlashBanner />
 
                 <PageHeader
-                    eyebrow="Apoio · Comercial"
+                    eyebrow="Comercial"
                     title="Pacotes de subscrição"
-                    description="O que cada pacote inclui e quanto custa em cada período. O que publicar aqui é o que aparece na página de preços e na subscrição dos clientes."
+                    description="Gira os preços e as funcionalidades dos planos apresentados aos clientes."
                 >
                     <template #actions>
                         <button
@@ -1086,52 +1122,185 @@ const iconButton =
                     </button>
                 </div>
 
-                <ul v-else class="grid gap-2.5">
+                <ul
+                    v-else
+                    class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4"
+                >
                     <li
                         v-for="row in packages"
                         :key="row.public_id"
-                        :class="[wellItem, 'p-4 sm:p-5']"
+                        :class="[
+                            'flex min-w-0 flex-col overflow-hidden rounded-2xl surface',
+                            row.is_featured && 'ring-1 ring-accent-400',
+                        ]"
                     >
-                        <div
-                            class="flex flex-wrap items-start justify-between gap-x-3 gap-y-3"
-                        >
-                            <div class="min-w-[min(100%,12rem)] flex-1">
-                                <p
-                                    class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
+                        <div class="flex flex-col gap-3 p-5">
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <StatusBadge
+                                    :label="
+                                        row.is_active ? 'Activo' : 'Inactivo'
+                                    "
+                                    :tone="
+                                        row.is_active ? 'success' : 'neutral'
+                                    "
+                                />
+                                <span
+                                    v-if="row.is_featured"
+                                    class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-gold-ink)]"
                                 >
-                                    <span
-                                        class="font-semibold [overflow-wrap:anywhere] text-zinc-950 dark:text-white"
-                                        >{{ row.name }}</span
-                                    >
-                                    <StatusBadge
-                                        :label="
-                                            row.is_active
-                                                ? 'Activo'
-                                                : 'Inactivo'
-                                        "
-                                        :tone="
-                                            row.is_active
-                                                ? 'success'
-                                                : 'neutral'
-                                        "
+                                    <Star
+                                        class="size-3.5 fill-accent-400 text-accent-500"
+                                        aria-hidden="true"
                                     />
-                                    <span
-                                        v-if="row.is_featured"
-                                        class="inline-flex h-[1.375rem] items-center rounded-full px-2 text-xs font-semibold whitespace-nowrap text-zinc-800 ring-1 ring-accent-500 ring-inset dark:text-accent-300 dark:ring-accent-400/60"
-                                        >Em destaque</span
-                                    >
-                                </p>
+                                    Em destaque
+                                </span>
+                            </div>
+                            <div>
+                                <h2
+                                    class="text-xl font-[650] tracking-[-0.035em] wrap-anywhere text-[var(--ui-ink)]"
+                                >
+                                    {{ row.name }}
+                                </h2>
                                 <p
-                                    class="mt-1 font-mono text-xs [overflow-wrap:anywhere] text-zinc-500 dark:text-zinc-400"
+                                    class="mt-1 font-mono text-xs wrap-anywhere text-[var(--ui-ink-3)]"
                                 >
                                     {{ row.code }}
                                 </p>
                             </div>
-
-                            <div class="flex shrink-0 items-center gap-1">
+                            <p
+                                v-if="row.summary"
+                                class="text-[0.8125rem]/5 wrap-anywhere text-[var(--ui-ink-2)] sm:min-h-10"
+                            >
+                                {{ row.summary }}
+                            </p>
+                        </div>
+                        <dl
+                            v-if="row.periods.length"
+                            class="mx-5 space-y-3 rounded-xl bg-[var(--ui-wash)] px-3.5 py-4 text-[0.8125rem]"
+                        >
+                            <div
+                                v-for="period in row.periods"
+                                :key="period.interval"
+                                :class="[
+                                    'flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1',
+                                    period.is_active
+                                        ? 'text-[var(--ui-ink-2)]'
+                                        : 'text-[var(--ui-ink-3)] line-through',
+                                ]"
+                            >
+                                <dt class="inline-flex items-center gap-1.5">
+                                    {{ period.interval_label
+                                    }}<span
+                                        v-if="!period.is_active"
+                                        class="sr-only"
+                                    >
+                                        (inactivo)</span
+                                    >
+                                    <span
+                                        v-if="savingLabel(row, period)"
+                                        class="rounded bg-[var(--ui-positive-wash)] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[var(--ui-positive)]"
+                                        >{{ savingLabel(row, period) }}</span
+                                    >
+                                </dt>
+                                <dd
+                                    :class="[
+                                        'font-semibold tabular-nums',
+                                        period.is_active &&
+                                            'text-[var(--ui-ink)]',
+                                    ]"
+                                >
+                                    {{
+                                        formatPrice(
+                                            period.amount_minor,
+                                            currencyLabel(row.currency_code),
+                                        )
+                                    }}
+                                </dd>
+                            </div>
+                        </dl>
+                        <p v-else class="mx-5 text-sm text-[var(--ui-ink-3)]">
+                            Sem períodos disponíveis
+                        </p>
+                        <div class="flex-1 p-5">
+                            <p
+                                class="mb-3 text-sm font-semibold text-[var(--ui-ink)] tabular-nums"
+                            >
+                                {{
+                                    monthlyDocumentLabel(
+                                        row.monthly_document_limit,
+                                    )
+                                }}
+                            </p>
+                            <ul
+                                :id="'features-' + row.public_id"
+                                class="grid gap-2 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                            >
+                                <li
+                                    v-for="(feature, i) in expandedPlans.has(
+                                        row.public_id,
+                                    )
+                                        ? row.features
+                                        : row.features.slice(0, 4)"
+                                    :key="i"
+                                    class="flex items-start gap-2"
+                                >
+                                    <Check
+                                        class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="min-w-0 wrap-anywhere">{{
+                                        feature
+                                    }}</span>
+                                </li>
+                            </ul>
+                            <button
+                                v-if="row.features.length > 4"
+                                type="button"
+                                class="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-1 text-[0.8125rem] font-semibold text-[var(--ui-ink)] focus-ring hover:bg-[var(--ui-wash)] pointer-coarse:min-h-11"
+                                :aria-expanded="
+                                    expandedPlans.has(row.public_id)
+                                "
+                                :aria-controls="'features-' + row.public_id"
+                                @click="toggleFeatures(row.public_id)"
+                            >
+                                <ChevronDown
+                                    class="size-4 motion-safe:transition-transform"
+                                    :class="{
+                                        'rotate-180': expandedPlans.has(
+                                            row.public_id,
+                                        ),
+                                    }"
+                                    aria-hidden="true"
+                                />
+                                {{
+                                    expandedPlans.has(row.public_id)
+                                        ? 'Mostrar menos'
+                                        : 'Ver mais ' +
+                                          (row.features.length - 4)
+                                }}
+                            </button>
+                        </div>
+                        <div class="border-t border-[var(--ui-line)] p-5">
+                            <p
+                                class="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--ui-ink-2)]"
+                            >
+                                <UsersRound
+                                    class="size-4 shrink-0 text-[var(--ui-ink-3)]"
+                                    aria-hidden="true"
+                                />
+                                {{ subscribersText(row.subscribers_count) }}
+                            </p>
+                            <p
+                                v-if="row.trial_days > 0"
+                                class="mt-1 ps-6 text-xs text-[var(--ui-ink-3)]"
+                            >
+                                {{ trialText(row.trial_days) }}
+                            </p>
+                            <div class="mt-4 flex items-center gap-2">
                                 <AppButton
-                                    variant="outline"
-                                    size="sm"
+                                    class="min-w-0 flex-1"
                                     @click="openEdit(row)"
                                 >
                                     <Pencil
@@ -1145,7 +1314,7 @@ const iconButton =
                                 <button
                                     v-if="row.can_delete"
                                     type="button"
-                                    class="icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:text-zinc-400 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                                    class="grid size-10 shrink-0 place-items-center rounded-lg text-[var(--ui-ink-3)] focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300 pointer-coarse:size-11"
                                     @click="remove(row)"
                                 >
                                     <span class="sr-only"
@@ -1155,68 +1324,6 @@ const iconButton =
                                 </button>
                             </div>
                         </div>
-
-                        <p
-                            v-if="row.summary"
-                            class="mt-3 max-w-prose text-sm/6 [overflow-wrap:anywhere] text-zinc-700 dark:text-zinc-300"
-                        >
-                            {{ row.summary }}
-                        </p>
-
-                        <ul class="mt-3.5 flex flex-wrap gap-2">
-                            <li
-                                v-for="period in row.periods"
-                                :key="period.interval"
-                                :class="[
-                                    'inline-flex min-h-7 items-center rounded-full bg-white px-3 py-1 numeric text-xs ring-1 ring-zinc-900/10 ring-inset dark:bg-white/5 dark:ring-white/10',
-                                    period.is_active
-                                        ? 'font-medium text-zinc-800 dark:text-zinc-100'
-                                        : 'text-zinc-500 line-through dark:text-zinc-400',
-                                ]"
-                            >
-                                {{ chipText(row, period) }}
-                                <span v-if="!period.is_active" class="sr-only">
-                                    (inactivo)</span
-                                >
-                            </li>
-                        </ul>
-
-                        <ul
-                            v-if="row.features.length > 0"
-                            class="mt-3.5 grid gap-1.5 text-sm/5 text-zinc-700 dark:text-zinc-300"
-                        >
-                            <li
-                                v-for="feature in shownFeatures(row)"
-                                :key="feature"
-                                class="flex items-start gap-2"
-                            >
-                                <Check
-                                    class="mt-0.5 size-4 shrink-0 text-zinc-500 dark:text-zinc-400"
-                                    aria-hidden="true"
-                                />
-                                <span
-                                    class="min-w-0 [overflow-wrap:anywhere]"
-                                    >{{ feature }}</span
-                                >
-                            </li>
-                            <li
-                                v-if="row.features.length > 4"
-                                class="ps-6 text-zinc-500 dark:text-zinc-400"
-                            >
-                                mais {{ row.features.length - 4 }}
-                            </li>
-                        </ul>
-
-                        <p
-                            class="mt-3.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400"
-                        >
-                            <span v-if="row.trial_days > 0">{{
-                                trialText(row.trial_days)
-                            }}</span>
-                            <span class="numeric">{{
-                                subscribersText(row.subscribers_count)
-                            }}</span>
-                        </p>
                     </li>
                 </ul>
             </div>
@@ -1225,6 +1332,7 @@ const iconButton =
         <RecordDialog
             eyebrow="Pacotes"
             :open="dialogOpen"
+            :confirmation="editConfirm"
             :title="editing === null ? 'Novo pacote' : `Editar ${editing.name}`"
             description="O pacote só aparece aos clientes enquanto estiver activo e tiver pelo menos um período disponível."
             @close="requestClose"
@@ -1610,6 +1718,42 @@ const iconButton =
                     </label>
                     <FormError :message="errorFor('entitlements')" />
                 </fieldset>
+
+                <FormField
+                    for="package-document-limit"
+                    label="Limite mensal de documentos fiscais"
+                    :error="form.errors.monthly_document_limit"
+                    error-id="package-document-limit-error"
+                >
+                    <input
+                        id="package-document-limit"
+                        v-model.trim="form.monthly_document_limit"
+                        type="text"
+                        inputmode="numeric"
+                        maxlength="9"
+                        placeholder="Sem limite"
+                        autocomplete="off"
+                        class="block form-input numeric"
+                        :aria-invalid="
+                            form.errors.monthly_document_limit
+                                ? 'true'
+                                : undefined
+                        "
+                        :aria-describedby="
+                            describedBy(
+                                !!form.errors.monthly_document_limit &&
+                                    'package-document-limit-error',
+                                'package-document-limit-hint',
+                            )
+                        "
+                    />
+                    <p id="package-document-limit-hint" class="field-hint">
+                        Deixe em branco para emissão ilimitada. Só contam os
+                        documentos fiscais emitidos em produção, por empresa e
+                        por mês. O limite aplica-se a novas compras e renovações
+                        em todos os períodos de pagamento.
+                    </p>
+                </FormField>
 
                 <!-- Experiência, moeda, ordem -->
                 <div class="grid gap-5 sm:grid-cols-2">

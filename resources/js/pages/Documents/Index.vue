@@ -11,24 +11,30 @@ import {
     Download,
     FileMinus,
     FileText,
+    ListChecks,
     ListFilter,
     LoaderCircle,
     PencilLine,
     Plus,
     Printer,
-    Search,
     Send,
     UserRound,
     X,
 } from '@lucide/vue';
-import { useEventListener, useMediaQuery } from '@vueuse/core';
-import { computed, nextTick, ref, watch } from 'vue';
+import { useDebounceFn, useEventListener, useMediaQuery } from '@vueuse/core';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
 import type { LifecycleStep } from '@/components/DocumentLifecycle.vue';
+import EntityAvatar from '@/components/EntityAvatar.vue';
+import FilterTabs from '@/components/FilterTabs.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
+import FormField from '@/components/FormField.vue';
 import LoadMore from '@/components/LoadMore.vue';
+import RegisterIllustration from '@/components/RegisterIllustration.vue';
+import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
+import SelectionTray from '@/components/SelectionTray.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { buttonClass } from '@/lib/button';
@@ -167,13 +173,50 @@ const props = defineProps<{
 const MAX_PDF_DOWNLOAD = 25;
 
 const chosen = ref<string[]>([]);
+const compactRows = useMediaQuery('(max-width: 47.999rem)');
+const picking = ref(false);
+const hasPrintable = computed(() =>
+    props.documents.data.some((row) => row.can_print),
+);
+const choosingOnPhone = computed(
+    () =>
+        compactRows.value &&
+        (picking.value || chosen.value.length > 0) &&
+        hasPrintable.value,
+);
+const selecting = computed(
+    () => choosingOnPhone.value || chosen.value.length > 0,
+);
+
+function clearChoice(): void {
+    chosen.value = [];
+    picking.value = false;
+}
+
+function togglePicking(): void {
+    if (choosingOnPhone.value) {
+        clearChoice();
+    } else {
+        picking.value = true;
+    }
+}
+
+watch(compactRows, () => {
+    picking.value = false;
+});
 
 watch(
     () => props.documents.data,
     (documents) => {
         chosen.value = chosen.value.filter((id) =>
-            documents.some((document) => document.public_id === id),
+            documents.some(
+                (document) => document.public_id === id && document.can_print,
+            ),
         );
+
+        if (!hasPrintable.value) {
+            picking.value = false;
+        }
     },
 );
 
@@ -223,6 +266,11 @@ const showFilters = ref(
     ),
 );
 
+const familyOptions = computed(() =>
+    props.options.families.map((item) =>
+        item.value === 'all' ? { ...item, label: 'Todas as famílias' } : item,
+    ),
+);
 const typeOptions = computed<SelectOption<string>[]>(() => [
     { value: '', label: 'Todos os tipos' },
     ...props.options.types,
@@ -249,7 +297,12 @@ const hasDocuments = computed(() => props.summary.total > 0);
 /** The register's states, in the order someone works through them. */
 const statusSegments = computed(() => [
     { value: 'all', label: 'Todos', count: props.summary.total },
-    { value: 'attention', label: 'Atenção', count: props.summary.attention },
+    {
+        value: 'attention',
+        label: 'Atenção',
+        count: props.summary.attention,
+        attention: true,
+    },
     { value: 'active', label: 'Em curso', count: props.summary.active },
     { value: 'draft', label: 'Rascunhos', count: props.summary.draft },
     { value: 'valid', label: 'Validados', count: props.summary.valid },
@@ -338,7 +391,12 @@ function finishLoading(): void {
     loading.value = false;
 }
 
+const searchLater = useDebounceFn(() => applyFilters(), 320);
+onBeforeUnmount(() => searchLater.cancel());
+
 function applyFilters(): void {
+    searchLater.cancel();
+
     if (['FT', 'FR', 'GF'].includes(type.value)) {
         family.value = 'invoice';
     } else if (['RC', 'RG', 'TV'].includes(type.value)) {
@@ -417,14 +475,21 @@ function rowNumber(document: RegisterDocument): string {
 }
 
 const gridColumns =
-    'md:grid-cols-[2.75rem_minmax(6.5rem,0.7fr)_minmax(7rem,1fr)_4.5rem_7.5rem_7.75rem_minmax(10rem,1.5fr)]';
+    'md:grid-cols-[2.5rem_minmax(7.25rem,1.12fr)_minmax(6rem,1.65fr)_minmax(4.25rem,0.6fr)_minmax(6.25rem,1fr)_minmax(7.75rem,0.95fr)_minmax(10rem,1fr)]';
 
 /** The row is a real link; a plain click is handled in the page, not reloaded. */
-function skipReopening(event: MouseEvent, publicId: string): void {
+function onRowClick(event: MouseEvent, row: RegisterDocument): void {
     const modified =
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-    if (props.selected?.public_id === publicId && !modified) {
+    if (modified) {
+        return;
+    }
+
+    if (choosingOnPhone.value && row.can_print) {
+        event.preventDefault();
+        toggleChosen(row.public_id);
+    } else if (props.selected?.public_id === row.public_id) {
         event.preventDefault();
     }
 }
@@ -440,7 +505,7 @@ function finishOpening(publicId: string): void {
 }
 
 /**
- * Below 80rem the panel slides over the list instead of sitting beside it, so
+ * Below 88rem the panel slides over the list instead of sitting beside it, so
  * focus moves into it; from 80rem it is beside the list and focus stays on the
  * row, so j and k keep walking the list.
  */
@@ -451,7 +516,7 @@ watch(
 
         if (
             publicId === undefined ||
-            window.matchMedia('(min-width: 80rem)').matches
+            window.matchMedia('(min-width: 88rem)').matches
         ) {
             return;
         }
@@ -461,18 +526,23 @@ watch(
     },
 );
 
-/** Escape closes the open document, unless a menu or dialog has it first. */
+/** Escape dismisses the inspector before clearing an active selection. */
 useEventListener('keydown', (event: KeyboardEvent) => {
     if (
         event.key !== 'Escape' ||
         event.defaultPrevented ||
-        !props.selected ||
-        document.querySelector('[role="dialog"], [role="menu"]') !== null
+        document.querySelector(
+            '[role="dialog"], [role="menu"], [role="listbox"]',
+        ) !== null
     ) {
         return;
     }
 
-    closeDocument();
+    if (props.selected) {
+        closeDocument();
+    } else if (selecting.value) {
+        clearChoice();
+    }
 });
 
 /* ------------------------------------------------------------- inspector */
@@ -480,10 +550,10 @@ useEventListener('keydown', (event: KeyboardEvent) => {
 const inspectorTab = ref<'state' | 'history' | 'details'>('state');
 
 /**
- * From 80rem the panel sits beside the list. Narrower, it slides over
+ * From 88rem the panel sits beside the list. Narrower, it slides over
  * everything, so it is moved to the page's root, above the app's own bars.
  */
-const inspectorBeside = useMediaQuery('(min-width: 80rem)');
+const inspectorBeside = useMediaQuery('(min-width: 88rem)');
 
 const inspectorTabs = [
     { value: 'state', label: 'Estado' },
@@ -862,87 +932,50 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
 </script>
 
 <template>
-    <AppLayout>
+    <AppLayout :selecting="selecting">
         <Head title="Documentos fiscais" />
 
         <div class="flex min-h-[calc(100dvh-4rem)] flex-col">
-            <div class="px-4 empty:hidden sm:px-6"><FlashBanner /></div>
+            <div class="px-4 empty:hidden sm:px-6 lg:px-8"><FlashBanner /></div>
 
-            <!-- ------------------------------------------------ title bar -->
             <header
-                class="flex flex-wrap items-center gap-x-3 gap-y-4 px-4 pt-6 pb-5 sm:px-6"
+                class="flex flex-wrap items-center gap-3 px-4 pt-6 pb-5 sm:px-6 lg:px-8 lg:pt-8"
             >
-                <h1 class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]">
-                    Documentos
-                </h1>
-                <nav
-                    aria-label="Filtrar por estado"
-                    class="-mx-4 flex min-w-0 [scrollbar-width:none] gap-0.5 overflow-x-auto px-4 max-md:order-last max-md:w-[calc(100%+2rem)] max-md:[mask-image:linear-gradient(to_right,#000_82%,transparent)] md:mx-0 md:ms-2 md:px-0"
-                >
-                    <button
-                        v-for="segment in statusSegments"
-                        :key="segment.value"
-                        type="button"
-                        :aria-pressed="status === segment.value"
-                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[0.8125rem] focus-ring transition-colors pointer-coarse:h-11"
-                        :class="
-                            status === segment.value
-                                ? 'bg-[var(--surface-raised)] font-semibold text-[var(--ui-ink)] shadow-[var(--ui-control-shadow)]'
-                                : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
-                        "
-                        @click="selectStatus(segment.value)"
-                    >
-                        {{ segment.label }}
-                        <span
-                            class="numeric text-[0.71875rem] font-medium"
-                            :class="
-                                segment.value === 'attention' &&
-                                segment.count > 0
-                                    ? 'text-[var(--ui-critical)]'
-                                    : segment.value === 'active' &&
-                                        segment.count > 0
-                                      ? 'text-[var(--ui-gold-ink)]'
-                                      : 'text-[var(--ui-ink-3)]'
-                            "
-                            >{{ segment.count }}</span
-                        >
-                    </button>
-                </nav>
-                <span class="flex-1" />
+                <h1 class="me-auto">Documentos</h1>
                 <form
                     role="search"
-                    class="flex h-9 items-center gap-2 rounded-lg bg-[var(--surface-raised)] px-2.5 text-[var(--ui-ink-3)] shadow-[var(--ui-control-shadow)] focus-within:shadow-[0_0_0_1px_var(--color-accent-400),0_0_0_4px_var(--ui-halo)] max-md:order-last max-md:w-full md:w-56 pointer-coarse:h-11"
+                    class="min-w-0 max-md:order-3 max-md:flex-1 max-md:basis-1/2"
                     @submit.prevent="applyFilters"
                 >
-                    <Search class="size-3.5 shrink-0" aria-hidden="true" />
-                    <label for="register-search" class="sr-only"
-                        >Procurar documentos</label
-                    >
-                    <input
-                        id="register-search"
+                    <SearchField
                         v-model="search"
-                        type="search"
+                        label="Procurar documentos"
                         placeholder="Número, cliente ou NIF"
-                        autocomplete="off"
-                        spellcheck="false"
-                        enterkeyhint="search"
-                        class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[0.78125rem] font-medium text-[var(--ui-ink)] outline-none placeholder:text-[var(--ui-ink-3)] [&::-webkit-search-cancel-button]:hidden"
+                        @update:model-value="searchLater()"
                     />
                 </form>
-
-                <Menu v-if="permissions.create" as="div" class="relative z-20">
-                    <MenuButton
-                        :class="[
-                            buttonClass('gold', 'sm'),
-                            'h-[1.875rem] ps-2.5',
-                        ]"
+                <AppButton
+                    class="max-md:order-4"
+                    :aria-expanded="showFilters"
+                    aria-controls="register-filters"
+                    @click="showFilters = !showFilters"
+                >
+                    <ListFilter class="size-4" aria-hidden="true" />
+                    Filtros
+                    <span
+                        v-if="advancedFilterCount > 0"
+                        class="rounded-md bg-[var(--ui-gold-wash)] px-1.5 text-xs font-semibold text-[var(--ui-gold-ink)] tabular-nums"
+                        >{{ advancedFilterCount }}</span
                     >
-                        <Plus
-                            class="size-3.5"
-                            :stroke-width="2.2"
-                            aria-hidden="true"
-                        />
-                        Novo
+                </AppButton>
+                <Menu v-if="permissions.create" as="div" class="relative z-20">
+                    <MenuButton :class="buttonClass('ink')">
+                        <Plus class="size-4" aria-hidden="true" />
+                        <span
+                            >Novo<span class="max-xl:sr-only">
+                                documento</span
+                            ></span
+                        >
                         <ChevronDown
                             class="-me-0.5 size-3.5 opacity-70"
                             aria-hidden="true"
@@ -1003,117 +1036,130 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                 </Menu>
             </header>
 
-            <!-- ---------------------------------------------- filter bar -->
             <div
-                class="flex min-h-11 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto border-b border-[var(--ui-line)] px-4 py-1.5 sm:flex-wrap sm:px-6"
+                class="mx-4 -mt-1 flex min-w-0 items-center gap-4 border-b border-[var(--ui-hairline)] sm:mx-6 lg:mx-8"
             >
-                <button
-                    type="button"
-                    :aria-expanded="showFilters"
-                    aria-controls="register-filters"
-                    class="inline-flex h-[1.625rem] items-center gap-1.5 rounded-md px-2 text-[0.78125rem] font-medium focus-ring transition-colors hover:bg-[var(--ui-wash)] pointer-coarse:h-9"
-                    :class="
-                        showFilters
-                            ? 'bg-[var(--ui-wash)] text-[var(--ui-ink)]'
-                            : 'text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]'
-                    "
-                    @click="showFilters = !showFilters"
-                >
-                    <ListFilter class="size-3.5" aria-hidden="true" />
-                    Filtrar
-                    <span
-                        v-if="advancedFilterCount > 0"
-                        class="grid h-4 min-w-4 place-items-center rounded bg-accent-400 px-1 text-[0.65625rem] font-bold text-[#1a1407]"
-                        >{{ advancedFilterCount }}</span
-                    >
-                </button>
-                <span
-                    class="mx-1 h-4 w-px bg-[var(--ui-line-strong)]"
-                    aria-hidden="true"
+                <FilterTabs
+                    class="flex-1"
+                    :model-value="status"
+                    label="Filtrar por estado"
+                    :options="statusSegments"
+                    @update:model-value="selectStatus"
                 />
-                <div
-                    class="flex shrink-0 items-center gap-0.5 sm:flex-wrap"
-                    role="group"
-                    aria-label="Família de documentos"
-                >
-                    <button
-                        v-for="option in options.families"
-                        :key="String(option.value)"
-                        type="button"
-                        :aria-pressed="family === option.value"
-                        class="inline-flex h-[1.625rem] items-center rounded-md px-2 text-[0.78125rem] focus-ring transition-colors pointer-coarse:h-9"
-                        :class="
-                            family === option.value
-                                ? 'bg-[var(--ui-well)] font-semibold text-[var(--ui-ink)]'
-                                : 'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]'
-                        "
-                        @click="selectFamily(String(option.value))"
-                    >
-                        {{ option.label }}
-                    </button>
-                </div>
-                <button
+                <AppButton
                     v-if="activeFilterCount > 0"
-                    type="button"
-                    class="inline-flex h-[1.625rem] items-center gap-1 rounded-md px-2 text-[0.78125rem] font-medium text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)] pointer-coarse:h-9"
+                    size="sm"
+                    variant="quiet"
+                    class="max-sm:hidden"
                     @click="clearFilters"
                 >
-                    <X class="size-3" :stroke-width="2.4" aria-hidden="true" />
-                    Limpar
-                </button>
-                <span class="flex-1" />
-                <span
-                    class="shrink-0 numeric text-xs text-[var(--ui-ink-3)] max-sm:hidden"
-                    aria-live="polite"
-                    >{{ documents.total }}
-                    {{
-                        documents.total === 1 ? 'documento' : 'documentos'
-                    }}</span
-                >
+                    <X class="size-3.5" aria-hidden="true" />Limpar
+                </AppButton>
+                <SelectInput
+                    class="w-48 max-xl:hidden"
+                    size="sm"
+                    :model-value="family"
+                    :options="familyOptions"
+                    aria-label="Família de documentos"
+                    @update:model-value="selectFamily"
+                />
             </div>
 
             <form
                 v-if="showFilters"
                 id="register-filters"
-                class="grid gap-2 border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-4 py-3 sm:grid-cols-2 sm:px-6 xl:grid-cols-[repeat(4,minmax(0,13rem))_auto] xl:justify-start"
+                class="mx-4 mt-5 grid items-end gap-4 rounded-2xl bg-[var(--ui-head)] p-4 sm:mx-6 sm:grid-cols-2 md:grid-cols-3 lg:mx-8 xl:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_11rem_11rem_auto]"
                 @submit.prevent="applyFilters"
             >
-                <SelectInput
-                    v-model="type"
-                    :options="typeOptions"
-                    aria-label="Filtrar por tipo"
-                />
-                <SelectInput
-                    v-model="establishment"
-                    :options="establishmentOptions"
-                    aria-label="Filtrar por estabelecimento"
-                />
-                <DateInput
-                    v-model="from"
-                    aria-label="Data inicial"
-                    :max-date="to ?? undefined"
-                />
-                <DateInput
-                    v-model="to"
-                    aria-label="Data final"
-                    :min-date="from ?? undefined"
-                />
-                <AppButton variant="ink" type="submit">Aplicar</AppButton>
+                <FormField
+                    class="min-w-0 xl:hidden"
+                    label="Família"
+                    for="register-family"
+                >
+                    <SelectInput
+                        id="register-family"
+                        :model-value="family"
+                        :options="familyOptions"
+                        @update:model-value="
+                            family = $event;
+                            type = '';
+                        "
+                    />
+                </FormField>
+                <FormField
+                    class="min-w-0"
+                    label="Tipo de documento"
+                    for="register-type"
+                >
+                    <SelectInput
+                        id="register-type"
+                        v-model="type"
+                        :options="typeOptions"
+                    />
+                </FormField>
+                <FormField
+                    class="min-w-0"
+                    label="Estabelecimento"
+                    for="register-establishment"
+                >
+                    <SelectInput
+                        id="register-establishment"
+                        v-model="establishment"
+                        :options="establishmentOptions"
+                    />
+                </FormField>
+                <FormField label="Data inicial" for="register-from">
+                    <DateInput
+                        id="register-from"
+                        v-model="from"
+                        :max-date="to ?? undefined"
+                    />
+                </FormField>
+                <FormField label="Data final" for="register-to">
+                    <DateInput
+                        id="register-to"
+                        v-model="to"
+                        :min-date="from ?? undefined"
+                    />
+                </FormField>
+                <div class="flex gap-2">
+                    <AppButton
+                        v-if="activeFilterCount > 0"
+                        class="sm:hidden"
+                        @click="clearFilters"
+                        >Limpar</AppButton
+                    >
+                    <AppButton variant="ink" type="submit" class="flex-1"
+                        >Aplicar</AppButton
+                    >
+                </div>
             </form>
+            <span class="sr-only" aria-live="polite"
+                >{{ documents.total }}
+                {{ documents.total === 1 ? 'documento' : 'documentos' }}</span
+            >
 
             <!-- ------------------------------------------ list + inspector -->
-            <div class="flex min-h-0 flex-1 items-start gap-4 p-4 sm:p-6">
+            <div
+                class="flex min-h-0 flex-1 items-start gap-4 px-4 py-5 sm:px-6 lg:px-8"
+            >
                 <section
                     aria-label="Documentos"
                     :aria-busy="loading"
-                    class="relative min-w-0 flex-1 rounded-xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] transition-opacity duration-150 ease-out"
+                    class="relative min-w-0 flex-1 rounded-2xl bg-[var(--surface-raised)] shadow-[var(--ui-card-shadow)] transition-opacity duration-150 ease-out"
                     :class="loading ? 'opacity-60 delay-150' : ''"
                 >
                     <div
                         v-if="documents.data.length === 0"
                         class="grid place-items-center px-6 py-20 text-center"
                     >
+                        <RegisterIllustration
+                            v-if="!hasDocuments"
+                            kind="receipt"
+                            class="w-36"
+                        />
                         <FileText
+                            v-else
                             class="size-5 text-[var(--ui-ink-3)]"
                             aria-hidden="true"
                         />
@@ -1160,12 +1206,12 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                             data="documents"
                             :buffer="400"
                             :manual-after="4"
-                            class="overflow-x-auto rounded-xl"
+                            class="overflow-x-auto rounded-2xl"
                         >
                             <div
                                 :class="[
                                     gridColumns,
-                                    'grid h-[2.125rem] items-center border-b border-[var(--ui-line)] pe-4 text-xs font-medium text-[var(--ui-ink-3)] max-md:hidden sm:pe-6',
+                                    'grid h-11 items-center border-b border-[var(--ui-hairline)] bg-[var(--ui-head)] text-[0.78125rem] font-semibold text-[var(--ui-ink-2)] max-md:hidden',
                                 ]"
                                 aria-hidden="true"
                             >
@@ -1174,8 +1220,8 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                 <span class="px-2">Cliente</span>
                                 <span class="px-2">Data</span>
                                 <span class="px-2 text-end">Total</span>
-                                <span class="px-2">Cobrança</span>
-                                <span class="ps-5 pe-2">AGT</span>
+                                <span class="ps-4 pe-2">Cobrança</span>
+                                <span class="px-2">AGT</span>
                             </div>
                             <template #next="scroll"
                                 ><LoadMore
@@ -1186,17 +1232,41 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                     :manual-mode="scroll.manualMode"
                                     :fetch="scroll.fetch"
                             /></template>
-                            <template v-for="row in rows" :key="row.key">
+                            <template
+                                v-for="(row, rowIndex) in rows"
+                                :key="row.key"
+                            >
                                 <div
                                     v-if="row.kind === 'group'"
-                                    class="flex h-8 items-center gap-1.5 border-b border-[var(--ui-line)] bg-[var(--ui-head)] px-4 text-xs font-semibold text-[var(--ui-ink-2)] sm:px-6"
+                                    class="flex min-h-9 items-center gap-1.5 border-b border-[var(--ui-line)] bg-[var(--ui-wash)] px-4 text-xs font-semibold text-[var(--ui-ink-2)] sm:px-5"
                                 >
-                                    <ChevronDown
-                                        class="size-3"
-                                        :stroke-width="2.2"
-                                        aria-hidden="true"
-                                    />
                                     {{ row.label }}
+                                    <button
+                                        v-if="rowIndex === 0 && hasPrintable"
+                                        id="choose-documents"
+                                        type="button"
+                                        :aria-pressed="choosingOnPhone"
+                                        class="ms-auto -me-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[0.8125rem] font-semibold text-[var(--ui-ink)] focus-ring md:hidden"
+                                        @click="togglePicking"
+                                    >
+                                        <component
+                                            :is="
+                                                choosingOnPhone ? X : ListChecks
+                                            "
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />
+                                        {{
+                                            choosingOnPhone
+                                                ? 'Cancelar'
+                                                : 'Escolher'
+                                        }}
+                                        <span class="sr-only">{{
+                                            choosingOnPhone
+                                                ? ' escolha'
+                                                : ' documentos'
+                                        }}</span>
+                                    </button>
                                 </div>
                                 <div
                                     v-else
@@ -1221,11 +1291,11 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                         aria-hidden="true"
                                     />
                                     <label
-                                        class="grid w-10 shrink-0 cursor-pointer place-items-center self-stretch ps-1 md:w-auto md:ps-2.5 pointer-coarse:w-11"
+                                        class="grid w-10 shrink-0 cursor-pointer place-items-center self-stretch ps-1 md:w-auto md:ps-1.5 pointer-coarse:w-11"
                                         :class="
-                                            chosen.length > 0
+                                            choosingOnPhone
                                                 ? ''
-                                                : 'max-md:hidden md:opacity-0 md:group-hover/row:opacity-100 md:focus-within:opacity-100 md:pointer-coarse:opacity-100'
+                                                : 'max-md:hidden'
                                         "
                                         :aria-hidden="!row.document.can_print"
                                     >
@@ -1277,12 +1347,18 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                                 ? 'true'
                                                 : undefined
                                         "
-                                        class="min-w-0 flex-1 py-2.5 pe-4 text-[0.8125rem] outline-none focus-visible:bg-[var(--ui-wash)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent-400)] max-md:block max-md:ps-4 sm:pe-6 md:col-span-6 md:grid md:h-11 md:grid-cols-subgrid md:items-center md:py-0"
+                                        class="min-w-0 flex-1 py-2.5 pe-4 text-[0.8125rem] outline-none focus-visible:bg-[var(--ui-wash)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent-400)] max-md:block max-md:ps-4 sm:pe-6 md:col-span-6 md:grid md:min-h-14 md:grid-cols-subgrid md:items-center md:py-2.5 md:pe-0 md:text-[0.84375rem]"
+                                        :class="{
+                                            'max-md:ps-1!': choosingOnPhone,
+                                        }"
+                                        :tabindex="
+                                            choosingOnPhone &&
+                                            row.document.can_print
+                                                ? -1
+                                                : undefined
+                                        "
                                         @click.capture="
-                                            skipReopening(
-                                                $event,
-                                                row.document.public_id,
-                                            )
+                                            onRowClick($event, row.document)
                                         "
                                         @start="
                                             startOpening(row.document.public_id)
@@ -1403,7 +1479,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             class="flex min-w-0 items-center gap-2 px-2 max-md:hidden"
                                         >
                                             <span
-                                                class="grid h-[1.125rem] w-[1.375rem] shrink-0 place-items-center rounded bg-[var(--ui-well)] text-[0.59375rem] font-bold text-[var(--ui-ink-2)]"
+                                                class="grid h-[1.375rem] w-[1.6875rem] shrink-0 place-items-center rounded-md bg-[var(--ui-well)] text-[0.6875rem] font-semibold text-[var(--ui-ink-2)]"
                                                 aria-hidden="true"
                                                 >{{
                                                     typeCode(row.document)
@@ -1431,12 +1507,27 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             />
                                         </span>
                                         <span
-                                            class="truncate px-2 text-[var(--ui-ink)] max-md:hidden"
+                                            class="flex min-w-0 items-center gap-2.5 px-2 text-[var(--ui-ink)] max-md:hidden"
                                             :title="row.document.customer_name"
-                                            >{{
-                                                row.document.customer_name
-                                            }}</span
                                         >
+                                            <EntityAvatar
+                                                class="max-xl:hidden"
+                                                :class="{
+                                                    'max-[100rem]:hidden':
+                                                        selected,
+                                                }"
+                                                :name="
+                                                    row.document.customer_name
+                                                "
+                                                size="sm"
+                                            />
+                                            <span
+                                                class="truncate font-medium"
+                                                >{{
+                                                    row.document.customer_name
+                                                }}</span
+                                            >
+                                        </span>
                                         <span
                                             class="px-2 numeric text-[var(--ui-ink-2)] max-md:hidden"
                                             >{{
@@ -1446,7 +1537,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             }}</span
                                         >
                                         <span
-                                            class="px-2 text-end numeric font-semibold max-md:hidden"
+                                            class="px-2 text-end numeric font-semibold wrap-anywhere max-md:hidden"
                                             :class="
                                                 row.document.family ===
                                                 'adjustment'
@@ -1475,7 +1566,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             ></span
                                         >
                                         <span
-                                            class="min-w-0 px-2 max-md:hidden"
+                                            class="min-w-0 ps-4 pe-2 max-md:hidden"
                                         >
                                             <StatusBadge
                                                 v-if="row.document.balance"
@@ -1496,7 +1587,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                             >
                                         </span>
                                         <span
-                                            class="min-w-0 overflow-clip ps-5 pe-2 max-md:hidden"
+                                            class="min-w-0 overflow-clip px-2 max-md:hidden"
                                         >
                                             <StatusBadge
                                                 class="max-w-full"
@@ -1516,64 +1607,73 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                             </template>
                         </InfiniteScroll>
 
-                        <div
-                            v-if="chosen.length > 0"
-                            role="toolbar"
-                            :aria-label="`${chosen.length} ${chosen.length === 1 ? 'documento escolhido' : 'documentos escolhidos'}`"
-                            class="sticky inset-be-20 z-10 mx-auto my-3 flex w-fit max-w-[calc(100%-2rem)] items-center rounded-[10px] bg-[var(--ui-pop)] py-1 ps-3 pe-1 text-[0.78125rem] whitespace-nowrap shadow-[var(--ui-pop-shadow)] lg:inset-be-6"
+                        <SelectionTray
+                            v-if="selecting"
+                            class="lg:my-3"
+                            :label="
+                                chosen.length === 0
+                                    ? 'Escolher documentos'
+                                    : chosen.length +
+                                      (chosen.length === 1
+                                          ? ' documento escolhido'
+                                          : ' documentos escolhidos')
+                            "
+                            clear-label="Limpar escolha"
+                            @clear="clearChoice"
                         >
-                            <span
-                                class="flex items-center gap-2 pe-2.5 font-semibold text-[var(--ui-ink)] shadow-[inset_-1px_0_0_var(--ui-line-strong)]"
-                                aria-live="polite"
-                            >
+                            <template #summary>
                                 <span
-                                    class="grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-[5px] bg-accent-400 px-1 numeric text-[0.6875rem] font-bold text-[#1a1407]"
-                                    >{{ chosen.length }}</span
+                                    v-if="!chosen.length"
+                                    class="block text-sm font-medium"
+                                    >Marque os documentos</span
                                 >
-                                {{
-                                    chosen.length === 1
-                                        ? 'escolhido'
-                                        : 'escolhidos'
-                                }}
-                            </span>
-                            <Link
+                                <span
+                                    v-else
+                                    class="flex items-center gap-2 text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
+                                >
+                                    <span
+                                        class="grid h-6 min-w-6 place-items-center rounded-lg bg-[var(--ui-gold-wash)] px-1.5 text-[var(--ui-gold-ink)] tabular-nums"
+                                        >{{ chosen.length }}</span
+                                    >
+                                    <span class="max-[400px]:sr-only">{{
+                                        chosen.length === 1
+                                            ? 'escolhido'
+                                            : 'escolhidos'
+                                    }}</span>
+                                </span>
+                            </template>
+                            <AppButton
                                 v-if="
-                                    canRemindCustomers &&
-                                    chosenCustomers.length > 0
+                                    canRemindCustomers && chosenCustomers.length
                                 "
                                 :href="remindChosenUrl"
-                                class="ms-1 inline-flex h-[1.875rem] items-center gap-1.5 rounded-[7px] px-2.5 font-[550] text-[var(--ui-ink)] focus-ring hover:bg-[var(--ui-wash)]"
+                                variant="quiet"
+                                size="sm"
+                                aria-label="Lembrar clientes · rever cobranças"
                             >
-                                <BellRing class="size-3.5" aria-hidden="true" />
+                                <BellRing class="size-4" aria-hidden="true" />
                                 Lembrar
-                            </Link>
-                            <a
-                                v-if="chosen.length <= MAX_PDF_DOWNLOAD"
+                            </AppButton>
+                            <AppButton
+                                v-if="
+                                    chosen.length &&
+                                    chosen.length <= MAX_PDF_DOWNLOAD
+                                "
                                 :href="downloadChosenUrl"
-                                class="inline-flex h-[1.875rem] items-center gap-1.5 rounded-[7px] px-2.5 font-[550] text-[var(--ui-ink)] focus-ring hover:bg-[var(--ui-wash)]"
+                                external
+                                size="sm"
+                                variant="ink"
+                                aria-label="Descarregar PDF dos documentos escolhidos"
                             >
-                                <Download class="size-3.5" aria-hidden="true" />
+                                <Download class="size-4" aria-hidden="true" />
                                 PDF
-                            </a>
+                            </AppButton>
                             <span
-                                v-else
-                                class="px-2.5 text-xs text-[var(--ui-ink-3)]"
-                                >PDF: até {{ MAX_PDF_DOWNLOAD }} de cada
-                                vez</span
+                                v-else-if="chosen.length"
+                                class="max-w-28 text-xs text-[var(--ui-ink-2)]"
+                                >Até {{ MAX_PDF_DOWNLOAD }} por ficheiro</span
                             >
-                            <button
-                                type="button"
-                                class="grid size-[1.875rem] place-items-center rounded-[7px] text-[var(--ui-ink-3)] focus-ring hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]"
-                                @click="chosen = []"
-                            >
-                                <X
-                                    class="size-3.5"
-                                    :stroke-width="2.2"
-                                    aria-hidden="true"
-                                />
-                                <span class="sr-only">Limpar escolha</span>
-                            </button>
-                        </div>
+                        </SelectionTray>
                     </template>
                 </section>
 
@@ -1581,7 +1681,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                 <Teleport to="body" :disabled="inspectorBeside">
                     <div
                         v-if="selected"
-                        class="fixed inset-0 z-40 bg-black/20 xl:hidden dark:bg-black/50"
+                        class="fixed inset-0 z-40 bg-black/20 min-[88rem]:hidden dark:bg-black/50"
                         aria-hidden="true"
                         @click="closeDocument"
                     />
@@ -1590,10 +1690,10 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                         ref="detailPanel"
                         tabindex="-1"
                         :aria-labelledby="'document-detail-title'"
-                        class="fixed inset-y-0 inset-e-0 z-50 flex w-full flex-col overflow-y-auto overscroll-contain bg-[var(--surface-raised)] shadow-[var(--ui-pop-shadow)] outline-none sm:w-[21rem] xl:sticky xl:inset-bs-20 xl:z-auto xl:max-h-[calc(100dvh-6rem)] xl:shrink-0 xl:rounded-xl xl:shadow-[var(--ui-card-shadow)]"
+                        class="fixed inset-y-0 inset-e-0 z-50 flex w-full flex-col overflow-y-auto overscroll-contain bg-[var(--surface-raised)] shadow-[var(--ui-pop-shadow)] outline-none sm:w-[21rem] min-[88rem]:sticky min-[88rem]:inset-bs-20 min-[88rem]:z-auto min-[88rem]:max-h-[calc(100dvh-6rem)] min-[88rem]:shrink-0 min-[88rem]:rounded-xl min-[88rem]:shadow-[var(--ui-card-shadow)]"
                     >
                         <div
-                            class="sticky inset-bs-0 z-10 flex h-11 shrink-0 items-center gap-1 border-b border-[var(--ui-line)] bg-[var(--surface-raised)] ps-5 pe-3 xl:bg-[var(--surface-page)]"
+                            class="sticky inset-bs-0 z-10 flex h-11 shrink-0 items-center gap-1 border-b border-[var(--ui-line)] bg-[var(--surface-raised)] ps-5 pe-3 min-[88rem]:bg-[var(--surface-page)]"
                         >
                             <span
                                 class="flex min-w-0 flex-1 items-center gap-2 text-[0.78125rem] text-[var(--ui-ink-2)]"
@@ -1967,7 +2067,7 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                                 selected.snapshot
                                                     .agt_operational.observed_at
                                             "
-                                            class="mt-1 text-xs text-[var(--ui-ink-3)]"
+                                            class="mt-1 text-xs text-[var(--ui-ink-2)]"
                                         >
                                             <span class="font-mono">{{
                                                 selected.snapshot.agt_error_codes.join(

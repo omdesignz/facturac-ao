@@ -8,10 +8,15 @@ use App\Models\AgtSubmission;
 use App\Models\CatalogueItem;
 use App\Models\Customer;
 use App\Models\Establishment;
+use App\Models\Expense;
 use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
 use App\Models\StockLevel;
+use App\Models\SubscriptionCharge;
+use App\Models\SubscriptionPlan;
+use App\Models\Supplier;
 use App\Models\User;
+use App\Models\WorkspaceSubscription;
 use App\Notifications\DocumentRejectedByAgt;
 use App\WorkspaceRole;
 use Carbon\CarbonImmutable;
@@ -67,7 +72,14 @@ test('a workspace that has not set up its company sees the checklist and no figu
         ->assertInertia(fn (Assert $page) => $page
             ->component('Dashboard')
             ->where('companyReadiness.configured', false)
+            ->where('setupProgress.next_step', 'company')
+            ->has('setupProgress.items', 5)
+            ->where('setupProgress.items.0.key', 'company')
+            ->where('setupProgress.items.3.key', 'key')
+            ->where('setupProgress.items.4.key', 'series')
+            ->where('setupProgress.production_ready', false)
             ->where('setupGuideUrl', config('user-guide.quick_start'))
+            ->where('subscriptionAccess.document_usage', null)
             ->where('kpis', null)
             ->where('focus', null)
             ->where('review', null)
@@ -91,6 +103,58 @@ test('a configured company with nothing issued gets zeros and no focus document'
             ->where('documentOverview.issued', 0)
             ->where('documentOverview.total', 0)
         );
+});
+
+test('the dashboard warns at ninety percent of the purchased allowance and resets at Luanda midnight', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-30 23:59:59', 'Africa/Luanda'));
+    $fixture = dashboardFixture();
+    $workspaceId = $fixture['legalEntity']->workspace_id;
+    $plan = SubscriptionPlan::factory()->create(['limits' => ['entitlement_version' => 1, 'feature_invoicing' => true, 'monthly_document_limit' => 100]]);
+    $subscription = WorkspaceSubscription::factory()->create(['workspace_id' => $workspaceId, 'subscription_plan_id' => $plan->id]);
+    SubscriptionCharge::factory()->paid()->create([
+        'workspace_id' => $workspaceId, 'workspace_subscription_id' => $subscription->id,
+        'subscription_plan_id' => $plan->id, 'monthly_document_limit' => 10,
+    ]);
+
+    dashboardDocument($fixture, ['environment' => 'homologation']);
+    dashboardDocument(dashboardFixture(), ['environment' => 'production']);
+    for ($i = 0; $i < 8; $i++) {
+        dashboardDocument($fixture, ['environment' => 'production']);
+    }
+
+    $this->actingAs($fixture['owner'])->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('subscriptionAccess.document_usage.remaining', 2)
+        ->where('subscriptionAccess.document_usage.near_limit', false));
+
+    dashboardDocument($fixture, ['environment' => 'production', 'document_type' => FiscalDocumentType::Receipt]);
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('subscriptionAccess.document_usage.limit', 10)
+        ->where('subscriptionAccess.document_usage.used', 9)
+        ->where('subscriptionAccess.document_usage.remaining', 1)
+        ->where('subscriptionAccess.document_usage.near_limit', true)
+        ->where('subscriptionAccess.document_usage.resets_at', '2026-12-01T00:00:00+01:00'));
+
+    dashboardDocument($fixture, ['environment' => 'production']);
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('subscriptionAccess.document_usage.remaining', 0)
+        ->where('subscriptionAccess.document_usage.near_limit', false));
+
+    $this->travel(1)->second();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('subscriptionAccess.document_usage.remaining', 10)
+        ->where('subscriptionAccess.document_usage.near_limit', false));
+});
+
+test('an unlimited company sees its production usage without a low allowance warning', function () {
+    $fixture = dashboardFixture();
+    WorkspaceSubscription::factory()->create(['workspace_id' => $fixture['legalEntity']->workspace_id]);
+    dashboardDocument($fixture, ['environment' => 'production']);
+
+    $this->actingAs($fixture['owner'])->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('subscriptionAccess.document_usage.limit', null)
+        ->where('subscriptionAccess.document_usage.used', 1)
+        ->where('subscriptionAccess.document_usage.remaining', null)
+        ->where('subscriptionAccess.document_usage.near_limit', false));
 });
 
 test('the monthly document overview uses current balances and isolates company currency and dates', function () {
@@ -412,5 +476,70 @@ test('simplified VAT follows production cash receipts by payment month and isola
     $this->get(route('dashboard', ['vat_month' => '2026-11']))->assertInertia(fn (Assert $page) => $page
         ->where('simplifiedVat.month', '2026-11')->where('simplifiedVat.count', 4)
         ->where('simplifiedVat.received', 42502)->where('simplifiedVat.review', 10001)->where('simplifiedVat.estimate', 2275));
-    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('simplifiedVat.received', 10001)->where('simplifiedVat.next',null));
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('simplifiedVat.received', 10001)->where('simplifiedVat.next', null));
+});
+
+test('recent dashboard sales are issued, limited and scoped to the current company, date and currency', function (): void {
+    $fixture = dashboardFixture();
+    $this->travelTo(CarbonImmutable::parse('2026-11-07 12:00:00', 'Africa/Luanda'));
+    foreach (range(3, 7) as $days) {
+        dashboardDocument($fixture, ['document_date' => now()->subDays($days)]);
+    }
+    dashboardDocument($fixture, ['document_date' => now()->subDay(), 'due_date' => now()->subDay()]);
+    $today = dashboardDocument($fixture, ['document_type' => FiscalDocumentType::InvoiceReceipt, 'gross_total_minor' => 11375]);
+    dashboardDocument($fixture, ['status' => 'draft', 'document_no' => null]);
+    dashboardDocument($fixture, ['document_type' => FiscalDocumentType::Receipt]);
+    dashboardDocument($fixture, ['document_date' => now()->addDay()]);
+    dashboardDocument($fixture, ['currency_code' => 'EUR']);
+    dashboardDocument(dashboardFixture());
+
+    $this->actingAs($fixture['owner'])->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->missing('recentSales')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->has('recentSales', 5)->where('recentSales.0.id', $today->public_id)
+                ->where('recentSales.0.balance', 'cleared')->where('recentSales.0.gross', 11375)
+                ->where('recentSales.1.balance', 'overdue')->missing('recentSales.0.customer_tax_identification_number')
+            )
+        );
+});
+
+test('the dashboard shows imported purchases before any sales with separate currency totals and only this month in Luanda', function (): void {
+    $fixture = dashboardFixture();
+    $company = $fixture['legalEntity'];
+    $supplier = Supplier::factory()->for($company)->create();
+    $other = Supplier::factory()->for($company)->create();
+    $this->travelTo(CarbonImmutable::parse('2026-12-31T23:15:00Z'));
+    Expense::factory()->for($supplier)->create(['document_date' => '2026-12-31']);
+    Expense::factory()->for($supplier)->create(['document_date' => '2027-01-02']);
+    Expense::factory()->create(['document_date' => '2027-01-01']);
+    $this->actingAs($fixture['owner'])->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('focus', null)->missing('monthlyExpenses')
+        ->loadDeferredProps(fn (Assert $reload) => $reload->where('monthlyExpenses', null)));
+    Expense::factory()->for($supplier)->create(['document_date' => '2027-01-01', 'currency_code' => 'USD', 'note' => 'Teste privado']);
+    foreach ([$supplier, $supplier, $other] as $i => $source) {
+        Expense::factory()->for($source)->create(['document_date' => '2027-01-01', 'category' => $i === 0 ? 'uncategorised' : 'bank', 'gross_total_minor' => 8000000000000001]);
+    }
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->missing('monthlyExpenses')
+        ->loadDeferredProps(fn (Assert $reload) => $reload->where('monthlyExpenses', [
+            'from' => '2027-01-01', 'to' => '2027-01-01', 'pending' => 2, 'totals' => [
+                ['currency' => 'AOA', 'amount' => '24000000000000003', 'count' => 3, 'suppliers' => 2],
+                ['currency' => 'USD', 'amount' => '11400', 'count' => 1, 'suppliers' => 1],
+            ],
+        ])));
+});
+
+test('the dashboard respects purchase permissions even on requests for only the expense summary', function (): void {
+    $fixture = dashboardFixture();
+    $owner = $fixture['owner'];
+    $company = $fixture['legalEntity'];
+    Expense::factory()->for(Supplier::factory()->for($company))->create(['document_date' => now('Africa/Luanda')->toDateString()]);
+    $this->actingAs($owner);
+    foreach ([WorkspaceRole::Accountant, WorkspaceRole::Viewer] as $role) {
+        $owner->workspaceMemberships()->where('workspace_id', $company->workspace_id)->update(['role' => $role->value]);
+        $this->get(route('dashboard'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->reloadOnly('monthlyExpenses',
+                fn (Assert $reload) => $role === WorkspaceRole::Viewer
+                    ? $reload->where('monthlyExpenses', null)
+                    : $reload->where('monthlyExpenses.totals.0.count', 1)));
+    }
 });

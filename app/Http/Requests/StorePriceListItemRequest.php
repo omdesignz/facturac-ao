@@ -20,8 +20,8 @@ class StorePriceListItemRequest extends FormRequest
     {
         return [
             'prices' => ['required', 'array', 'min:1', 'max:500'],
-            'prices.*.catalogue_item' => ['required', 'string'],
-            'prices.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:1000000000'],
+            'prices.*.catalogue_item' => ['required', 'string', 'distinct'],
+            'prices.*.unit_price' => ['present', 'nullable', 'numeric', 'min:0', 'max:1000000000', 'regex:/\A(?:0|[1-9]\d*)(?:\.\d{1,2})?\z/'],
             'prices.*.note' => ['nullable', 'string', 'max:255'],
         ];
     }
@@ -42,7 +42,7 @@ class StorePriceListItemRequest extends FormRequest
         return array_map(fn (array $row): array => [
             'catalogue_item' => (string) $row['catalogue_item'],
             'unit_price_minor' => $this->toMinor($row['unit_price'] ?? null),
-            'note' => $row['note'] === null ? null : (string) $row['note'],
+            'note' => ($row['note'] ?? null) === null ? null : (string) $row['note'],
         ], $rows);
     }
 

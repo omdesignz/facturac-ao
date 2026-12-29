@@ -104,6 +104,18 @@ class LegalEntity extends Model
         return $this->hasMany(Establishment::class);
     }
 
+    /** @return HasMany<Supplier, $this> */
+    public function suppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class);
+    }
+
+    /** @return HasMany<Expense, $this> */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
+
     /** @return HasMany<Customer, $this> */
     public function customers(): HasMany
     {

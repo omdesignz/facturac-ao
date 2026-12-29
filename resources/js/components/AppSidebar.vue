@@ -1,26 +1,21 @@
 <script setup lang="ts">
-import {
-    Disclosure,
-    DisclosureButton,
-    DisclosurePanel,
-    Menu,
-    MenuButton,
-    MenuItem,
-    MenuItems,
-} from '@headlessui/vue';
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    ArrowLeft,
     Check,
-    ChevronDown,
+    ChevronRight,
     ChevronsUpDown,
-    Ellipsis,
     FilePlus2,
-    House,
+    LayoutDashboard,
+    PanelsTopLeft,
     ShieldCheck,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import type { Component } from 'vue';
 import AccountMenu from '@/components/AccountMenu.vue';
+import BrandMark from '@/components/BrandMark.vue';
+import BrandWordmark from '@/components/BrandWordmark.vue';
 import { useCanPrepareDocuments, useNavigation } from '@/lib/navigation';
 import type { NavigationItem } from '@/lib/navigation';
 import {
@@ -29,6 +24,7 @@ import {
     toggleSidebar,
 } from '@/lib/sidebar';
 import { destinationsFor } from '@/lib/top-navigation';
+import { dashboard } from '@/routes';
 import { show as agtConnection } from '@/routes/agt/connection';
 import { create as createInvoice } from '@/routes/invoices';
 import { update as switchWorkspace } from '@/routes/workspace/current';
@@ -50,7 +46,7 @@ interface SidebarEntry {
 }
 
 const page = usePage();
-const { groups, activeItem } = useNavigation();
+const { groups, activeItem, staffSections } = useNavigation();
 const canPrepareDocuments = useCanPrepareDocuments();
 
 /** The names the desktop uses where the map's own would read as a database. */
@@ -69,24 +65,34 @@ const isComposing = computed(() =>
  * The rail keeps the places used every day; the rest wait under Mais, so the
  * rail never runs off the bottom of a laptop screen.
  */
-const PRIMARY_PLACES = [
-    '/dashboard',
-    'new-invoice',
-    '/ponto-de-venda',
-    '/dividas',
-    '/documentos',
-    '/customers',
-    '/catalogue',
-    '/analises',
+const pinned = [
+    { key: 'main', label: '', places: ['/dashboard', '/analises'] },
+    {
+        key: 'sales',
+        label: 'Vendas',
+        places: [
+            'new-invoice',
+            '/documentos',
+            '/ponto-de-venda',
+            '/customers',
+            '/dividas',
+            '/catalogue',
+        ],
+    },
+    {
+        key: 'purchases',
+        label: 'Compras',
+        places: ['/agt/inbox', '/despesas', '/fornecedores'],
+    },
+    { key: 'fiscal', label: 'Fiscal', places: ['/agt/submissions', '/saft'] },
 ];
-const FISCAL_PLACES = ['/agt/submissions', '/saft'];
 
 function entry(item: NavigationItem): SidebarEntry {
     return {
         key: item.match,
         label: LABELS[item.match] ?? item.name,
         href: item.href,
-        icon: item.match === '/dashboard' ? House : item.icon,
+        icon: item.match === '/dashboard' ? LayoutDashboard : item.icon,
         prefetch: item.prefetch !== false,
         active: !isComposing.value && activeItem.value === item,
     };
@@ -118,24 +124,61 @@ const sections = computed(() => {
 });
 
 const mainSections = computed(() => {
+    if (staffSections.value) {
+        return staffSections.value.map(({ key, name, items }) => ({
+            key,
+            label: name,
+            entries: items.map(entry),
+        }));
+    }
+
     const all = sections.value.flatMap((section) => section.entries);
     const ordered = (keys: string[]) =>
         keys.flatMap((key) => all.filter((item) => item.key === key));
 
-    return [
-        { key: 'primary', label: '', entries: ordered(PRIMARY_PLACES) },
-        { key: 'fiscal', label: 'Fiscal', entries: ordered(FISCAL_PLACES) },
-    ];
+    return pinned
+        .map(({ key, label, places }) => ({
+            key,
+            label,
+            entries: ordered(places),
+        }))
+        .filter((section) => section.entries.length > 0);
 });
-const moreEntries = computed(() => {
-    const pinned = new Set([...PRIMARY_PLACES, ...FISCAL_PLACES]);
 
-    return sections.value
-        .flatMap((section) => section.entries)
-        .filter((item) => !pinned.has(item.key));
+const moreColumns = computed(() => {
+    if (staffSections.value) {
+        return [];
+    }
+
+    const fixed = new Set(pinned.flatMap((section) => section.places));
+    const remaining = groups.value.flatMap((group) =>
+        group.items
+            .filter((item) => !fixed.has(item.match))
+            .map((item) => ({ ...entry(item), group: group.key })),
+    );
+
+    return [
+        {
+            title: 'Operações',
+            items: remaining.filter(
+                (item) => !['settings', 'internal'].includes(item.group),
+            ),
+        },
+        {
+            title: 'Empresa e conta',
+            items: remaining.filter((item) => item.group === 'settings'),
+        },
+        {
+            title: 'Equipa Facturac',
+            items: remaining.filter((item) => item.group === 'internal'),
+        },
+    ].filter((column) => column.items.length > 0);
 });
-const moreIsActive = computed(() =>
-    moreEntries.value.some((item) => item.active),
+
+const currentExtra = computed(() =>
+    moreColumns.value
+        .flatMap((column) => column.items)
+        .find((item) => item.active),
 );
 
 const currentWorkspace = computed(() => page.props.currentWorkspace);
@@ -178,11 +221,11 @@ onMounted(() => window.addEventListener('keydown', handleKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 
 const itemBase =
-    'group/item relative flex items-center rounded-lg text-sm focus-ring transition-colors';
+    'rail-entry group/item relative flex items-center rounded-[9px] text-[0.8625rem] tracking-[-0.012em] focus-ring transition-colors';
 const itemActive =
-    'bg-white font-semibold text-zinc-950 shadow-[0_0_0_1px_var(--ui-hairline),0_1px_2px_rgb(16_16_16/0.05)] dark:bg-[#18181b] dark:text-white dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_0_0_1px_#27272c]';
+    'bg-[var(--ui-gold-wash)] font-semibold text-[var(--ui-ink)]';
 const itemIdle =
-    'font-medium text-zinc-600 hover:bg-zinc-900/[0.04] hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-white';
+    'font-medium text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)] hover:text-[var(--ui-ink)]';
 const tooltip =
     'pointer-events-none absolute start-full top-1/2 z-50 ms-3 -translate-y-1/2 rounded-md bg-white px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-zinc-900 opacity-0 shadow-[var(--ui-pop-shadow)] transition-opacity duration-100 group-hover/item:opacity-100 group-hover/item:delay-150 group-focus-visible/item:opacity-100 dark:bg-[#1a1a1e] dark:text-zinc-100';
 </script>
@@ -190,15 +233,60 @@ const tooltip =
 <template>
     <aside
         :class="[
-            'flex h-full flex-col rounded-xl bg-[var(--surface-side)] shadow-[var(--ui-card-shadow)]',
+            'workspace-rail flex h-full flex-col border-e border-[var(--ui-hairline)] bg-[var(--surface-side)]',
             sidebarCompact
-                ? 'w-14 items-center px-0 py-3'
-                : 'w-60 px-2.5 pt-3 pb-2.5',
+                ? 'w-[4.5rem] items-center pb-3'
+                : 'w-[15.5rem] px-3.5 pb-3',
         ]"
         aria-label="Barra lateral"
     >
-        <!-- The company: what the books open on, and a way to open another. -->
+        <Link
+            :href="dashboard.url()"
+            class="rail-brand flex h-16 shrink-0 items-center rounded-lg text-[var(--ui-ink)] focus-ring"
+            :class="sidebarCompact ? 'justify-center px-2' : 'px-2.5'"
+            aria-label="facturac.ao, ir para Hoje"
+        >
+            <BrandMark
+                v-if="sidebarCompact"
+                class="h-[1.05rem]"
+                aria-hidden="true"
+            />
+            <BrandWordmark
+                v-else
+                class="h-[1.25rem] w-auto"
+                aria-hidden="true"
+            />
+        </Link>
         <div
+            v-if="staffSections"
+            :class="[
+                'flex shrink-0 items-center',
+                sidebarCompact
+                    ? 'size-10 justify-center'
+                    : 'rail-company h-[3.375rem] gap-2.5 rounded-lg bg-[var(--surface-raised)] px-2.5 shadow-[var(--ui-control-shadow)]',
+            ]"
+        >
+            <span
+                class="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--ui-ink)] text-[var(--surface-raised)]"
+            >
+                <ShieldCheck class="size-[1.125rem]" aria-hidden="true" />
+            </span>
+            <span
+                :class="
+                    sidebarCompact
+                        ? 'sr-only'
+                        : 'text-[0.8125rem] font-semibold tracking-[-0.01em] text-[var(--ui-ink)]'
+                "
+            >
+                Equipa Facturac
+                <span
+                    class="block text-[0.71875rem] font-normal text-[var(--ui-ink-3)]"
+                    >Administração</span
+                >
+            </span>
+        </div>
+        <div
+            v-else
             :class="[
                 'flex shrink-0 items-center',
                 sidebarCompact ? 'flex-col gap-2' : '',
@@ -213,16 +301,16 @@ const tooltip =
                         'flex items-center rounded-lg text-start focus-ring transition-colors hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.04]',
                         sidebarCompact
                             ? 'size-10 justify-center'
-                            : 'h-10 w-full gap-2.5 px-2',
+                            : 'rail-company h-[3.375rem] w-full gap-2.5 bg-[var(--surface-raised)] px-2.5 shadow-[var(--ui-control-shadow)]',
                     ]"
                     :aria-label="`Mudar de empresa. Actual: ${companyName}`"
                 >
                     <span
                         :class="[
-                            'grid shrink-0 place-items-center rounded-md bg-accent-400 font-bold text-[#1a1407] shadow-[inset_0_1px_0_rgb(255_255_255/0.4),0_0_0_1px_#db9520]',
+                            'grid shrink-0 place-items-center rounded-lg bg-[var(--ui-ink)] font-semibold tracking-tight text-[var(--surface-raised)]',
                             sidebarCompact
                                 ? 'size-7 text-[0.6875rem]'
-                                : 'size-6 text-[0.625rem]',
+                                : 'size-8 text-[0.75rem]',
                         ]"
                         aria-hidden="true"
                         >{{ companyInitials }}</span
@@ -311,7 +399,7 @@ const tooltip =
         <nav
             aria-label="Navegação principal"
             :class="[
-                'mt-1 flex min-h-0 flex-1 flex-col',
+                'rail-links mt-4 flex min-h-0 flex-1 flex-col',
                 sidebarCompact
                     ? 'items-center'
                     : 'overflow-y-auto overscroll-contain',
@@ -323,18 +411,18 @@ const tooltip =
                 :class="[
                     'flex flex-col',
                     sidebarCompact
-                        ? 'items-center gap-0.5'
-                        : 'gap-px pt-3.5 first:pt-1.5',
+                        ? 'items-center gap-px'
+                        : 'rail-section gap-0.5 pt-4 first:pt-0',
                 ]"
             >
                 <span
                     v-if="sidebarCompact"
-                    class="my-[0.5625rem] h-px w-5 bg-[var(--ui-line-strong)]"
+                    class="my-1.5 h-px w-5 bg-[var(--ui-line-strong)]"
                     aria-hidden="true"
                 />
                 <p
                     v-else-if="section.label"
-                    class="flex h-6 items-center px-2 text-[0.71875rem] font-semibold text-zinc-500 dark:text-zinc-500"
+                    class="rail-label mb-0.5 flex h-[1.375rem] items-center px-3 text-[0.6875rem] font-semibold tracking-[0.075em] text-[var(--ui-ink-3)] uppercase"
                 >
                     {{ section.label }}
                 </p>
@@ -351,17 +439,17 @@ const tooltip =
                         item.active ? itemActive : itemIdle,
                         sidebarCompact
                             ? 'size-9 justify-center'
-                            : 'h-10 gap-2.5 px-3',
+                            : 'h-[2.3125rem] gap-3 px-3',
                     ]"
                 >
                     <component
                         :is="item.icon"
                         :class="[
-                            sidebarCompact ? 'size-[1.125rem]' : 'size-4',
+                            'size-[1.125rem]',
                             'shrink-0',
                             item.active
-                                ? 'text-[#8a5a00] dark:text-accent-400'
-                                : 'text-zinc-400 group-hover/item:text-zinc-600 dark:text-zinc-500 dark:group-hover/item:text-zinc-300',
+                                ? 'text-[var(--ui-gold-ink)]'
+                                : 'text-[var(--ui-ink-3)] group-hover/item:text-[var(--ui-ink)]',
                         ]"
                         :stroke-width="1.8"
                         aria-hidden="true"
@@ -375,127 +463,132 @@ const tooltip =
                 </Link>
             </div>
 
-            <!-- Setup, account and help: rare places, folded away. -->
-            <template v-if="moreEntries.length > 0">
-                <Disclosure
-                    v-if="!sidebarCompact"
-                    v-slot="{ open }"
-                    :default-open="moreIsActive"
-                    as="div"
-                    class="flex flex-col gap-px pt-3.5"
+            <Menu
+                v-if="moreColumns.length"
+                as="div"
+                v-slot="{ open }"
+                class="mt-1 flex shrink-0 flex-col"
+            >
+                <MenuButton
+                    :aria-label="
+                        currentExtra
+                            ? 'Mais opções, ' + currentExtra.label
+                            : 'Mais opções'
+                    "
+                    :class="[
+                        itemBase,
+                        currentExtra ? itemActive : itemIdle,
+                        sidebarCompact
+                            ? 'size-9 justify-center'
+                            : 'h-[2.3125rem] gap-3 px-3',
+                        open && !currentExtra && 'bg-[var(--ui-wash)]',
+                    ]"
                 >
-                    <DisclosureButton
-                        class="flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-500 focus-ring transition-colors hover:text-zinc-800 dark:hover:text-zinc-200"
-                    >
-                        Mais opções
-                        <ChevronDown
-                            :class="[
-                                'size-3 transition-transform',
-                                open ? '' : '-rotate-90',
-                            ]"
-                            aria-hidden="true"
-                        />
-                    </DisclosureButton>
-                    <DisclosurePanel class="flex flex-col gap-px">
-                        <Link
-                            v-for="item in moreEntries"
-                            :key="item.key"
-                            :href="item.href"
-                            :prefetch="item.prefetch"
-                            :aria-current="item.active ? 'page' : undefined"
-                            :class="[
-                                itemBase,
-                                item.active ? itemActive : itemIdle,
-                                'h-10 gap-2.5 px-3',
-                            ]"
-                        >
-                            <component
-                                :is="item.icon"
-                                :class="[
-                                    'size-4 shrink-0',
-                                    item.active
-                                        ? 'text-[#8a5a00] dark:text-accent-400'
-                                        : 'text-zinc-400 dark:text-zinc-500',
-                                ]"
-                                :stroke-width="1.8"
-                                aria-hidden="true"
-                            />
-                            <span class="truncate">{{ item.label }}</span>
-                        </Link>
-                    </DisclosurePanel>
-                </Disclosure>
-
-                <Menu
-                    v-else
-                    as="div"
-                    class="relative mt-0.5 flex flex-col items-center"
-                >
-                    <span
-                        class="my-[0.5625rem] h-px w-5 bg-[var(--ui-line-strong)]"
+                    <component
+                        :is="currentExtra?.icon ?? PanelsTopLeft"
+                        :class="[
+                            'size-[1.125rem] shrink-0',
+                            currentExtra
+                                ? 'text-[var(--ui-gold-ink)]'
+                                : 'text-[var(--ui-ink-3)]',
+                        ]"
+                        :stroke-width="1.8"
                         aria-hidden="true"
                     />
-                    <MenuButton
-                        :class="[
-                            itemBase,
-                            moreIsActive ? itemActive : itemIdle,
-                            'size-9 justify-center',
-                        ]"
-                        aria-label="Mais"
-                    >
-                        <Ellipsis
-                            class="size-[1.125rem] text-zinc-400 dark:text-zinc-500"
-                            :stroke-width="1.8"
+                    <template v-if="!sidebarCompact"
+                        ><span class="truncate">{{
+                            currentExtra?.key === '/relatorios/exportar'
+                                ? 'Exportar Excel'
+                                : (currentExtra?.label ?? 'Mais opções')
+                        }}</span>
+                        <ChevronRight
+                            class="ms-auto size-3.5 shrink-0"
                             aria-hidden="true"
                         />
-                        <span :class="tooltip" aria-hidden="true">Mais</span>
-                    </MenuButton>
-                    <transition
-                        enter-active-class="transition ease-out duration-100"
-                        enter-from-class="scale-95 opacity-0"
-                        enter-to-class="scale-100 opacity-100"
-                        leave-active-class="transition ease-out duration-75"
-                        leave-from-class="scale-100 opacity-100"
-                        leave-to-class="scale-95 opacity-0"
+                    </template>
+                    <span v-else-if="!open" :class="tooltip" aria-hidden="true"
+                        >Mais opções</span
                     >
-                        <MenuItems
-                            class="absolute start-full top-0 z-50 ms-2 w-60 origin-top-left menu-panel p-1.5"
+                </MenuButton>
+                <MenuItems
+                    :unmount="false"
+                    :data-menu-motion="open"
+                    :class="[
+                        'fixed bottom-20 z-50 flex max-h-[calc(100dvh-11rem)] max-w-[calc(100vw-17rem)] origin-bottom-left divide-x divide-[var(--ui-line)] overflow-y-auto overscroll-contain menu-panel p-2 text-sm focus:outline-none',
+                        sidebarCompact ? 'inset-s-[5rem]' : 'inset-s-[16rem]',
+                    ]"
+                >
+                    <div
+                        v-for="column in moreColumns"
+                        :key="column.title"
+                        role="presentation"
+                        class="flex w-[14.5rem] min-w-0 flex-col gap-0.5 px-1.5 py-1"
+                    >
+                        <p
+                            role="presentation"
+                            class="px-2.5 pt-1.5 pb-2 text-[0.6875rem] font-semibold tracking-[0.075em] text-[var(--ui-ink-3)] uppercase"
                         >
-                            <MenuItem
-                                v-for="item in moreEntries"
-                                :key="item.key"
-                                v-slot="{ active }"
+                            {{ column.title }}
+                        </p>
+                        <MenuItem
+                            v-for="item in column.items"
+                            :key="item.key"
+                            v-slot="{ active }"
+                        >
+                            <Link
+                                :href="item.href"
+                                :prefetch="item.prefetch"
+                                :aria-current="item.active ? 'page' : undefined"
+                                :class="[
+                                    'flex min-h-10 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[0.84375rem] tracking-[-0.01em]',
+                                    item.active ? itemActive : itemIdle,
+                                    active &&
+                                        !item.active &&
+                                        'bg-[var(--ui-wash)]',
+                                ]"
                             >
-                                <Link
-                                    :href="item.href"
-                                    :prefetch="item.prefetch"
+                                <component
+                                    :is="item.icon"
                                     :class="[
-                                        active
-                                            ? 'bg-zinc-100 dark:bg-white/5'
-                                            : '',
-                                        'flex w-full items-center gap-2.5 menu-item py-2 text-sm',
+                                        'size-[1.0625rem] shrink-0',
+                                        item.active
+                                            ? 'text-[var(--ui-gold-ink)]'
+                                            : 'text-[var(--ui-ink-3)]',
                                     ]"
-                                >
-                                    <component
-                                        :is="item.icon"
-                                        class="size-4 text-zinc-400"
-                                        :stroke-width="1.8"
-                                        aria-hidden="true"
-                                    />
-                                    {{ item.label }}
-                                </Link>
-                            </MenuItem>
-                        </MenuItems>
-                    </transition>
-                </Menu>
-            </template>
+                                    :stroke-width="1.8"
+                                    aria-hidden="true"
+                                />
+                                {{ item.label }}
+                            </Link>
+                        </MenuItem>
+                    </div>
+                </MenuItems>
+            </Menu>
         </nav>
 
-        <!-- Whether documents are reaching the AGT, always in view. -->
-        <template v-if="agt">
+        <Link
+            v-if="staffSections"
+            :href="dashboard.url()"
+            :class="[
+                itemBase,
+                itemIdle,
+                'mt-2 shrink-0',
+                sidebarCompact ? 'size-9 justify-center' : 'h-10 gap-3 px-3',
+            ]"
+            aria-label="Área de cliente"
+        >
+            <ArrowLeft
+                class="size-[1.125rem]"
+                :stroke-width="1.8"
+                aria-hidden="true"
+            />
+            <span :class="sidebarCompact ? tooltip : ''">Área de cliente</span>
+        </Link>
+        <template v-else-if="agt">
             <Link
                 v-if="!sidebarCompact"
                 :href="agtConnection.url()"
-                class="mt-3 flex shrink-0 items-center gap-2 rounded-xl bg-[var(--surface-raised)] px-2.5 py-2 text-[0.78125rem] font-semibold text-zinc-900 shadow-[var(--ui-card-shadow)] focus-ring transition-colors hover:bg-[var(--ui-wash)] dark:text-zinc-100"
+                class="rail-connection mt-2 flex shrink-0 items-center gap-3 rounded-lg px-4 py-2 text-[0.78125rem] font-medium text-[var(--ui-ink-2)] focus-ring transition-colors hover:bg-[var(--ui-wash)]"
             >
                 <span
                     :class="[
@@ -536,7 +629,11 @@ const tooltip =
 
         <AccountMenu
             :placement="sidebarCompact ? 'rail' : 'sidebar'"
-            :class="sidebarCompact ? 'mt-1.5' : 'mt-2'"
+            :class="
+                sidebarCompact
+                    ? 'mt-1.5'
+                    : 'rail-account mt-2 border-t border-[var(--ui-hairline)] pt-2.5'
+            "
         />
     </aside>
 </template>

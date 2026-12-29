@@ -32,9 +32,13 @@ import SidebarNavigation from '@/components/SidebarNavigation.vue';
 import SubscriptionNotice from '@/components/SubscriptionNotice.vue';
 import TermsReacceptanceNotice from '@/components/TermsReacceptanceNotice.vue';
 import { isFocusedPath } from '@/lib/mobile-tab-bar';
+import { useNavigation } from '@/lib/navigation';
 import { sidebarCompact } from '@/lib/sidebar';
 
+defineProps<{ locationLabel?: string; selecting?: boolean }>();
+
 const sidebarOpen = ref(false);
+const { staffSections } = useNavigation();
 
 /** The drawer is `lg:hidden`, so a widened window must also release its scroll lock. */
 const isDesktop = useMediaQuery('(min-width: 64rem)');
@@ -107,7 +111,7 @@ onBeforeUnmount(() => stopListening?.());
 <template>
     <div
         data-app-shell
-        class="min-h-dvh bg-[var(--surface-page)] text-[var(--ui-ink)]"
+        class="app-shell min-h-dvh bg-[var(--surface-page)] text-[var(--ui-ink)]"
     >
         <a
             href="#conteudo"
@@ -167,14 +171,14 @@ onBeforeUnmount(() => stopListening?.());
             </Dialog>
         </TransitionRoot>
 
-        <MobileTabBar @more="sidebarOpen = true" />
+        <MobileTabBar v-if="!selecting" @more="sidebarOpen = true" />
         <KeyboardShortcuts />
         <ConnectionNotice />
 
         <!-- The desktop's navigation; the phone has the tab bar and the drawer. -->
         <div
             v-if="isDesktop"
-            class="fixed inset-s-4 inset-bs-[calc(var(--impersonation-bar,0px)+1rem)] inset-be-4 z-30"
+            class="fixed inset-s-0 inset-bs-[var(--impersonation-bar,0px)] inset-be-0 z-30"
         >
             <AppSidebar />
         </div>
@@ -183,15 +187,15 @@ onBeforeUnmount(() => stopListening?.());
             :class="
                 isDesktop
                     ? sidebarCompact
-                        ? 'ps-[5.5rem] pe-4'
-                        : 'ps-[17rem] pe-4'
+                        ? 'ps-[4.5rem]'
+                        : 'ps-[15.5rem]'
                     : ''
             "
         >
-            <AppHeader />
+            <AppHeader :location-label="locationLabel" />
 
             <TermsReacceptanceNotice />
-            <SubscriptionNotice />
+            <SubscriptionNotice v-if="!staffSections" />
 
             <main
                 id="conteudo"

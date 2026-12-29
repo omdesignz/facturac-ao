@@ -56,7 +56,10 @@ class HandleInertiaRequests extends Middleware
             'workSession' => fn (): ?array => $this->workSessionProps($request),
             'impersonation' => fn (): ?array => $this->impersonationProps($request),
             'legal' => fn (): array => $this->legalProps($request),
-            'subscriptionAccess' => fn (): ?array => ($workspace = $this->currentWorkspace($request)) instanceof Workspace ? app(SubscriptionAccess::class)->status($workspace->id) : null,
+            'subscriptionAccess' => fn (): ?array => ($workspace = $this->currentWorkspace($request)) instanceof Workspace
+                ? app(SubscriptionAccess::class)->status($workspace->id, withUsage: $request->routeIs(
+                    'dashboard', 'billing.show', 'documents.index', 'invoices.*', 'pos.show', 'recurring.index', 'quotes.index',
+                )) : null,
             'currentWorkspace' => fn (): ?array => $this->currentWorkspaceProps($request),
             'assistant' => fn (): ?array => $this->assistantProps($request),
             'notifications' => fn (): ?array => $this->notificationProps($request),

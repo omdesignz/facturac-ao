@@ -60,6 +60,7 @@ function section(html) {
 const offer = (name, features) => ({
     name,
     features,
+    monthly_document_limit: null,
     summary: null,
     trial_days: 14,
     is_featured: false,
@@ -75,6 +76,29 @@ const offer = (name, features) => ({
             saving_percentage: null,
         },
     ],
+});
+
+test('pricing shows the monthly allowance on every card and compares otherwise identical packages', async () => {
+    const body = await render({
+        packages: [
+            {
+                ...offer('Essencial', ['Facturação']),
+                monthly_document_limit: 100,
+            },
+            {
+                ...offer('Negócio', ['Facturação']),
+                monthly_document_limit: 500,
+            },
+            offer('Avançado', ['Facturação']),
+        ],
+    });
+
+    assert.match(body, /100 documentos fiscais por mês/);
+    assert.match(body, /500 documentos fiscais por mês/);
+    assert.match(body, /Documentos fiscais ilimitados/);
+    assert.match(body, /Documentos fiscais por mês/);
+    assert.match(body, /Só contam os documentos fiscais emitidos em produção/);
+    assert.doesNotMatch(body, /Documentos sem limite/);
 });
 
 test('visitors can find the SDK, run a synthetic demo and understand its limits without buying a plan', async () => {

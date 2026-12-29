@@ -105,12 +105,19 @@ test('the preview endpoint returns the draft as json and sends nothing', functio
     $fixture = reminderFixture();
     reminderInvoice($fixture, now()->subDays(5)->toDateString(), 1_000_000, 'FT 2026/10');
 
-    $this->actingAs($fixture['owner'])
+    $preview = $this->actingAs($fixture['owner'])
         ->getJson(route('debts.reminder.show', $fixture['customer']))
         ->assertOk()
         ->assertJsonPath('customer_name', 'Mavinga & Filhos, Lda.')
         ->assertJsonPath('documents.0.document_no', 'FT 2026/10')
         ->assertJsonPath('last_sent_at', null);
+    $next = $this->getJson(route('debts.reminder.show', $fixture['customer']))->assertOk();
+
+    expect($preview->headers->hasCacheControlDirective('no-store'))->toBeTrue()
+        ->and(Str::isUuid($preview->json('client_key')))->toBeTrue()
+        ->and(Str::isUuid($next->json('client_key')))->toBeTrue()
+        ->and($next->json('client_key'))->not->toBe($preview->json('client_key'))
+        ->and(Activity::query()->where('event', PreparePaymentReminder::EVENT)->count())->toBe(0);
 
     Notification::assertNothingSent();
 });
@@ -245,12 +252,12 @@ test('a reminder sent on WhatsApp from the web is recorded and nothing is emaile
     $fixture = reminderFixture(email: null);
     $fixture['customer']->update(['phone' => '923 456 789']);
     reminderInvoice($fixture, now()->subDays(5)->toDateString(), 1_000_000, 'FT 2026/11');
-    $key = (string) Str::uuid();
 
-    $this->actingAs($fixture['owner'])
+    $key = $this->actingAs($fixture['owner'])
         ->getJson(route('debts.reminder.show', $fixture['customer']))
         ->assertJsonPath('to', null)
-        ->assertJsonPath('whatsapp_to', '244923456789');
+        ->assertJsonPath('whatsapp_to', '244923456789')
+        ->json('client_key');
 
     $this->actingAs($fixture['owner'])
         ->post(route('debts.reminder.whatsapp', $fixture['customer']), ['client_key' => $key])

@@ -13,6 +13,7 @@ use App\Models\TransactionExport;
 use App\Models\User;
 use App\Models\WorkspaceMembership;
 use App\PaymentMethod;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -372,4 +373,13 @@ test('database queue worker executes a serialized export job and acknowledges it
     $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'default', '--once' => true, '--sleep' => 0])->assertSuccessful();
     expect($export->refresh()->status)->toBe('ready')->and(DB::table('jobs')->count())->toBe(0);
     Storage::disk('local')->assertExists($export->storagePath());
+});
+
+test('report shortcuts are anchored to today in Luanda independently of the selected period', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 23:10:00', 'UTC'));
+    $fixture = transactionFixture();
+    $this->actingAs($fixture['user'])->get(route('transaction-reports.index', [
+        'from' => '2026-10-01', 'to' => '2026-10-31',
+    ]))->assertInertia(fn (Assert $page) => $page->where('today', '2027-01-01')
+        ->where('filters.from', '2026-10-01')->where('filters.to', '2026-10-31'));
 });

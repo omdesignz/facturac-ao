@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\AgtSubmissionStatus;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Documents\AgtStatusPresentation;
 use App\Fiscal\Documents\CurrentAgtState;
+use App\Http\Requests\AgtSubmissionIndexRequest;
 use App\Models\AgtSubmission;
 use App\Models\AgtSubmissionAttempt;
 use App\Models\FiscalDocument;
@@ -13,6 +13,7 @@ use App\Models\FiscalDocumentEvent;
 use App\Models\LegalEntity;
 use App\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -20,7 +21,7 @@ use Inertia\Response;
 
 class AgtSubmissionController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(AgtSubmissionIndexRequest $request): Response
     {
         $legalEntity = $this->legalEntity($request);
 
@@ -28,18 +29,42 @@ class AgtSubmissionController extends Controller
         Gate::authorize('viewAny', FiscalDocument::class);
         Inertia::encryptHistory();
 
+        $search = $request->string('search')->trim()->toString();
+        $status = $request->validated('status') ?? 'all';
+        $selectedPublicId = $request->validated('submission');
+        $instant = CarbonImmutable::now('UTC')->toIso8601String();
         $query = AgtSubmission::query()
             ->where('workspace_id', $legalEntity->workspace_id)
             ->where('legal_entity_id', $legalEntity->id);
-        $submissions = (clone $query)
-            ->with('fiscalDocument')
-            ->withCount('attempts')
-            ->latest('created_at')
-            ->limit(100)
-            ->get();
-        $selectedPublicId = $request->string('submission')->trim()->toString();
-        $selected = $submissions->firstWhere('public_id', $selectedPublicId)
-            ?? $submissions->first();
+        $groups = [
+            'valid' => ['valid'],
+            'active' => CurrentAgtState::ACTIVE,
+            'attention' => CurrentAgtState::ATTENTION,
+        ];
+        $summary = ['total' => $query->clone()->count()];
+        foreach ($groups as $group => $states) {
+            $summary[$group] = CurrentAgtState::submissionsIn($query->clone(), $states, $instant)->count();
+        }
+        if (isset($groups[$status])) {
+            CurrentAgtState::submissionsIn($query, $groups[$status], $instant);
+        }
+        if ($search !== '') {
+            $pattern = "%{$search}%";
+            $query->whereHas('fiscalDocument', fn (Builder $document) => $document
+                ->whereSearchLike('document_no', $pattern)
+                ->orWhereSearchLike('customer_name', $pattern)
+                ->orWhereSearchLike('customer_tax_identification_number', $pattern));
+        }
+
+        $query->with('fiscalDocument.submissions:id,fiscal_document_id,qualified_projection,reducer_version,status')
+            ->withCount('attempts')->latest('created_at')->latest('id');
+        $submissions = $query->clone()
+            ->paginate(25, total: $search === '' ? $summary[$status === 'all' ? 'total' : $status] : null)
+            ->appends(['search' => $search, 'status' => $status]);
+        $selected = $selectedPublicId === null
+            ? $submissions->first()
+            : ($submissions->getCollection()->firstWhere('public_id', $selectedPublicId)
+                ?? $query->where('public_id', $selectedPublicId)->first());
 
         if ($selected instanceof AgtSubmission) {
             $selected->load([
@@ -49,22 +74,13 @@ class AgtSubmissionController extends Controller
             ]);
         }
 
-        $documents = FiscalDocument::query()->where('workspace_id', $legalEntity->workspace_id)
-            ->where('legal_entity_id', $legalEntity->id)->whereHas('submissions');
-        $summary = [];
-        foreach ([...array_column(AgtSubmissionStatus::cases(), 'value'), 'unknown'] as $status) {
-            $summary[$status] = CurrentAgtState::matching(clone $documents, [$status])->count();
-        }
-
         return Inertia::render('Agt/Submissions/Index', [
             'deviceStatus' => $selected && $selected->status->canPoll() && filled($selected->request_id) && $selected->agtConnection->device_signing !== null
                 && Gate::allows('manageAgtConnection', $legalEntity) && $request->user()->hasEnabledTwoFactorAuthentication() ?
                 ['company' => $legalEntity->public_id, 'submission' => $selected->public_id] : null,
             'summary' => $summary,
-            'submissions' => $submissions
-                ->map(fn (AgtSubmission $submission): array => $this->submissionProps($submission))
-                ->values()
-                ->all(),
+            'filters' => ['search' => $search, 'status' => $status],
+            'submissions' => $submissions->through(fn (AgtSubmission $submission): array => $this->submissionProps($submission)),
             'selected' => $selected instanceof AgtSubmission
                 ? $this->selectedProps($selected)
                 : null,
@@ -73,7 +89,7 @@ class AgtSubmissionController extends Controller
             ],
             'guardrails' => [
                 'raw_payloads_exposed' => false,
-                'maximum_visible_records' => 100,
+                'maximum_visible_records' => $submissions->perPage(),
             ],
         ]);
     }
@@ -82,11 +98,13 @@ class AgtSubmissionController extends Controller
     private function submissionProps(AgtSubmission $submission): array
     {
         $document = $submission->fiscalDocument;
+        $now = CarbonImmutable::now();
+        $presentation = AgtStatusPresentation::describe($document, $now);
 
         return [
             'public_id' => $submission->public_id,
-            'status' => CurrentAgtState::status($document)->value,
-            'status_label' => AgtStatusPresentation::label($document, CarbonImmutable::now()),
+            'status' => CurrentAgtState::status($document, $now)->value,
+            'status_label' => AgtStatusPresentation::label($document, $now),
             'document_no' => $document->document_no,
             'document_type' => $document->document_type->label(),
             'customer_name' => $document->customer_name,
@@ -94,8 +112,8 @@ class AgtSubmissionController extends Controller
             'currency_code' => $document->currency_code,
             'request_id' => $submission->request_id,
             'attempt_count' => $submission->attempts_count,
-            'safe_message' => AgtStatusPresentation::describe($document, CarbonImmutable::now())['explanation']['message'],
-            'agt_operational' => AgtStatusPresentation::describe($document, CarbonImmutable::now()),
+            'safe_message' => $presentation['explanation']['message'],
+            'agt_operational' => $presentation,
             'created_at' => $submission->created_at?->toIso8601String(),
             'updated_at' => $submission->updated_at?->toIso8601String(),
         ];
