@@ -20,6 +20,7 @@ const PLACES: Record<Exclude<DestinationKey, 'more'>, string[]> = {
         '/agt/connection',
         '/saft',
         '/analises',
+        '/fecho-mensal',
         '/relatorios/exportar',
     ],
 };

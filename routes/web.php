@@ -52,6 +52,7 @@ use App\Http\Controllers\IntegrationSettingsController;
 use App\Http\Controllers\IssuingVerificationController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LegalDocumentController;
+use App\Http\Controllers\MonthEndController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPreferenceController;
 use App\Http\Controllers\OnboardingController;
@@ -573,6 +574,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 Route::post('/anexos', 'attach')->middleware('throttle:15,1,evidence')->name('attach');
                 Route::get('/anexos/{attachment}', 'download')->whereUlid('attachment')->middleware('throttle:60,1,proofs')->name('download');
             });
+        });
+        Route::middleware(['mfa', 'cache.headers:private;no_store'])->controller(MonthEndController::class)->name('month-end.')->prefix('fecho-mensal')->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::put('/revisao', 'review')->middleware('throttle:30,1,month-end-review')->name('review');
+            Route::get('/exportar/{format}', 'download')->whereIn('format', ['xlsx', 'zip'])->middleware('throttle:8,1,month-end-export')->name('download');
         });
         Route::middleware('cache.headers:private;no_store')->controller(PurchaseController::class)->group(function (): void {
             Route::get('/despesas', 'expenses')->name('expenses.index');

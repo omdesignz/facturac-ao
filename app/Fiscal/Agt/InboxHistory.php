@@ -168,6 +168,32 @@ final class InboxHistory
         });
     }
 
+    /** Only explicit saves are evidence of review. Never infer that a full AGT list was consulted.
+     * @return array{issued:int,received:int,pending:int,unreadable:int,version:int}
+     */
+    public function monthlyEvidence(LegalEntity $company, string $from, string $to): array
+    {
+        $summary = ['issued' => 0, 'received' => 0, 'pending' => 0, 'unreadable' => 0, 'version' => 0];
+        $records = $this->latest($company)->whereBetween('h.document_date', [$from, $to])->orderBy('h.id');
+        foreach ($records->cursor() as $record) {
+            $summary['version'] = (int) $record->id;
+            $received = $record->direction === 'RECEBIDAS';
+            $summary[$received ? 'received' : 'issued']++;
+            if ($received) {
+                try {
+                    $row = $this->read($record);
+                    if (! in_array($row['acceptance'] ?? null, ['V', 'R'], true) && ($row['status'] ?? null) !== 'A') {
+                        $summary['pending']++;
+                    }
+                } catch (DecryptException|JsonException) {
+                    $summary['unreadable']++;
+                }
+            }
+        }
+
+        return $summary;
+    }
+
     private function checked(stdClass $record): string
     {
         return CarbonImmutable::parse($record->checked_at, 'UTC')->setTimezone('Africa/Luanda')->format('d/m/Y H:i');

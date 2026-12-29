@@ -3,6 +3,7 @@ import {
     Boxes,
     BookOpen,
     Building2,
+    CalendarCheck2,
     CalendarSync,
     ChartLine,
     ClipboardList,
@@ -50,6 +51,7 @@ import { index as expensesIndex } from '@/routes/expenses';
 import { index as helpIndex } from '@/routes/help';
 import { index as userGuideIndex } from '@/routes/help/guide';
 import { index as importIndex } from '@/routes/imports';
+import { index as monthEnd } from '@/routes/month-end';
 import { show as posShow } from '@/routes/pos';
 import { index as priceListsIndex } from '@/routes/price-lists';
 import { index as quotesIndex } from '@/routes/quotes';
@@ -265,6 +267,13 @@ const baseGroups: NavigationGroup[] = [
                 href: analyticsIndex.url(),
                 match: '/analises',
                 icon: ChartLine,
+            },
+            {
+                name: 'Fecho mensal',
+                href: monthEnd.url(),
+                match: '/fecho-mensal',
+                icon: CalendarCheck2,
+                prefetch: false,
             },
             {
                 name: 'Exportar transacções',
@@ -512,6 +521,16 @@ export function useNavigation(): {
             !page.props.impersonation && (manager || role === 'accountant');
         const allowed = visible
             .filter((group) => group.key !== 'purchases' || purchases)
+            .map((group) =>
+                group.key === 'analytics' && !purchases
+                    ? {
+                          ...group,
+                          items: group.items.filter(
+                              (item) => item.match !== '/fecho-mensal',
+                          ),
+                      }
+                    : group,
+            )
             .map((group) =>
                 group.key === 'purchases' && !manager
                     ? {

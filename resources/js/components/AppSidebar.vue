@@ -84,7 +84,11 @@ const pinned = [
         label: 'Compras',
         places: ['/agt/inbox', '/despesas', '/fornecedores'],
     },
-    { key: 'fiscal', label: 'Fiscal', places: ['/agt/submissions', '/saft'] },
+    {
+        key: 'fiscal',
+        label: 'Fiscal',
+        places: ['/agt/submissions', '/saft', '/fecho-mensal'],
+    },
 ];
 
 function entry(item: NavigationItem): SidebarEntry {

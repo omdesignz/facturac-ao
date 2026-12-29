@@ -2,6 +2,7 @@
 
 namespace App\Fiscal\Saft;
 
+use App\AgtEnvironment;
 use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentStatus;
@@ -54,6 +55,8 @@ final class SaftExporter
 
     private XMLWriter $writer;
 
+    private bool $productionOnly = false;
+
     public function __construct(private FiscalCalculator $calculator) {}
 
     public function export(
@@ -61,7 +64,9 @@ final class SaftExporter
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?Establishment $establishment = null,
+        bool $productionOnly = false,
     ): string {
+        $this->productionOnly = $productionOnly;
         $this->writer = new XMLWriter;
         $this->writer->openMemory();
         $this->writer->startDocument('1.0', 'UTF-8');
@@ -71,7 +76,7 @@ final class SaftExporter
         $this->writer->writeAttribute('xmlns', (string) config('fiscal.saft.namespace'));
         $this->writer->writeAttribute('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance');
 
-        $fiscalDocuments = $this->fiscalDocuments($legalEntity, $from, $to, $establishment);
+        $fiscalDocuments = $this->fiscalDocuments($legalEntity, $from, $to, $establishment, $productionOnly);
         $salesInvoices = $fiscalDocuments
             ->reject(fn (FiscalDocument $document): bool => $document->document_type->settlesOtherDocuments())
             ->values();
@@ -120,15 +125,20 @@ final class SaftExporter
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?Establishment $establishment,
+        bool $productionOnly,
     ): Collection {
         return FiscalDocument::query()
+            ->where('workspace_id', $legalEntity->workspace_id)
+            ->when($productionOnly, fn ($query) => $query->where('environment', AgtEnvironment::Production)
+                ->where('status', '!=', FiscalDocumentStatus::Draft))
             ->where('legal_entity_id', $legalEntity->id)
             ->when(
                 $establishment instanceof Establishment,
                 fn ($query) => $query->where('establishment_id', $establishment->id),
             )
             ->whereNotNull('document_no')
-            ->whereBetween('document_date', [$from->toDateString(), $to->toDateString()])
+            ->when($productionOnly, fn ($query) => $query->where('document_date', '>=', $from->toDateString())->where('document_date', '<', $to->addDay()->toDateString()),
+                fn ($query) => $query->whereBetween('document_date', [$from->toDateString(), $to->toDateString()]))
             ->with([
                 'lines.taxes',
                 'customer',
@@ -810,6 +820,7 @@ final class SaftExporter
             fn (FiscalDocument $document): bool => filled($document->software_validation_number),
         )->software_validation_number
             ?? $legalEntity->agtConnections()
+                ->when($this->productionOnly, fn ($query) => $query->where('environment', AgtEnvironment::Production))
                 ->whereNotNull('software_validation_number')
                 ->latest('id')
                 ->value('software_validation_number');
@@ -820,6 +831,7 @@ final class SaftExporter
     private function legalEntityHasValidation(int $legalEntityId): bool
     {
         return $this->validSoftwareValidationNumber(AgtConnection::query()
+            ->when($this->productionOnly, fn ($query) => $query->where('environment', AgtEnvironment::Production))
             ->where('legal_entity_id', $legalEntityId)
             ->whereNotNull('software_validation_number')
             ->value('software_validation_number'));

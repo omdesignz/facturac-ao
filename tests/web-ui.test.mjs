@@ -7221,3 +7221,63 @@ test('purchase account shows only scoped journal entries and keeps unchecked and
     assert.match(today, /Venceu/);
     assert.match(today, /payment=open/);
 });
+
+test('monthly review keeps production data currency specific, and private attachments and SAF-T opt in', async () => {
+    const report = {
+        company: 'a',
+        companyName: 'Fictícia',
+        month: '2026-09',
+        latest: '2026-10',
+        to: '2026-09-30',
+        from: '2026-09-01',
+        current: false,
+        previous: '2026-08',
+        next: '2026-10',
+        regime: 'Regime geral',
+        counts: { proofs: 3 },
+        history: { unreadable: 0 },
+        revision: 1,
+        fingerprint: 'd'.repeat(64),
+        checks: [
+            {
+                key: 'received',
+                manual: true,
+                done: false,
+                title: 'Conferir compras',
+                detail: 'Verifique os resumos.',
+            },
+        ],
+        totals: ['AOA', 'EUR'].map((currency, i) => ({
+            currency,
+            sales: i ? '6100' : '20200',
+            expenses: '5000',
+            paid: '0',
+            receipts: '0',
+            receivable: '4000',
+            payable: '3000',
+            vat: '1400',
+            purchaseTax: '100',
+        })),
+    };
+    let setup;
+    const html = await render(
+        'pages/Analytics/MonthEnd',
+        { report, canConsult: false },
+        '/fecho-mensal',
+        390,
+        (s) => {
+            setup = s;
+        },
+    );
+    assert.match(html, /202 Kz/);
+    assert.doesNotMatch(html, /61 EUR|agt\/inbox\?recebidas/);
+    assert.match(html, /0 de 1 concluídos/);
+    assert.match(setup.file('zip'), /proofs=0&saft=0/);
+    setup.selected.value = 'EUR';
+    assert.equal(setup.total.value.sales, '6100');
+    setup.flip(report.checks[0]);
+    assert.equal(setup.dirty.value, true);
+    assert.equal(setup.progress.value, 1);
+    setup.proofs.value = true;
+    assert.match(setup.file('zip'), /proofs=1&saft=0/);
+});
