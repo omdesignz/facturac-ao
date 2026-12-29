@@ -97,15 +97,15 @@ final readonly class IssueFiscalDocument
     }
 
     /** @return array<string,mixed> */
-    public function review(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $revision): array
+    public function review(FiscalDocument $draft, User $issuer, string $seriesPublicId, int $revision, bool $simulation = false): array
     {
         app(SubscriptionAccess::class)->require($draft->workspace_id, SubscriptionFeature::Invoicing);
 
-        return DB::transaction(function () use ($draft, $issuer, $seriesPublicId, $revision): array {
+        return DB::transaction(function () use ($draft, $issuer, $seriesPublicId, $revision, $simulation): array {
             $document = $this->lockedDraft($draft);
             $series = $this->prepare($document, $issuer, $seriesPublicId, $revision, true);
 
-            return $this->approval->review($document, $series, false);
+            return $this->approval->review($document, $series, $simulation);
         });
     }
 
@@ -152,7 +152,7 @@ final readonly class IssueFiscalDocument
         }
 
         if (($connection->device_signing !== null) !== $device) {
-            throw FiscalFinalizationBlocked::because('A ligação está reservada à assinatura no dispositivo. Reveja a série e aprove a factura.');
+            throw FiscalFinalizationBlocked::because('A ligação está reservada à assinatura no dispositivo. Reveja a série e aprove o documento.');
         }
         $this->assertDocumentCanBeIssued($document, $series, $connection, $sample !== null);
         $this->assertCalculationIntegrity($document);

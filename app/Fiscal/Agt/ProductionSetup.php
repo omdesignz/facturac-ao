@@ -11,6 +11,7 @@ use App\FiscalSeriesStatus;
 use App\Models\AgtConnection;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
+use App\Models\FiscalSeries;
 use App\Models\LegalEntity;
 use App\Models\User;
 use App\Models\Workspace;
@@ -25,7 +26,7 @@ final readonly class ProductionSetup
         return $entity?->agtConnections()->where('workspace_id', $entity->workspace_id)
             ->where('environment', AgtEnvironment::Production)
             ->whereNotNull('device_signing')
-            ->first(['id', 'status', 'verified_at', 'establishment_number', 'taxpayer_key_fingerprint']);
+            ->first(['id', 'status', 'verified_at', 'establishment_number', 'taxpayer_key_fingerprint', 'device_signing']);
     }
 
     public static function verified(?AgtConnection $connection): bool
@@ -42,19 +43,19 @@ final readonly class ProductionSetup
         return $this->evaluate($entity, $office, $user, self::connection($entity));
     }
 
-    public function destination(string $step): string
+    public function destination(string $step, ?string $type = null): string
     {
         return match ($step) {
             'security' => route('settings.security'),
             'key' => route('agt.taxpayer-keys.show'),
             'series', 'permission', 'unavailable' => route('agt.connection.show'),
             'billing' => route('billing.show'),
-            'draft' => route('invoices.create'),
+            'draft' => route('invoices.create', $type && $type !== 'FT' ? ['type' => $type] : []),
             default => route('onboarding').'#company-profile',
         };
     }
 
-    /** @return array{ready_for_draft:bool,production_ready:bool,environment:string,next_step:string,items:list<array{key:string,label:string,detail:string,done:bool}>} */
+    /** @return array{ready_for_draft:bool,ready_type:?string,ready_types:list<string>,production_ready:bool,environment:string,next_step:string,items:list<array{key:string,label:string,detail:string,done:bool}>} */
     public function evaluate(?LegalEntity $entity, ?Establishment $office, User $user, ?AgtConnection $connection): array
     {
         $today = now('Africa/Luanda');
@@ -62,28 +63,30 @@ final readonly class ProductionSetup
         $profile = $entity?->onboarding_completed_at !== null && filled($entity->tax_identification_number);
         $headOffice = $office?->is_head_office && $office->is_active && filled($office->code)
             && (! $verified || $office->code === $connection->establishment_number);
-        $hasSeries = $entity && $verified && $headOffice && $connection->fiscalSeries()
+        $eligible = $entity && $verified && $headOffice ? $connection->fiscalSeries()
             ->where('workspace_id', $entity->workspace_id)->where('legal_entity_id', $entity->id)
             ->where('establishment_id', $office->id)->where('environment', AgtEnvironment::Production)
-            ->where('document_type', FiscalDocumentType::Invoice)->where('series_year', $today->year)
+            ->whereIn('document_type', FiscalDocumentType::issuable())->where('series_year', $today->year)
             ->whereIn('status', [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse])
             ->where('contingency_indicator', FiscalSeriesContingency::Normal)->where('invoicing_method', 'FESF')
             ->whereColumn('next_number', '>=', 'first_authorized_number')->whereColumn('next_number', '<=', 'last_authorized_number')
             ->where(fn ($query) => $query->whereNull('last_document_date')->orWhereDate('last_document_date', '<=', $today->toDateString()))
-            ->exists();
+            ->get(['document_type', 'series_code'])->filter(fn (FiscalSeries $row): bool => ($connection->deviceAuthorization($today->year, $row->document_type)['series'] ?? null) === $row->series_code)
+            ->pluck('document_type')->all() : [];
+        $readyType = collect(FiscalDocumentType::issuable())->first(fn (FiscalDocumentType $type): bool => in_array($type, $eligible, true));
         $items = [
             ['key' => 'company', 'label' => 'Dados fiscais da empresa', 'done' => $profile],
             ['key' => 'office', 'label' => 'Estabelecimento', 'done' => $headOffice],
             ['key' => 'security', 'label' => 'Autenticação em dois passos', 'done' => $user->hasEnabledTwoFactorAuthentication()],
             ['key' => 'key', 'label' => 'Chave do representante', 'done' => $verified || (! $connection && $entity?->agt_key_confirmed_at !== null)],
-            ['key' => 'series', 'label' => 'Série FT de '.$today->year, 'done' => $hasSeries],
+            ['key' => 'series', 'label' => 'Série de '.$today->year, 'done' => $readyType !== null],
         ];
         $details = [
             'company' => 'Confirme o NIF, a actividade e a morada da empresa.',
             'office' => 'Confirme a sede da empresa.',
             'security' => 'Proteja a sua conta com autenticação em dois passos.',
             'key' => 'Verifique a chave do representante com a AGT.',
-            'series' => 'Use uma série FT autorizada para o ano actual.',
+            'series' => 'Escolha o tipo de documento e uma série autorizada para o ano actual.',
         ];
         $items = array_map(fn (array $item): array => [...$item, 'detail' => $details[$item['key']]], $items);
         $next = collect($items)->firstWhere('done', false)['key'] ?? 'draft';
@@ -98,7 +101,7 @@ final readonly class ProductionSetup
             }
         }
 
-        return ['ready_for_draft' => $next === 'draft', 'production_ready' => $next === 'draft',
+        return ['ready_type' => $readyType?->value, 'ready_types' => array_column($eligible, 'value'), 'ready_for_draft' => $next === 'draft', 'production_ready' => $next === 'draft',
             'environment' => 'production', 'next_step' => $next, 'items' => $items];
     }
 }

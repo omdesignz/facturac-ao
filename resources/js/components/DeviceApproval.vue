@@ -19,6 +19,7 @@ import { show as billing } from '@/routes/billing';
 import { create as createInvoice } from '@/routes/invoices';
 
 interface Result {
+    document_type?: string;
     issued?: boolean;
     live?: boolean;
     redirect?: string;
@@ -32,6 +33,7 @@ const props = defineProps<{
     purpose: DevicePurpose;
     context: Record<string, string | number>;
     deviceKey?: CryptoKey | null;
+    expectedType?: string;
     embedded?: boolean;
     allowSavedSeries?: boolean;
 }>();
@@ -62,7 +64,7 @@ const title = computed(
         ({
             simulation: 'Simular assinatura',
             series: 'Pedir série ' + (context.value.document_type ?? 'FT'),
-            issue: 'Aprovar factura',
+            issue: 'Aprovar ' + (props.expectedType ?? 'documento'),
             status: 'Consultar estado na AGT',
         })[props.purpose],
 );
@@ -73,7 +75,9 @@ const action = computed(
             series: review.value?.resume
                 ? 'Confirmar série existente'
                 : 'Aprovar e pedir série',
-            issue: 'Aprovar e emitir factura',
+            issue:
+                'Aprovar e emitir ' +
+                (review.value?.document_type ?? 'documento'),
             status: 'Aprovar consulta',
         })[props.purpose],
 );
@@ -230,8 +234,11 @@ async function start() {
             data.passkey?.credential !== stored.value?.credential ||
             (stored.value &&
                 data.passkey?.fingerprint !== stored.value.fingerprint) ||
-            (data.purpose === 'issue' &&
-                (data.draft !== reviewContext.draft ||
+            ((data.purpose === 'issue' ||
+                (data.purpose === 'simulation' && reviewContext.draft)) &&
+                (!props.expectedType ||
+                    data.document_type !== props.expectedType ||
+                    data.draft !== reviewContext.draft ||
                     data.revision !== reviewContext.revision)) ||
             (data.purpose === 'series' &&
                 (data.year !== reviewContext.year ||
@@ -452,8 +459,8 @@ defineExpose({ start });
                         aria-hidden="true"
                     />
                     <p v-if="result.simulation">
-                        Assinatura verificada. Nenhuma factura foi emitida ou
-                        enviada à AGT. O próximo número continua a ser
+                        Assinatura verificada. Nenhum documento foi emitido ou
+                        enviado à AGT. O próximo número continua a ser
                         {{ result.next }}.
                     </p>
                     <p v-else-if="result.series">
@@ -462,7 +469,7 @@ defineExpose({ start });
                         começa em {{ result.next }}.
                     </p>
                     <p v-else-if="result.issued">
-                        Factura emitida. A entrega à AGT prossegue em segundo
+                        Documento emitido. A entrega à AGT prossegue em segundo
                         plano.
                     </p>
                     <p v-else>
@@ -473,8 +480,15 @@ defineExpose({ start });
                         <AppButton
                             v-if="result.series && result.live"
                             variant="ink"
-                            :href="createInvoice.url()"
-                            >Preparar factura</AppButton
+                            :href="
+                                createInvoice.url({
+                                    query: {
+                                        type: result.document_type ?? 'FT',
+                                    },
+                                })
+                            "
+                            >Preparar
+                            {{ result.document_type ?? 'FT' }}</AppButton
                         ><AppButton @click="close">Concluir</AppButton>
                     </div>
                 </div>
@@ -514,15 +528,42 @@ defineExpose({ start });
                         >
                         <template v-else>
                             <p class="mt-3 font-semibold">
-                                {{ review.number }} · {{ review.date }}
+                                {{ review.document_label }} ·
+                                {{ review.office }}
                             </p>
+                            <p>{{ review.number }} · {{ review.date }}</p>
                             <p>
                                 {{ review.customer }} ·
-                                {{ review.customer_nif }}
+                                {{ review.customer_nif }} · {{ review.country }}
                             </p>
+                            <p v-if="review.payment" class="mt-2">
+                                Pagamento · {{ review.payment.method }} ·
+                                {{ review.payment.date }}
+                            </p>
+                            <p v-if="review.reference" class="mt-2 break-words">
+                                Original · {{ review.reference }}<br />{{
+                                    review.reason
+                                }}
+                            </p>
+                            <ul
+                                v-if="review.settlements?.length"
+                                class="mt-2 space-y-1"
+                            >
+                                <li
+                                    v-for="row in review.settlements"
+                                    :key="row.number"
+                                    class="flex flex-wrap justify-between gap-2"
+                                >
+                                    <span>{{ row.number }}</span
+                                    ><span>{{ amount(row.amount) }}</span>
+                                </li>
+                            </ul>
                             <div
                                 class="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--ui-line)] pt-3 tabular-nums"
                             >
+                                <span v-if="review.net !== undefined"
+                                    >Líquido {{ amount(review.net) }}</span
+                                >
                                 <span>IVA {{ amount(review.tax ?? 0) }}</span
                                 ><strong
                                     >Total
@@ -532,12 +573,12 @@ defineExpose({ start });
                         </template>
                     </div>
                     <p v-if="purpose === 'issue'" class="font-medium">
-                        Ao aprovar, emite uma factura real e autoriza o envio à
+                        Ao aprovar, emite um documento real e autoriza o envio à
                         AGT. Esta acção é definitiva.
                     </p>
                     <p v-if="purpose === 'simulation'">
-                        Apenas uma prova de assinatura. Não emite factura, não
-                        reserva número e não contacta a AGT.
+                        Apenas uma prova de assinatura. Não emite documentos,
+                        não reserva número e não contacta a AGT.
                     </p>
                     <div
                         v-if="deviceKey"

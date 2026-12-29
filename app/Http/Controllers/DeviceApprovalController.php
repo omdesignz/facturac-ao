@@ -57,13 +57,20 @@ class DeviceApprovalController extends Controller
             } elseif ($purpose === 'series') {
                 if ($approved) {
                     $series = $activation->execute($company, $actor, (int) $data['year'], $data);
-                    $result = ['document_type' => $series->document_type->value, 'series' => $series->series_code, 'year' => $series->series_year, 'live' => $series->document_type === FiscalDocumentType::Invoice && $series->series_year === now('Africa/Luanda')->year, 'next' => $series->next_number];
+                    $result = ['document_type' => $series->document_type->value, 'series' => $series->series_code, 'year' => $series->series_year, 'live' => $series->series_year === now('Africa/Luanda')->year, 'next' => $series->next_number];
                 } else {
                     $review = $activation->review($company, $actor, (int) $data['year'], isset($data['migration']), FiscalDocumentType::from($data['document_type'] ?? 'FT'));
                 }
             } elseif ($purpose === 'simulation') {
-                $series = $company->fiscalSeries()->where('document_type', FiscalDocumentType::Invoice)->where('workspace_id', $company->workspace_id)->where('environment', 'production')->where('public_id', $data['series'])->firstOrFail();
-                $review = $rehearsal->review($series);
+                $series = $company->fiscalSeries()->whereIn('document_type', FiscalDocumentType::issuable())->where('workspace_id', $company->workspace_id)->where('environment', 'production')->where('public_id', $data['series'])->firstOrFail();
+                if (isset($data['draft'])) {
+                    $draft = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();
+                    abort_unless($actor->can('issue', $draft), 403);
+                    $review = $issue->review($draft, $actor, $series->public_id, (int) $data['revision'], simulation: true);
+                } else {
+                    abort_unless($series->document_type === FiscalDocumentType::Invoice, 422);
+                    $review = $rehearsal->review($series);
+                }
                 if ($approved) {
                     $challenge->consume($review, $company, $actor, $series->agtConnection->device_signing['taxpayer_public'], $data);
                     $result = ['simulation' => true, 'issued' => false, 'next' => $series->fresh()->next_number];

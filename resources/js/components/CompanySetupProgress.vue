@@ -11,6 +11,7 @@ import { create as createInvoice } from '@/routes/invoices';
 import { security } from '@/routes/settings';
 
 export interface SetupProgress {
+    ready_type?: string | null;
     production_ready: boolean;
     next_step: string;
     items: { key: string; label: string; done: boolean }[];
@@ -64,7 +65,7 @@ const action = computed(() => {
             if (props.taxpayerKeyState === 'connected') {
                 return {
                     title: 'Confirme a série do ano actual',
-                    detail: 'Para emitir agora, precisa de uma série FT válida para este ano e com números disponíveis.',
+                    detail: 'Para emitir agora, precisa de uma série do tipo pretendido, válida para este ano e com números disponíveis.',
                     label: props.onConnectionPage
                         ? 'Ver séries'
                         : 'Ver séries e assinatura',
@@ -96,9 +97,15 @@ const action = computed(() => {
             if (props.progress.production_ready) {
                 return {
                     title: 'A sua empresa está pronta para facturar',
-                    detail: 'Pode preparar um rascunho. A emissão só acontece depois de rever e aprovar a factura.',
-                    label: 'Preparar factura',
-                    href: createInvoice.url(),
+                    detail: 'Pode preparar um rascunho. A emissão só acontece depois de rever e aprovar o documento.',
+                    label:
+                        props.progress.ready_type &&
+                        props.progress.ready_type !== 'FT'
+                            ? 'Preparar ' + props.progress.ready_type
+                            : 'Preparar factura',
+                    href: createInvoice.url({
+                        query: { type: props.progress.ready_type ?? 'FT' },
+                    }),
                 };
             }
     }

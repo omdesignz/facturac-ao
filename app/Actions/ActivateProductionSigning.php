@@ -186,7 +186,7 @@ final readonly class ActivateProductionSigning
             $activity = activity('agt-connection')->performedOn($series)->event('production-device-signing-activated')
                 ->withProperties(['operator' => $actor === null ? 'production-console' : 'company-representative', 'actor_id' => $actor?->id, 'workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id,
                     'environment' => 'production', 'connection_id' => $connection->id, 'series_code' => $series->series_code,
-                    'submission_uuid' => $receipt['uuid'], 'receipt_binding' => $binding, 'document_type' => $receipt['type']->value, 'issuance_enabled' => $receipt['type'] === FiscalDocumentType::Invoice && $actor !== null && DeviceProducer::enabled(),
+                    'submission_uuid' => $receipt['uuid'], 'receipt_binding' => $binding, 'document_type' => $receipt['type']->value, 'issuance_enabled' => $actor !== null && DeviceProducer::enabled() && $receipt['year'] === now('Africa/Luanda')->year,
                     'request_sha256' => hash('sha256', $authorization['request']), 'response_sha256' => hash('sha256', $authorization['response'])])
                 ->log('Assinatura no dispositivo activada e série autorizada importada.');
             if ($activity === null) {

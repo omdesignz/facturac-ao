@@ -62,7 +62,7 @@ class DeviceApprovalRequest extends FormRequest
         $rules += match ($purpose) {
             'issue' => ['draft' => $id, 'series' => $id, 'revision' => ['required', 'integer', 'min:1']],
             'series' => ['document_type' => ['sometimes', 'string', Rule::in(array_column(FiscalDocumentType::issuable(), 'value'))], 'year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
-            'simulation' => ['series' => $id],
+            'simulation' => ['series' => $id, ...($this->has('draft') || $this->has('revision') ? ['draft' => $id, 'revision' => ['required', 'integer', 'min:1']] : [])],
             'status' => ['submission' => $id],
         };
         if ($approval) {

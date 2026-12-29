@@ -275,6 +275,51 @@ async function invoiceEditor(overrides = {}) {
     return { ...editor, html };
 }
 
+test('a saved production draft exposes rehearsal separately from issuance for each supported series', async () => {
+    const base = await invoiceEditor();
+
+    for (const code of ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND']) {
+        const editor = await invoiceEditor({
+            document: {
+                ...base.props.document,
+                public_id: 'saved',
+                revision: 2,
+                document_type: code,
+            },
+            permissions: { issue: true },
+            guardrails: { issuing_verified: true },
+            documentTypes: [
+                {
+                    ...base.props.documentTypes[0],
+                    value: code,
+                    is_receipt: ['RG', 'FR', 'TV'].includes(code),
+                    is_adjustment: ['NC', 'ND'].includes(code),
+                    settles_other_documents: code === 'RG',
+                    requires_lines: code !== 'RG',
+                    requires_line_operation_date: code === 'GF',
+                },
+            ],
+            eligibleSeries: [
+                {
+                    public_id: 'series',
+                    device: true,
+                    environment: 'production',
+                    series_code: code + '26',
+                    series_year: 2026,
+                    document_type: code,
+                    establishment_public_id: 'head-office',
+                    next_number: 1,
+                    remaining_numbers: 100,
+                },
+            ],
+        });
+        assert.match(editor.html, /Simular assinatura/);
+        assert.match(editor.html, /Rever e aprovar no dispositivo/);
+        assert.doesNotMatch(editor.html, /Aprovar e emitir/);
+    }
+
+    assert.doesNotMatch(base.html, /Simular assinatura/);
+});
 test('empty optional invoice sections start closed', async () => {
     const { html } = await invoiceEditor();
 
@@ -550,6 +595,7 @@ const dashboard = {
 
 test('the dashboard links to the PDF once throughout setup and retires it when ready', async () => {
     const setupGuideUrl = '/guia-primeiros-passos.pdf';
+
     for (const configured of [false, true]) {
         const html = await render(
             'pages/Dashboard',
@@ -569,6 +615,7 @@ test('the dashboard links to the PDF once throughout setup and retires it when r
         assert.match(links[0], /target="_blank"/);
         assert.match(links[0], /rel="noopener noreferrer"/);
         assert.match(links[0], /Guia ilustrado \(PDF\)/);
+
         if (configured) {
             assert.match(html, /Facturado hoje/);
             assert.match(html, /href="\/documents\/invoices\/create"/);
@@ -579,6 +626,7 @@ test('the dashboard links to the PDF once throughout setup and retires it when r
             );
         }
     }
+
     const ready = await render('pages/Dashboard', dashboard);
     assert.ok(!ready.includes(setupGuideUrl));
 });
@@ -866,7 +914,21 @@ test('the production connection stays free of internal checks even with multiple
                     },
                     { value: 'NC', label: 'Nota de crédito', years: [2027] },
                 ],
-                otherSeries: [{ year: 2027, code: 'FT27NEXT' }],
+                otherSeries: [
+                    { year: 2027, code: 'FT27NEXT' },
+                    {
+                        year: 2026,
+                        code: 'RG26LIVE',
+                        type: 'RG',
+                        available: true,
+                    },
+                    {
+                        year: 2026,
+                        code: 'ND26CLOSED',
+                        type: 'ND',
+                        available: false,
+                    },
+                ],
             },
             taxpayerKeyState: 'connected',
             setupProgress: {
@@ -884,6 +946,10 @@ test('the production connection stays free of internal checks even with multiple
     assert.match(html, /Preparar factura/);
     assert.match(html, /FT26LIVE/);
     assert.match(html, /FT27NEXT/);
+    assert.match(html, /Preparar RG/);
+    assert.doesNotMatch(html, /Preparar ND/);
+    assert.match(html, /type=RG/);
+    assert.doesNotMatch(html, /disponível apenas para FT/);
     assert.match(html, /Rever pedido de série FR · 2026/);
     assert.match(html, /NC · Nota de crédito/);
     assert.doesNotMatch(html, /Rever pedido de série FT/);
@@ -936,9 +1002,11 @@ test('changing the VAT regime preserves the local company form until a successfu
     Object.assign(form.profile.value, typed);
     form.profile.value.tax_regime = 'general';
     form.regimeConfirmed.value = true;
+
     for (const [field, value] of Object.entries(typed)) {
         assert.equal(form.profile.value[field], value);
     }
+
     assert.equal(company.legal_name, 'Original');
     form.applyRegime('simplified');
     assert.equal(form.regimeConfirmed.value, false);
@@ -965,11 +1033,13 @@ test('finishing a successful series request always loads fresh production status
     );
     approval.result.value = { series: 'FT26DEMO', next: 1 };
     globalThis.window = { clearTimeout };
+
     try {
         approval.close();
     } finally {
         delete globalThis.window;
     }
+
     assert.deepEqual(visit.mock.calls[0].arguments, [
         '/agt/connection',
         { fresh: true },
@@ -1056,6 +1126,7 @@ test('the NIF lookup uses the selected workspace, supports BI and rejects stale 
     lookup.request.submit = async (route) => {
         assert.equal(route.method, 'post');
         assert.equal(route.url, '/agt/consultar-nif');
+
         return {
             record: { name: 'Oficina', regime: 'simplified', active: true },
         };
@@ -1082,6 +1153,7 @@ test('customer lookup keeps manual names and skips foreign, generic and partial 
         name: 'Nome preenchido',
         number: '5000000001',
     };
+
     for (const override of [
         { country: 'PT' },
         { number: '9999999999' },
@@ -1094,6 +1166,7 @@ test('customer lookup keeps manual names and skips foreign, generic and partial 
         );
         assert.doesNotMatch(html, /Consultar NIF na AGT/);
     }
+
     let lookup;
     await render(
         'components/TaxpayerLookup',

@@ -48,7 +48,8 @@ class AgtConnectionController extends Controller
             ->where('environment', AgtEnvironment::Production)->whereIn('document_type', FiscalDocumentType::issuable())
             ->orderByDesc('series_year')->get(['public_id', 'document_type', 'series_code', 'series_year', 'next_number', 'status', 'last_authorized_number']) ?? collect();
         $invoices = $authorizations->where('document_type', FiscalDocumentType::Invoice);
-        $deviceSeries = $invoices->firstWhere('series_year', $currentYear) ?? $invoices->first() ?? $authorizations->first();
+        $deviceSeries = $authorizations->first(fn (FiscalSeries $item): bool => $item->series_year === $currentYear && $item->document_type->value === $setup['ready_type'])
+            ?? $invoices->first() ?? $authorizations->first();
         $enabled = $production && $deviceSeries && in_array($setup['next_step'], ['series', 'draft'], true) && DeviceProducer::enabled();
         $eligibleYears = $enabled ? array_values(array_diff($seriesYearWindow->allowedYears(now()), $invoices->pluck('series_year')->all())) : [];
         $choices = [];
@@ -67,7 +68,9 @@ class AgtConnectionController extends Controller
                 ? [...$settings, 'fingerprint' => $production->taxpayer_key_fingerprint, 'nif' => $legalEntity->tax_identification_number] : null,
             'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id,
                 'currentYear' => $currentYear, 'years' => $eligibleYears, 'choices' => $choices,
-                'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'type' => $item->document_type->value, 'year' => $item->series_year])->values(),
+                'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'type' => $item->document_type->value, 'year' => $item->series_year,
+                    'available' => $item->series_year === $currentYear && in_array($item->document_type->value, $setup['ready_types'], true)
+                        && ($production->deviceAuthorization($currentYear, $item->document_type)['series'] ?? null) === $item->series_code])->values(),
                 'live' => $setup['production_ready']] : null,
             'productionSigning' => $production && $deviceSeries ? [
                 'type' => $deviceSeries->document_type->value, 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,

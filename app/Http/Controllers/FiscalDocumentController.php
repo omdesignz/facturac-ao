@@ -281,7 +281,7 @@ class FiscalDocumentController extends Controller
             ->where(function ($query) use ($deviceReady): void {
                 $query->whereHas('agtConnection', fn ($connection) => $connection->whereNull('device_signing'));
                 if ($deviceReady) {
-                    $query->orWhere(fn ($q) => $q->where('environment', 'production')->where('document_type', 'FT')
+                    $query->orWhere(fn ($q) => $q->where('environment', 'production')->whereIn('document_type', FiscalDocumentType::issuable())
                         ->where('series_year', now('Africa/Luanda')->year)
                         ->whereHas('agtConnection', fn ($connection) => $connection->whereNotNull('device_signing')));
                 }
@@ -368,6 +368,8 @@ class FiscalDocumentController extends Controller
                 ])->all(),
             'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'eligibleSeries' => $series
+                ->filter(fn (FiscalSeries $row): bool => $row->agtConnection->device_signing === null
+                    || ($row->canAllocate() && ($row->agtConnection->deviceAuthorization($row->series_year, $row->document_type)['series'] ?? null) === $row->series_code))
                 ->map(fn (FiscalSeries $fiscalSeries): array => [
                     'public_id' => $fiscalSeries->public_id,
                     'environment' => $fiscalSeries->environment,

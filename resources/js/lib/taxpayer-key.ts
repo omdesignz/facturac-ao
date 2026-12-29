@@ -352,6 +352,12 @@ export interface DeviceReview {
     document_type?: string;
     document_label?: string;
     office?: string;
+    country?: string;
+    net?: number;
+    payment?: { method: string; date: string } | null;
+    reference?: string | null;
+    reason?: string | null;
+    settlements?: { number: string; amount: number }[];
     gross?: number;
     tax?: number;
     customer?: string;
@@ -399,14 +405,19 @@ export function verifySigningInput(review: DeviceReview): void {
 
     const header = segment({ alg: 'RS256', typ: 'JWT' }) + '.';
     const taxpayer = { taxRegistrationNumber: review.nif };
+    const code = review.document_type ?? 'FT';
+
+    if (
+        review.purpose !== 'status' &&
+        !['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'].includes(code)
+    ) {
+        throw invalid();
+    }
 
     if (review.purpose === 'series') {
         if (
             !review.office ||
             !review.year ||
-            !['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'].includes(
-                review.document_type ?? 'FT',
-            ) ||
             review.signing_input !==
                 header +
                     segment({
@@ -431,7 +442,13 @@ export function verifySigningInput(review: DeviceReview): void {
     } else {
         if (
             !review.signing_input?.startsWith(header) ||
-            !review.number?.startsWith('FT ' + review.series + '/') ||
+            !review.document_type ||
+            !review.country ||
+            !review.series ||
+            !review.number?.startsWith(code + ' ' + review.series + '/') ||
+            !/^[1-9][0-9]*$/.test(
+                review.number.slice(code.length + review.series.length + 2),
+            ) ||
             !review.gross
         ) {
             throw invalid();
@@ -452,7 +469,11 @@ export function verifySigningInput(review: DeviceReview): void {
         const fields = JSON.parse(text);
 
         if (
-            fields.documentType !== 'FT' ||
+            fields.documentType !== code ||
+            fields.customerCountry !== review.country ||
+            Math.round(fields.documentTotals.netTotal * 100) !== review.net ||
+            Object.keys(fields.documentTotals).sort().join(',') !==
+                'grossTotal,netTotal,taxPayable' ||
             fields.documentNo !== review.number ||
             fields.documentDate !== review.date ||
             fields.taxRegistrationNumber !== review.nif ||

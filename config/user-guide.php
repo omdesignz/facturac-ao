@@ -3,7 +3,7 @@
 return [
     'edition' => '2026.12',
     'quick_start' => '/guia-primeiros-passos.pdf',
-    'updated_at' => '28 de Dezembro de 2026',
+    'updated_at' => '29 de Dezembro de 2026',
     'title' => 'Guia de utilização',
     'subtitle' => 'Do primeiro acesso à gestão do dia a dia.',
     /*
@@ -44,7 +44,7 @@ return [
                 ],
                 [
                     'title' => 'Confirme a ligação e abra um rascunho',
-                    'body' => 'Em Ligação AGT, siga Obter e verificar chave e peça uma série FT para o ano em que vai facturar. Quando vir 5 de 5 etapas concluídas, escolha Simular assinatura ou Preparar factura. Guardar rascunho não atribui número nem envia a factura à AGT.',
+                    'body' => 'Em Ligação AGT, escolha Obter e verificar chave. Peça a série do tipo que vai usar, por exemplo FT para uma factura. Quando vir 5 de 5 etapas concluídas, prepare o documento. Guardar rascunho não atribui número nem envia o documento à AGT.',
                 ],
             ],
             'checklist' => [
@@ -116,7 +116,7 @@ return [
         [
             'id' => 'empreendedor-agt',
             'category' => 'Primeiros passos',
-            'title' => 'Chave do representante e série FT',
+            'title' => 'Chave do representante e séries',
             'summary' => 'Empresas e empreendedores individuais precisam de acesso ao NIF no Portal do Contribuinte.',
             'route' => 'agt.connection.show',
             'minutes' => 4,
@@ -130,14 +130,14 @@ return [
                     'body' => 'Copie a Chave Privada de Chaves criptografadas. Cole-a na Facturac e limpe a área de transferência. Confira o NIF e use Verificar com a AGT. A consulta não cria uma série.',
                 ],
                 [
-                    'title' => 'Peça a série de facturas',
-                    'body' => 'Escolha o ano e use Rever pedido de série FT. Confira o NIF, o ano e a sede. Aprovar e pedir série envia o pedido à AGT sem emitir factura. A série futura abre a 1 de Janeiro, à hora de Luanda.',
+                    'title' => 'Escolha o tipo e o ano',
+                    'body' => 'Para facturas, use Rever pedido de série FT. Confira NIF, tipo, ano e sede. Aprovar e pedir série envia o pedido à AGT sem emitir factura. Use Pedir outra série para outros tipos ou anos. A série futura abre a 1 de Janeiro, à hora de Luanda.',
                 ],
             ],
             'checklist' => [
                 'Seleccionei o NIF correcto no Portal.',
                 'A AGT confirmou a chave.',
-                'Tenho uma série FT disponível para o ano actual.',
+                'Tenho uma série do tipo pretendido para o ano actual.',
             ],
             'tip' => 'A chave privada fica no dispositivo. Pode colá-la em cada aprovação ou guardar uma cópia cifrada com passkey, se disponível. Nunca a envie por email ou chat.',
             'question' => 'Já facturei este ano noutro programa. Como procedo?',
@@ -155,7 +155,7 @@ return [
                     'title' => 'Confirmar que está tudo pronto',
                     'alt' => 'Ligação AGT com cinco etapas concluídas e opção Preparar factura.',
                     'caption' => 'Em Séries e assinatura, confirme o código e o próximo número.',
-                    'instruction' => 'Para ensaiar, escolha Simular assinatura e procure a indicação Sem valor fiscal. Aprovar simulação não consome um número nem contacta a AGT.',
+                    'instruction' => 'Em FT pode usar o exemplo apresentado. Para qualquer tipo, escolha Simular assinatura no rascunho guardado. Aprovar simulação não consome um número nem contacta a AGT.',
                 ],
             ],
             'related' => [
@@ -292,11 +292,11 @@ return [
                 ],
                 [
                     'title' => 'Reveja o rascunho',
-                    'body' => 'Confira cliente, estabelecimento, datas, artigos, quantidades, descontos, impostos e total. Indique a disponibilização dos bens ou serviços quando o formulário a pedir. Se a linha deriva de uma guia, seleccione a origem correspondente.',
+                    'body' => 'Em FT, FR, TV, GF, RG, NC e ND, seleccione a série do mesmo tipo e ano. Confira cliente, linhas e IVA. Reveja o pagamento em FR e TV, as datas das operações em GF, as liquidações em RG e o original e motivo em NC e ND.',
                 ],
                 [
                     'title' => 'Emita e acompanhe',
-                    'body' => 'Para uma factura FT, escolha Guardar rascunho para continuar depois. Só use Rever e aprovar no dispositivo para uma venda real. Confira os valores e a série antes de assinar. Depois da emissão, acompanhe o estado no Monitor AGT.',
+                    'body' => 'Escolha Guardar rascunho e Simular assinatura para ensaiar. Para emitir, use Rever e aprovar no dispositivo. Confira o tipo, número e total em Kz. Aprovar e emitir é definitivo. Acompanhe o resultado no Monitor AGT.',
                 ],
             ],
             'checklist' => [
@@ -594,11 +594,11 @@ return [
             'steps' => [
                 [
                     'title' => 'Prepare a ligação',
-                    'body' => 'Em Ligação AGT, confirme a chave do representante e a série FT do ano actual. Use Simular assinatura para testar sem emitir. Reservar uma série não cria uma factura.',
+                    'body' => 'Em Ligação AGT, confirme a chave e a série do ano actual para cada tipo de documento. Para testar, guarde o rascunho e escolha Simular assinatura. Confirme a indicação Sem valor fiscal antes de aprovar.',
                 ],
                 [
                     'title' => 'Acompanhe a submissão',
-                    'body' => 'Depois de emitir, consulte o Monitor AGT. Leia o estado e a mensagem devolvida: estar em fila ou ter um pedido recebido não equivale a validação final.',
+                    'body' => 'No Monitor AGT, abra o pedido e escolha Consultar estado na AGT quando disponível. Aprove a consulta com a chave da empresa. Um pedido recebido ainda aguarda validação.',
                 ],
                 [
                     'title' => 'Resolva com contexto',
@@ -606,7 +606,7 @@ return [
                 ],
             ],
             'checklist' => [
-                'Confirmei o ano, a sede e a série FT.',
+                'Confirmei o tipo de documento, o ano, a sede e a série.',
                 'Sei encontrar o estado e a mensagem da AGT.',
                 'Sei reunir a referência antes de pedir apoio.',
             ],

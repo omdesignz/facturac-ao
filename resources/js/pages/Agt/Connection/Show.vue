@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { ShieldCheck } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
@@ -12,6 +12,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import type { VerifiedStorage } from '@/lib/device-key-store';
 import type { KeyState } from '@/lib/taxpayer-key';
 
+import { create as createInvoice } from '@/routes/invoices';
+
 const props = defineProps<{
     deviceStorage?: VerifiedStorage | null;
     deviceApproval: {
@@ -21,7 +23,12 @@ const props = defineProps<{
         currentYear: number;
         years: number[];
         choices?: { value: string; label: string; years: number[] }[];
-        otherSeries: { type?: string; code: string; year: number }[];
+        otherSeries: {
+            type?: string;
+            code: string;
+            year: number;
+            available: boolean;
+        }[];
     } | null;
     productionSigning: {
         type?: string;
@@ -188,12 +195,28 @@ function formatDate(value: string | null): string {
                             >
                                 · Ano encerrado para emissão</span
                             >
-                            <span v-else> · Ano actual</span>
+                            <span v-else>
+                                {{
+                                    item.available
+                                        ? '· Ano actual'
+                                        : '· Série indisponível para emissão'
+                                }}
+                                <Link
+                                    v-if="deviceApproval.live && item.available"
+                                    class="ml-2 font-semibold underline focus-ring"
+                                    :href="
+                                        createInvoice.url({
+                                            query: { type: item.type ?? 'FT' },
+                                        })
+                                    "
+                                    >Preparar {{ item.type ?? 'FT' }}</Link
+                                >
+                            </span>
                         </p>
                         <p class="mt-3 text-sm/6 text-[var(--ui-ink-2)]">
-                            Cada tipo de documento tem numeração própria. A
-                            emissão com assinatura no dispositivo está
-                            disponível apenas para FT.
+                            Cada tipo de documento tem numeração própria. Para
+                            testar sem emitir, guarde o rascunho, seleccione a
+                            série do ano actual e escolha Simular assinatura.
                         </p>
                         <div
                             v-if="choice && year"

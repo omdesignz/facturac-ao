@@ -20,9 +20,10 @@ final readonly class InvoiceApproval
 
     public function assertEligible(FiscalDocument $document, FiscalSeries $series, AgtConnection $connection, bool $simulation): void
     {
-        $binding = $connection->deviceAuthorization($series->series_year);
+        $binding = $connection->deviceAuthorization($series->series_year, $document->document_type);
         $today = now('Africa/Luanda');
-        if (! $binding || $series->environment !== AgtEnvironment::Production->value || $document->document_type !== FiscalDocumentType::Invoice
+        if (! $binding || $series->environment !== AgtEnvironment::Production->value || ! in_array($document->document_type, FiscalDocumentType::issuable(), true)
+            || $series->document_type !== $document->document_type
             || $document->workspace_id !== $series->workspace_id || $document->legal_entity_id !== $series->legal_entity_id
             || $series->agt_connection_id !== $connection->id || $series->establishment_id !== $document->establishment_id
             || ! $document->establishment->is_active || $document->establishment->code !== $connection->establishment_number
@@ -33,6 +34,13 @@ final readonly class InvoiceApproval
             throw FiscalFinalizationBlocked::because('Confirme a empresa, o ano da série e a autorização de produção antes de emitir.');
         }
         $this->producer->assertBound($connection, $document->legalEntity);
+        $request = json_decode($binding['request'], true, 8, JSON_THROW_ON_ERROR);
+        if (($request['documentType'] ?? null) !== $document->document_type->value
+            || ($request['seriesYear'] ?? null) !== $series->series_year
+            || ($request['establishmentNumber'] ?? null) !== $connection->establishment_number
+            || ($request['taxRegistrationNumber'] ?? null) !== $document->legalEntity->tax_identification_number) {
+            throw FiscalFinalizationBlocked::because('A autorização da AGT não corresponde ao documento e à sede.');
+        }
         $authorization = json_decode($binding['response'], true, 8, JSON_THROW_ON_ERROR)['seriesFEResult'];
         if ($authorization['seriesCode'] !== $series->series_code || $series->first_authorized_number !== 1
             || (int) $authorization['authorizedQuantity'] !== $series->last_authorized_number
@@ -50,11 +58,19 @@ final readonly class InvoiceApproval
 
         return [
             'purpose' => $simulation ? 'simulation' : 'issue', 'company' => $company->legal_name, 'nif' => $company->tax_identification_number,
+            'document_type' => $document->document_type->value, 'document_label' => $document->document_type->label(),
+            'office' => $document->establishment->code, 'country' => $document->customer_country_code,
+            'net' => $document->net_total_minor,
+            'payment' => $document->document_type->isReceipt() ? ['method' => $document->payment_method->label(), 'date' => $document->payment_date->toDateString()] : null,
+            'reference' => $document->references_document_no, 'reason' => $document->adjustment_reason,
+            'settlements' => $document->settlements->map(fn ($row): array => ['number' => $row->settled_document_no, 'amount' => $row->amount_minor])->values()->all(),
             'series' => $series->series_code, 'year' => $series->series_year, 'number' => $document->document_no, 'date' => $document->document_date->toDateString(),
             'customer' => $document->customer_name, 'customer_nif' => $document->customer_tax_identification_number,
             'gross' => $document->gross_total_minor, 'tax' => $document->tax_payable_minor, 'draft' => $document->public_id, 'revision' => $document->revision,
             'digest' => hash('sha256', $this->json->encode([$payload, $document->due_date?->toDateString(), $document->notes,
-                $series->public_id, $series->agtConnection->deviceAuthorization($series->series_year)['binding'], $company->workspace->public_id,
+                $document->payment_method?->value, $document->payment_date?->toDateString(), $document->payment_amount_minor,
+                $document->settlements->map(fn ($row): array => [$row->settled_document_id, $row->amount_minor])->values()->all(),
+                $series->public_id, $series->agtConnection->deviceAuthorization($series->series_year, $document->document_type)['binding'], $company->workspace->public_id,
                 $document->software_key_fingerprint, $document->taxpayer_key_fingerprint])),
             'signing_input' => $simulation ? null : $this->signer->signingInput($this->documents->signableObject($document)),
         ];

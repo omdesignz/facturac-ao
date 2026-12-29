@@ -407,9 +407,9 @@ async function verify(): Promise<void> {
                                     v-if="documentType !== 'FT'"
                                     class="text-sm/6"
                                 >
-                                    O pedido reserva uma série. Neste momento, a
-                                    emissão com assinatura no dispositivo está
-                                    disponível apenas para FT.
+                                    Este pedido cria uma série para
+                                    {{ documentType }}. Cada emissão exige uma
+                                    nova aprovação do representante.
                                 </p>
                                 <label class="block text-sm font-medium"
                                     >Ano da série

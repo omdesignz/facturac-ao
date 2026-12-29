@@ -114,7 +114,7 @@ class SubmitAgtDocument implements ShouldBeUnique, ShouldQueueAfterCommit
                 });
 
                 if ($submission->agtConnection->device_signing !== null) {
-                    $submission->update(['next_attempt_at' => null, 'safe_message' => 'A AGT recebeu a factura. Aprove a consulta do estado no dispositivo.']);
+                    $submission->update(['next_attempt_at' => null, 'safe_message' => 'A AGT recebeu o documento. Aprove a consulta do estado no dispositivo.']);
 
                     return null;
                 }

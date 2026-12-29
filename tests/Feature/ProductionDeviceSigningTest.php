@@ -702,18 +702,7 @@ test('all seven series can coexist for the same year without issuing or replacin
     Queue::fake();
     $types = ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'];
     expect(array_column(FiscalDocumentType::issuable(), 'value'))->toBe($types);
-    $sequence = Http::sequence()->push($this->listing);
-    $rows = [$this->row];
-    foreach (array_slice($types, 1) as $code) {
-        $sequence->push(['resultCode' => '1', 'seriesResultCount' => count($rows), 'seriesInfo' => $rows]);
-        $rows[] = [...$this->row, 'documentType' => $code, 'seriesCode' => $code.'27NEW'];
-        $sequence->push(['resultCode' => '1', 'seriesResultCount' => count($rows), 'seriesInfo' => $rows]);
-    }
-    Http::fake([$this->endpoint => $sequence, '*/solicitarSerie' => function (Request $request) {
-        $code = $request['documentType'];
-
-        return Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => $code.'27NEW', 'firstDocumentNo' => $code.' '.$code.'27NEW/1', 'lastDocumentNo' => '100', 'authorizedQuantity' => 100]]);
-    }]);
+    fakeDeviceSeries($types);
     $future = enableTestFt();
     $connection = $future->agtConnection;
     $legacy = $connection->device_signing;
@@ -755,4 +744,133 @@ test('wrong type returned by the directory never authorizes or reorders a series
     }
     Http::assertSentCount(5);
     expect(FiscalSeries::count())->toBe(1)->and(FiscalDocument::count())->toBe(0);
+});
+
+/** @param list<string> $types
+ * @param  array<string,callable>  $responses
+ */
+function fakeDeviceSeries(array $types, array $responses = []): void
+{
+    $sequence = Http::sequence()->push(test()->listing);
+    $rows = [test()->row];
+    foreach (array_slice($types, 1) as $code) {
+        $sequence->push(['resultCode' => '1', 'seriesResultCount' => count($rows), 'seriesInfo' => $rows]);
+        $rows[] = [...test()->row, 'documentType' => $code, 'seriesCode' => $code.'27NEW'];
+        $sequence->push(['resultCode' => '1', 'seriesResultCount' => count($rows), 'seriesInfo' => $rows]);
+    }
+    Http::fake([test()->endpoint => $sequence, '*/solicitarSerie' => function (Request $request) {
+        $code = $request['documentType'];
+
+        return Http::response(['resultCode' => '1', 'seriesFEResult' => ['seriesCode' => $code.'27NEW', 'firstDocumentNo' => $code.' '.$code.'27NEW/1', 'lastDocumentNo' => '100', 'authorizedQuantity' => 100]]);
+    }, ...$responses]);
+}
+
+test('all seven saved drafts rehearse without side effects then sign, submit and verify against simulated AGT', function (): void {
+    Queue::fake();
+    $types = ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'];
+    $numbers = [];
+    fakeDeviceSeries($types, [
+        '*/registarFactura' => function (Request $request) use (&$numbers) {
+            $id = (string) (123456789012345 + count($numbers));
+            $numbers[$id] = $request['documents'][0]['documentNo'];
+
+            return Http::response(['requestID' => $id, 'errorList' => []]);
+        },
+        '*/obterEstado' => function (Request $request) use (&$numbers) {
+            return Http::response(['resultCode' => '0', 'requestErrorList' => [], 'documentStatusList' => [[
+                'documentNo' => $numbers[$request['requestID']], 'documentStatus' => 'V', 'errorList' => [''],
+            ]]]);
+        },
+    ]);
+    $ft = enableTestFt();
+    [$passkey,$authenticator] = invoicePasskey($this->manager);
+    foreach (array_slice($types, 1) as $code) {
+        $this->postJson(route('agt.device.approve', 'series'), deviceIntent('series', ['company' => $this->company->public_id, 'year' => 2027, 'document_type' => $code]))->assertOk();
+    }
+    $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $ft->forceFill(['status' => FiscalSeriesStatus::Closed])->save();
+    $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('setupProgress.ready_type', 'FR')->has('setupProgress.ready_types', 6)->where('productionSigning.type', 'FR')->where('deviceApproval.live', true));
+    $this->get(route('company-setup.show', $this->tenant))->assertRedirect(route('invoices.create', ['type' => 'FR']));
+    $ft->forceFill(['status' => FiscalSeriesStatus::Open])->save();
+    $original = null;
+    foreach ($types as $index => $code) {
+        $this->travel(2)->minutes();
+        $payload = ['document_type' => $code, 'document_date' => '2027-01-01', 'due_date' => null, 'currency_code' => 'AOA', 'establishment_public_id' => $this->office->public_id, 'customer_public_id' => null,
+            'customer' => ['name' => 'Cliente', 'tax_identification_number' => '5411111111', 'country_code' => 'AO', 'address_line' => 'Luanda'], 'notes' => null,
+            'lines' => [['operation_type' => 'TB', 'product_code' => 'SRV', 'product_description' => 'Serviço', 'quantity' => $code === 'FT' ? '10' : '1', 'unit_of_measure' => 'un', 'unit_price' => '100.00', 'discount_percentage' => '0', 'tax' => ['type' => 'IVA', 'code' => 'NOR', 'percentage' => '14', 'exemption_code' => null]]]];
+        if (in_array($code, ['FR', 'TV', 'RG'], true)) {
+            $payload += ['payment_method' => 'TB', 'payment_date' => '2027-01-01'];
+        }
+        if ($code === 'RG') {
+            $payload['lines'] = [];
+            $payload['settlements'] = [['document_public_id' => $original->public_id, 'amount' => '114.00']];
+        }
+        if ($code === 'GF') {
+            $payload['lines'][0]['operation_date'] = '2027-01-01';
+        }
+        if (in_array($code, ['NC', 'ND'], true)) {
+            $payload += ['references_document_public_id' => $original->public_id, 'adjustment_reason' => 'Rectificação do preço'];
+            $payload['lines'][0]['reference_line_number'] = 1;
+        }
+        $this->post(route('invoices.store'), $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $draft = FiscalDocument::where('document_type', $code)->sole();
+        $series = FiscalSeries::where('document_type', $code)->sole();
+        $this->get(route('invoices.edit', $draft))->assertOk()->assertInertia(fn (Assert $page) => $page->where('eligibleSeries.0.device', true));
+        $context = ['company' => $this->company->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision, 'series' => $series->public_id];
+        $begin = route('agt.device.challenge', 'issue');
+        $end = route('agt.device.approve', 'issue');
+        if ($code !== 'FT') {
+            $this->postJson($begin, [...$context, 'series' => $ft->public_id])->assertUnprocessable();
+        }
+        if ($code === 'TV') {
+            $changed = deviceIntent('issue', $context);
+            $draft->update(['payment_date' => '2026-12-31']);
+            $this->postJson($end, $changed)->assertUnprocessable();
+            $draft->update(['payment_date' => '2027-01-01']);
+        }
+        $proof = deviceIntent('simulation', $context);
+        $this->postJson(route('agt.device.approve', 'simulation'), $proof)->assertOk()->assertJson(['simulation' => true, 'issued' => false, 'next' => 1]);
+        $this->postJson($end, [...$proof, 'signature' => $proof['proof']])->assertUnprocessable();
+        expect($draft->fresh()->document_no)->toBeNull()->and($series->fresh()->next_number)->toBe(1)->and(AgtSubmission::count())->toBe($index);
+        Http::assertSentCount(19 + 2 * $index);
+        if ($code === 'FR') {
+            $context['passkey_id'] = $passkey->credential_id;
+            $review = $this->postJson($begin, $context)->assertOk()->assertJsonPath('document_type', 'FR')->assertJsonPath('payment.date', '2027-01-01')->json();
+            $approval = [...$context, 'nonce' => $review['nonce'], 'confirmed' => true, 'proof' => deviceTestSign($review['proof_input']),
+                'signature' => deviceTestSign($review['signing_input']), 'assertion' => invoiceAssertion($authenticator, $review['proof_input'], 'valid')];
+        } else {
+            $approval = deviceIntent('issue', $context);
+        }
+        $this->postJson($end, $approval)->assertOk()->assertJson(['issued' => true]);
+        $submission = AgtSubmission::where('fiscal_document_id', $draft->id)->sole();
+        $wire = json_decode($submission->request_body, true, flags: JSON_THROW_ON_ERROR)['documents'][0];
+        expect($wire['documentType'])->toBe($code)->and($wire['documentNo'])->toBe($code.' '.$series->series_code.'/1')
+            ->and($series->fresh()->next_number)->toBe(2);
+        [$header,$body,$signature] = explode('.', $wire['jwsDocumentSignature']);
+        expect(openssl_verify($header.'.'.$body, base64_decode(strtr($signature, '-_', '+/')), openssl_pkey_get_details(deviceTestKey('company'))['key'], OPENSSL_ALGO_SHA256))->toBe(1);
+        $signed = json_decode(base64_decode(strtr($body, '-_', '+/')), true);
+        expect($signed['documentType'])->toBe($code)->and($signed['documentNo'])->toBe($wire['documentNo'])->and($signed['documentTotals'])->toBe($wire['documentTotals']);
+        if ($code === 'GF') {
+            expect($wire['lines'][0]['operationDate'])->toBe('2027-01-01');
+        }
+        if ($code === 'RG') {
+            expect($wire)->not->toHaveKey('lines');
+            expect($wire['paymentReceipt']['sourceDocuments'][0]['sourceDocumentID']['OriginatingON'])->toBe($original->document_no);
+        }
+        if (in_array($code, ['NC', 'ND'], true)) {
+            expect($wire['lines'][0]['referenceInfo'])->toMatchArray(['reference' => $original->document_no, 'referenceItemLineNo' => 1, 'reason' => $payload['adjustment_reason']])
+                ->and($wire['lines'][0])->toHaveKey($code === 'NC' ? 'debitAmount' : 'creditAmount');
+        }
+        $submission->update(['next_attempt_at' => null]);
+        (new SubmitAgtDocument($submission->id))->handle(app(AgtGateway::class));
+        expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Received);
+        $status = deviceIntent('status', ['company' => $this->company->public_id, 'submission' => $submission->public_id]);
+        $this->postJson(route('agt.device.approve', 'status'), $status)->assertOk()->assertJson(['status' => 'valid']);
+        $original ??= $draft->fresh();
+    }
+    Http::assertSentCount(33);
+    expect(AgtSubmission::count())->toBe(7)->and(count(array_unique($numbers)))->toBe(7);
 });

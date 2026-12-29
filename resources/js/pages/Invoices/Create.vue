@@ -4660,6 +4660,19 @@ function confirmIssue(): void {
                                 Ver ligação e séries da AGT
                             </Link>
 
+                            <DeviceApproval
+                                v-if="
+                                    selectedFiscalSeries?.device && canOpenIssue
+                                "
+                                purpose="simulation"
+                                :expected-type="form.document_type"
+                                :context="{
+                                    company: recoveryScope,
+                                    draft: document.public_id ?? '',
+                                    revision: document.revision,
+                                    series: issueForm.series_public_id,
+                                }"
+                            />
                             <AppButton
                                 variant="gold"
                                 :disabled="!canStartIssue"
@@ -4714,6 +4727,7 @@ function confirmIssue(): void {
 
         <DeviceApproval
             ref="approvalDialog"
+            :expected-type="form.document_type"
             purpose="issue"
             embedded
             :context="{

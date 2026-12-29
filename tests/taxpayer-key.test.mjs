@@ -278,6 +278,9 @@ test('a rehearsal produces no AGT signature and an invoice or status cannot be s
         nif: company.nif,
         nonce,
         proof_input: 'facturac.ao/agt/issue/v1:' + nonce + ':' + 'b'.repeat(64),
+        country: 'AO',
+        net: 10000,
+        document_type: 'FT',
         gross: 11400,
         tax: 1400,
         series: 'FT27TEST',
@@ -290,6 +293,51 @@ test('a rehearsal produces no AGT signature and an invoice or status cannot be s
             '.' +
             Buffer.from(JSON.stringify(payload)).toString('base64url'),
     };
+
+    for (const code of ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND', 'FA']) {
+        const series = code + '27TEST';
+        const number = code + ' ' + series + '/1';
+        const fields = { ...payload, documentNo: number, documentType: code };
+        const review = {
+            ...invoice,
+            series,
+            number,
+            document_type: code,
+            country: 'AO',
+            net: 10000,
+            signing_input:
+                input.split('.')[0] +
+                '.' +
+                Buffer.from(JSON.stringify(fields)).toString('base64url'),
+        };
+
+        if (code === 'FA') {
+            await assert.rejects(signDeviceApproval(review, privateText));
+            continue;
+        }
+
+        const signed = await signDeviceApproval(review, privateText);
+        assert.ok(
+            verify(
+                'sha256',
+                Buffer.from(review.signing_input),
+                publicText,
+                Buffer.from(signed.signature, 'base64'),
+            ),
+        );
+
+        for (const changed of [
+            { document_type: code === 'FR' ? 'TV' : 'FR' },
+            { country: 'PT' },
+            { net: 9900 },
+            { series: 'OTHER' },
+        ]) {
+            await assert.rejects(
+                signDeviceApproval({ ...review, ...changed }, privateText),
+            );
+        }
+    }
+
     const result = await signDeviceApproval(invoice, privateText);
     assert.ok(
         verify(
@@ -303,6 +351,9 @@ test('a rehearsal produces no AGT signature and an invoice or status cannot be s
     for (const changed of [
         { series: 'OTHER' },
         { gross: 11600 },
+        { country: undefined },
+        { net: undefined },
+        { document_type: undefined },
         { number: 'FT FT27TEST/2' },
         { customer: 'outro' },
         { nif: '5411111114' },
@@ -645,6 +696,7 @@ test('an additional FT review unlocks the saved key only after device approval a
     }
 
     await assert.rejects(signDeviceApproval({ ...review, year: 2027 }, signer));
+
     for (const code of ['FR', 'TV', 'GF', 'RG', 'NC', 'ND', 'FA']) {
         const updated = { ...review, document_type: code };
         await assert.rejects(signDeviceApproval(updated, signer));
@@ -654,6 +706,7 @@ test('an additional FT review unlocks the saved key only after device approval a
             Buffer.from(
                 JSON.stringify({ ...fields, documentType: code }),
             ).toString('base64url');
+
         if (code === 'FA') {
             await assert.rejects(signDeviceApproval(updated, signer));
         } else {

@@ -29,7 +29,9 @@ class CompanySetupHandoffController extends Controller
                 return redirect()->route('agt.connection.show');
             }
 
-            return redirect()->to($progress->destination($progress->forWorkspace($workspace, $user)['next_step']));
+            $setup = $progress->forWorkspace($workspace, $user);
+
+            return redirect()->to($progress->destination($setup['next_step'], $setup['ready_type']));
         }
 
         return Inertia::render('CompanySetupHandoff', [
