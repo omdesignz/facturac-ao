@@ -3333,6 +3333,62 @@ test('representatives can find their exact company and get a key from the Portal
     assert.doesNotMatch(dialogGuide, /Aderir à Facturação Electrónica/);
 });
 
+test('Caixa AGT allows local practice without a preselected fiscal decision and only on eligible received records', async () => {
+    const company = 'company-one';
+    const sample = await render(
+        'components/InboxDecision',
+        { company },
+        '/',
+        390,
+    );
+    assert.match(sample, /Simular com uma factura fictícia/);
+    const row = purchaseRow(10, null, {
+        status: 'N',
+        summary: false,
+        validation: 'V',
+        acceptance: 'N',
+        listingToken: 'private-simulation-token',
+    });
+    let decision;
+    const visible = await render(
+        'components/InboxDecision',
+        { company, row },
+        '/',
+        390,
+        (s) => {
+            decision = s;
+        },
+    );
+    assert.match(visible, /Simular decisão/);
+    assert.doesNotMatch(
+        visible.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''),
+        /private-simulation-token|Aprovar|Enviar à AGT/,
+    );
+    assert.equal(decision.ready.value, false);
+    decision.action.value = 'C';
+    assert.equal(decision.ready.value, false);
+    decision.vat.value = 'ND';
+    assert.equal(decision.ready.value, true);
+
+    for (const override of [
+        { validation: null },
+        { status: 'C' },
+        { acceptance: 'R' },
+        { acceptance: 'V' },
+        { gross: 11 },
+        { summary: true },
+        { listingToken: undefined },
+    ]) {
+        const html = await render(
+            'components/InboxDecision',
+            { company, row: { ...row, ...override } },
+            '/',
+            390,
+        );
+        assert.doesNotMatch(html, /Simular decisão/);
+    }
+});
+
 test('the inbox starts empty and offers a read-only approval only on connected workspaces', async () => {
     const props = {
         company: 'workspace_1',

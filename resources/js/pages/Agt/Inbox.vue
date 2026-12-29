@@ -27,6 +27,7 @@ import DeviceApproval from '@/components/DeviceApproval.vue';
 import ExpenseReview from '@/components/ExpenseReview.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
+import InboxDecision from '@/components/InboxDecision.vue';
 import InboxDocument from '@/components/InboxDocument.vue';
 import InboxHistory from '@/components/InboxHistory.vue';
 import InboxIllustration from '@/components/InboxIllustration.vue';
@@ -858,6 +859,7 @@ onBeforeUnmount(() => {
                         facturas recebidas como despesas. A consulta não altera
                         documentos nem confirma compras na AGT.
                     </p>
+                    <InboxDecision :company="company" />
                 </div>
                 <template v-if="listing">
                     <div

@@ -47,6 +47,7 @@ use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\HostedPaymentResumeController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\InboxDecisionSimulationController;
 use App\Http\Controllers\InboxHistoryController;
 use App\Http\Controllers\IntegrationContractController;
 use App\Http\Controllers\IntegrationSettingsController;
@@ -618,6 +619,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/despesas/importar', 'store')->middleware(['mfa', 'throttle:30,1'])->name('expenses.store');
             Route::put('/despesas/{expense}', 'update')->whereUlid('expense')->middleware('throttle:60,1')->name('expenses.update');
             Route::get('/fornecedores', 'suppliers')->name('suppliers.index');
+        });
+        Route::middleware(['mfa', 'cache.headers:private;no_store', 'throttle:30,1,agt-decision-simulation'])->prefix('agt/inbox/simulacao')->name('agt.simulation.')->group(function (): void {
+            Route::post('/rever', [InboxDecisionSimulationController::class, 'review'])->name('review');
+            Route::post('/concluir', [InboxDecisionSimulationController::class, 'finish'])->name('finish');
         });
         Route::middleware(['mfa', 'cache.headers:private;no_store'])->prefix('agt/inbox/history')->name('agt.history.')->group(function (): void {
             Route::post('/search', [InboxHistoryController::class, 'search'])->middleware('throttle:60,1,agt-history-search')->name('search');

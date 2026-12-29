@@ -16,3 +16,6 @@ In listarFacturas the envelope taxRegistrationNumber is the querying company. Fo
 
 ## Separate Caixa AGT consultations from writes
 A single-document read needs a fresh detail approval bound to the exact company, issuer and document number. Verify the AGT response against both parties before returning any lines or looking up the supplier. QR images and pasted ledgers never authorize writes. Only an explicit save may retain an encrypted, versioned summary. Keep history separate from issuance, purchase imports and fiscal totals.
+
+## Keep received invoice decisions inside the simulator
+InboxDecisionSimulation may use the fictional example or a short-lived proof from an approved received listing with explicit pending and validated states. Keep simulated reviews isolated from device approval, producer credentials, transmission, history, purchases and tax records. Only the numbered example supports per-line VAT practice. A live decision needs separate authorization and verified fiscal and API rules.
