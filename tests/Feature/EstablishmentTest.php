@@ -6,10 +6,12 @@ use App\FiscalDocumentType;
 use App\Models\CatalogueItem;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
+use App\Models\FiscalSeries;
 use App\Models\LegalEntity;
 use App\Models\User;
 use App\Province;
 use App\StockMovementType;
+use App\WorkspaceRole;
 use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -64,6 +66,40 @@ test('a company can keep more than the one place onboarding gave it', function (
     expect($fixture['legalEntity']->establishments()->count())->toBe(2)
         ->and(Establishment::query()->where('code', 'LOJA2')->sole())
         ->name->toBe('Loja do Kilamba');
+});
+
+test('agency numbers preserve leading zeros, are unique per company and survive a local-only edit', function (): void {
+    ['owner' => $owner, 'legalEntity' => $entity] = establishmentFixture();
+    $this->actingAs($owner)->post(route('establishments.store'), establishmentPayload(['agt_number' => '007']))
+        ->assertSessionHasNoErrors();
+    $shop = $entity->establishments()->where('code', 'LOJA2')->sole();
+    expect($shop->agt_number)->toBe('007');
+    $this->get(route('establishments.index', ['editar' => $shop->public_id]))
+        ->assertInertia(fn (Assert $p) => $p->where('canManageAgt', true)->where('editOffice', $shop->public_id)
+            ->where('establishments.1.agt_number', '007')->where('establishments.1.pending_series', false));
+    $this->put(route('establishments.update', $shop), establishmentPayload(['name' => 'Loja nova']))->assertSessionHasNoErrors();
+    expect($shop->refresh()->agt_number)->toBe('007')->and($shop->name)->toBe('Loja nova');
+    foreach (['007', 'SEDE', 'sede', "10\n20", str_repeat('5', 201)] as $invalid) {
+        $this->post(route('establishments.store'), establishmentPayload(['code' => 'LOJA3', 'agt_number' => $invalid]))
+            ->assertSessionHasErrors('agt_number');
+    }
+
+    $other = establishmentFixture();
+    $this->actingAs($other['owner'])->post(route('establishments.store'), establishmentPayload(['agt_number' => '007']))
+        ->assertSessionHasNoErrors();
+    expect($other['legalEntity']->establishments()->where('agt_number', '007')->count())->toBe(1);
+});
+
+test('an operator who maintains sites cannot assign or change a taxpayer agency', function (): void {
+    ['owner' => $owner, 'legalEntity' => $entity] = establishmentFixture();
+    $owner->workspaceMemberships()->update(['role' => WorkspaceRole::Billing]);
+    $this->actingAs($owner)->post(route('establishments.store'), establishmentPayload(['agt_number' => '10']))->assertForbidden();
+    $this->post(route('establishments.store'), establishmentPayload())->assertSessionHasNoErrors();
+    $shop = $entity->establishments()->where('code', 'LOJA2')->sole();
+    $this->put(route('establishments.update', $shop), establishmentPayload(['agt_number' => '10']))->assertForbidden();
+    $this->get(route('establishments.index', ['editar' => $shop->public_id]))
+        ->assertInertia(fn (Assert $p) => $p->where('canManageAgt', false)->where('editOffice', null));
+    expect($shop->refresh()->agt_number)->toBeNull();
 });
 
 test('two places in one company cannot share a code', function () {
@@ -383,6 +419,25 @@ test('onboarding accepts a province from the list', function () {
 
 // --------------------------------------------------------------------- screen
 
+test('site totals count real series and issued documents while protecting drafts and test history', function (): void {
+    ['owner' => $owner, 'legalEntity' => $company, 'headOffice' => $head] = establishmentFixture();
+    $branch = Establishment::factory()->create(['workspace_id' => $company->workspace_id, 'legal_entity_id' => $company->id]);
+    $context = ['workspace_id' => $company->workspace_id, 'legal_entity_id' => $company->id, 'establishment_id' => $branch->id];
+    FiscalSeries::factory()->create([...$context, 'environment' => 'homologation']);
+    FiscalDocument::factory()->issued()->create([...$context, 'environment' => 'homologation']);
+    FiscalDocument::factory()->create([...$context, 'environment' => 'production']);
+    FiscalDocument::factory()->issued()->create([...$context, 'environment' => 'production', 'establishment_id' => $head->id, 'document_no' => 'FT TESTE/2']);
+
+    $this->actingAs($owner)->get(route('establishments.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('currentWorkspace.legal_entity.establishment_count', 2)
+        ->where('currentWorkspace.legal_entity.establishment_name', null)
+        ->where('establishments.0.document_count', 1)
+        ->where('establishments.1.public_id', $branch->public_id)
+        ->where('establishments.1.series_count', 0)
+        ->where('establishments.1.document_count', 0)
+        ->where('establishments.1.can_delete', false));
+});
+
 test('the establishments screen lists every place with what depends on it', function () {
     $fixture = establishmentFixture();
 
@@ -391,6 +446,8 @@ test('the establishments screen lists every place with what depends on it', func
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Establishments/Index')
+            ->where('currentWorkspace.legal_entity.establishment_count', 1)
+            ->where('currentWorkspace.legal_entity.establishment_name', $fixture['headOffice']->name)
             ->has('establishments', 1)
             ->where('establishments.0.is_head_office', true)
             ->where('establishments.0.province_label', 'Luanda')

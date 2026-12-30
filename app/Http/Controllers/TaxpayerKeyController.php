@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\SeriesOffices;
 use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Agt\TaxpayerSeriesProbe;
@@ -20,6 +21,9 @@ class TaxpayerKeyController extends Controller
     {
         $company = $request->company();
         Inertia::encryptHistory();
+        $offices = SeriesOffices::options($company);
+        $selected = $request->query('estabelecimento');
+        abort_if($selected !== null && ! in_array($selected, array_column($offices, 'id'), true), 404);
 
         return Inertia::render('Agt/TaxpayerKeys', [
             'company' => [
@@ -30,6 +34,8 @@ class TaxpayerKeyController extends Controller
             'registration' => TaxpayerKeyVerification::status($company),
             'deviceStorage' => $probe->available() ? DevicePasskey::settings($request->user(), $company) : null,
             'seriesTypes' => FiscalDocumentType::seriesOptions(),
+            'seriesOffices' => $offices,
+            'initialOffice' => $selected,
             'seriesYears' => DeviceProducer::enabled() ? app(FiscalSeriesYearWindow::class)->allowedYears(now()) : [],
             'canCheckAgt' => $probe->available(),
         ]);

@@ -72,9 +72,10 @@ class DeviceApprovalController extends Controller
             } elseif ($purpose === 'series') {
                 if ($approved) {
                     $series = $activation->execute($company, $actor, (int) $data['year'], $data);
-                    $result = ['document_type' => $series->document_type->value, 'series' => $series->series_code, 'year' => $series->series_year, 'live' => $series->series_year === now('Africa/Luanda')->year, 'next' => $series->next_number];
+                    $result = ['document_type' => $series->document_type->value, 'series' => $series->series_code, 'year' => $series->series_year, 'live' => $series->series_year === now('Africa/Luanda')->year, 'next' => $series->next_number,
+                        'establishment' => $series->establishment->public_id, 'office_name' => $series->establishment->name];
                 } else {
-                    $review = $activation->review($company, $actor, (int) $data['year'], isset($data['migration']), FiscalDocumentType::from($data['document_type'] ?? 'FT'));
+                    $review = $activation->review($company, $actor, (int) $data['year'], isset($data['migration']), FiscalDocumentType::from($data['document_type'] ?? 'FT'), $data['establishment'] ?? null);
                 }
             } elseif ($purpose === 'simulation') {
                 $series = $company->fiscalSeries()->whereIn('document_type', FiscalDocumentType::issuable())->where('workspace_id', $company->workspace_id)->where('environment', 'production')->where('public_id', $data['series'])->firstOrFail();

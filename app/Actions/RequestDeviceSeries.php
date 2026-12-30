@@ -28,27 +28,30 @@ final readonly class RequestDeviceSeries
         private ActivateProductionSigning $activation, private FiscalSeriesYearWindow $years, private SubscriptionAccess $access) {}
 
     /** @return array<string,mixed> */
-    public function review(LegalEntity $company, User $actor, int $year, bool $migration = false, FiscalDocumentType $type = FiscalDocumentType::Invoice): array
+    public function review(LegalEntity $company, User $actor, int $year, bool $migration = false, FiscalDocumentType $type = FiscalDocumentType::Invoice, ?string $establishment = null): array
     {
         if (! in_array($type, FiscalDocumentType::issuable(), true)) {
             throw new DomainException;
         }
         $this->access->require($company->workspace_id, SubscriptionFeature::Invoicing);
-        [$entity,$office,$key] = $this->activation->target($company->workspace->public_id, false, $actor, $year, $type);
+        [$entity,$office,$key,,$number] = $this->activation->target($company->workspace->public_id, false, $actor, $year, $type, $establishment);
         if (! $entity->is($company) || ! in_array($year, $this->years->allowedYears(now()), true)
             || $company->agt_taxpayer_public_key !== $entity->agt_taxpayer_public_key) {
             throw new DomainException;
         }
-        $fields = ['documentType' => $type->value, 'establishmentNumber' => $office->code, 'seriesContingencyIndicator' => 'N',
+        $fields = ['documentType' => $type->value, 'establishmentNumber' => $number, 'seriesContingencyIndicator' => 'N',
             'seriesYear' => $year, 'taxRegistrationNumber' => $company->tax_identification_number];
         $scope = hash('sha256', $this->json->encode($fields));
         $previous = DB::table('agt_device_series_requests')->where('scope', $scope)->first();
-        if ($previous && ($previous->legal_entity_id !== $company->id || ! $previous->response)) {
+        if ($previous && ($previous->workspace_id !== $company->workspace_id || $previous->legal_entity_id !== $company->id
+            || ($previous->establishment_id === null ? ! $office->is_head_office || $office->code !== $number : $previous->establishment_id !== $office->id)
+            || $previous->activated_at || ! $previous->response)) {
             throw ValidationException::withMessages(['approval' => 'Já existe um pedido em análise. Não repita o pedido. Contacte o apoio para confirmar a série.']);
         }
 
         return ['purpose' => 'series', 'document_type' => $type->value, 'document_label' => $type->label(), 'migration' => $migration, 'company' => $company->legal_name, 'nif' => $company->tax_identification_number,
-            'office' => $office->code, 'year' => $year, 'scope' => $scope, 'fingerprint' => hash('sha256', $key),
+            'establishment' => $office->public_id, 'office_name' => $office->name, 'office' => $number,
+            'year' => $year, 'scope' => $scope, 'fingerprint' => hash('sha256', $key),
             'resume' => $previous?->submission_uuid, 'signing_input' => $this->signer->signingInput($fields),
             'listing_input' => $this->signer->signingInput(['taxRegistrationNumber' => $company->tax_identification_number])];
     }
@@ -57,8 +60,9 @@ final readonly class RequestDeviceSeries
     public function execute(LegalEntity $company, User $actor, int $year, #[\SensitiveParameter] array $data): FiscalSeries
     {
         $type = FiscalDocumentType::from($data['document_type'] ?? 'FT');
-        $review = $this->review($company, $actor, $year, isset($data['migration']), $type);
-        [,,$key] = $this->activation->target($company->workspace->public_id, false, $actor, $year, $type);
+        $review = $this->review($company, $actor, $year, isset($data['migration']), $type, $data['establishment'] ?? null);
+        $data['establishment'] = $review['establishment'];
+        [,,$key] = $this->activation->target($company->workspace->public_id, false, $actor, $year, $type, $data['establishment']);
         if (! hash_equals($review['fingerprint'], hash('sha256', $key))) {
             throw new DomainException;
         }
@@ -79,7 +83,7 @@ final readonly class RequestDeviceSeries
 
             $last = $row['lastDocumentCreated'] ?? null;
             $code = preg_quote((string) $row['seriesCode'], '/');
-            if (($row['seriesStatus'] ?? null) !== 'A' || ($row['establishmentNumber'] ?? $review['office']) !== $review['office']
+            if (($row['seriesStatus'] ?? null) !== 'A'
                 || (! is_string($last) && ! is_int($last)) || ! preg_match('/\A(?:'.$type->value.' '.$code.'\/)?[1-9][0-9]{0,17}\z/', (string) $last)) {
                 throw ValidationException::withMessages(['approval' => 'A AGT já tem uma série '.$type->value.' sem utilização confirmada. Contacte o apoio antes de pedir outra série.']);
             }
@@ -93,16 +97,16 @@ final readonly class RequestDeviceSeries
 
         // Commit the unique intent before the external call. A lost response must never trigger another request.
         DB::transaction(function () use ($company, $actor, $uuid, $review, $body, $type): void {
-            [$entity,$office,$currentKey] = $this->activation->target($company->workspace->public_id, true, $actor, $review['year'], $type);
+            [$entity,$office,$currentKey,,$number] = $this->activation->target($company->workspace->public_id, true, $actor, $review['year'], $type, $review['establishment']);
             if (! hash_equals($review['fingerprint'], hash('sha256', $currentKey))) {
                 throw new DomainException;
             }
-            if ($company->agt_taxpayer_public_key !== $entity->agt_taxpayer_public_key || $review['office'] !== $office->code
+            if ($company->agt_taxpayer_public_key !== $entity->agt_taxpayer_public_key || $review['office'] !== $number || $review['office_name'] !== $office->name
                 || $entity->tax_identification_number !== $review['nif']) {
                 throw new DomainException;
             }
             if (! DB::table('agt_device_series_requests')->insertOrIgnore(['workspace_id' => $company->workspace_id, 'legal_entity_id' => $company->id,
-                'user_id' => $actor->id, 'scope' => $review['scope'], 'submission_uuid' => $uuid, 'request' => Crypt::encryptString($body), 'created_at' => now(), 'updated_at' => now()])) {
+                'establishment_id' => $office->id, 'user_id' => $actor->id, 'scope' => $review['scope'], 'submission_uuid' => $uuid, 'request' => Crypt::encryptString($body), 'created_at' => now(), 'updated_at' => now()])) {
                 throw new DomainException;
             }
         });

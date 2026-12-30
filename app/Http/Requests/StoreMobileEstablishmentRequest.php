@@ -24,6 +24,7 @@ final class StoreMobileEstablishmentRequest extends StoreEstablishmentRequest
     public function rules(): array
     {
         $rules = parent::rules();
+        $rules['agt_number'] = ['missing'];
         // Check code uniqueness under the entity lock, after resolving a retried creation.
         $rules['code'] = array_values(array_filter($rules['code'], fn ($rule): bool => ! $rule instanceof Unique));
 

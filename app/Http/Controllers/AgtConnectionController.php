@@ -9,10 +9,12 @@ use App\Fiscal\Agt\CompanySetupProgress;
 use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\PreparedTaxpayerAssociation;
 use App\Fiscal\Agt\ProductionSetup;
+use App\Fiscal\Agt\SeriesOffices;
 use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Documents\FiscalSeriesYearWindow;
 use App\FiscalDocumentType;
+use App\FiscalSeriesContingency;
 use App\Http\Requests\UpdateAgtConnectionRequest;
 use App\Models\AgtConnection;
 use App\Models\AgtConnectionCheck;
@@ -39,18 +41,33 @@ class AgtConnectionController extends Controller
 
         [$workspace, $legalEntity, $user] = $context;
         $connection = ProductionSetup::connection($legalEntity);
-        $setup = $progress->evaluate($legalEntity, $legalEntity->establishments->firstWhere('is_head_office', true), $user, $connection);
+        $requested = $request->query('estabelecimento');
+        abort_if($requested !== null && (! is_string($requested) || ! Str::isUlid($requested)
+            || ! $legalEntity->establishments->contains(fn (Establishment $office): bool => $office->public_id === $requested
+                && $office->is_active && $office->workspace_id === $workspace->id)), 404);
+        $setup = $progress->evaluate($legalEntity, $legalEntity->establishments->firstWhere('is_head_office', true), $user, $connection, $requested);
         $production = ProductionSetup::verified($connection) && Gate::allows('manageAgtConnection', $legalEntity)
             && $user->hasEnabledTwoFactorAuthentication() && ! $request->session()->has((string) config('impersonation.session.impersonator'))
             ? $connection : null;
         $currentYear = now('Africa/Luanda')->year;
+        $offices = $production ? SeriesOffices::options($legalEntity, $production) : [];
+        $selectedId = $request->query('estabelecimento', $setup['ready_establishment'] ?? ($offices[0]['id'] ?? null));
+        $selected = $production ? $legalEntity->establishments->first(
+            fn (Establishment $office): bool => $office->is_active && $office->public_id === $selectedId && $office->workspace_id === $workspace->id
+        ) : null;
+        $agency = $selected ? SeriesOffices::number($selected, $legalEntity->establishments->count() > 1, $production) : null;
         $authorizations = $production?->fiscalSeries()->where('workspace_id', $workspace->id)->where('legal_entity_id', $legalEntity->id)
+            ->where('establishment_id', $selected?->id)
             ->where('environment', AgtEnvironment::Production)->whereIn('document_type', FiscalDocumentType::issuable())
-            ->orderByDesc('series_year')->get(['public_id', 'document_type', 'series_code', 'series_year', 'next_number', 'status', 'last_authorized_number']) ?? collect();
+            ->orderByDesc('series_year')->orderBy('id')->get() ?? collect();
+        $available = $authorizations->filter(fn (FiscalSeries $item): bool => $selected && $item->series_year === $currentYear
+            && $item->canAllocate() && $item->contingency_indicator === FiscalSeriesContingency::Normal && $item->invoicing_method === 'FESF'
+            && (! $item->last_document_date || $item->last_document_date->toDateString() <= now('Africa/Luanda')->toDateString())
+            && ($production->deviceAuthorization($currentYear, $item->document_type, $selected)['series'] ?? null) === $item->series_code);
         $invoices = $authorizations->where('document_type', FiscalDocumentType::Invoice);
-        $deviceSeries = $authorizations->first(fn (FiscalSeries $item): bool => $item->series_year === $currentYear && $item->document_type->value === $setup['ready_type'])
+        $deviceSeries = $available->firstWhere('document_type', FiscalDocumentType::Invoice) ?? $available->first()
             ?? $invoices->first() ?? $authorizations->first();
-        $enabled = $production && $deviceSeries && in_array($setup['next_step'], ['series', 'draft'], true) && DeviceProducer::enabled();
+        $enabled = $production && $selected && $agency !== null && in_array($setup['next_step'], ['series', 'draft'], true) && DeviceProducer::enabled();
         $eligibleYears = $enabled ? array_values(array_diff($seriesYearWindow->allowedYears(now()), $invoices->pluck('series_year')->all())) : [];
         $choices = [];
         if ($enabled) {
@@ -64,17 +81,18 @@ class AgtConnectionController extends Controller
         }
 
         return Inertia::render('Agt/Connection/Show', [
-            'deviceStorage' => $production && $deviceSeries && ($settings = DevicePasskey::settings($user, $legalEntity))
+            'requestedOffice' => $requested,
+            'deviceStorage' => $production && $selected && ($settings = DevicePasskey::settings($user, $legalEntity))
                 ? [...$settings, 'fingerprint' => $production->taxpayer_key_fingerprint, 'nif' => $legalEntity->tax_identification_number] : null,
-            'deviceApproval' => $production && $deviceSeries ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries->public_id,
+            'deviceApproval' => $production && $selected ? ['company' => $legalEntity->public_id, 'series' => $deviceSeries?->public_id,
+                'offices' => $offices, 'establishment' => $selected->public_id,
                 'currentYear' => $currentYear, 'years' => $eligibleYears, 'choices' => $choices,
                 'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'type' => $item->document_type->value, 'year' => $item->series_year,
-                    'available' => $item->series_year === $currentYear && in_array($item->document_type->value, $setup['ready_types'], true)
-                        && ($production->deviceAuthorization($currentYear, $item->document_type)['series'] ?? null) === $item->series_code])->values(),
-                'live' => $setup['production_ready']] : null,
+                    'available' => $available->contains($item)])->values(),
+                'live' => $setup['production_ready'] && $available->isNotEmpty()] : null,
             'productionSigning' => $production && $deviceSeries ? [
                 'type' => $deviceSeries->document_type->value, 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,
-                'establishment' => $production->establishment_number, 'next' => $deviceSeries->next_number,
+                'establishment' => $production->deviceAuthorization($deviceSeries->series_year, $deviceSeries->document_type, $selected)['office'] ?? $production->establishment_number, 'next' => $deviceSeries->next_number,
                 'verified_at' => $production->verified_at?->toIso8601String(),
             ] : null,
             'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),

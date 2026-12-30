@@ -107,7 +107,7 @@ final readonly class DeviceProducer
             throw new \DomainException;
         }
         foreach ([$reply, $list, ...$rows] as $entry) {
-            if (! is_array($entry) || array_key_exists('errorCode', $entry)
+            if (! is_array($entry) || ! SeriesOffices::matches($entry, $office) || array_key_exists('errorCode', $entry)
                 || ! in_array($entry['errorList'] ?? [], [[], ['']], true) || ($entry['errorEntry'] ?? []) !== []
                 || ($entry['taxRegistrationNumber'] ?? $nif) !== $nif) {
                 throw new \DomainException;

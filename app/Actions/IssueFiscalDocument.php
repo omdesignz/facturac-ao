@@ -148,6 +148,13 @@ final readonly class IssueFiscalDocument
         $series = $sample ?? $this->lockedSeries($document, $seriesPublicId);
         if ($sample === null && $series->agtConnection->device_signing !== null) {
             $series->setRelation('agtConnection', $series->agtConnection()->lockForUpdate()->firstOrFail());
+            $office = $document->establishment()->where('workspace_id', $document->workspace_id)
+                ->where('legal_entity_id', $document->legal_entity_id)->where('is_active', true)
+                ->sharedLock()->first();
+            if ($office === null) {
+                throw FiscalFinalizationBlocked::because('O estabelecimento do documento deixou de estar disponível para emissão.');
+            }
+            $document->setRelation('establishment', $office);
         }
         $connection = $series->agtConnection;
         if ($series->environment !== $connection->environment->value

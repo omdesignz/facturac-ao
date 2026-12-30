@@ -7,6 +7,7 @@ use App\AgtOperation;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
 use App\Models\AgtConnection;
+use App\Models\Establishment;
 use App\Models\LegalEntity;
 use Illuminate\Validation\ValidationException;
 
@@ -54,18 +55,21 @@ final readonly class TaxpayerSeriesProbe
     public function confirm(LegalEntity $company, string $signature): void
     {
         $profile = $this->profile();
-        $establishment = $company->establishments()->where('workspace_id', $company->workspace_id)
-            ->where('is_active', true)->orderByDesc('is_head_office')->oldest('id')->first();
-        if (DeviceProducer::enabled() && $establishment !== null) {
+        $offices = SeriesOffices::offices($company);
+        $number = $offices->map(fn (Establishment $office): ?string => SeriesOffices::number($office, $offices->count() > 1))->first(fn (?string $value): bool => $value !== null);
+        if (DeviceProducer::enabled()) {
+            if ($number === null) {
+                throw ValidationException::withMessages(['check_agt' => 'Em Estabelecimentos, indique o número de uma agência registada no Portal do Contribuinte.']);
+            }
             try {
-                $this->producer->listing($company, $establishment->code, now('Africa/Luanda')->year, $this->signingInput($company).'.'.$this->signer->base64Url($signature));
+                $this->producer->listing($company, $number, now('Africa/Luanda')->year, $this->signingInput($company).'.'.$this->signer->base64Url($signature));
 
                 return;
             } catch (\Throwable) {
                 throw ValidationException::withMessages(['check_agt' => 'Não foi possível confirmar esta chave com a AGT. Confira o NIF e a adesão.']);
             }
         }
-        if ($profile === null || $establishment === null) {
+        if ($profile === null || $number === null) {
             throw ValidationException::withMessages(['check_agt' => 'A consulta à AGT está indisponível. Actualize a página.']);
         }
 
@@ -76,7 +80,7 @@ final readonly class TaxpayerSeriesProbe
             'legal_entity_id' => $company->id,
             'environment' => AgtEnvironment::Production,
             'schema_version' => '2.0',
-            'establishment_number' => $establishment->code,
+            'establishment_number' => $number,
         ]);
         $jws = $this->signingInput($company).'.'.$this->signer->base64Url($signature);
         $result = $this->gateway->listSeries($connection, $company, $jws);

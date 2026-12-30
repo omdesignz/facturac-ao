@@ -151,8 +151,8 @@ return [
                     'mobile' => ['src' => '/brand/guide-phone-office.png', 'width' => 1050, 'height' => 1878],
                     'title' => 'Guardar o estabelecimento',
                     'alt' => 'Ficha do estabelecimento principal com código, morada, município, província e botão Guardar perfil da empresa.',
-                    'caption' => 'A sede identifica o local a partir do qual vai emitir.',
-                    'instruction' => 'Reveja o código interno, o nome e a morada completa. Escolha Guardar perfil da empresa e siga a próxima etapa. Pode acrescentar o logótipo e os dados bancários mais tarde.',
+                    'caption' => 'A sede é o primeiro estabelecimento da empresa.',
+                    'instruction' => 'Confira o código interno e a morada. Escolha Guardar perfil da empresa. Se tiver vários locais, registe cada agência no Portal do Contribuinte. Em Estabelecimentos, indique o Número da agência na AGT de cada local, incluindo os zeros iniciais. O código interno pode ser diferente.',
                 ],
             ],
             'related' => [
@@ -171,21 +171,21 @@ return [
             'steps' => [
                 [
                     'title' => 'Encontre a chave da empresa',
-                    'body' => 'Em Ligação à AGT, use Obter e verificar chave. No Portal, seleccione o NIF em Espaço do Contribuinte. Abra Facturação Electrónica → Consultar → Detalhes da adesão. Confirme ACTIVA e SOFTWARE.',
+                    'body' => 'Em Ligação à AGT, use Obter e verificar chave. No Portal, seleccione o NIF em Espaço do Contribuinte e abra Facturação Electrónica. Na primeira adesão, escolha Software e deixe a Rota de Callback em branco. A Facturac consulta a AGT directamente. Se o Portal exigir um endereço, peça apoio antes de avançar. Em Consultar → Detalhes da adesão, confirme ACTIVA e SOFTWARE.',
                 ],
                 [
                     'title' => 'Confirme o NIF na Facturac',
                     'body' => 'Copie a Chave Privada de Chaves criptografadas. Cole-a na Facturac e limpe a área de transferência. Confira o NIF e use Verificar com a AGT. A consulta não cria uma série.',
                 ],
                 [
-                    'title' => 'Escolha o tipo e o ano',
-                    'body' => 'Para facturas, use Rever pedido de série FT. Confira NIF, tipo, ano e sede. Aprovar e pedir série envia o pedido à AGT sem emitir factura. Use Pedir outra série para outros tipos ou anos. A série futura abre a 1 de Janeiro, à hora de Luanda.',
+                    'title' => 'Escolha o estabelecimento, o tipo e o ano',
+                    'body' => 'Cada estabelecimento usa as suas séries. Em Ligação à AGT, escolha o local, o tipo e o ano. Para facturas, use Rever pedido de série FT. Confira o NIF e a agência. Aprovar e pedir série envia o pedido à AGT sem emitir factura. Uma série futura abre a 1 de Janeiro, à hora de Luanda.',
                 ],
             ],
             'checklist' => [
                 'Seleccionei o NIF correcto no Portal.',
                 'A AGT confirmou a chave.',
-                'Tenho uma série do tipo pretendido para o ano actual.',
+                'Tenho uma série para o estabelecimento, tipo de documento e ano pretendidos.',
             ],
             'tip' => 'A chave privada fica no dispositivo. Pode colá-la em cada aprovação ou guardar uma cópia cifrada com passkey, se disponível. Nunca a envie por email ou chat.',
             'question' => 'Já facturei este ano noutro programa. Como procedo?',
@@ -229,7 +229,7 @@ return [
                     'title' => 'Rever um pedido real de série',
                     'alt' => 'Pedido de série FT com a empresa, o NIF, o estabelecimento e o ano visíveis antes da aprovação.',
                     'caption' => 'Rever os dados ainda lhe permite cancelar. Aprovar e pedir série envia um pedido real à AGT.',
-                    'instruction' => 'Confira o tipo, o ano e a sede. Aprove apenas se quiser obter essa série. Se a resposta demorar, consulte Ligação AGT antes de repetir o pedido. A autorização da série não emite uma factura.',
+                    'instruction' => 'Confira o estabelecimento, o número da agência, o tipo e o ano. Aprove apenas se quiser obter essa série. Se a resposta demorar, consulte Ligação AGT antes de repetir o pedido. A autorização da série não emite uma factura.',
                 ],
                 [
                     'src' => '/brand/guide-series-ready.png',
@@ -554,7 +554,7 @@ return [
                     'mobile' => ['src' => '/brand/guide-phone-draft.png', 'width' => 1050, 'height' => 1653],
                     'title' => 'Começar uma factura',
                     'alt' => 'Editor Nova factura com indicação Rascunho, dados do documento, cliente e opção Guardar rascunho.',
-                    'caption' => 'Confirme o tipo de documento, a sede, a data e o cliente.',
+                    'caption' => 'Confirme o tipo de documento, o estabelecimento, a data e o cliente.',
                     'instruction' => 'Use um cliente guardado ou preencha os dados do comprador. Reveja o total e escolha Guardar rascunho para continuar depois. Guardar não atribui número nem envia a factura à AGT.',
                 ],
                 [
@@ -1281,7 +1281,7 @@ return [
                 ],
             ],
             'checklist' => [
-                'Confirmei o tipo de documento, o ano, a sede e a série.',
+                'Confirmei o estabelecimento, o tipo de documento, o ano e a série.',
                 'Sei encontrar o estado e a mensagem da AGT.',
                 'Sei reunir a referência antes de pedir apoio.',
             ],

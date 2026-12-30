@@ -74,7 +74,7 @@ class DeviceApprovalRequest extends FormRequest
                 'page' => ['required', 'integer', 'min:0', 'max:'.($this->input('direction') === 'BOTH' ? 0 : 9999)],
             ],
             'issue' => ['draft' => $id, 'series' => $id, 'revision' => ['required', 'integer', 'min:1']],
-            'series' => ['document_type' => ['sometimes', 'string', Rule::in(array_column(FiscalDocumentType::issuable(), 'value'))], 'year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
+            'series' => ['establishment' => ['sometimes', ...$id], 'document_type' => ['sometimes', 'string', Rule::in(array_column(FiscalDocumentType::issuable(), 'value'))], 'year' => ['required', 'integer', 'between:2000,2100'], 'migration' => ['sometimes', 'integer', 'in:1']],
             'simulation' => ['series' => $id, ...($this->has('draft') || $this->has('revision') ? ['draft' => $id, 'revision' => ['required', 'integer', 'min:1']] : [])],
             'status' => ['submission' => $id],
             default => abort(404),

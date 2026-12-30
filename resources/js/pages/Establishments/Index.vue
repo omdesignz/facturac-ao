@@ -8,7 +8,7 @@ import {
     Files,
     Plus,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
@@ -33,6 +33,9 @@ import type { SelectOption } from '@/types/select';
 interface EstablishmentRow {
     public_id: string;
     code: string;
+    agt_number: string | null;
+    agency_authorised: boolean;
+    pending_series: boolean;
     name: string;
     address_line: string;
     municipality: string;
@@ -50,12 +53,15 @@ const props = defineProps<{
     establishments: EstablishmentRow[];
     provinces: { value: string; label: string }[];
     canManage: boolean;
+    canManageAgt?: boolean;
+    editOffice?: string | null;
 }>();
 
 const editing = ref<EstablishmentRow | null>(null);
 
 const freshRecord = () => ({
     code: '',
+    agt_number: '',
     name: '',
     address_line: '',
     municipality: '',
@@ -102,6 +108,7 @@ function openEdit(establishment: EstablishmentRow): void {
     editing.value = establishment;
     openRecord({
         code: establishment.code,
+        agt_number: establishment.agt_number ?? '',
         name: establishment.name,
         address_line: establishment.address_line,
         municipality: establishment.municipality,
@@ -111,7 +118,21 @@ function openEdit(establishment: EstablishmentRow): void {
     });
 }
 
+onMounted(() => {
+    const target = props.establishments.find(
+        (item) => item.public_id === props.editOffice,
+    );
+
+    if (props.canManageAgt && target) {
+        openEdit(target);
+    }
+});
+
 function submit(): void {
+    form.transform((data) => ({
+        ...data,
+        agt_number: props.canManageAgt ? data.agt_number : undefined,
+    }));
     const options = {
         onBefore: markSave,
         onError: () => void focusFirstInvalid(),
@@ -182,7 +203,7 @@ function address(establishment: EstablishmentRow): string {
 const withoutSeries = computed(() =>
     props.establishments.filter(
         (establishment) =>
-            establishment.is_active && establishment.series_count === 0,
+            establishment.is_active && !establishment.series_count,
     ),
 );
 </script>
@@ -240,8 +261,15 @@ const withoutSeries = computed(() =>
                                 : `${withoutSeries.length} estabelecimentos ainda não têm série da AGT`
                         }}.
                         <Link
-                            v-if="canManage"
-                            :href="agtConnection.url()"
+                            v-if="canManageAgt"
+                            :href="
+                                agtConnection.url({
+                                    query: {
+                                        estabelecimento:
+                                            withoutSeries[0].public_id,
+                                    },
+                                })
+                            "
                             class="font-semibold underline underline-offset-2"
                             >Ver séries e pedidos na ligação à AGT</Link
                         >
@@ -311,12 +339,22 @@ const withoutSeries = computed(() =>
                             class="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-[var(--ui-hairline)] pt-3 numeric text-[0.8125rem] text-[var(--ui-ink-2)]"
                         >
                             <span class="inline-flex items-center gap-2"
-                                >Código
+                                >Código interno
                                 <strong
                                     class="font-semibold wrap-anywhere text-[var(--ui-ink)]"
                                     >{{ establishment.code }}</strong
                                 ></span
                             >
+                            <span
+                                v-if="establishment.agt_number"
+                                class="min-w-0 wrap-anywhere"
+                            >
+                                Agência AGT
+                                <strong
+                                    class="font-semibold text-[var(--ui-ink)]"
+                                    >{{ establishment.agt_number }}</strong
+                                >
+                            </span>
                             <span class="inline-flex items-center gap-1.5"
                                 ><FileClock
                                     class="size-4 text-[var(--ui-ink-3)]"
@@ -336,8 +374,8 @@ const withoutSeries = computed(() =>
                                 />{{
                                     plural(
                                         establishment.document_count,
-                                        'documento',
-                                        'documentos',
+                                        'documento emitido',
+                                        'documentos emitidos',
                                     )
                                 }}</span
                             >
@@ -356,6 +394,23 @@ const withoutSeries = computed(() =>
                                 }}
                                 em stock</span
                             >
+                            <Link
+                                v-if="canManageAgt && establishment.is_active"
+                                :href="
+                                    agtConnection.url({
+                                        query: {
+                                            estabelecimento:
+                                                establishment.public_id,
+                                        },
+                                    })
+                                "
+                                class="ms-auto inline-flex min-h-10 items-center font-medium text-[var(--ui-ink)] underline underline-offset-4 focus-ring active:opacity-70"
+                                >{{
+                                    establishment.pending_series
+                                        ? 'Ver pedido pendente'
+                                        : 'Séries deste estabelecimento'
+                                }}</Link
+                            >
                         </div>
                     </li>
                 </ul>
@@ -364,9 +419,9 @@ const withoutSeries = computed(() =>
                     v-if="headOffice"
                     class="text-xs text-zinc-500 dark:text-zinc-400"
                 >
-                    A sede é o endereço que segue para a AGT como morada do
-                    contribuinte. Para a mudar, marque outro estabelecimento
-                    como sede.
+                    Antes de emitir, confirme os estabelecimentos e o software
+                    no Portal do Contribuinte. As alterações aqui só actualizam
+                    a Facturac.
                 </p>
             </div>
         </div>
@@ -387,13 +442,17 @@ const withoutSeries = computed(() =>
                 <div class="grid gap-5 sm:grid-cols-2">
                     <FormField
                         for="establishment-code"
-                        label="Código"
+                        label="Código interno"
                         :error="form.errors.code"
                         #default="{ validation }"
                         ><input
                             v-bind="validation"
                             id="establishment-code"
                             v-model="form.code"
+                            :readonly="
+                                !!editing?.series_count ||
+                                editing?.pending_series
+                            "
                             type="text"
                             required
                             placeholder="LOJA2"
@@ -414,6 +473,50 @@ const withoutSeries = computed(() =>
                             placeholder="Loja do Kilamba"
                             class="form-input"
                     /></FormField>
+
+                    <FormField
+                        v-if="canManageAgt"
+                        for="establishment-agency"
+                        label="Número da agência na AGT"
+                        :error="form.errors.agt_number"
+                        hint-id="agency-detail"
+                        class="sm:col-span-2"
+                        #default="{ validation }"
+                    >
+                        <input
+                            v-bind="validation"
+                            id="establishment-agency"
+                            v-model="form.agt_number"
+                            :readonly="
+                                editing?.pending_series ||
+                                editing?.agency_authorised
+                            "
+                            type="text"
+                            maxlength="200"
+                            placeholder="Ex. 10"
+                            autocomplete="off"
+                            class="form-input numeric"
+                        />
+                        <p
+                            id="agency-detail"
+                            class="mbs-2 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                        >
+                            <template v-if="editing?.pending_series"
+                                >Aguarde a confirmação do pedido de série para
+                                alterar este estabelecimento.</template
+                            >
+                            <template v-else-if="editing?.agency_authorised"
+                                >Este número já identifica uma série de
+                                produção.</template
+                            >
+                            <template v-else
+                                >Copie o número da agência registada no Portal
+                                do Contribuinte, incluindo os zeros iniciais.
+                                Para uma empresa com um único local, pode deixar
+                                em branco e usar SEDE.</template
+                            >
+                        </p>
+                    </FormField>
 
                     <FormField
                         class="sm:col-span-2"

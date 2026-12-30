@@ -5,7 +5,7 @@ import vue from '@vitejs/plugin-vue';
 import { renderToString } from '@vue/server-renderer';
 import { provideSSRWidth } from '@vueuse/core';
 import { createServer } from 'vite';
-import { createSSRApp, h } from 'vue';
+import { createSSRApp, h, nextTick } from 'vue';
 
 const server = await createServer({
     configFile: false,
@@ -880,6 +880,49 @@ test('the breadcrumb and heading follow the selected document and distinguish ed
     }
 });
 
+test('switching sites replaces the selected series and never substitutes another site or year', async () => {
+    const base = await invoiceEditor();
+    const establishments = [
+        ...base.props.establishments,
+        { public_id: 'branch', name: 'Kilamba', code: 'LOJA2' },
+        { public_id: 'third', name: 'Outra loja', code: 'LOJA3' },
+    ];
+    const eligibleSeries = [
+        ['head-office', 2026],
+        ['branch', 2026],
+        ['third', 2027],
+    ].map(([site, year], index) => ({
+        public_id: 'series-' + index,
+        device: true,
+        environment: 'production',
+        series_code: 'FT' + index,
+        series_year: year,
+        document_type: 'FT',
+        establishment_public_id: site,
+        next_number: index + 1,
+        remaining_numbers: 100,
+    }));
+    const editor = await invoiceEditor({
+        establishments,
+        eligibleSeries,
+        document: { ...base.props.document, establishment_public_id: 'branch' },
+    });
+    assert.equal(editor.issueForm.series_public_id, 'series-1');
+
+    for (const [site, expected] of [
+        ['head-office', 'series-0'],
+        ['third', ''],
+        ['branch', 'series-1'],
+    ]) {
+        editor.form.establishment_public_id = site;
+        await nextTick();
+        assert.deepEqual(
+            editor.compatibleSeries.value.map((item) => item.public_id),
+            expected ? [expected] : [],
+        );
+    }
+});
+
 test('a saved production draft exposes rehearsal separately from issuance for each supported series', async () => {
     const base = await invoiceEditor();
 
@@ -1377,6 +1420,24 @@ test('staff menus keep the active support tool clear on desktop, mobile and in t
     assert.match(standard, /Nova factura/);
     assert.match(standard, /Mais opções/);
     assert.match(standard, /href="\/support"/);
+});
+
+test('a company with multiple sites does not appear to be invoicing from headquarters in every view', async () => {
+    const html = await render(
+        'components/AppSidebar',
+        {
+            currentWorkspace: {
+                ...shared.currentWorkspace,
+                legal_entity: {
+                    establishment_count: 3,
+                    establishment_name: 'Sede',
+                },
+            },
+        },
+        '/agt/connection',
+    );
+    assert.match(html, /3 estabelecimentos/);
+    assert.doesNotMatch(html, />Sede</);
 });
 
 test('support staff retain access to the internal destinations under More', async () => {
@@ -3322,6 +3383,12 @@ test('representatives can find their exact company and get a key from the Portal
         /Espaço do Contribuinte.*Seleccionar.*5000000019.*Menu de Serviços.*Facturação Electrónica.*Consultar.*Detalhes da adesão.*Chave Privada/,
     );
     assert.match(html, /Aderir à Facturação Electrónica/);
+    assert.match(
+        html,
+        /Rota de Callback.*em branco.*consulta directamente a AGT/,
+    );
+    assert.match(html, /Se o Portal exigir um endereço.*apoio/);
+    assert.doesNotMatch(html, /https?:\/\/[^" <]*\/(?:callback|webhooks\/)/);
     assert.match(html, /href="https:\/\/portaldocontribuinte.minfin.gov.ao\/"/);
     assert.match(html, /rel="noopener noreferrer"/);
     assert.match(html, /placeholder="Cole a chave privada"/);
@@ -4062,6 +4129,96 @@ test('expired invoicing access explains the block before opening any series chal
     assert.match(html, /Para pedir a série FT de 2026, active um plano/);
     assert.match(html, /href="\/settings\/billing"/);
     assert.doesNotMatch(html, /Rever pedido|Já emiti facturas/);
+});
+
+test('series setup preserves the selected branch and directs missing registrations to that exact office', async () => {
+    const offices = [
+        { id: 'sede', name: 'Sede', code: 'SEDE', number: null },
+        { id: 'loja', name: 'Loja Sul', code: 'L2', number: '007' },
+    ];
+    const base = {
+        companyName: 'Empresa Exemplo',
+        productionSigning: null,
+        taxpayerKeyState: 'connected',
+        setupProgress: firstInvoiceSteps('series'),
+    };
+    const deviceApproval = {
+        company: 'org',
+        series: null,
+        currentYear: 2026,
+        live: false,
+        offices,
+        otherSeries: [],
+        years: [],
+    };
+    const url = '/agt/connection';
+    const missing = await render(
+        'pages/Agt/Connection/Show',
+        {
+            ...base,
+            deviceApproval: {
+                ...deviceApproval,
+                establishment: 'sede',
+                choices: [],
+            },
+        },
+        url,
+        390,
+    );
+    assert.match(missing, /estabelecimentos\?editar=sede/);
+    assert.match(missing, /Falta o número da agência/);
+    assert.match(missing, /Completar estabelecimento/);
+    assert.doesNotMatch(
+        missing,
+        /Rever pedido de série|href="#authorized-series"/,
+    );
+    const branch = await render(
+        'pages/Agt/Connection/Show',
+        {
+            ...base,
+            deviceApproval: {
+                ...deviceApproval,
+                establishment: 'loja',
+                choices: [
+                    { value: 'FT', label: 'Factura', years: [2026, 2027] },
+                ],
+            },
+        },
+        url,
+        390,
+    );
+    assert.match(branch, /Loja Sul/);
+    assert.match(branch, /Agência AGT.*?007/s);
+    assert.match(branch, /Pedir a primeira série deste estabelecimento/);
+    assert.match(branch, /Rever pedido de série FT · 2026/);
+    assert.doesNotMatch(branch, /<select\b|editar=sede|Emissão com aprovação/);
+    const setup = await render(
+        'components/CompanySetupProgress',
+        {
+            onConnectionPage: true,
+            progress: firstInvoiceSteps('key'),
+            requestedOffice: 'loja',
+        },
+        url,
+        390,
+    );
+    assert.match(setup, /taxpayer-keys\?estabelecimento=loja/);
+    const available = await render(
+        'components/CompanySetupProgress',
+        {
+            onConnectionPage: true,
+            progress: {
+                ...firstInvoiceSteps(),
+                ready_establishment: 'loja',
+                ready_type: 'FR',
+            },
+            office: offices[1],
+        },
+        url,
+        390,
+    );
+    assert.match(available, /type=FR&amp;estabelecimento=loja/);
+    assert.match(available, /Já pode facturar · Loja Sul/);
 });
 
 test('the production connection stays free of internal checks even with multiple years', async () => {
@@ -5865,12 +6022,31 @@ test('each establishment and register has one named actions menu and the empty r
     };
     const places = await render(
         'pages/Establishments/Index',
-        { establishments: [office], provinces: [], canManage: true },
+        {
+            establishments: [office],
+            provinces: [],
+            canManage: true,
+            canManageAgt: true,
+        },
         '/estabelecimentos',
         1200,
     );
     assert.match(places, /Acções de Sede/);
+    assert.match(places, /0 documentos emitidos/);
     assert.match(places, /Ver séries e pedidos/);
+    assert.match(places, /estabelecimento=e-1/);
+    const regular = await render(
+        'pages/Establishments/Index',
+        {
+            establishments: [office],
+            provinces: [],
+            canManage: true,
+            canManageAgt: false,
+        },
+        '/estabelecimentos',
+        1200,
+    );
+    assert.doesNotMatch(regular, /Ver séries e pedidos|estabelecimento=e-1/);
     assert.doesNotMatch(places, /Luanda · Luanda|Sincronize as séries/);
     const tills = await render(
         'pages/Pos/Registers/Index',

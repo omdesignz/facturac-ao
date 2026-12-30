@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\AgtConnectionStatus;
 use App\AgtEnvironment;
+use App\Fiscal\Agt\SeriesOffices;
 use App\FiscalDocumentType;
 use Carbon\CarbonImmutable;
 use Database\Factories\AgtConnectionFactory;
@@ -86,25 +87,42 @@ class AgtConnection extends Model
     }
 
     /** @return array<string,string>|null */
-    public function deviceAuthorization(int $year, FiscalDocumentType $type = FiscalDocumentType::Invoice): ?array
+    public function deviceAuthorization(int $year, FiscalDocumentType $type = FiscalDocumentType::Invoice, ?Establishment $office = null): ?array
     {
         $binding = $this->device_signing;
         if (! $binding) {
             return null;
         }
-        $extra = $binding['additional'][$type->value.':'.$year] ?? null;
-        if ($type === FiscalDocumentType::Invoice) {
-            $extra ??= $binding['additional'][$year] ?? null;
+        if ($office && ($office->workspace_id !== $this->workspace_id || $office->legal_entity_id !== $this->legal_entity_id)) {
+            return null;
+        }
+        $site = $office->public_id ?? ($binding['establishment'] ?? null);
+        $primary = ! $office || (isset($binding['establishment'])
+            ? $binding['establishment'] === $site
+            : $this->establishment_number === $office->code);
+        $key = $type->value.':'.$year;
+        $extra = $site ? ($binding['additional'][$key.':'.$site] ?? null) : null;
+        if ($primary) {
+            $extra ??= $binding['additional'][$key] ?? null;
+            if ($type === FiscalDocumentType::Invoice) {
+                $extra ??= $binding['additional'][$year] ?? null;
+            }
         }
         unset($binding['additional']);
-        if (($binding['type'] ?? 'FT') === $type->value && $binding['year'] === (string) $year) {
-            return $binding;
+        if (! $primary || ($binding['type'] ?? 'FT') !== $type->value || $binding['year'] !== (string) $year) {
+            if (! is_array($extra) || ($extra['type'] ?? 'FT') !== $type->value || ($extra['year'] ?? null) !== (string) $year
+                || (isset($extra['establishment']) ? $extra['establishment'] !== $site : ! $primary)) {
+                return null;
+            }
+            $binding = array_replace($binding, array_intersect_key($extra, array_flip(['type', 'year', 'establishment', 'office', 'series', 'binding', 'request', 'response', 'challenge', 'proof'])));
         }
-        if (! is_array($extra) || ($extra['type'] ?? 'FT') !== $type->value || ($extra['year'] ?? null) !== (string) $year) {
+        // A series granted to SEDE remains attached to that original site when another site opens.
+        if ($office && isset($binding['office']) && $binding['office'] !== 'SEDE'
+            && $binding['office'] !== SeriesOffices::number($office, true, $this)) {
             return null;
         }
 
-        return array_replace($binding, array_intersect_key($extra, array_flip(['type', 'year', 'series', 'binding', 'request', 'response', 'challenge', 'proof'])));
+        return $binding;
     }
 
     public function hasBasicCredentials(): bool

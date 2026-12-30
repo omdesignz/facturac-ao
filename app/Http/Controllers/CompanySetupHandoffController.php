@@ -31,7 +31,7 @@ class CompanySetupHandoffController extends Controller
 
             $setup = $progress->forWorkspace($workspace, $user);
 
-            return redirect()->to($progress->destination($setup['next_step'], $setup['ready_type']));
+            return redirect()->to($progress->destination($setup['next_step'], $setup['ready_type'], $setup['ready_establishment']));
         }
 
         return Inertia::render('CompanySetupHandoff', [

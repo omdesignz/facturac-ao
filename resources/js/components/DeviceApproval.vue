@@ -34,6 +34,8 @@ import { show as billing } from '@/routes/billing';
 import { create as createInvoice } from '@/routes/invoices';
 
 interface Result {
+    establishment?: string;
+    office_name?: string;
     inbox?: InboxResult;
     detail?: DetailResult;
     document_type?: string;
@@ -51,6 +53,7 @@ const props = defineProps<{
     context: Record<string, string | number>;
     deviceKey?: CryptoKey | null;
     expectedType?: string;
+    expectedOffice?: string;
     expectedNif?: string;
     expectedReference?: string;
     embedded?: boolean;
@@ -164,7 +167,12 @@ function close() {
     reset();
 
     if (complete?.series) {
-        router.visit(connection.url(), { fresh: true });
+        router.visit(
+            connection.url({
+                query: { estabelecimento: complete.establishment },
+            }),
+            { fresh: true },
+        );
     }
 
     if (complete?.status) {
@@ -303,6 +311,10 @@ async function start() {
                     data.direction !== reviewContext.direction)) ||
             (data.purpose === 'series' &&
                 (data.year !== reviewContext.year ||
+                    (reviewContext.establishment !== undefined &&
+                        reviewContext.establishment !== data.establishment) ||
+                    (props.expectedOffice !== undefined &&
+                        data.office !== props.expectedOffice) ||
                     (data.document_type ?? 'FT') !==
                         (reviewContext.document_type ?? 'FT') ||
                     Boolean(data.migration) !==
@@ -522,9 +534,9 @@ defineExpose({ start });
                 class="form-checkbox mt-0.5 shrink-0 self-start"
                 :disabled="visible"
             />
-            Já emiti documentos {{ context.document_type ?? 'FT' }} nesse ano
-            noutro programa e quero uma série nova no Facturac. Os documentos
-            anteriores ficam no programa de origem.
+            Já emiti documentos {{ context.document_type ?? 'FT' }} neste
+            estabelecimento e nesse ano noutro programa e quero uma série nova
+            no Facturac. Os documentos anteriores ficam no programa de origem.
         </label>
         <AppButton
             v-if="!embedded && !seriesBlocked"
@@ -616,8 +628,11 @@ defineExpose({ start });
                                 </p>
                                 <p>
                                     A série
-                                    <strong>{{ result.series }}</strong> é de
-                                    {{ result.year }}. O próximo número é
+                                    <strong>{{ result.series }}</strong>
+                                    <span v-if="result.office_name">
+                                        de {{ result.office_name }}</span
+                                    >
+                                    é de {{ result.year }}. O próximo número é
                                     <strong>{{ result.next }}</strong
                                     >.
                                 </p>
@@ -654,6 +669,7 @@ defineExpose({ start });
                                 createInvoice.url({
                                     query: {
                                         type: result.document_type ?? 'FT',
+                                        estabelecimento: result.establishment,
                                     },
                                 })
                             "

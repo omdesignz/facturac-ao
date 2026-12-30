@@ -19,3 +19,6 @@ A single-document read needs a fresh detail approval bound to the exact company,
 
 ## Keep received invoice decisions inside the simulator
 InboxDecisionSimulation may use the fictional example or a short-lived proof from an approved received listing with explicit pending and validated states. Keep simulated reviews isolated from device approval, producer credentials, transmission, history, purchases and tax records. Only the numbered example supports per-line VAT practice. A live decision needs separate authorization and verified fiscal and API rules.
+
+## Keep each production series bound to its registered establishment
+Use SeriesOffices for the AGT agency number. Companies with several sites choose an active establishment explicitly and register its agency with AGT. Preserve leading zeroes, verify every returned agency and keep SEDE grants attached to their original site. Scope device approval, duplicate checks and numbering to the site, type and year. The production integration polls obterEstado for submission status and has no AGT callback URL.

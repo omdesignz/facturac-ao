@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useHttp } from '@inertiajs/vue3';
+import { Head, Link, router, useHttp } from '@inertiajs/vue3';
 import {
     CircleCheck,
     Fingerprint,
@@ -14,6 +14,8 @@ import DeviceKeyManager from '@/components/DeviceKeyManager.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SeriesFields from '@/components/SeriesFields.vue';
+import SeriesOfficeSelect from '@/components/SeriesOfficeSelect.vue';
+import type { SeriesOffice } from '@/components/SeriesOfficeSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -23,6 +25,7 @@ import { KeyInputError, proveTaxpayerKey } from '@/lib/taxpayer-key';
 import type { CompanyIdentity, KeyChallenge } from '@/lib/taxpayer-key';
 import { onboarding } from '@/routes';
 import { challenge, show, store } from '@/routes/agt/taxpayer-keys';
+import { index as establishments } from '@/routes/establishments';
 
 interface Registration {
     fingerprint: string | null;
@@ -37,6 +40,8 @@ const props = defineProps<{
     canCheckAgt: boolean;
     seriesYears: number[];
     seriesTypes?: { value: string; label: string }[];
+    seriesOffices?: SeriesOffice[];
+    initialOffice?: string | null;
 }>();
 
 const manager = ref<InstanceType<typeof DeviceKeyManager> | null>(null);
@@ -56,6 +61,15 @@ const message = ref('');
 const refresh = ref(false);
 const unsupported = ref(false);
 const year = ref(props.seriesYears[0]);
+const site = ref(
+    props.initialOffice ??
+        props.seriesOffices?.find((office) => office.number)?.id ??
+        props.seriesOffices?.[0]?.id ??
+        '',
+);
+const selectedSite = computed(() =>
+    props.seriesOffices?.find((office) => office.id === site.value),
+);
 const documentType = ref('FT');
 const setupKey = shallowRef<CryptoKey | null>(null);
 let timer: number | undefined;
@@ -389,7 +403,15 @@ async function verify(): Promise<void> {
                                     tipo de documento tem numeração própria e
                                     cada série só é válida no respectivo ano.
                                 </p>
+                                <SeriesOfficeSelect
+                                    v-if="seriesOffices"
+                                    v-model="site"
+                                    :offices="seriesOffices"
+                                />
                                 <SeriesFields
+                                    v-if="
+                                        !seriesOffices || selectedSite?.number
+                                    "
                                     v-model:document-type="documentType"
                                     v-model:year="year"
                                     :types="seriesTypes"
@@ -428,10 +450,19 @@ async function verify(): Promise<void> {
                                     >
                                 </div>
                                 <DeviceApproval
-                                    :key="documentType + year"
+                                    v-if="
+                                        !seriesOffices || selectedSite?.number
+                                    "
+                                    :key="site + documentType + year"
                                     purpose="series"
+                                    :expected-office="
+                                        selectedSite?.number ?? undefined
+                                    "
                                     :context="{
                                         company: company.public_id,
+                                        ...(site
+                                            ? { establishment: site }
+                                            : {}),
                                         document_type: documentType,
                                         year,
                                     }"
@@ -454,6 +485,29 @@ async function verify(): Promise<void> {
                                     >Voltar a verificar</AppButton
                                 >
                             </div>
+                        </div>
+                        <div
+                            v-else-if="
+                                canCheckAgt &&
+                                seriesOffices &&
+                                !seriesOffices.some((office) => office.number)
+                            "
+                            class="mt-5 space-y-2 text-sm/6"
+                        >
+                            <p>
+                                Para verificar a chave, indique o número de pelo
+                                menos uma agência registada no Portal do
+                                Contribuinte.
+                            </p>
+                            <Link
+                                :href="
+                                    establishments.url({
+                                        query: { editar: site || undefined },
+                                    })
+                                "
+                                class="font-medium text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
+                                >Configurar estabelecimento</Link
+                            >
                         </div>
                         <div v-else class="mt-5 space-y-4">
                             <div

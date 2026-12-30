@@ -58,14 +58,22 @@ defineProps<{ nif: string; onboarding?: boolean }>();
                     <p class="mt-2">
                         Escolha
                         <strong>Aderir à Facturação Electrónica</strong>,
-                        confira o NIF, seleccione <strong>Software</strong> e
-                        confirme a adesão no Portal. Quando a adesão estiver
-                        activa, avance para o passo seguinte.
+                        confira o NIF e seleccione <strong>Software</strong>.
                     </p>
                     <p class="mt-2">
-                        Se o Portal pedir um endereço de retorno (Callback URL),
-                        confirme-o com o apoio antes de aderir. Se já emite por
-                        outra modalidade, fale com a AGT antes de a alterar.
+                        Deixe a <strong>Rota de Callback</strong> (Callback URL)
+                        em branco. A Facturac consulta directamente a AGT para
+                        saber se os documentos foram validados ou rejeitados.
+                    </p>
+                    <p class="mt-2">
+                        Se o Portal exigir um endereço, peça ajuda ao apoio
+                        Facturac antes de avançar. Não use a página inicial nem
+                        o endereço de exemplo. Se já emite por outra modalidade,
+                        fale com a AGT antes de a alterar.
+                    </p>
+                    <p class="mt-2">
+                        Confirme a adesão no Portal. Quando estiver activa,
+                        avance para o passo seguinte.
                     </p>
                 </details>
             </li>

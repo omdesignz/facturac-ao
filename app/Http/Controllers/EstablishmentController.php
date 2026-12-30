@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\BillingActionRefused;
+use App\Fiscal\Agt\SeriesOffices;
 use App\Http\Requests\StoreEstablishmentRequest;
 use App\Models\Customer;
 use App\Models\Establishment;
 use App\Models\LegalEntity;
 use App\Models\Workspace;
 use App\Province;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -38,16 +42,27 @@ class EstablishmentController extends Controller
         Gate::authorize('viewAny', Customer::class);
 
         $establishments = $legalEntity->establishments()
-            ->withCount(['fiscalSeries', 'fiscalDocuments', 'stockLevels'])
+            ->withCount(['stockLevels',
+                'fiscalSeries' => fn ($query) => $query->where('environment', 'production'),
+                'fiscalDocuments' => fn ($query) => $query->where('environment', 'production')->whereNotNull('issued_at')])
+            ->withExists(['fiscalSeries', 'fiscalDocuments', 'transportDocuments', 'quotes', 'recurringInvoices'])
             ->orderByDesc('is_head_office')
             ->orderBy('name')
             ->get();
+
+        $pending = DB::table('agt_device_series_requests')->where('workspace_id', $legalEntity->workspace_id)
+            ->where('legal_entity_id', $legalEntity->id)->whereNull('activated_at')->pluck('establishment_id');
+        $canManageAgt = Gate::allows('manageAgtConnection', $legalEntity) && ! $request->session()->has((string) config('impersonation.session.impersonator'));
+        $authorisedNumbers = SeriesOffices::authorisedNumbers($legalEntity);
 
         return Inertia::render('Establishments/Index', [
             'establishments' => array_values($establishments
                 ->map(fn (Establishment $establishment): array => [
                     'public_id' => $establishment->public_id,
                     'code' => $establishment->code,
+                    'agt_number' => $authorisedNumbers[$establishment->public_id] ?? $establishment->agt_number,
+                    'agency_authorised' => isset($authorisedNumbers[$establishment->public_id]),
+                    'pending_series' => $pending->containsStrict($establishment->id),
                     'name' => $establishment->name,
                     'address_line' => $establishment->address_line,
                     'municipality' => $establishment->municipality ?? '',
@@ -60,11 +75,14 @@ class EstablishmentController extends Controller
                     'document_count' => $establishment->fiscal_documents_count,
                     'stock_count' => $establishment->stock_levels_count,
                     // Nothing points here yet, so removing it loses nothing.
-                    'can_delete' => ! $establishment->is_head_office
-                        && ! $establishment->isReferenced(),
+                    'can_delete' => ! $establishment->is_head_office && ! $pending->containsStrict($establishment->id)
+                        && ! $establishment->fiscal_series_exists && ! $establishment->fiscal_documents_exists && ! $establishment->stock_levels_count
+                        && ! $establishment->transport_documents_exists && ! $establishment->quotes_exists && ! $establishment->recurring_invoices_exists,
                 ])->all()),
             'provinces' => Province::options(),
             'canManage' => Gate::allows('create', Customer::class),
+            'canManageAgt' => $canManageAgt,
+            'editOffice' => $canManageAgt && is_string($request->query('editar')) ? $establishments->firstWhere('public_id', $request->query('editar'))?->public_id : null,
         ]);
     }
 
@@ -74,14 +92,7 @@ class EstablishmentController extends Controller
         abort_unless($legalEntity instanceof LegalEntity, 404);
         Gate::authorize('create', Customer::class);
 
-        $establishment = new Establishment;
-        $this->fill($establishment, $legalEntity, $request);
-        $establishment->is_head_office = false;
-        $establishment->save();
-
-        if ((bool) $request->validated('is_head_office')) {
-            $establishment->makeHeadOffice();
-        }
+        $establishment = $this->save($legalEntity, $request);
 
         return back()->with(
             'success',
@@ -99,21 +110,41 @@ class EstablishmentController extends Controller
         Gate::authorize('create', Customer::class);
 
         try {
-            $this->guardHeadOffice($establishment, $request);
+            $this->save($legalEntity, $request, $establishment);
         } catch (BillingActionRefused $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        $wasHeadOffice = $establishment->is_head_office;
-
-        $this->fill($establishment, $legalEntity, $request);
-        $establishment->save();
-
-        if ((bool) $request->validated('is_head_office') && ! $wasHeadOffice) {
-            $establishment->makeHeadOffice();
-        }
-
         return back()->with('success', 'Estabelecimento actualizado.');
+    }
+
+    private function save(LegalEntity $entity, StoreEstablishmentRequest $request, ?Establishment $original = null): Establishment
+    {
+        try {
+            return DB::transaction(function () use ($entity, $request, $original): Establishment {
+                $entity->refreshForUpdate();
+                if ($original) {
+                    $office = $entity->establishments()->lockForUpdate()->findOrFail($original->id);
+                    $this->guardHeadOffice($office, $request);
+                } else {
+                    $office = new Establishment(['is_head_office' => false]);
+                }
+                $this->fill($office, $entity, $request);
+                if ($request->has('agt_number') && $request->validated('agt_number') !== $office->agt_number) {
+                    Gate::authorize('manageAgtConnection', $entity);
+                    abort_if($request->session()->has((string) config('impersonation.session.impersonator')), 403);
+                    $office->agt_number = $request->validated('agt_number');
+                }
+                $office->save();
+                if ((bool) $request->validated('is_head_office') && ! $office->is_head_office) {
+                    $office->makeHeadOffice();
+                }
+
+                return $office;
+            }, attempts: 3);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['code' => 'O código interno e o número da agência devem ser únicos na empresa.']);
+        }
     }
 
     /**
@@ -129,6 +160,16 @@ class EstablishmentController extends Controller
         abort_unless($establishment->legal_entity_id === $legalEntity->id, 404);
         Gate::authorize('create', Customer::class);
 
+        return DB::transaction(function () use ($legalEntity, $establishment): RedirectResponse {
+            $legalEntity->refreshForUpdate();
+            $office = $legalEntity->establishments()->lockForUpdate()->findOrFail($establishment->id);
+
+            return $this->remove($office);
+        }, attempts: 3);
+    }
+
+    private function remove(Establishment $establishment): RedirectResponse
+    {
         if ($establishment->is_head_office) {
             return back()->with(
                 'error',

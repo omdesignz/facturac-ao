@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ShieldCheck,
     ArrowUpRight,
@@ -14,10 +14,13 @@ import DeviceApproval from '@/components/DeviceApproval.vue';
 import DeviceKeyManager from '@/components/DeviceKeyManager.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SeriesFields from '@/components/SeriesFields.vue';
+import SeriesOfficeSelect from '@/components/SeriesOfficeSelect.vue';
+import type { SeriesOffice } from '@/components/SeriesOfficeSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { VerifiedStorage } from '@/lib/device-key-store';
 import type { KeyState } from '@/lib/taxpayer-key';
+import { show as showConnection } from '@/routes/agt/connection';
 
 import { create as createInvoice } from '@/routes/invoices';
 
@@ -25,7 +28,9 @@ const props = defineProps<{
     deviceStorage?: VerifiedStorage | null;
     deviceApproval: {
         company: string;
-        series: string;
+        series: string | null;
+        establishment?: string;
+        offices?: SeriesOffice[];
         live: boolean;
         currentYear: number;
         years: number[];
@@ -47,10 +52,53 @@ const props = defineProps<{
     } | null;
     taxpayerKeyState: KeyState | null;
     setupProgress: SetupProgress;
+    requestedOffice?: string | null;
     companyName: string;
 }>();
 
+const switching = ref(false);
+const site = computed(() =>
+    props.deviceApproval?.offices?.find(
+        (office) => office.id === props.deviceApproval?.establishment,
+    ),
+);
+function selectSite(id: string) {
+    if (switching.value || id === site.value?.id) {
+        return;
+    }
+
+    switching.value = true;
+    router.visit(showConnection.url({ query: { estabelecimento: id } }), {
+        preserveScroll: true,
+        fresh: true,
+        onFinish: () => {
+            switching.value = false;
+        },
+    });
+}
 const choices = computed(() => props.deviceApproval?.choices ?? []);
+const signingStatus = computed(() => {
+    if (props.deviceApproval?.live) {
+        return 'Emissão com aprovação';
+    }
+
+    if (site.value && !site.value.number && !props.productionSigning) {
+        return 'Falta o número da agência';
+    }
+
+    if (!props.productionSigning) {
+        return 'Sem série autorizada';
+    }
+
+    if (
+        props.deviceApproval &&
+        props.productionSigning.year > props.deviceApproval.currentYear
+    ) {
+        return 'Série futura';
+    }
+
+    return 'Emissão indisponível';
+});
 const selected = ref('');
 const choice = computed(
     () =>
@@ -87,14 +135,32 @@ function formatDate(value: string | null): string {
                     eyebrow="Facturação"
                     title="Ligação à AGT"
                     :description="companyName"
-                />
+                >
+                    <template
+                        v-if="
+                            deviceApproval?.offices &&
+                            deviceApproval.establishment
+                        "
+                        #actions
+                    >
+                        <SeriesOfficeSelect
+                            class="w-full lg:w-80"
+                            :model-value="deviceApproval.establishment"
+                            :offices="deviceApproval.offices"
+                            :disabled="switching"
+                            @update:model-value="selectSite"
+                        />
+                    </template>
+                </PageHeader>
                 <CompanySetupProgress
                     :progress="setupProgress"
+                    :requested-office="requestedOffice"
+                    :office="site"
                     :taxpayer-key-state="taxpayerKeyState"
                     on-connection-page
                 />
                 <section
-                    v-if="productionSigning"
+                    v-if="deviceApproval"
                     id="authorized-series"
                     aria-labelledby="device-title"
                     class="scroll-mt-20 rounded-2xl surface p-5 sm:p-6"
@@ -104,20 +170,23 @@ function formatDate(value: string | null): string {
                     >
                         <h2
                             id="device-title"
-                            class="flex items-center gap-2 text-lg font-semibold"
+                            class="flex min-w-0 items-center gap-2 text-lg font-semibold"
                         >
                             <ShieldCheck
                                 class="size-5 text-emerald-600 dark:text-emerald-400"
                                 aria-hidden="true"
                             />
-                            Séries e assinatura
+                            <span class="min-w-0 wrap-anywhere"
+                                >Séries e assinatura<span
+                                    v-if="site"
+                                    class="font-normal text-[var(--ui-ink-3)]"
+                                >
+                                    · {{ site.name }}</span
+                                ></span
+                            >
                         </h2>
                         <StatusBadge
-                            :label="
-                                deviceApproval?.live
-                                    ? 'Emissão com aprovação'
-                                    : 'Emissão indisponível'
-                            "
+                            :label="signingStatus"
                             :tone="deviceApproval?.live ? 'success' : 'neutral'"
                         />
                     </div>
@@ -126,6 +195,7 @@ function formatDate(value: string | null): string {
                         dispositivo. A chave privada fica consigo.
                     </p>
                     <dl
+                        v-if="productionSigning"
                         class="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl bg-[var(--ui-wash)] p-4 text-[0.84375rem] sm:grid-cols-4 sm:p-5 [&_dd]:wrap-anywhere [&_dt]:text-xs [&_dt]:text-[var(--ui-ink-3)]"
                     >
                         <div>
@@ -139,7 +209,7 @@ function formatDate(value: string | null): string {
                         </div>
                         <div>
                             <dt class="text-zinc-500 dark:text-zinc-400">
-                                Estabelecimento
+                                Agência da série
                             </dt>
                             <dd class="mt-1 font-semibold">
                                 {{ productionSigning.establishment }}
@@ -162,7 +232,7 @@ function formatDate(value: string | null): string {
                             </dd>
                         </div>
                     </dl>
-                    <template v-if="deviceApproval">
+                    <template v-if="productionSigning">
                         <p
                             v-if="
                                 productionSigning.year >
@@ -263,7 +333,10 @@ function formatDate(value: string | null): string {
                                     class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-[var(--ui-ink)] focus-ring transition hover:bg-[var(--ui-wash)] pointer-coarse:min-h-11"
                                     :href="
                                         createInvoice.url({
-                                            query: { type: item.type ?? 'FT' },
+                                            query: {
+                                                type: item.type ?? 'FT',
+                                                estabelecimento: site?.id,
+                                            },
                                         })
                                     "
                                 >
@@ -276,61 +349,68 @@ function formatDate(value: string | null): string {
                             </li>
                         </ul>
                         <p class="mt-3 text-sm/6 text-[var(--ui-ink-2)]">
-                            Cada tipo de documento tem numeração própria. Para
-                            testar sem emitir, guarde o rascunho, seleccione a
-                            série do ano actual e escolha Simular assinatura.
+                            A numeração é independente por estabelecimento, tipo
+                            e ano. Para testar sem emitir, guarde o rascunho,
+                            seleccione a série do ano actual e escolha Simular
+                            assinatura.
                         </p>
-                        <div
-                            v-if="choice && year"
-                            class="mt-5 space-y-4 rounded-xl border border-[var(--ui-line)] p-4 sm:p-5"
-                        >
-                            <h3
-                                class="flex items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.015em]"
-                            >
-                                <span
-                                    class="grid size-7 place-items-center rounded-lg bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
-                                    ><Plus
-                                        class="size-4"
-                                        :stroke-width="2.2"
-                                        aria-hidden="true" /></span
-                                >Pedir outra série
-                            </h3>
-                            <SeriesFields
-                                :types="choices"
-                                :years="choice.years"
-                                :document-type="choice.value"
-                                :year="year"
-                                @update:document-type="
-                                    selected = $event;
-                                    selectedYear = undefined;
-                                "
-                                @update:year="selectedYear = $event"
-                            />
-                            <p class="text-sm/6">
-                                {{
-                                    year === deviceApproval.currentYear
-                                        ? 'Série válida até 31 de Dezembro de ' +
-                                          year +
-                                          '.'
-                                        : 'Série válida a partir de 1 de Janeiro de ' +
-                                          year +
-                                          ' (hora de Luanda).'
-                                }}
-                                O pedido exige aprovação do representante e não
-                                emite documentos.
-                            </p>
-                            <DeviceApproval
-                                :key="choice.value + year"
-                                purpose="series"
-                                :allow-saved-series="!!deviceStorage"
-                                :context="{
-                                    company: deviceApproval.company,
-                                    year,
-                                    document_type: choice.value,
-                                }"
-                            />
-                        </div>
                     </template>
+                    <div
+                        v-if="choice && year && !switching"
+                        class="mt-5 space-y-4 rounded-xl border border-[var(--ui-line)] p-4 sm:p-5"
+                    >
+                        <h3
+                            class="flex items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.015em]"
+                        >
+                            <span
+                                class="grid size-7 place-items-center rounded-lg bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
+                                ><Plus
+                                    class="size-4"
+                                    :stroke-width="2.2"
+                                    aria-hidden="true" /></span
+                            >{{
+                                productionSigning
+                                    ? 'Pedir outra série'
+                                    : 'Pedir a primeira série deste estabelecimento'
+                            }}
+                        </h3>
+                        <SeriesFields
+                            :types="choices"
+                            :years="choice.years"
+                            :document-type="choice.value"
+                            :year="year"
+                            @update:document-type="
+                                selected = $event;
+                                selectedYear = undefined;
+                            "
+                            @update:year="selectedYear = $event"
+                        />
+                        <p class="text-sm/6">
+                            {{
+                                year === deviceApproval.currentYear
+                                    ? 'Série válida até 31 de Dezembro de ' +
+                                      year +
+                                      '.'
+                                    : 'Série válida a partir de 1 de Janeiro de ' +
+                                      year +
+                                      ' (hora de Luanda).'
+                            }}
+                            O pedido exige aprovação do representante e não
+                            emite documentos.
+                        </p>
+                        <DeviceApproval
+                            :key="(site?.id ?? '') + choice.value + year"
+                            purpose="series"
+                            :expected-office="site?.number ?? undefined"
+                            :allow-saved-series="!!deviceStorage"
+                            :context="{
+                                company: deviceApproval.company,
+                                ...(site ? { establishment: site.id } : {}),
+                                year,
+                                document_type: choice.value,
+                            }"
+                        />
+                    </div>
                     <DeviceKeyManager
                         v-if="deviceStorage"
                         :key="deviceStorage.company + deviceStorage.account"
@@ -341,12 +421,15 @@ function formatDate(value: string | null): string {
                     />
                     <div
                         v-if="
-                            deviceApproval &&
+                            deviceApproval.series &&
+                            productionSigning &&
+                            !switching &&
                             (productionSigning.type ?? 'FT') === 'FT'
                         "
                         class="mt-5 flex flex-wrap items-center gap-3"
                     >
                         <DeviceApproval
+                            :key="deviceApproval.series"
                             purpose="simulation"
                             :context="{
                                 company: deviceApproval.company,

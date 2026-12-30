@@ -109,9 +109,11 @@ test('the representative can follow key verification and series setup without a 
     expect($chapters->firstWhere('id', 'comecar')['related'])->toContain($chapter['id'])
         ->and($chapters->firstWhere('id', 'empresa')['related'])->toContain($chapter['id'])
         ->and($chapter['summary'])->toContain('empreendedores individuais')
-        ->and($chapter['steps'][0]['body'])->toContain('Espaço do Contribuinte', 'Detalhes da adesão', 'ACTIVA', 'SOFTWARE')
+        ->and($chapter['steps'][0]['body'])->toContain('Espaço do Contribuinte', 'Detalhes da adesão', 'ACTIVA', 'SOFTWARE',
+            'Rota de Callback em branco', 'Se o Portal exigir um endereço, peça apoio')
+        ->and($chapters->firstWhere('id', 'empresa')['screenshots'][1]['instruction'])->toContain('Número da agência na AGT', 'zeros iniciais')
         ->and($chapter['steps'][1]['body'])->toContain('Verificar com a AGT', 'não cria uma série')
-        ->and($chapter['steps'][2]['body'])->toContain('Aprovar e pedir série', 'sem emitir factura', '1 de Janeiro')
+        ->and($chapter['steps'][2]['body'])->toContain('Cada estabelecimento usa as suas séries', 'Aprovar e pedir série', 'sem emitir factura', '1 de Janeiro')
         ->and($chapter['tip'])->toContain('chave privada fica no dispositivo', 'passkey', 'Nunca a envie')
         ->and(collect($chapter['screenshots'])->last()['instruction'])->toContain('Aprovar simulação')
         ->and(json_encode($chapter, JSON_UNESCAPED_UNICODE))->not->toContain('factura de teste', 'associação preparada', 'homologação');

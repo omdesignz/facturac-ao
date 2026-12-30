@@ -360,6 +360,8 @@ export interface DeviceReview {
     document_type?: string;
     document_label?: string;
     office?: string;
+    office_name?: string;
+    establishment?: string;
     country?: string;
     net?: number;
     payment?: { method: string; date: string } | null;

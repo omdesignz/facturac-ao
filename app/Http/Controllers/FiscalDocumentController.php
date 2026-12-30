@@ -63,6 +63,7 @@ class FiscalDocumentController extends Controller
         }
 
         $request->validate([
+            'estabelecimento' => ['sometimes', 'required', 'ulid', 'prohibits:repeat,corrigir,cliente'],
             'repeat' => ['sometimes', 'nullable', 'string', 'max:26'],
             'corrigir' => ['sometimes', 'nullable', 'string', 'max:26'],
             'cliente' => ['sometimes', 'nullable', 'ulid', 'prohibits:repeat,corrigir'],
@@ -114,10 +115,14 @@ class FiscalDocumentController extends Controller
             return Inertia::render('Invoices/Create', $props);
         }
 
-        return Inertia::render(
-            'Invoices/Create',
-            $this->pageProps($legalEntity, null, $requestedType),
-        );
+        $props = $this->pageProps($legalEntity, null, $requestedType);
+        if ($request->filled('estabelecimento')) {
+            $site = $request->query('estabelecimento');
+            abort_unless(in_array($site, array_column($props['establishments'], 'public_id'), true), 404);
+            $props['document']['establishment_public_id'] = $site;
+        }
+
+        return Inertia::render('Invoices/Create', $props);
     }
 
     public function store(
@@ -287,7 +292,8 @@ class FiscalDocumentController extends Controller
         $series = $legalEntity->fiscalSeries()
             ->unless($staff, fn ($query) => $query->where('environment', 'production'))
             ->where('workspace_id', $legalEntity->workspace_id)
-            ->with(['establishment', 'agtConnection:id,device_signing'])
+            ->with(['establishment', 'agtConnection:id,workspace_id,legal_entity_id,establishment_number,device_signing'])
+            ->whereHas('establishment', fn ($query) => $query->where('is_active', true))
             ->whereIn('status', [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse])
             ->where('contingency_indicator', FiscalSeriesContingency::Normal)
             ->where('invoicing_method', 'FESF')
@@ -384,7 +390,7 @@ class FiscalDocumentController extends Controller
             'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'eligibleSeries' => $series
                 ->filter(fn (FiscalSeries $row): bool => $row->agtConnection->device_signing === null
-                    || ($row->canAllocate() && ($row->agtConnection->deviceAuthorization($row->series_year, $row->document_type)['series'] ?? null) === $row->series_code))
+                    || ($row->canAllocate() && ($row->agtConnection->deviceAuthorization($row->series_year, $row->document_type, $row->establishment)['series'] ?? null) === $row->series_code))
                 ->map(fn (FiscalSeries $fiscalSeries): array => [
                     'public_id' => $fiscalSeries->public_id,
                     'environment' => $fiscalSeries->environment,

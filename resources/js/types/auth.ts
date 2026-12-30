@@ -22,6 +22,7 @@ export type LegalEntitySummary = {
     masked_nif: string | null;
     status: string;
     status_label: string;
+    establishment_count: number;
     establishment_name: string | null;
     agt: { configured: boolean; verified: boolean };
 };

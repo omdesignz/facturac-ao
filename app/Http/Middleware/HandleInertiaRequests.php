@@ -405,11 +405,10 @@ class HandleInertiaRequests extends Middleware
         }
 
         $legalEntity = $workspace->legalEntities()
-            ->with(['establishments' => fn ($query) => $query->orderByDesc('is_head_office')->oldest('id')])
+            ->with(['establishments' => fn ($query) => $query->select('id', 'legal_entity_id', 'name')->where('is_active', true)])
             ->oldest('id')
             ->first();
-        $establishment = $legalEntity?->establishments->firstWhere('is_head_office', true)
-            ?? $legalEntity?->establishments->first();
+        $sites = $legalEntity?->establishments->count() ?? 0;
 
         return [
             'public_id' => $workspace->public_id,
@@ -424,7 +423,8 @@ class HandleInertiaRequests extends Middleware
                 'masked_nif' => $this->maskTaxIdentificationNumber($legalEntity->tax_identification_number),
                 'status' => $legalEntity->status->value,
                 'status_label' => $legalEntity->status->label(),
-                'establishment_name' => $establishment?->name,
+                'establishment_count' => $sites,
+                'establishment_name' => $sites === 1 ? $legalEntity->establishments->first()?->name : null,
                 'agt' => $this->agtStateProps($legalEntity),
             ],
         ];

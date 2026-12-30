@@ -203,12 +203,19 @@ const companyName = computed(
         'Espaço de trabalho',
 );
 
-const companyDetail = computed(
-    () =>
+const companyDetail = computed(() => {
+    const sites = legalEntity.value?.establishment_count ?? 0;
+
+    if (sites > 1) {
+        return sites + ' estabelecimentos';
+    }
+
+    return (
         legalEntity.value?.establishment_name ??
         currentWorkspace.value?.role_label ??
-        'A preparar',
-);
+        'A preparar'
+    );
+});
 
 const companyInitials = computed(() =>
     companyName.value

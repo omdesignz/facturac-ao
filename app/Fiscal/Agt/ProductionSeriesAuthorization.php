@@ -26,7 +26,7 @@ final readonly class ProductionSeriesAuthorization
         private FiscalSeriesYearWindow $years,
     ) {}
 
-    /** @param array<string,string> $packet
+    /** @param array<string,mixed> $packet
      * @return array{type:FiscalDocumentType, series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}
      */
     public function validate(#[\SensitiveParameter] array $packet, string $workspace, string $nif, string $binding, string $challenge): array
@@ -37,6 +37,7 @@ final readonly class ProductionSeriesAuthorization
             throw new DomainException('Pacote inválido.');
         }
 
+        /** @var array<string,string> $packet */
         $expected = hash('sha256', implode(':', [
             'facturac.ao/agt/production/v1', $workspace, $nif, hash('sha256', $packet['request']), hash('sha256', $packet['response']),
             hash('sha256', $packet['taxpayer_public']), hash('sha256', $packet['software_public']),
@@ -69,7 +70,7 @@ final readonly class ProductionSeriesAuthorization
             || $detail['productId'] !== 'facturac.ao' || $detail['signatureVersion'] !== 1
             || ! is_string($detail['productVersion']) || blank($detail['productVersion'])
             || ! is_string($detail['softwareValidationNumber']) || blank($detail['softwareValidationNumber'])) {
-            throw new DomainException('O pedido não corresponde à empresa, software ou série normal da sede.');
+            throw new DomainException('O pedido não corresponde à empresa, software ou série normal do estabelecimento.');
         }
         $this->device->verifyJws($scope, $request['jwsSignature'], $packet['taxpayer_public']);
         $this->device->verifyJws($detail, $request['softwareInfo']['jwsSoftwareSignature'], $packet['software_public']);
@@ -77,7 +78,10 @@ final readonly class ProductionSeriesAuthorization
         $response = $this->response($packet['response']);
         $authorization = $response['seriesFEResult'] ?? null;
         $series = $authorization['seriesCode'] ?? null;
-        if (($authorization['documentType'] ?? $type->value) !== $type->value || ! is_string($series) || ! preg_match('/\A[A-Z0-9][A-Z0-9._-]{1,31}\z/', $series)) {
+        if (! is_array($authorization) || ! SeriesOffices::matches($authorization, $office) || ! SeriesOffices::matches($response, $office)
+            || ! in_array($authorization['seriesYear'] ?? $year, [$year, (string) $year], true)
+            || ($authorization['taxRegistrationNumber'] ?? $nif) !== $nif || ($response['taxRegistrationNumber'] ?? $nif) !== $nif
+            || ($authorization['documentType'] ?? $type->value) !== $type->value || ! is_string($series) || ! preg_match('/\A[A-Z0-9][A-Z0-9._-]{1,31}\z/', $series)) {
             throw new DomainException('Código de série inválido.');
         }
         $first = $this->number($authorization['firstDocumentNo'], $series, $type);
@@ -135,7 +139,9 @@ final readonly class ProductionSeriesAuthorization
         if (($row['seriesCode'] ?? null) !== $receipt['series'] || ($row['documentType'] ?? null) !== $receipt['type']->value
             || ! in_array($row['seriesYear'] ?? null, [$receipt['year'], (string) $receipt['year']], true)
             || ($row['seriesStatus'] ?? null) !== 'A' || ! in_array($row['invoicingMethod'] ?? null, ['SOFTWARE', 'FESF'], true)
-            || ($row['establishmentNumber'] ?? $connection->establishment_number) !== $connection->establishment_number || ($row['seriesContingencyIndicator'] ?? 'N') !== 'N'
+            || ! SeriesOffices::matches($row, (string) $connection->establishment_number)
+            || ! SeriesOffices::matches($reply, (string) $connection->establishment_number) || ! SeriesOffices::matches($list, (string) $connection->establishment_number)
+            || ($row['seriesContingencyIndicator'] ?? 'N') !== 'N'
             || ($row['taxRegistrationNumber'] ?? $binding['nif']) !== $binding['nif']
             || ($row['firstDocumentCreated'] ?? '') !== '' || ($row['lastDocumentCreated'] ?? '') !== ''
             || ! preg_match('/\A\d{4}-\d\d-\d\d\z/', $date) || date('Y-m-d', strtotime($date) ?: 0) !== $date) {

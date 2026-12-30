@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Fiscal\Agt\SeriesOffices;
 use App\Models\Establishment;
 use App\Models\Workspace;
 use App\Province;
@@ -19,6 +20,12 @@ class StoreEstablishmentRequest extends FormRequest
         $establishment = $this->route('establishment');
 
         return [
+            'agt_number' => [
+                'sometimes', 'nullable', 'string', 'regex:'.SeriesOffices::NUMBER, 'not_regex:/\ASEDE\z/i',
+                Rule::unique('establishments', 'agt_number')
+                    ->where('legal_entity_id', $this->legalEntityId())
+                    ->ignore($establishment instanceof Establishment ? $establishment->id : null),
+            ],
             /*
              * The code goes on every document issued from here and cannot mean
              * two places at once within a company, so it is unique and fixed in
@@ -47,6 +54,9 @@ class StoreEstablishmentRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'agt_number.unique' => 'Este número de agência já pertence a outro estabelecimento da empresa.',
+            'agt_number.regex' => 'Copie o número da agência tal como aparece no Portal do Contribuinte.',
+            'agt_number.not_regex' => 'Deixe em branco para uma localização única ou indique o número da agência atribuído pela AGT.',
             'code.unique' => 'Já existe um estabelecimento com este código.',
             'code.regex' => 'O código usa letras maiúsculas, números, hífen ou traço inferior.',
             'province_code.Illuminate\Validation\Rules\Enum' => 'Escolha uma província da lista.',

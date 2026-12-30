@@ -4,15 +4,18 @@ import { computed } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import SetupGuideLink from '@/components/dashboard/SetupGuideLink.vue';
 import SecureDocumentIllustration from '@/components/SecureDocumentIllustration.vue';
+import type { SeriesOffice } from '@/components/SeriesOfficeSelect.vue';
 import type { KeyState } from '@/lib/taxpayer-key';
 import { onboarding } from '@/routes';
 import { show as connectionShow } from '@/routes/agt/connection';
 import { show as taxpayerKeys } from '@/routes/agt/taxpayer-keys';
 import { show as billing } from '@/routes/billing';
+import { index as establishments } from '@/routes/establishments';
 import { create as createInvoice } from '@/routes/invoices';
 import { security } from '@/routes/settings';
 
 export interface SetupProgress {
+    ready_establishment?: string | null;
     ready_type?: string | null;
     production_ready: boolean;
     next_step: string;
@@ -26,7 +29,14 @@ const props = defineProps<{
     onDashboard?: boolean;
     guideUrl?: string | null;
     onConnectionPage?: boolean;
+    requestedOffice?: string | null;
+    office?: SeriesOffice;
 }>();
+const keysUrl = computed(() =>
+    taxpayerKeys.url({
+        query: { estabelecimento: props.requestedOffice ?? undefined },
+    }),
+);
 const expanded = computed(
     () =>
         (props.onConnectionPage || props.onDashboard) &&
@@ -71,18 +81,34 @@ const action = computed(() => {
                       title: 'Confirme a chave com a AGT',
                       detail: 'A chave já foi verificada neste dispositivo. Falta confirmar o NIF com a AGT.',
                       label: 'Verificar com a AGT',
-                      href: taxpayerKeys.url(),
+                      href: keysUrl.value,
                   }
                 : {
                       title: 'Verifique a chave do representante',
                       detail: 'Veja como obter a chave no Portal do Contribuinte. A chave privada fica consigo.',
                       label: 'Obter e verificar chave',
-                      href: taxpayerKeys.url(),
+                      href: keysUrl.value,
                   };
         case 'series':
             if (props.taxpayerKeyState === 'connected') {
+                if (props.office && !props.office.number) {
+                    return {
+                        title: 'Identifique a agência na AGT',
+                        detail:
+                            'Antes de pedir uma série para «' +
+                            props.office.name +
+                            '», guarde o número atribuído no Portal do Contribuinte. O código interno pode ser diferente.',
+                        label: 'Completar estabelecimento',
+                        href: establishments.url({
+                            query: { editar: props.office.id },
+                        }),
+                    };
+                }
+
                 return {
-                    title: 'Confirme a série do ano actual',
+                    title: props.office
+                        ? 'Confirme a série · ' + props.office.name
+                        : 'Confirme a série do ano actual',
                     detail: 'Para emitir agora, precisa de uma série do tipo pretendido, válida para este ano e com números disponíveis.',
                     label: props.onConnectionPage
                         ? 'Ver séries'
@@ -97,7 +123,7 @@ const action = computed(() => {
                 title: 'Peça a sua série de facturas',
                 detail: 'Escolha o ano e aprove o pedido. O pedido de série não emite facturas.',
                 label: 'Escolher ano da série',
-                href: taxpayerKeys.url(),
+                href: keysUrl.value,
             };
         case 'billing':
             return {
@@ -114,7 +140,9 @@ const action = computed(() => {
         case 'draft':
             if (props.progress.production_ready) {
                 return {
-                    title: 'A sua empresa está pronta para facturar',
+                    title: props.office
+                        ? 'Já pode facturar · ' + props.office.name
+                        : 'A sua empresa está pronta para facturar',
                     detail: 'Pode preparar um rascunho. A emissão só acontece depois de rever e aprovar o documento.',
                     label:
                         props.progress.ready_type &&
@@ -122,7 +150,11 @@ const action = computed(() => {
                             ? 'Preparar ' + props.progress.ready_type
                             : 'Preparar factura',
                     href: createInvoice.url({
-                        query: { type: props.progress.ready_type ?? 'FT' },
+                        query: {
+                            type: props.progress.ready_type ?? 'FT',
+                            estabelecimento:
+                                props.progress.ready_establishment ?? undefined,
+                        },
                     }),
                 };
             }
@@ -139,9 +171,11 @@ const action = computed(() => {
     <section
         :aria-labelledby="onDashboard ? 'setup-title' : 'setup-heading'"
         :class="[
-            '@container/setup',
+            '@container/setup wrap-anywhere',
             expanded
-                ? 'border-y border-[var(--ui-hairline)] py-6 sm:py-8'
+                ? onConnectionPage
+                    ? 'border-b border-[var(--ui-hairline)] pb-6 sm:pb-8'
+                    : 'border-y border-[var(--ui-hairline)] py-6 sm:py-8'
                 : 'overflow-hidden rounded-xl surface',
             expanded &&
                 'grid items-stretch lg:grid-cols-[minmax(0,1.3fr)_minmax(19rem,1fr)]',

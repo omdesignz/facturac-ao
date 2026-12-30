@@ -114,7 +114,12 @@ const note =
                     </div>
                     <div :class="row">
                         <dt :class="label">Estabelecimento</dt>
-                        <dd class="font-medium">{{ review.office }}</dd>
+                        <dd class="font-medium wrap-anywhere">
+                            <span v-if="review.office_name"
+                                >{{ review.office_name }} ·
+                            </span>
+                            {{ review.office }}
+                        </dd>
                     </div>
                     <div :class="row">
                         <dt :class="label">Ano da série</dt>
@@ -136,7 +141,11 @@ const note =
                 <template v-else>
                     <div :class="row">
                         <dt :class="label">
-                            {{ review.document_label }} · {{ review.office }}
+                            {{ review.document_label }} ·
+                            <span v-if="review.office_name"
+                                >{{ review.office_name }} ·
+                            </span>
+                            {{ review.office }}
                         </dt>
                         <dd class="font-semibold">{{ review.number }}</dd>
                     </div>

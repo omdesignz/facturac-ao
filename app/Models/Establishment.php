@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Fiscal\Agt\SeriesOffices;
 use Database\Factories\EstablishmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -19,6 +21,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $workspace_id
  * @property int $legal_entity_id
  * @property string $code
+ * @property string|null $agt_number
  * @property string $name
  * @property string $address_line
  * @property string|null $municipality
@@ -27,11 +30,17 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property bool $is_head_office
  * @property bool $is_active
  * @property-read LegalEntity $legalEntity
+ * @property-read bool|null $fiscal_series_exists
+ * @property-read bool|null $fiscal_documents_exists
+ * @property-read bool|null $transport_documents_exists
+ * @property-read bool|null $quotes_exists
+ * @property-read bool|null $recurring_invoices_exists
  */
 #[Fillable([
     'workspace_id',
     'legal_entity_id',
     'code',
+    'agt_number',
     'name',
     'address_line',
     'municipality',
@@ -44,6 +53,27 @@ class Establishment extends Model
 {
     /** @use HasFactory<EstablishmentFactory> */
     use HasFactory, HasUlids, LogsActivity;
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $office): void {
+            if (! $office->isDirty(['code', 'agt_number', 'is_active'])) {
+                return;
+            }
+            if ($office->hasPendingSeriesRequest()) {
+                throw ValidationException::withMessages(['code' => 'Há um pedido de série por confirmar. Aguarde antes de alterar o estabelecimento.']);
+            }
+            if ($office->isDirty(['code', 'agt_number']) && $office->fiscalSeries()->where('environment', 'production')->exists()) {
+                if ($office->isDirty('code')) {
+                    throw ValidationException::withMessages(['code' => 'Este código já identifica séries de produção.']);
+                }
+                $authorised = SeriesOffices::authorisedNumbers($office->legalEntity()->firstOrFail())[$office->public_id] ?? null;
+                if ($authorised !== null && $office->agt_number !== $authorised) {
+                    throw ValidationException::withMessages(['agt_number' => 'O número da agência já está associado a uma série de produção.']);
+                }
+            }
+        });
+    }
 
     /**
      * @return array<int, string>
@@ -137,9 +167,17 @@ class Establishment extends Model
         return $this->fiscalDocuments()->exists()
             || $this->transportDocuments()->exists()
             || $this->fiscalSeries()->exists()
+            || $this->hasPendingSeriesRequest()
             || $this->quotes()->exists()
             || $this->recurringInvoices()->exists()
             || $this->stockLevels()->exists();
+    }
+
+    public function hasPendingSeriesRequest(): bool
+    {
+        return DB::table('agt_device_series_requests')->where('establishment_id', $this->id)
+            ->where('workspace_id', $this->workspace_id)->where('legal_entity_id', $this->legal_entity_id)
+            ->whereNull('activated_at')->exists();
     }
 
     public function getActivitylogOptions(): LogOptions
