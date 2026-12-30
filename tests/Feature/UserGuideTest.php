@@ -193,9 +193,26 @@ test('the public illustrated guide is available alongside the authenticated manu
             'Em Colunas e folhas', 'No telemóvel, use as setas ou escolha Tabela.', 'Descarregar Excel');
 });
 
+test('the 32-page quick start links to establishment setup, AGT enrolment and expense import', function (): void {
+    $pdf = file_get_contents(public_path('guia-primeiros-passos.pdf'));
+    preg_match_all('~/URI \((https://[^)]+)\)~', $pdf, $links);
+
+    expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(32)
+        ->and(str_contains($pdf, 'Rota de Callback'))->toBeTrue()
+        ->and($links[1])->toContain(
+            'https://facturac.ao/estabelecimentos',
+            'https://portaldocontribuinte.minfin.gov.ao/',
+            'https://facturac.ao/agt/taxpayer-keys',
+            'https://facturac.ao/agt/connection',
+            'https://facturac.ao/agt/inbox',
+            'https://facturac.ao/settings/agents',
+        );
+});
+
 test('every illustration in the onboarding PDF has a browser-compatible zoom link', function () {
     $pdf = file_get_contents(public_path('guia-primeiros-passos.pdf'));
-    $illustrations = substr_count($pdf, '/Contents (Ampliar imagem ');
+    // The full-page cover is the only embedded image that is not a screenshot.
+    $illustrations = preg_match_all('~/Subtype\s*/Image\b~', $pdf) - 1;
 
     // Chromium ignores same-page FitR links. XYZ destinations set an explicit zoom.
     preg_match_all('~/Contents \(Ampliar imagem [^)]*\)\s*/Dest \[\s*\d+ 0 R /XYZ [\d.]+ [\d.]+ ([\d.]+)\s*\]~', $pdf, $links);
