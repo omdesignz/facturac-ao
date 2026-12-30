@@ -220,6 +220,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::middleware(['can:manage-wipay', 'mfa', 'password.confirm:password.confirm,300', 'cache.headers:private;no_store'])->group(function (): void {
             Route::get('/wipay', [WiPaySettingController::class, 'edit'])->name('support.wipay.edit');
+            Route::post('/wipay/verify', [WiPaySettingController::class, 'verify'])
+                ->middleware('throttle:5,1,wipay-verify')->name('support.wipay.verify');
             Route::put('/wipay', [WiPaySettingController::class, 'update'])
                 ->middleware('throttle:10,1,wipay-settings')->name('support.wipay.update');
         });

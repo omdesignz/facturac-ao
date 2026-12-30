@@ -2,9 +2,6 @@
 
 namespace App\Actions;
 
-use App\Billing\Exceptions\PaymentGatewayException;
-use App\Billing\WiPay\WiPayClient;
-use App\Billing\WiPay\WiPayConfiguration;
 use App\Models\Payment;
 use App\Models\User;
 use App\Models\WiPaySetting;
@@ -16,7 +13,7 @@ use SensitiveParameter;
 
 final readonly class ManageWiPaySettings
 {
-    public function __construct(private WiPayClient $client) {}
+    public function __construct(private VerifyWiPayCredentials $verifier) {}
 
     /** @param array{revision:int,action:string,confirmed:bool,client_id?:string,client_secret?:string} $data */
     public function execute(User $actor, #[SensitiveParameter] array $data): WiPaySetting
@@ -41,7 +38,7 @@ final readonly class ManageWiPaySettings
         }
 
         if (in_array($action, ['stage', 'activate', 'resume'], true)) {
-            $this->verify($credentials);
+            $this->verifier->execute($credentials);
         }
 
         return DB::transaction(function () use ($actor, $setting, $action, $credentials): WiPaySetting {
@@ -85,22 +82,6 @@ final readonly class ManageWiPaySettings
     {
         if ($setting->revision !== $revision) {
             throw ValidationException::withMessages(['revision' => 'As definições mudaram. Actualize a página e reveja a conta antes de continuar.']);
-        }
-    }
-
-    /** @param array{client_id:string,client_secret:string} $credentials */
-    private function verify(#[SensitiveParameter] array $credentials): void
-    {
-        $server = WiPayConfiguration::server();
-        if ($server->environment === PaymentEnvironment::Sandbox
-            && (hash_equals($server->clientId, $credentials['client_id']) || hash_equals($server->clientSecret(), $credentials['client_secret']))) {
-            throw ValidationException::withMessages(['action' => 'Estas credenciais pertencem ao ambiente de testes configurado. Use as de produção.']);
-        }
-
-        try {
-            $this->client->checkFreshCredentials(WiPayConfiguration::production($credentials, true));
-        } catch (PaymentGatewayException) {
-            throw ValidationException::withMessages(['action' => 'A WiPay não confirmou os acessos de pagamento e assinatura. Verifique as credenciais e tente novamente. A conta em uso mantém-se.']);
         }
     }
 }

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ManageWiPaySettings;
+use App\Actions\VerifyWiPayCredentials;
 use App\Http\Requests\ManageWiPayRequest;
+use App\Http\Requests\VerifyWiPayCredentialsRequest;
 use App\Models\WiPaySetting;
 use App\PaymentEnvironment;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +23,13 @@ final class WiPaySettingController extends Controller
             'gateway' => $this->state($setting),
             'canChange' => app()->isProduction() && $request->isSecure(),
         ]);
+    }
+
+    public function verify(VerifyWiPayCredentialsRequest $request, VerifyWiPayCredentials $verifier): JsonResponse
+    {
+        $verifier->execute($request->credentials());
+
+        return response()->json(['verified' => true])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(ManageWiPayRequest $request, ManageWiPaySettings $settings): JsonResponse

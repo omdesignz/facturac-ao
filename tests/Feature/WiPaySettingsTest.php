@@ -10,6 +10,7 @@ use App\Models\WiPaySetting;
 use App\Models\WiPayToken;
 use App\PaymentEnvironment;
 use App\PaymentStatus;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -34,6 +35,8 @@ beforeEach(function (): void {
     $this->activation = ['action' => 'activate', 'revision' => 2, 'confirmed' => true];
     $this->editUrl = route('support.wipay.edit');
     $this->writeUrl = route('support.wipay.update');
+    $this->verifyUrl = route('support.wipay.verify');
+    $this->credentials = ['client_id' => $this->stage['client_id'], 'client_secret' => $this->stage['client_secret']];
     $token = str_repeat('f', 40);
     $this->actingAs($this->manager)->withHeader('X-CSRF-TOKEN', $token)
         ->withSession(['auth.password_confirmed_at' => time(), '_token' => $token]);
@@ -80,10 +83,12 @@ test('customers, general support and impersonated sessions cannot manage the mer
     foreach ([User::factory()->create(), User::factory()->supportStaff()->create()] as $other) {
         $this->actingAs($other)->get($this->editUrl)->assertNotFound();
         $this->putJson($this->writeUrl, $this->stage)->assertNotFound();
+        $this->postJson($this->verifyUrl, $this->credentials)->assertNotFound();
     }
     $this->actingAs($this->manager)->withSession([(string) config('impersonation.session.impersonator') => $other->id]);
     $this->get($this->editUrl)->assertNotFound();
     $this->putJson($this->writeUrl, $this->stage)->assertNotFound();
+    $this->postJson($this->verifyUrl, $this->credentials)->assertNotFound();
     Http::assertNothingSent();
     expect(WiPaySetting::sole()->revision)->toBe(1);
 });
@@ -93,10 +98,12 @@ test('both viewing and replacing credentials require MFA and a password confirme
     $this->withSession(['auth.password_confirmed_at' => time() - 301])->get($this->editUrl)
         ->assertRedirect(route('password.confirm'));
     $this->putJson($this->writeUrl, $this->stage)->assertStatus(423);
+    $this->postJson($this->verifyUrl, $this->credentials)->assertStatus(423);
     $this->manager->forceFill(['two_factor_secret' => null, 'two_factor_confirmed_at' => null])->save();
     $this->withSession(['auth.password_confirmed_at' => time()])->get($this->editUrl)
         ->assertRedirect(route('settings.security'));
     $this->putJson($this->writeUrl, $this->stage)->assertRedirect(route('settings.security'));
+    $this->postJson($this->verifyUrl, $this->credentials)->assertRedirect(route('settings.security'));
     Http::assertNothingSent();
     expect(WiPaySetting::sole()->revision)->toBe(1);
 });
@@ -105,13 +112,98 @@ test('nonproduction deployments are read-only and production refuses insecure or
     $this->get($this->editUrl)->assertOk()->assertInertia(fn (Assert $page) => $page->component('Support/WiPay')
         ->where('canChange', false)->where('gateway.environment', 'sandbox')->where('gateway.available', true));
     $this->putJson($this->writeUrl, $this->stage)->assertForbidden();
+    $this->postJson($this->verifyUrl, $this->credentials)->assertForbidden();
     app()->instance('env', 'production');
+    $this->postJson(str_replace('https:', 'http:', $this->verifyUrl), $this->credentials)->assertForbidden();
+    $this->post($this->verifyUrl, $this->credentials)->assertForbidden();
+    $this->postJson($this->verifyUrl.'?foo=1', $this->credentials)->assertForbidden();
     $this->putJson(str_replace('https:', 'http:', $this->writeUrl), $this->stage)->assertForbidden();
     $this->put($this->writeUrl, $this->stage)->assertForbidden();
     $this->putJson($this->writeUrl.'?action=stage', $this->stage)->assertForbidden();
     Http::assertNothingSent();
     expect(WiPaySetting::sole()->revision)->toBe(1);
 });
+
+test('a verification-only request checks both scopes fresh without persisting anything or creating a payment', function (bool $alreadyConfigured): void {
+    app()->instance('env', 'production');
+    fakeHostedProvider();
+    if ($alreadyConfigured) {
+        WiPaySetting::sole()->forceFill([
+            'revision' => 7,
+            'active_credentials' => ['client_id' => 'wp_example_active', 'client_secret' => 'WPS_example_active'],
+            'pending_credentials' => ['client_id' => 'wp_example_pending', 'client_secret' => 'WPS_example_pending'],
+            'activated_at' => now()->subDay(), 'pending_checked_at' => now()->subHour(),
+        ])->save();
+    }
+    $fingerprint = WiPayConfiguration::production($this->credentials, true)->fingerprint();
+    foreach (['payment', 'signature'] as $scope) {
+        WiPayToken::factory()->create(['client_fingerprint' => $fingerprint, 'scope' => $scope]);
+    }
+    $before = WiPaySetting::sole()->getRawOriginal();
+    $original = app(WiPayConfiguration::class)->fingerprint();
+    $writes = [];
+    DB::listen(static function (QueryExecuted $query) use (&$writes): void {
+        if (preg_match('/^\s*(insert|update|delete|replace|truncate)\b/i', $query->sql, $match)) {
+            $writes[] = $match[1];
+        }
+    });
+
+    $response = $this->postJson($this->verifyUrl, $this->credentials)
+        ->assertOk()->assertExactJson(['verified' => true]);
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store')
+        ->and($writes)->toBe([])
+        ->and(WiPaySetting::sole()->getRawOriginal())->toBe($before)
+        ->and(app(WiPayConfiguration::class)->fingerprint())->toBe($original)
+        ->and(Payment::count())->toBe(0)->and(WiPayToken::count())->toBe(2)
+        ->and(serialize(session()->all()).Activity::all()->toJson())
+        ->not->toContain($this->credentials['client_id'], $this->credentials['client_secret'], 'hosted-payment-token', 'hosted-signature-token');
+    Http::assertSentCount(2);
+    foreach (['payment', 'signature'] as $index => $scope) {
+        $request = Http::recorded()[$index][0];
+        expect($request->method())->toBe('POST')
+            ->and($request->url())->toBe('https://api.wipay.ao/v1/credentials/token')
+            ->and($request->data())->toBe(['grant_type' => 'client_credentials', ...$this->credentials, 'scope' => $scope]);
+    }
+})->with(['test mode' => false, 'existing live and pending credentials' => true]);
+
+test('verification and storage cannot be interchanged even by an authorised manager', function (): void {
+    app()->instance('env', 'production');
+    $this->postJson($this->verifyUrl, $this->stage)->assertUnprocessable()->assertJsonValidationErrors(['action', 'revision']);
+    $this->postJson($this->verifyUrl, [...$this->credentials, ...$this->activation])
+        ->assertUnprocessable()->assertJsonValidationErrors(['action', 'confirmed', 'revision']);
+    $this->putJson($this->writeUrl, $this->credentials)->assertUnprocessable()->assertJsonValidationErrors('action');
+    $this->postJson($this->verifyUrl, [...$this->credentials, 'client_secret' => ' WPS_bad_input'])
+        ->assertUnprocessable()->assertJsonValidationErrors('client_secret');
+    $this->postJson($this->verifyUrl, [...$this->credentials, 'client_id' => 'wp_hosted_test'])
+        ->assertUnprocessable()->assertJsonValidationErrors('action');
+    $this->postJson($this->verifyUrl, [])->assertUnprocessable()->assertJsonValidationErrors(['client_id', 'client_secret']);
+    $limited = $this->postJson($this->verifyUrl, $this->credentials)->assertTooManyRequests();
+    expect($limited->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    expect(WiPaySetting::sole()->revision)->toBe(1)
+        ->and(WiPayToken::count())->toBe(0)->and(Payment::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('failed verification is redacted and leaves neither credentials nor a partial token', function (string $failure): void {
+    app()->instance('env', 'production');
+    $sequence = Http::sequence()->push([
+        'access_token' => 'discard-payment-token', 'scope' => 'payment', 'token_type' => 'Bearer', 'expires_in' => 300,
+    ]);
+    match ($failure) {
+        'denied' => $sequence->push($this->credentials, 401),
+        'redirect' => $sequence->push('', 302, ['Location' => 'https://other.invalid']),
+        'timeout' => $sequence->pushFailedConnection(),
+    };
+    Http::fake(['api.wipay.ao/v1/credentials/token' => $sequence]);
+    $before = WiPaySetting::sole()->getRawOriginal();
+    $response = $this->postJson($this->verifyUrl, $this->credentials)->assertUnprocessable()->assertJsonValidationErrors('action');
+    Http::assertSentCount(2);
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store')
+        ->and(WiPaySetting::sole()->getRawOriginal())->toBe($before)
+        ->and(Payment::count())->toBe(0)->and(WiPayToken::count())->toBe(0)
+        ->and($response->getContent().serialize(session()->all()).Activity::all()->toJson())
+        ->not->toContain($this->credentials['client_id'], $this->credentials['client_secret'], 'discard-payment-token');
+})->with(['denied', 'redirect', 'timeout']);
 
 test('a rejected credential cannot be flashed, activated or mistaken for a sandbox account', function (): void {
     app()->instance('env', 'production');

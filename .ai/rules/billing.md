@@ -52,3 +52,6 @@ Use the same ranked company payments as the subscription totals. Only selected p
 
 ## Separate WiPay verification from merchant activation
 Use the existing server configuration until a verified staff member with explicit WiPay access, MFA and recent password confirmation activates an encrypted pair. Obtain both token scopes without checkout or token caching on verification, activation and resume. WiPay shares the endpoint across environments, so require explicit production confirmation. Preserve the payment fingerprint and callback key for each attempt, and prevent rotation while a request is being prepared. Keep all credentials out of page props, old input, logs and activity records.
+
+## WiPay checks without credential storage
+Use the dedicated POST verification route for a one-off WiPay check. Never stage credentials, save results, cache a token or initiate checkout on that path. Submitting the form with Enter must only test. Saving requires an explicit, separate confirmation.

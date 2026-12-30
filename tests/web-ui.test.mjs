@@ -1598,10 +1598,28 @@ test('only designated staff see WiPay, with separate read-only, verification and
     assert.match(readOnly, /Modo de testes/);
     assert.doesNotMatch(
         readOnly,
-        /Client Secret|Verificar e guardar|Activar pagamentos reais/,
+        /Client Secret|Testar sem guardar|Verificar e guardar|Activar pagamentos reais/,
     );
     const form = await view(true);
-    assert.match(form, /Verificar e guardar/);
+    const merchantForm =
+        form.match(
+            /<form[^>]*aria-labelledby="merchant-credentials"[^>]*>[\s\S]*?<\/form>/,
+        )?.[0] ?? '';
+    const buttons =
+        merchantForm.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    const submissions = buttons.filter((button) =>
+        button.includes('type="submit"'),
+    );
+    assert.equal(submissions.length, 1);
+    assert.match(submissions[0], /Testar sem guardar/);
+    assert.match(
+        buttons.find((button) => button.includes('Verificar e guardar')) ?? '',
+        /type="button"/,
+    );
+    assert.ok(
+        merchantForm.indexOf('Testar sem guardar') <
+            merchantForm.indexOf('Verificar e guardar'),
+    );
     assert.equal((form.match(/type="password"/g) ?? []).length, 2);
     assert.doesNotMatch(form, /Activar pagamentos reais/);
     const pending = await view(true, {

@@ -17,7 +17,7 @@ import PasswordInput from '@/components/PasswordInput.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { billingDate } from '@/lib/billing';
 import { confirmAction } from '@/lib/confirm';
-import { edit, update } from '@/routes/support/wipay';
+import { edit, update, verify } from '@/routes/support/wipay';
 
 interface Gateway {
     revision: number;
@@ -46,7 +46,7 @@ const reset = ref(0);
 const reload = ref(false);
 const failure = ref('');
 const success = ref('');
-const busy = ref<Action | null>(null);
+const busy = ref<Action | 'verify' | null>(null);
 const status = computed(() => {
     if (current.value.pausedAt) {
         return 'Em pausa';
@@ -77,6 +77,7 @@ const form = useHttp<Submission, Gateway>({
     action: 'stage',
     revision: current.value.revision,
 });
+const check = useHttp<Partial<Submission>, { verified: boolean }>({});
 
 // Read only for this request. Inertia copies successful form data into reset defaults.
 function field(id: string): string {
@@ -84,14 +85,16 @@ function field(id: string): string {
 
     return input instanceof HTMLInputElement ? input.value : '';
 }
+function credentials() {
+    return {
+        client_id: field('merchant-id'),
+        client_secret: field('merchant-secret'),
+    };
+}
+check.transform(credentials);
 form.transform(({ action, revision }) =>
     action === 'stage'
-        ? {
-              action,
-              revision,
-              client_id: field('merchant-id'),
-              client_secret: field('merchant-secret'),
-          }
+        ? { action, revision, ...credentials() }
         : { action, revision, confirmed: true },
 );
 
@@ -104,6 +107,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('pagehide', clearFields);
     clearFields();
     form.cancel();
+    check.cancel();
 });
 
 const notices: Record<Action, string> = {
@@ -114,7 +118,7 @@ const notices: Record<Action, string> = {
     resume: 'Pagamentos em produção retomados.',
 };
 
-async function submit(action: Action) {
+async function submit(action: Action | 'verify') {
     if (!props.canChange || busy.value || reload.value) {
         return;
     }
@@ -123,10 +127,24 @@ async function submit(action: Action) {
     failure.value = '';
     success.value = '';
     form.clearErrors();
-    form.revision = current.value.revision;
-    form.action = action;
+    check.clearErrors();
 
     try {
+        if (action === 'verify') {
+            const result = await check.submit(verify());
+
+            if (result?.verified === true) {
+                success.value =
+                    'A WiPay confirmou os acessos de pagamento e assinatura. A Facturac não guardou as credenciais nem alterou a conta em uso.';
+            } else {
+                feedback(check.hasErrors ? 422 : undefined);
+            }
+
+            return;
+        }
+
+        form.revision = current.value.revision;
+        form.action = action;
         const response = await form.submit(update());
 
         if (!response || response.revision !== current.value.revision + 1) {
@@ -142,8 +160,9 @@ async function submit(action: Action) {
             (error as { response?: { status?: number } })?.response?.status,
         );
     } finally {
-        if (action === 'stage') {
+        if (action === 'stage' || action === 'verify') {
             clearFields();
+            check.response = null;
         }
 
         busy.value = null;
@@ -153,6 +172,7 @@ async function submit(action: Action) {
 function feedback(code?: number) {
     reload.value = code !== 422 || !!form.errors.revision;
     failure.value =
+        check.errors.action ||
         form.errors.revision ||
         form.errors.action ||
         form.errors.confirmed ||
@@ -163,6 +183,29 @@ function feedback(code?: number) {
               : code === 429
                 ? 'Demasiadas tentativas. Aguarde um minuto antes de voltar a tentar.'
                 : 'Não foi possível confirmar o resultado. Actualize a página antes de tentar novamente.');
+}
+
+async function confirmSave() {
+    if (
+        !props.canChange ||
+        busy.value ||
+        reload.value ||
+        !fields.value?.reportValidity()
+    ) {
+        return;
+    }
+
+    if (
+        await confirmAction({
+            title: 'Guardar credenciais?',
+            message:
+                'A Facturac vai verificar e guardar este par cifrado para activação posterior. Para fazer apenas um teste, cancele e escolha “Testar sem guardar”.',
+            confirmLabel: 'Guardar credenciais',
+            tone: 'neutral',
+        })
+    ) {
+        await submit('stage');
+    }
 }
 
 async function change(action: Change) {
@@ -414,8 +457,9 @@ async function change(action: Change) {
                         ref="fields"
                         autocomplete="off"
                         aria-labelledby="merchant-credentials"
-                        :aria-busy="busy === 'stage'"
-                        @submit.prevent="submit('stage')"
+                        :aria-busy="busy === 'stage' || busy === 'verify'"
+                        @input="success = ''"
+                        @submit.prevent="submit('verify')"
                     >
                         <h2
                             id="merchant-credentials"
@@ -423,14 +467,15 @@ async function change(action: Change) {
                         >
                             {{
                                 current.activeId
-                                    ? 'Substituir credenciais'
+                                    ? 'Testar ou substituir credenciais'
                                     : 'Credenciais de produção'
                             }}
                         </h2>
                         <p class="mt-1.5">
-                            Use o par de credenciais de produção enviado pela
-                            WiPay. A verificação não faz cobranças nem muda a
-                            conta em uso.
+                            Use as credenciais de produção fornecidas pela
+                            WiPay. O teste verifica os acessos de pagamento e
+                            assinatura sem fazer cobranças nem mudar a conta em
+                            uso.
                         </p>
                         <div
                             :key="reset"
@@ -440,7 +485,10 @@ async function change(action: Change) {
                                 v-slot="{ validation }"
                                 for="merchant-id"
                                 label="Client ID"
-                                :error="form.errors.client_id"
+                                :error="
+                                    check.errors.client_id ||
+                                    form.errors.client_id
+                                "
                             >
                                 <PasswordInput
                                     id="merchant-id"
@@ -457,7 +505,10 @@ async function change(action: Change) {
                                 v-slot="{ validation }"
                                 for="merchant-secret"
                                 label="Client Secret"
-                                :error="form.errors.client_secret"
+                                :error="
+                                    check.errors.client_secret ||
+                                    form.errors.client_secret
+                                "
                             >
                                 <PasswordInput
                                     id="merchant-secret"
@@ -471,30 +522,41 @@ async function change(action: Change) {
                                 />
                             </FormField>
                         </div>
-                        <div
-                            class="mt-5 flex flex-wrap items-center justify-between gap-4"
-                        >
-                            <p
-                                class="flex items-start gap-2 text-[0.8125rem] text-[var(--ui-ink-3)]"
-                            >
-                                <LockKeyhole
-                                    class="mt-0.5 size-4 shrink-0"
-                                    aria-hidden="true"
-                                />
-                                As credenciais ficam cifradas e não voltam a ser
-                                exibidas.
-                            </p>
+                        <div class="mt-5 flex flex-wrap items-center gap-2.5">
                             <AppButton
                                 type="submit"
                                 variant="ink"
+                                class="max-sm:w-full"
                                 :disabled="!!busy || reload"
+                            >
+                                <LoaderCircle
+                                    v-if="busy === 'verify'"
+                                    class="size-4 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                />
+                                <ShieldCheck
+                                    v-else
+                                    class="size-4"
+                                    aria-hidden="true"
+                                />
+                                {{
+                                    busy === 'verify'
+                                        ? 'A testar…'
+                                        : 'Testar sem guardar'
+                                }}
+                            </AppButton>
+                            <AppButton
+                                type="button"
+                                class="max-sm:w-full"
+                                :disabled="!!busy || reload"
+                                @click="confirmSave"
                             >
                                 <LoaderCircle
                                     v-if="busy === 'stage'"
                                     class="size-4 motion-safe:animate-spin"
                                     aria-hidden="true"
                                 />
-                                <ShieldCheck
+                                <LockKeyhole
                                     v-else
                                     class="size-4"
                                     aria-hidden="true"
@@ -506,6 +568,10 @@ async function change(action: Change) {
                                 }}
                             </AppButton>
                         </div>
+                        <p class="mt-4 text-[0.8125rem] text-[var(--ui-ink-3)]">
+                            Após o teste, os campos ficam vazios. Guardar exige
+                            uma confirmação separada.
+                        </p>
                     </form>
                 </div>
             </div>
