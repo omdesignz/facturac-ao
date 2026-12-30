@@ -42,6 +42,7 @@ use App\Http\Controllers\Api\Mobile\MobileSessionController;
 use App\Http\Controllers\Api\Mobile\MobileStockController;
 use App\Http\Controllers\Api\Mobile\MobileStockCountController;
 use App\Http\Controllers\Api\Mobile\MobileSubscriptionController;
+use App\Http\Controllers\Api\Mobile\MobileSupplierController;
 use App\Http\Controllers\Api\Mobile\MobileTillController;
 use App\Http\Controllers\Api\Mobile\MobileTodayController;
 use App\Http\Controllers\Api\Mobile\MobileTransportDocumentController;
@@ -199,6 +200,11 @@ Route::name('mobile.v1.')->group(function (): void {
                 ->name('invoices.store');
             Route::put('customers/{customerPublicId}/follow-up', [MobileCustomerFollowUpController::class, 'update'])
                 ->middleware('throttle:30,1,mobile-follow-up')->name('customers.follow-up.update');
+            Route::middleware(RequireMobileWorkspace::class)->group(function (): void {
+                Route::get('suppliers', [MobileSupplierController::class, 'index'])->name('suppliers.index');
+                Route::post('suppliers', [MobileSupplierController::class, 'store'])
+                    ->middleware('throttle:30,1,mobile-suppliers')->name('suppliers.store');
+            });
             Route::get('customers', MobileCustomerController::class)->name('customers.index');
             Route::post('customers', MobileCustomerCreateController::class)
                 ->middleware('throttle:20,1,mobile-customer')

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ImportReceivedInvoices;
+use App\Actions\SupplierDirectory;
 use App\Analytics\PayablesQuery;
 use App\ExpenseCategory;
 use App\Http\Requests\ImportExpensesRequest;
@@ -11,7 +12,6 @@ use App\Http\Requests\StoreSupplierRequest;
 use App\Http\Requests\UpdateExpenseRequest;
 use App\Models\Expense;
 use App\Models\LegalEntity;
-use App\Models\Supplier;
 use App\Models\Workspace;
 use Brick\Math\BigInteger;
 use Illuminate\Http\JsonResponse;
@@ -67,13 +67,13 @@ class PurchaseController extends Controller
             'today' => now('Africa/Luanda')->toDateString(),
             'categories' => ExpenseCategory::options(),
             'filters' => $filters,
-            'supplier' => $supplier ? $this->supplier($supplier) : null,
+            'supplier' => $supplier ? SupplierDirectory::identity($supplier) : null,
             'totals' => $totals->map(fn ($parts, string $currency): array => [
                 'currency' => $currency, 'gross' => (string) BigInteger::sum(0, ...$parts->pluck('gross')), 'tax' => (string) BigInteger::sum(0, ...$parts->pluck('tax')),
                 'categories' => $parts->map(fn (object $part): array => ['category' => $part->category, 'gross' => (string) $part->gross]),
             ])->values(),
             'expenses' => $expenses->through(fn (Expense $expense): array => [
-                'id' => $expense->public_id, 'supplier' => $this->supplier($expense->supplier),
+                'id' => $expense->public_id, 'supplier' => SupplierDirectory::identity($expense->supplier),
                 'number' => $expense->document_no, 'type' => $expense->document_type,
                 'date' => $expense->document_date->toDateString(), 'currency' => $expense->currency_code,
                 'net' => $expense->net_total_minor, 'tax' => $expense->tax_payable_minor, 'gross' => $expense->gross_total_minor,
@@ -84,32 +84,13 @@ class PurchaseController extends Controller
         ]);
     }
 
-    public function suppliers(PurchaseIndexRequest $request): Response
+    public function suppliers(PurchaseIndexRequest $request, SupplierDirectory $directory): Response
     {
         $company = $this->company($request);
         $search = trim((string) $request->validated('search'));
         $sort = $request->validated('sort') ?? 'recent';
         $created = $request->session()->get('created_supplier');
-        $suppliers = $company->suppliers()->where('workspace_id', $company->workspace_id)
-            ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($nested) use ($search): void {
-                    $nested->whereSearchLike('name', "%{$search}%")->orWhereSearchLike('tax_identification_number', "%{$search}%");
-                });
-            })
-            ->withCount('expenses')->withMax('expenses', 'document_date')
-            ->when(is_string($created) && $search === '' && $sort === 'recent',
-                fn ($query) => $query->orderByRaw('CASE WHEN public_id = ? THEN 0 ELSE 1 END', [$created]))
-            ->when($sort === 'count', fn ($query) => $query->orderByDesc('expenses_count'))
-            ->when($sort === 'recent', fn ($query) => $query->withExists('expenses')->orderByDesc('expenses_exists')->orderByDesc('expenses_max_document_date'))
-            ->orderByRaw('CASE WHEN name IS NULL THEN 1 ELSE 0 END')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
-        $itemCounts = DB::table('expense_items as l')->join('expenses as e', 'e.id', '=', 'l.expense_id')
-            ->where('l.workspace_id', $company->workspace_id)->where('l.legal_entity_id', $company->id)
-            ->whereIn('e.supplier_id', $suppliers->getCollection()->pluck('id'))
-            ->selectRaw('e.supplier_id, COUNT(DISTINCT l.supply_item_id) as items')->groupBy('e.supplier_id')->pluck('items', 'supplier_id');
-        $amounts = $company->expenses()->where('workspace_id', $company->workspace_id)
-            ->whereIn('supplier_id', $suppliers->getCollection()->pluck('id'))
-            ->toBase()->selectRaw('supplier_id, currency_code, SUM(gross_total_minor) AS gross, SUM('.PayablesQuery::OPEN.') AS outstanding, SUM(CASE WHEN due_on IS NULL AND paid_minor = 0 THEN 1 ELSE 0 END) AS unchecked')
-            ->groupBy('supplier_id', 'currency_code')->orderBy('currency_code')->get()->groupBy('supplier_id');
+        $suppliers = $directory->page($company, $search, $sort, is_string($created) ? $created : null);
 
         Inertia::encryptHistory();
 
@@ -119,14 +100,7 @@ class PurchaseController extends Controller
             'canImport' => $request->user()->can('manageAgtConnection', $company),
             'search' => $search,
             'sort' => $sort,
-            'suppliers' => $suppliers->through(fn (Supplier $supplier): array => [
-                ...$this->supplier($supplier),
-                'count' => (int) $supplier->expenses_count, 'items' => (int) $itemCounts->get($supplier->id, 0),
-                'lastDate' => $supplier->expenses_max_document_date ? substr((string) $supplier->expenses_max_document_date, 0, 10) : null,
-                'totals' => $amounts->get($supplier->id, collect())->map(fn (object $sum): array => [
-                    'currency' => $sum->currency_code, 'gross' => (string) $sum->gross, 'open' => (string) $sum->outstanding, 'unchecked' => (int) $sum->unchecked,
-                ]),
-            ]),
+            'suppliers' => $suppliers->withQueryString(),
         ]);
     }
 
@@ -159,32 +133,11 @@ class PurchaseController extends Controller
         return back()->with('success', 'Despesa actualizada.');
     }
 
-    public function storeSupplier(StoreSupplierRequest $request): RedirectResponse
+    public function storeSupplier(StoreSupplierRequest $request, SupplierDirectory $directory): RedirectResponse
     {
         $company = $this->company($request);
-        abort_unless($company->public_id === $request->validated('company'), 409);
-
-        $supplier = DB::transaction(function () use ($company, $request): Supplier {
-            $locked = LegalEntity::query()->where('workspace_id', $company->workspace_id)
-                ->lockForUpdate()->findOrFail($company->id);
-            Gate::authorize('createSupplier', $locked);
-            $nif = $request->validated('nif');
-            if (strtoupper((string) $locked->tax_identification_number) === $nif) {
-                throw ValidationException::withMessages(['nif' => 'O NIF do fornecedor deve ser diferente do NIF da sua empresa.']);
-            }
-            $supplier = $locked->suppliers()->firstOrCreate(
-                ['workspace_id' => $locked->workspace_id, 'tax_identification_number' => $nif],
-                ['name' => $request->validated('name')],
-            );
-            if (! $supplier->wasRecentlyCreated) {
-                throw ValidationException::withMessages(['nif' => 'Já existe um fornecedor com este NIF nesta empresa. Procure-o na lista.']);
-            }
-            activity()->performedOn($supplier)->causedBy($request->user())->event('supplier.created')
-                ->withProperties(['workspace_id' => $locked->workspace_id, 'legal_entity_id' => $locked->id])
-                ->log('Fornecedor adicionado à lista');
-
-            return $supplier;
-        });
+        $supplier = $directory->register($company, $request->user(), $request->validated('company'),
+            $request->validated('name'), $request->validated('nif'));
 
         return redirect()->route('suppliers.index')->with('created_supplier', $supplier->public_id)
             ->with('success', 'Fornecedor adicionado.');
@@ -198,11 +151,5 @@ class PurchaseController extends Controller
         Gate::authorize('viewPurchases', $company);
 
         return $company;
-    }
-
-    /** @return array{id:string,name:?string,nif:string} */
-    private function supplier(Supplier $supplier): array
-    {
-        return ['id' => $supplier->public_id, 'name' => $supplier->name, 'nif' => $supplier->tax_identification_number];
     }
 }
