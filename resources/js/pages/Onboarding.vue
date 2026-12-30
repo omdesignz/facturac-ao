@@ -14,6 +14,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import CompanyDocumentSamples from '@/components/CompanyDocumentSamples.vue';
 import CompanyLogoEditor from '@/components/CompanyLogoEditor.vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
@@ -73,6 +74,7 @@ const props = defineProps<{
     canUpdate: boolean;
     canUpdateBankDetails: boolean;
     canUpdateLogo: boolean;
+    documentSamples: { value: string; label: string }[];
     bankDetails: {
         bank_name: string;
         bank_account_holder: string;
@@ -240,6 +242,16 @@ const taxRegimeOptions = computed(() =>
                         />
                     </template>
                     <template #actions>
+                        <CompanyDocumentSamples
+                            v-if="
+                                canUpdateLogo &&
+                                documentSamples?.length &&
+                                page.props.currentWorkspace
+                            "
+                            :key="page.props.currentWorkspace.public_id"
+                            :workspace="page.props.currentWorkspace.public_id"
+                            :options="documentSamples"
+                        />
                         <AppButton
                             variant="outline"
                             :href="

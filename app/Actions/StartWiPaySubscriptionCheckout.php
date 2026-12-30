@@ -14,6 +14,7 @@ use App\Models\SubscriptionCharge;
 use App\Models\SubscriptionCoupon;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Models\WiPaySetting;
 use App\Models\Workspace;
 use App\Pay4AllEnvironment;
 use App\PaymentEnvironment;
@@ -73,6 +74,7 @@ final readonly class StartWiPaySubscriptionCheckout
         }
 
         $payment = DB::transaction(function () use ($workspace, $plan, $actor, $customer, $couponCode, $packPublicId, $packRevision): Payment {
+            WiPaySetting::assertCurrent($this->configuration);
             Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
             $pack = null;
             if ($plan === null) {

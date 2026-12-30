@@ -49,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['cookie_consent']);
         $middleware->trimStrings(except: [
             fn (Request $request): bool => $request->is('api/mobile/v1/account/password')
+                || $request->is('support/wipay')
                 || ReadOperationAudit::isMasterPath($request) || ExternalCommandBoundary::matches($request),
         ]);
         $middleware->prepend(ReadApiResponse::class);
@@ -75,13 +76,19 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['basic_auth_password', 'portal_token', 'portal_code', 'client_secret', 'code_verifier', 'refresh_token', 'access_token']);
+        $exceptions->dontFlash(['basic_auth_password', 'portal_token', 'portal_code', 'client_id', 'client_secret', 'code_verifier', 'refresh_token', 'access_token']);
         $exceptions->render(function (AiExecutionDisabled $exception, Request $request): null {
             $request->attributes->set('assistant_provider_disabled', true);
 
             return null;
         });
         $exceptions->report(function (Throwable $exception): ?bool {
+            if (request()->is('support/wipay')) {
+                Log::error('WiPay settings request failed', ['request_id' => Context::get('request_id')]);
+
+                return false;
+            }
+
             if (request()->is('mcp', 'oauth/*')) {
                 Log::error('Agent request failed', ['request_id' => Context::get('request_id')]);
 

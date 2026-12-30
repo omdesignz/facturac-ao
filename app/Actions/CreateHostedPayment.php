@@ -8,6 +8,7 @@ use App\Billing\Exceptions\PaymentGatewayException;
 use App\Billing\WiPay\WiPayConfiguration;
 use App\Jobs\FulfillPayment;
 use App\Models\Payment;
+use App\Models\WiPaySetting;
 use App\PaymentStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -49,6 +50,7 @@ final readonly class CreateHostedPayment
             $payment->customer_identifier, $callbackUrl, $returnUrl, $returnUrl);
         $signatureToken = $this->gateway->signatureToken();
         $claimed = DB::transaction(function () use ($payment, $signatureToken): bool {
+            WiPaySetting::assertCurrent($this->configuration);
             $locked = Payment::query()->whereKey($payment->id)->where('workspace_id', $payment->workspace_id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== PaymentStatus::Created || $locked->request_started_at !== null) {

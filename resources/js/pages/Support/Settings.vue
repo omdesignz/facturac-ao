@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
-import { LoaderCircle, SlidersHorizontal } from '@lucide/vue';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { CreditCard, LoaderCircle, SlidersHorizontal } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -8,6 +8,7 @@ import PublicFooterEditor from '@/components/PublicFooterEditor.vue';
 import type { FooterConfiguration } from '@/components/PublicFooterEditor.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { update } from '@/routes/support/settings';
+import { edit as wiPaySettings } from '@/routes/support/wipay';
 
 interface SettingField {
     key: string;
@@ -25,6 +26,7 @@ const props = defineProps<{
     paymentCatalogue: FooterConfiguration['payments'];
 }>();
 
+const page = usePage();
 const form = useForm<Record<string, string>>({ ...props.settings });
 
 function submit(): void {
@@ -42,7 +44,17 @@ function submit(): void {
                     eyebrow="Plataforma"
                     title="Definições da plataforma"
                     description="Gira os contactos, as redes sociais e os meios de pagamento da página inicial."
-                />
+                >
+                    <template
+                        v-if="page.props.auth.user?.can_manage_wipay"
+                        #actions
+                    >
+                        <AppButton :href="wiPaySettings.url()">
+                            <CreditCard class="size-4" aria-hidden="true" />
+                            Pagamentos WiPay
+                        </AppButton>
+                    </template>
+                </PageHeader>
                 <form
                     class="max-w-5xl overflow-hidden rounded-2xl surface"
                     @submit.prevent="submit"

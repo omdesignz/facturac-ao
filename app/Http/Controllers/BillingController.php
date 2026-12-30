@@ -120,7 +120,7 @@ class BillingController extends Controller
                 'environment' => $hostedEnvironment->value ?? 'invalid',
                 'environment_label' => $hostedEnvironment?->label() ?? 'Configuração inválida',
                 'available' => $gatewayAvailable,
-                'production_enabled' => (bool) config('billing.wipay.production_enabled'),
+                'production_enabled' => $configuration->productionEnabled,
                 'maximum_amount_minor' => (int) config('billing.wipay.maximum_amount_minor'),
             ],
             'canManage' => $canManage,

@@ -6,6 +6,7 @@ use App\Actions\SaveCompanyProfile;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Agt\TaxpayerLookup;
+use App\FiscalDocumentType;
 use App\Http\Requests\UpdateOnboardingRequest;
 use App\Models\User;
 use App\Models\Workspace;
@@ -84,6 +85,8 @@ class OnboardingController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
+        $canUpdateLogo = $legalEntity !== null && Gate::allows('updateLogo', $legalEntity);
+
         return Inertia::render('Onboarding', [
             'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),
             'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user, $agtConnection),
@@ -95,7 +98,8 @@ class OnboardingController extends Controller
                 'bank_iban' => $legalEntity->bank_iban ?? '',
             ],
             'canUpdateBankDetails' => $legalEntity !== null && Gate::allows('updateBankDetails', $legalEntity),
-            'canUpdateLogo' => $legalEntity !== null && Gate::allows('updateLogo', $legalEntity),
+            'canUpdateLogo' => $canUpdateLogo,
+            'documentSamples' => $canUpdateLogo ? FiscalDocumentType::seriesOptions() : [],
             'taxRegimes' => array_map(
                 fn (TaxRegime $taxRegime): array => [
                     'value' => $taxRegime->value,

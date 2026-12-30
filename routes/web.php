@@ -1,5 +1,6 @@
 <?php
 
+use App\FiscalDocumentType;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AgentConsentController;
 use App\Http\Controllers\AgentSettingsController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\BillingCouponPreviewController;
 use App\Http\Controllers\BillingCouponRedemptionController;
 use App\Http\Controllers\CatalogueItemController;
 use App\Http\Controllers\CompanyBankDetailsController;
+use App\Http\Controllers\CompanyDocumentSampleController;
 use App\Http\Controllers\CompanyLogoController;
 use App\Http\Controllers\CompanySetupHandoffController;
 use App\Http\Controllers\CookieConsentController;
@@ -100,6 +102,7 @@ use App\Http\Controllers\TransportDocumentController;
 use App\Http\Controllers\TransportDocumentIssueController;
 use App\Http\Controllers\TransportDocumentPrintController;
 use App\Http\Controllers\UserGuideController;
+use App\Http\Controllers\WiPaySettingController;
 use App\Http\Controllers\WorkSessionPreferenceController;
 use App\Http\Controllers\WorkspaceSetupController;
 use App\Http\Middleware\ProtectCustomerPortal;
@@ -214,6 +217,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->name('support.settings.footer');
         Route::get('/definicoes/rodape/{image}', [PublicFooterController::class, 'preview'])
             ->whereUuid('image')->name('support.settings.preview');
+
+        Route::middleware(['can:manage-wipay', 'mfa', 'password.confirm:password.confirm,300', 'cache.headers:private;no_store'])->group(function (): void {
+            Route::get('/wipay', [WiPaySettingController::class, 'edit'])->name('support.wipay.edit');
+            Route::put('/wipay', [WiPaySettingController::class, 'update'])
+                ->middleware('throttle:10,1,wipay-settings')->name('support.wipay.update');
+        });
 
         Route::get('/receitas', [PlatformRevenueController::class, 'index'])
             ->middleware('cache.headers:private;no_store')
@@ -414,6 +423,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::put('/empresa/dados-bancarios', [CompanyBankDetailsController::class, 'update'])
             ->name('company.bank-details.update');
 
+        Route::get('/empresa/{workspacePublicId}/amostras/{type}.pdf', CompanyDocumentSampleController::class)
+            ->whereUlid('workspacePublicId')
+            ->whereIn('type', array_column(FiscalDocumentType::issuable(), 'value'))
+            ->middleware('throttle:36,1,document-samples')->name('company.sample');
         Route::get('/empresa/logotipo', [CompanyLogoController::class, 'show'])
             ->name('company.logo.show');
         Route::get('/empresa/logotipo/amostra/{kind}', [CompanyLogoController::class, 'preview'])

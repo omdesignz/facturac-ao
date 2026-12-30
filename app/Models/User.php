@@ -35,6 +35,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property int $work_session_minutes
  * @property array<string, array{database?: bool, mail?: bool, push?: bool}>|null $notification_preferences
  * @property bool $is_support_staff
+ * @property bool $can_manage_wipay
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -43,6 +44,7 @@ use Laravel\Sanctum\HasApiTokens;
 #[Hidden([
     'password',
     'attribution_id',
+    'can_manage_wipay',
     'remember_token',
     'two_factor_secret',
     'two_factor_recovery_codes',
@@ -73,6 +75,10 @@ class User extends Authenticatable implements MustVerifyEmailContract, PasskeyUs
     protected static function booted(): void
     {
         static::updating(function (User $user): void {
+            if ($user->can_manage_wipay && ($user->isDirty('email') || ! $user->isSupportStaff() || ! $user->hasVerifiedEmail())) {
+                $user->can_manage_wipay = false;
+            }
+
             if ($user->isDirty('attribution_id')) {
                 throw new \DomainException('Immutable attribution identity.');
             }
@@ -174,6 +180,11 @@ class User extends Authenticatable implements MustVerifyEmailContract, PasskeyUs
         return $this->is_support_staff;
     }
 
+    public function canManageWiPay(): bool
+    {
+        return $this->isSupportStaff() && $this->can_manage_wipay && $this->hasVerifiedEmail();
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -185,6 +196,7 @@ class User extends Authenticatable implements MustVerifyEmailContract, PasskeyUs
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_support_staff' => 'boolean',
+            'can_manage_wipay' => 'boolean',
             'two_factor_confirmed_at' => 'immutable_datetime',
             'notification_preferences' => 'array',
         ];

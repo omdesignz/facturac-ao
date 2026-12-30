@@ -8,17 +8,23 @@ export async function renderPrintProof(
     kind: ProofKind,
     signal: AbortSignal,
 ): Promise<Blob> {
-    const [pdfjs, worker, response] = await Promise.all([
-        import('pdfjs-dist/legacy/build/pdf.mjs'),
-        import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url&no-inline'),
-        fetch(preview.url(kind), {
-            headers: { Accept: 'application/pdf' },
-            credentials: 'same-origin',
-            cache: 'no-store',
-            redirect: 'error',
-            signal,
-        }),
-    ]);
+    return renderSamplePage(
+        await requestSample(preview.url(kind), signal),
+        signal,
+    );
+}
+
+export async function requestSample(
+    url: string,
+    signal: AbortSignal,
+): Promise<Blob> {
+    const response = await fetch(url, {
+        headers: { Accept: 'application/pdf' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        signal,
+    });
 
     if (
         !response.ok ||
@@ -28,7 +34,18 @@ export async function renderPrintProof(
         throw new Error('Amostra indisponível.');
     }
 
-    const data = await response.arrayBuffer();
+    return response.blob();
+}
+
+export async function renderSamplePage(
+    file: Blob,
+    signal: AbortSignal,
+): Promise<Blob> {
+    const [pdfjs, worker, data] = await Promise.all([
+        import('pdfjs-dist/legacy/build/pdf.mjs'),
+        import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url&no-inline'),
+        file.arrayBuffer(),
+    ]);
     signal.throwIfAborted();
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
     const loading = pdfjs.getDocument({

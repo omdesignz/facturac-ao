@@ -35,6 +35,14 @@ final readonly class WiPayClient implements HostedPaymentGateway
         $this->token('signature');
     }
 
+    /** Always request both scopes directly. An unactivated pair must never populate the checkout token cache. */
+    public function checkFreshCredentials(#[\SensitiveParameter] WiPayConfiguration $candidate): void
+    {
+        $candidate->assertAvailable();
+        $this->requestToken('payment', $candidate);
+        $this->requestToken('signature', $candidate);
+    }
+
     public function createPayment(CreateHostedPaymentData $request): HostedPaymentData
     {
         $token = $this->token('payment');
@@ -113,32 +121,37 @@ final readonly class WiPayClient implements HostedPaymentGateway
                 return $existing->value;
             }
 
-            try {
-                $response = $this->request()->post('/v1/credentials/token', [
-                    'grant_type' => 'client_credentials',
-                    'client_id' => $this->configuration->clientId,
-                    'client_secret' => $this->configuration->clientSecret(),
-                    'scope' => $scope,
-                ]);
-            } catch (ConnectionException) {
-                throw new PaymentGatewayException('wipay_token_unavailable');
-            }
-
-            $data = $response->json();
-
-            if ($response->status() !== 200 || ! is_array($data)
-                || ! is_string($data['access_token'] ?? null) || $data['access_token'] === ''
-                || strlen($data['access_token']) > 8192 || ($data['token_type'] ?? null) !== 'Bearer'
-                || ($data['scope'] ?? null) !== $scope || ! is_int($data['expires_in'] ?? null)
-                || $data['expires_in'] < 60 || $data['expires_in'] > 86400) {
-                throw new PaymentGatewayException('wipay_token_response_invalid');
-            }
-
-            $token = new GatewayAccessTokenData($data['access_token'], $scope, CarbonImmutable::now()->addSeconds($data['expires_in']));
+            $token = $this->requestToken($scope, $this->configuration);
             $this->tokens->remember($fingerprint, $token);
 
             return $token->value;
         });
+    }
+
+    private function requestToken(string $scope, #[\SensitiveParameter] WiPayConfiguration $configuration): GatewayAccessTokenData
+    {
+        try {
+            $response = $this->request()->post('/v1/credentials/token', [
+                'grant_type' => 'client_credentials',
+                'client_id' => $configuration->clientId,
+                'client_secret' => $configuration->clientSecret(),
+                'scope' => $scope,
+            ]);
+        } catch (ConnectionException) {
+            throw new PaymentGatewayException('wipay_token_unavailable');
+        }
+
+        $data = $response->json();
+
+        if ($response->status() !== 200 || ! is_array($data)
+            || ! is_string($data['access_token'] ?? null) || $data['access_token'] === ''
+            || strlen($data['access_token']) > 8192 || ($data['token_type'] ?? null) !== 'Bearer'
+            || ($data['scope'] ?? null) !== $scope || ! is_int($data['expires_in'] ?? null)
+            || $data['expires_in'] < 60 || $data['expires_in'] > 86400) {
+            throw new PaymentGatewayException('wipay_token_response_invalid');
+        }
+
+        return new GatewayAccessTokenData($data['access_token'], $scope, CarbonImmutable::now()->addSeconds($data['expires_in']));
     }
 
     private function request(): PendingRequest

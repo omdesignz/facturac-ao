@@ -71,6 +71,7 @@ import { index as supportDocumentPacks } from '@/routes/support/document-packs';
 import { index as supportPackages } from '@/routes/support/packages';
 import { index as supportRevenue } from '@/routes/support/revenue';
 import { edit as supportSettings } from '@/routes/support/settings';
+import { edit as wiPaySettings } from '@/routes/support/wipay';
 import { index as transactionReports } from '@/routes/transaction-reports';
 import { index as transportDocumentsIndex } from '@/routes/transport-documents';
 
@@ -564,9 +565,27 @@ export function useNavigation(): {
                     : group,
             );
 
-        return page.props.auth.user?.is_support_staff === true
-            ? [...allowed, internalGroup]
-            : allowed;
+        if (!page.props.auth.user?.is_support_staff) {
+            return allowed;
+        }
+
+        if (!page.props.auth.user.can_manage_wipay) {
+            return [...allowed, internalGroup];
+        }
+
+        const payments: NavigationItem = {
+            name: 'WiPay',
+            href: wiPaySettings.url(),
+            staffSection: 'Plataforma',
+            prefetch: false,
+            match: '/support/wipay',
+            icon: CreditCard,
+        };
+
+        return [
+            ...allowed,
+            { ...internalGroup, items: [...internalGroup.items, payments] },
+        ];
     });
 
     const activeGroup = computed(() => currentGroup(groups.value, page.url));

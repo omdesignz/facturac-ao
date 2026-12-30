@@ -25,3 +25,6 @@ v10 supersedes v9 for new issues. Keep v1 through v9 immutable, including v9 par
 
 ## Preserve the complete AGT kiosk link on paper and mobile
 DE 683/25 annex III pp. 19194–19195 lists version 4, while its printed example decodes as version 8. The current AGT partner portal URL exceeds version 4-M byte capacity. Freeze the full encoded URL and QR version at issue, using version 8 on overflow and a larger symbol if necessary. This compatibility choice has no express AGT waiver. Keep level M, UTF-8 bytes, quiet zone, logo and 350 px PNG. Mobile receipts reuse the PDF image. Verify real decodes whenever changing this.
+
+## Keep the seven PDF samples outside fiscal issuance
+Use FiscalDocumentSample with the current layout and saved company profile after a workspace match and logo management authorisation. Render a watermark, fictional lines, an FE-DEMO reference and a text-only demonstration QR. Never reserve a number, sign, contact AGT, include a real verification link or write fiscal records. Leave the header blank when previewing an unsaved logo overlay.

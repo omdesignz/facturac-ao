@@ -1,0 +1,514 @@
+<script setup lang="ts">
+import { Head, useHttp } from '@inertiajs/vue3';
+import {
+    BadgeCheck,
+    CircleCheck,
+    CirclePause,
+    CreditCard,
+    LoaderCircle,
+    LockKeyhole,
+    ShieldCheck,
+} from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import AppButton from '@/components/AppButton.vue';
+import FormField from '@/components/FormField.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { billingDate } from '@/lib/billing';
+import { confirmAction } from '@/lib/confirm';
+import { edit, update } from '@/routes/support/wipay';
+
+interface Gateway {
+    revision: number;
+    environment: 'sandbox' | 'production' | null;
+    available: boolean;
+    activeId: string | null;
+    activatedAt: string | null;
+    pausedAt: string | null;
+    pendingId: string | null;
+    checkedAt: string | null;
+}
+type Change = 'activate' | 'discard' | 'pause' | 'resume';
+type Action = 'stage' | Change;
+type Submission = {
+    action: Action;
+    revision: number;
+    client_id?: string;
+    client_secret?: string;
+    confirmed?: boolean;
+};
+
+const props = defineProps<{ gateway: Gateway; canChange: boolean }>();
+const current = ref(props.gateway);
+const fields = ref<HTMLFormElement | null>(null);
+const reset = ref(0);
+const reload = ref(false);
+const failure = ref('');
+const success = ref('');
+const busy = ref<Action | null>(null);
+const status = computed(() => {
+    if (current.value.pausedAt) {
+        return 'Em pausa';
+    }
+
+    if (current.value.environment === 'sandbox') {
+        return 'Modo de testes';
+    }
+
+    return current.value.available ? 'Em produção' : 'Inactivo';
+});
+const message = computed(() => {
+    if (current.value.pausedAt) {
+        return 'Os novos pagamentos estão suspensos. Os pedidos já enviados à WiPay podem ser concluídos.';
+    }
+
+    if (current.value.environment === 'sandbox') {
+        return 'Os pagamentos de teste não activam planos nem pacotes em produção.';
+    }
+
+    if (!current.value.available) {
+        return 'Os clientes ainda não podem pagar com a WiPay.';
+    }
+
+    return 'Esta conta recebe os pagamentos dos planos e dos pacotes de documentos.';
+});
+const form = useHttp<Submission, Gateway>({
+    action: 'stage',
+    revision: current.value.revision,
+});
+
+// Read only for this request. Inertia copies successful form data into reset defaults.
+function field(id: string): string {
+    const input = fields.value?.elements.namedItem(id);
+
+    return input instanceof HTMLInputElement ? input.value : '';
+}
+form.transform(({ action, revision }) =>
+    action === 'stage'
+        ? {
+              action,
+              revision,
+              client_id: field('merchant-id'),
+              client_secret: field('merchant-secret'),
+          }
+        : { action, revision, confirmed: true },
+);
+
+function clearFields() {
+    fields.value?.reset();
+    reset.value++;
+}
+onMounted(() => window.addEventListener('pagehide', clearFields));
+onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', clearFields);
+    clearFields();
+    form.cancel();
+});
+
+const notices: Record<Action, string> = {
+    stage: 'Credenciais verificadas. A conta em uso mantém-se até à activação.',
+    activate: 'Os novos pagamentos serão recebidos nesta conta.',
+    discard: 'Credenciais pendentes eliminadas.',
+    pause: 'Novos pagamentos em pausa.',
+    resume: 'Pagamentos em produção retomados.',
+};
+
+async function submit(action: Action) {
+    if (!props.canChange || busy.value || reload.value) {
+        return;
+    }
+
+    busy.value = action;
+    failure.value = '';
+    success.value = '';
+    form.clearErrors();
+    form.revision = current.value.revision;
+    form.action = action;
+
+    try {
+        const response = await form.submit(update());
+
+        if (!response || response.revision !== current.value.revision + 1) {
+            feedback(form.hasErrors ? 422 : undefined);
+
+            return;
+        }
+
+        current.value = response;
+        success.value = notices[action];
+    } catch (error) {
+        feedback(
+            (error as { response?: { status?: number } })?.response?.status,
+        );
+    } finally {
+        if (action === 'stage') {
+            clearFields();
+        }
+
+        busy.value = null;
+    }
+}
+
+function feedback(code?: number) {
+    reload.value = code !== 422 || !!form.errors.revision;
+    failure.value =
+        form.errors.revision ||
+        form.errors.action ||
+        form.errors.confirmed ||
+        (code === 423
+            ? 'Volte a confirmar a sua palavra-passe para continuar.'
+            : code === 422
+              ? 'Reveja os campos e volte a introduzir o par de credenciais.'
+              : code === 429
+                ? 'Demasiadas tentativas. Aguarde um minuto antes de voltar a tentar.'
+                : 'Não foi possível confirmar o resultado. Actualize a página antes de tentar novamente.');
+}
+
+async function change(action: Change) {
+    const account = current.value.activeId;
+    const pending = current.value.pendingId;
+    const dialog = {
+        activate: {
+            title: 'Activar pagamentos reais?',
+            message:
+                'Confirmo que ' +
+                pending +
+                ' é a conta de produção fornecida pela WiPay. Esta conta receberá os novos pagamentos. Os pedidos anteriores mantêm a conta original.',
+            confirmLabel: 'Activar em produção',
+        },
+        discard: {
+            title: 'Eliminar as credenciais pendentes?',
+            message:
+                'O par de credenciais de ' +
+                pending +
+                ' será apagado. A conta em uso mantém-se.',
+            confirmLabel: 'Eliminar credenciais',
+        },
+        pause: {
+            title: 'Suspender novos pagamentos?',
+            message:
+                'Os clientes deixam de poder iniciar pagamentos de planos ou pacotes. Os pedidos já enviados à WiPay podem ser concluídos.',
+            confirmLabel: 'Suspender pagamentos',
+        },
+        resume: {
+            title: 'Retomar pagamentos reais?',
+            message:
+                'Após nova verificação, a conta ' +
+                account +
+                ' voltará a receber pagamentos.',
+            confirmLabel: 'Retomar em produção',
+        },
+    }[action];
+
+    if (
+        await confirmAction({
+            ...dialog,
+            tone:
+                action === 'discard' || action === 'pause'
+                    ? 'danger'
+                    : 'neutral',
+        })
+    ) {
+        await submit(action);
+    }
+}
+</script>
+
+<template>
+    <AppLayout>
+        <Head title="Pagamentos WiPay" />
+        <div class="px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+            <div class="page-shell space-y-7">
+                <PageHeader
+                    eyebrow="Plataforma"
+                    title="Pagamentos WiPay"
+                    description="Gira a conta que recebe os pagamentos de todas as empresas na Facturac."
+                />
+                <div
+                    class="max-w-3xl space-y-6 text-[0.84375rem]/5 text-[var(--ui-ink-2)]"
+                >
+                    <section
+                        class="rounded-xl surface p-5 sm:p-6"
+                        aria-labelledby="merchant-status"
+                    >
+                        <div
+                            class="flex flex-wrap items-center justify-between gap-3"
+                        >
+                            <h2
+                                id="merchant-status"
+                                class="flex items-center gap-2.5 font-semibold text-[var(--ui-ink)]"
+                            >
+                                <CreditCard
+                                    class="size-[1.125rem] text-[var(--ui-ink-3)]"
+                                    aria-hidden="true"
+                                />
+                                Conta em uso
+                            </h2>
+                            <span
+                                class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
+                                :class="
+                                    current.available &&
+                                    current.environment === 'production'
+                                        ? 'bg-[var(--ui-positive-wash)] text-[var(--ui-positive)]'
+                                        : 'bg-[var(--ui-wash)] text-[var(--ui-ink-2)]'
+                                "
+                            >
+                                <span
+                                    class="size-1.5 rounded-full bg-current"
+                                    aria-hidden="true"
+                                />
+                                {{ status }}
+                            </span>
+                        </div>
+                        <p class="mt-3">{{ message }}</p>
+                        <div
+                            v-if="current.activeId"
+                            class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-line)] pt-4"
+                        >
+                            <div>
+                                <code
+                                    class="font-medium text-[var(--ui-ink)]"
+                                    >{{ current.activeId }}</code
+                                >
+                                <p class="mt-1 text-xs text-[var(--ui-ink-3)]">
+                                    {{
+                                        current.pausedAt
+                                            ? 'Suspensa'
+                                            : 'Activada'
+                                    }}
+                                    em
+                                    {{
+                                        billingDate(
+                                            current.pausedAt ??
+                                                current.activatedAt,
+                                            true,
+                                        )
+                                    }}
+                                </p>
+                            </div>
+                            <AppButton
+                                v-if="canChange"
+                                :disabled="!!busy || reload"
+                                @click="
+                                    change(
+                                        current.pausedAt ? 'resume' : 'pause',
+                                    )
+                                "
+                            >
+                                <LoaderCircle
+                                    v-if="busy === 'resume' || busy === 'pause'"
+                                    class="size-4 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                />
+                                <CirclePause
+                                    v-else-if="!current.pausedAt"
+                                    class="size-4"
+                                    aria-hidden="true"
+                                />
+                                {{
+                                    current.pausedAt
+                                        ? 'Retomar pagamentos'
+                                        : 'Suspender pagamentos'
+                                }}
+                            </AppButton>
+                        </div>
+                    </section>
+                    <div
+                        v-if="failure"
+                        role="alert"
+                        class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--ui-critical-wash)] px-4 py-3 text-[var(--ui-critical)]"
+                    >
+                        <p class="min-w-0 flex-auto">{{ failure }}</p>
+                        <AppButton
+                            v-if="reload"
+                            size="sm"
+                            :href="edit.url()"
+                            external
+                            >Voltar a verificar</AppButton
+                        >
+                    </div>
+                    <p
+                        v-else-if="success"
+                        role="status"
+                        class="flex items-start gap-2 text-[var(--ui-positive)]"
+                    >
+                        <CircleCheck
+                            class="mt-0.5 size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        {{ success }}
+                    </p>
+                    <section
+                        v-if="!canChange"
+                        class="flex items-start gap-2.5 border-t border-[var(--ui-line)] pt-5"
+                    >
+                        <LockKeyhole
+                            class="mt-0.5 size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <p>
+                            Só é possível alterar as credenciais na plataforma
+                            de produção, com uma ligação segura.
+                        </p>
+                    </section>
+                    <section
+                        v-else-if="current.pendingId"
+                        aria-labelledby="pending-credentials"
+                    >
+                        <h2
+                            id="pending-credentials"
+                            class="text-base font-semibold tracking-tight text-[var(--ui-ink)]"
+                        >
+                            Confirmar a conta de produção
+                        </h2>
+                        <div
+                            class="mt-4 flex items-start gap-3 border-y border-[var(--ui-line)] py-4"
+                        >
+                            <BadgeCheck
+                                class="mt-0.5 size-5 shrink-0 text-[var(--ui-positive)]"
+                                aria-hidden="true"
+                            />
+                            <div>
+                                <code
+                                    class="font-semibold text-[var(--ui-ink)]"
+                                    >{{ current.pendingId }}</code
+                                >
+                                <p class="mt-1 text-[var(--ui-ink-3)]">
+                                    Acessos de pagamento e assinatura
+                                    verificados em
+                                    {{ billingDate(current.checkedAt, true) }}.
+                                </p>
+                            </div>
+                        </div>
+                        <p class="mt-4">
+                            A verificação não distingue as contas de teste das
+                            de produção. Confira o final do Client ID com os
+                            dados de produção recebidos da WiPay antes de
+                            activar.
+                        </p>
+                        <div class="mt-5 flex flex-wrap items-center gap-2">
+                            <AppButton
+                                variant="ink"
+                                :disabled="!!busy || reload"
+                                @click="change('activate')"
+                            >
+                                <LoaderCircle
+                                    v-if="busy === 'activate'"
+                                    class="size-4 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                />
+                                Activar pagamentos reais
+                            </AppButton>
+                            <AppButton
+                                variant="quiet"
+                                :disabled="!!busy || reload"
+                                @click="change('discard')"
+                                >Descartar</AppButton
+                            >
+                        </div>
+                    </section>
+
+                    <form
+                        v-else
+                        ref="fields"
+                        autocomplete="off"
+                        aria-labelledby="merchant-credentials"
+                        :aria-busy="busy === 'stage'"
+                        @submit.prevent="submit('stage')"
+                    >
+                        <h2
+                            id="merchant-credentials"
+                            class="text-base font-semibold tracking-tight text-[var(--ui-ink)]"
+                        >
+                            {{
+                                current.activeId
+                                    ? 'Substituir credenciais'
+                                    : 'Credenciais de produção'
+                            }}
+                        </h2>
+                        <p class="mt-1.5">
+                            Use o par de credenciais de produção enviado pela
+                            WiPay. A verificação não faz cobranças nem muda a
+                            conta em uso.
+                        </p>
+                        <div
+                            :key="reset"
+                            class="mt-5 grid gap-4 sm:grid-cols-2 sm:items-start"
+                        >
+                            <FormField
+                                v-slot="{ validation }"
+                                for="merchant-id"
+                                label="Client ID"
+                                :error="form.errors.client_id"
+                            >
+                                <PasswordInput
+                                    id="merchant-id"
+                                    label="Client ID"
+                                    placeholder="wp_…"
+                                    autocomplete="off"
+                                    maxlength="255"
+                                    required
+                                    :disabled="!!busy || reload"
+                                    v-bind="validation"
+                                />
+                            </FormField>
+                            <FormField
+                                v-slot="{ validation }"
+                                for="merchant-secret"
+                                label="Client Secret"
+                                :error="form.errors.client_secret"
+                            >
+                                <PasswordInput
+                                    id="merchant-secret"
+                                    label="Client Secret"
+                                    placeholder="WPS_…"
+                                    autocomplete="new-password"
+                                    maxlength="512"
+                                    required
+                                    :disabled="!!busy || reload"
+                                    v-bind="validation"
+                                />
+                            </FormField>
+                        </div>
+                        <div
+                            class="mt-5 flex flex-wrap items-center justify-between gap-4"
+                        >
+                            <p
+                                class="flex items-start gap-2 text-[0.8125rem] text-[var(--ui-ink-3)]"
+                            >
+                                <LockKeyhole
+                                    class="mt-0.5 size-4 shrink-0"
+                                    aria-hidden="true"
+                                />
+                                As credenciais ficam cifradas e não voltam a ser
+                                exibidas.
+                            </p>
+                            <AppButton
+                                type="submit"
+                                variant="ink"
+                                :disabled="!!busy || reload"
+                            >
+                                <LoaderCircle
+                                    v-if="busy === 'stage'"
+                                    class="size-4 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                />
+                                <ShieldCheck
+                                    v-else
+                                    class="size-4"
+                                    aria-hidden="true"
+                                />
+                                {{
+                                    busy === 'stage'
+                                        ? 'A verificar…'
+                                        : 'Verificar e guardar'
+                                }}
+                            </AppButton>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </AppLayout>
+</template>

@@ -49,3 +49,6 @@ Rank subscription payments across the full company history once for both periods
 
 ## Align new subscription and renewal charts across plans and Excel
 Use the same ranked company payments as the subscription totals. Only selected payments contribute to trends. Use common Luanda intervals for every plan and billing period, retaining empty intervals as zero. The Subscrições worksheet links editable charts for all plans together and each plan to the matching numeric Kz cells. Save the workbook with charts enabled.
+
+## Separate WiPay verification from merchant activation
+Use the existing server configuration until a verified staff member with explicit WiPay access, MFA and recent password confirmation activates an encrypted pair. Obtain both token scopes without checkout or token caching on verification, activation and resume. WiPay shares the endpoint across environments, so require explicit production confirmation. Preserve the payment fingerprint and callback key for each attempt, and prevent rotation while a request is being prepared. Keep all credentials out of page props, old input, logs and activity records.

@@ -10,12 +10,37 @@ final readonly class WiPayConfiguration
 {
     public function __construct(
         public ?PaymentEnvironment $environment,
-        public string $clientId,
+        #[SensitiveParameter] public string $clientId,
         #[SensitiveParameter] private string $clientSecret,
         public bool $productionEnabled = false,
         public int $connectTimeoutSeconds = 3,
         public int $timeoutSeconds = 15,
     ) {}
+
+    public static function server(): self
+    {
+        return new self(
+            environment: PaymentEnvironment::tryFrom((string) config('billing.wipay.environment')),
+            clientId: (string) config('billing.wipay.client_id'),
+            clientSecret: (string) config('billing.wipay.client_secret'),
+            productionEnabled: (bool) config('billing.wipay.production_enabled'),
+            connectTimeoutSeconds: (int) config('billing.wipay.connect_timeout_seconds'),
+            timeoutSeconds: (int) config('billing.wipay.timeout_seconds'),
+        );
+    }
+
+    /** @param array{client_id:string,client_secret:string} $credentials */
+    public static function production(#[SensitiveParameter] array $credentials, bool $enabled): self
+    {
+        return new self(
+            environment: PaymentEnvironment::Production,
+            clientId: $credentials['client_id'],
+            clientSecret: $credentials['client_secret'],
+            productionEnabled: $enabled && app()->isProduction(),
+            connectTimeoutSeconds: (int) config('billing.wipay.connect_timeout_seconds'),
+            timeoutSeconds: (int) config('billing.wipay.timeout_seconds'),
+        );
+    }
 
     public function isAvailable(): bool
     {

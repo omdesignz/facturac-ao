@@ -226,7 +226,8 @@ class HandleInertiaRequests extends Middleware
      *         email: string,
      *         email_verified_at: string|null,
      *         two_factor_enabled: bool,
-     *         is_support_staff: bool
+     *         is_support_staff: bool,
+     *         can_manage_wipay: bool
      *     }|null,
      *     workspaces: list<array{
      *         public_id: string,
@@ -262,6 +263,7 @@ class HandleInertiaRequests extends Middleware
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
                 'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
                 'is_support_staff' => $user->isSupportStaff(),
+                'can_manage_wipay' => $user->canManageWiPay() && ! $request->session()->has((string) config('impersonation.session.impersonator')),
             ],
             'workspaces' => array_values($memberships->map(fn (WorkspaceMembership $membership): array => [
                 'public_id' => $membership->workspace->public_id,

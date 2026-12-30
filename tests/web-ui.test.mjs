@@ -1548,6 +1548,7 @@ test('staff menus keep the active support tool clear on desktop, mobile and in t
 
             assert.match(html, /href="\/support\/cupoes"/);
             assert.match(html, /href="\/support\/agt"/);
+            assert.doesNotMatch(html, /href="\/support\/wipay"/);
         }
     }
 
@@ -1555,6 +1556,69 @@ test('staff menus keep the active support tool clear on desktop, mobile and in t
     assert.match(standard, /Nova factura/);
     assert.match(standard, /Mais opções/);
     assert.match(standard, /href="\/support"/);
+});
+
+test('only designated staff see WiPay, with separate read-only, verification and activation states', async () => {
+    const auth = {
+        ...shared.auth,
+        user: {
+            ...shared.auth.user,
+            is_support_staff: true,
+            can_manage_wipay: true,
+        },
+    };
+    const gateway = {
+        environment: 'sandbox',
+        available: false,
+        revision: 1,
+        activatedAt: null,
+        activeId: null,
+        pausedAt: null,
+        pendingId: null,
+        checkedAt: null,
+    };
+    const view = async (canChange, fields = {}) => {
+        const page = await render(
+            'pages/Support/WiPay',
+            { auth, canChange, gateway: { ...gateway, ...fields } },
+            '/support/wipay',
+            1280,
+        );
+
+        return page.split('</script>').pop();
+    };
+    const menu = await render(
+        'components/AppSidebar',
+        { auth },
+        '/support/wipay',
+    );
+    assert.match(menu, /href="\/support\/wipay"/);
+    assert.equal((menu.match(/aria-current="page"/g) ?? []).length, 1);
+    const readOnly = await view(false);
+    assert.match(readOnly, /Modo de testes/);
+    assert.doesNotMatch(
+        readOnly,
+        /Client Secret|Verificar e guardar|Activar pagamentos reais/,
+    );
+    const form = await view(true);
+    assert.match(form, /Verificar e guardar/);
+    assert.equal((form.match(/type="password"/g) ?? []).length, 2);
+    assert.doesNotMatch(form, /Activar pagamentos reais/);
+    const pending = await view(true, {
+        pendingId: 'wp_••••1234',
+        checkedAt: '2026-12-30T12:33:00Z',
+    });
+    assert.match(pending, /wp_••••1234/);
+    assert.match(pending, /Activar pagamentos reais/);
+    assert.doesNotMatch(pending, /type="password"/);
+    assert.match(
+        await view(true, {
+            activeId: 'wp_••••1234',
+            available: true,
+            environment: 'production',
+        }),
+        /Suspender pagamentos/,
+    );
 });
 
 test('a company with multiple sites does not appear to be invoicing from headquarters in every view', async () => {
@@ -4484,6 +4548,11 @@ test('changing the VAT regime preserves the local company form until a successfu
             taxpayerKeyState: null,
             canUpdate: true,
             canUpdateLogo: true,
+            currentWorkspace: {
+                ...shared.currentWorkspace,
+                public_id: 'workspace_1',
+            },
+            documentSamples: [{ value: 'FT', label: 'Factura' }],
             canUpdateBankDetails: false,
             bankDetails: {},
             agtConnection: { configured: false, verified: false },
@@ -4505,6 +4574,8 @@ test('changing the VAT regime preserves the local company form until a successfu
     assert.match(html, /<form[^>]+id="company-profile"[^>]+novalidate/);
     assert.match(html, /<input[^>]+id="tax-id"[^>]+aria-invalid="false"/);
     assert.match(html, /Escolher o logótipo/);
+    assert.match(html, /Pré-visualizar PDFs/);
+    assert.doesNotMatch(html, /\/amostras\/FT.pdf/);
     assert.match(html, /numa factura e num recibo antes de guardar/);
     assert.doesNotMatch(html, /<iframe|<object type="application\/pdf"/);
     const cleared = [];

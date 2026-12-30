@@ -5,6 +5,7 @@ export type User = {
     email_verified_at: string | null;
     two_factor_enabled: boolean;
     is_support_staff: boolean;
+    can_manage_wipay?: boolean;
 };
 
 export type WorkspaceNavigation = {

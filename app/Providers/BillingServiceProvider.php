@@ -7,11 +7,22 @@ use App\Billing\Contracts\WiPayTokenStore;
 use App\Billing\WiPay\DatabaseWiPayTokenStore;
 use App\Billing\WiPay\WiPayClient;
 use App\Billing\WiPay\WiPayConfiguration;
-use App\PaymentEnvironment;
+use App\Models\User;
+use App\Models\WiPaySetting;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class BillingServiceProvider extends ServiceProvider
 {
+    public function boot(): void
+    {
+        Gate::define('manage-wipay', static fn (User $user): Response => $user->canManageWiPay()
+            && ! session()->has((string) config('impersonation.session.impersonator'))
+            ? Response::allow()
+            : Response::denyAsNotFound());
+    }
+
     /**
      * Register services.
      */
@@ -19,13 +30,7 @@ class BillingServiceProvider extends ServiceProvider
     {
         $this->app->bind(WiPayTokenStore::class, DatabaseWiPayTokenStore::class);
         $this->app->bind(HostedPaymentGateway::class, WiPayClient::class);
-        $this->app->bind(WiPayConfiguration::class, fn (): WiPayConfiguration => new WiPayConfiguration(
-            environment: PaymentEnvironment::tryFrom((string) config('billing.wipay.environment')),
-            clientId: (string) config('billing.wipay.client_id'),
-            clientSecret: (string) config('billing.wipay.client_secret'),
-            productionEnabled: (bool) config('billing.wipay.production_enabled'),
-            connectTimeoutSeconds: (int) config('billing.wipay.connect_timeout_seconds'),
-            timeoutSeconds: (int) config('billing.wipay.timeout_seconds'),
-        ));
+        $this->app->scoped(WiPaySetting::class, fn (): WiPaySetting => WiPaySetting::query()->findOrFail(WiPaySetting::PLATFORM));
+        $this->app->bind(WiPayConfiguration::class, fn (): WiPayConfiguration => $this->app->make(WiPaySetting::class)->configuration());
     }
 }
