@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import { store as storeConsent } from '@/routes/cookie-consent';
 
-defineProps<{ inline?: boolean }>();
+defineProps<{ inline?: boolean; sticky?: boolean }>();
 
 const page = usePage();
 
@@ -65,12 +65,18 @@ function saveSelection(): void {
             :class="
                 inline
                     ? 'consent-bar'
-                    : 'fixed inset-x-0 bottom-0 z-[45] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-6'
+                    : [
+                          sticky ? 'sticky' : 'fixed',
+                          'pointer-events-none inset-x-0 bottom-0 z-[45] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-6',
+                      ]
             "
         >
             <div
                 class="consent-panel p-3.5"
-                :class="{ 'consent-float overflow-y-auto': !inline }"
+                :class="{
+                    'consent-float pointer-events-auto overflow-y-auto':
+                        !inline,
+                }"
             >
                 <div class="consent-copy">
                     <Cookie
@@ -253,6 +259,16 @@ function saveSelection(): void {
     }
     .consent-actions :deep(button:last-child) {
         flex-basis: 100%;
+    }
+}
+@media (max-height: 30rem) {
+    .sticky .consent-float {
+        max-block-size: 50dvh;
+    }
+}
+@media (max-height: 30rem) and (min-width: 32rem) and (max-width: 39.999rem) {
+    .sticky .consent-actions :deep(button:last-child) {
+        flex-basis: 0%;
     }
 }
 </style>

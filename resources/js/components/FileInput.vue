@@ -10,6 +10,8 @@ const props = withDefaults(
         id?: string;
         name?: string;
         accept?: string;
+        capture?: 'user' | 'environment';
+        pickerOnly?: boolean;
         multiple?: boolean;
         disabled?: boolean;
         required?: boolean;
@@ -24,6 +26,8 @@ const props = withDefaults(
         id: undefined,
         name: undefined,
         accept: undefined,
+        capture: undefined,
+        pickerOnly: false,
         multiple: false,
         disabled: false,
         required: false,
@@ -97,10 +101,23 @@ function receive(event: DragEvent) {
     field.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-defineExpose({ input, reset });
+/** For scanners that already have separate image and camera buttons. */
+function choose(): void {
+    if (!props.disabled) {
+        input.value?.click();
+    }
+}
+
+defineExpose({ input, reset, choose });
 </script>
 <template>
-    <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+    <div
+        :class="
+            pickerOnly
+                ? 'hidden'
+                : 'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2'
+        "
+    >
         <div
             :class="[
                 'relative flex min-w-0 items-center',
@@ -113,6 +130,8 @@ defineExpose({ input, reset });
                 type="file"
                 :name="name"
                 :accept="accept"
+                :capture="capture"
+                :hidden="pickerOnly"
                 :multiple="multiple"
                 :disabled="disabled"
                 :required="required || undefined"
@@ -172,7 +191,7 @@ defineExpose({ input, reset });
                 /></span>
             </div>
             <span
-                v-else
+                v-else-if="!pickerOnly"
                 :class="[
                     buttonClass('outline'),
                     'pointer-events-none peer-hover:bg-[var(--ui-wash)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-amber-500 peer-disabled:opacity-60 peer-aria-invalid:ring-2 peer-aria-invalid:ring-rose-500 forced-colors:border forced-colors:border-[ButtonText]',
@@ -181,7 +200,7 @@ defineExpose({ input, reset });
             >
         </div>
         <span
-            v-if="!dropzone"
+            v-if="!dropzone && !pickerOnly"
             class="min-w-0 truncate text-sm text-[var(--ui-ink-3)]"
             :title="names.length === 1 ? summary : undefined"
             >{{ summary }}</span

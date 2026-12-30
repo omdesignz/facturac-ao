@@ -334,6 +334,33 @@ test('landing pricing offers only published periods, names the limit and handles
     assert.ok(empty.includes('href="/guia-primeiros-passos.pdf"'));
     assert.match(empty, /href="\/partilhar"/);
     assert.doesNotMatch(empty, /wa\.me\//);
+    assert.doesNotMatch(empty, /aria-label="Consentimento de cookies"/);
+    const firstVisit = await render(
+        'pages/Landing',
+        {
+            ...base,
+            packages: [],
+            legal: { ...shared.legal, cookie_consent_required: true },
+            footer: {
+                ...base.footer,
+                payments: [
+                    {
+                        name: 'PayPay',
+                        description: 'Carteira',
+                        url: '/brand/payments/paypay.png',
+                    },
+                ],
+            },
+        },
+        '/',
+        390,
+    );
+    assert.match(
+        firstVisit,
+        /Meios de pagamento[\s\S]+<\/footer>\s*<div[^>]*aria-label="Consentimento de cookies"[^>]*class="sticky /,
+    );
+    assert.match(firstVisit, /Apenas essenciais/);
+    assert.match(firstVisit, /Aceitar todos/);
     assert.match(empty, /Prepare rascunhos/);
     assert.doesNotMatch(
         empty,
@@ -8290,11 +8317,28 @@ test('local lines stay bound to the reviewed row and never enter an unconfirmed 
         disabled: false,
         currency: 'AOA',
     });
-    assert.match(html, /capture="environment"/);
+    assert.match(
+        html,
+        /accept="image\/\*"[^>]+capture="environment"[^>]+hidden/,
+    );
+    assert.equal(html.match(/<input[^>]+type="file"[^>]+hidden/g)?.length, 2);
     assert.match(html, /application\/pdf/);
     assert.doesNotMatch(
         html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''),
         /private-test-token/,
+    );
+});
+
+test('the inbox image reader uses the shared picker without showing another file button', async () => {
+    const html = await render('components/InboxScanner');
+    assert.match(html, /Ler imagem/);
+    assert.match(
+        html,
+        /<input[^>]+type="file"[^>]+accept="image\/png,image\/jpeg,image\/webp,image\/heic,image\/heif"[^>]+hidden/,
+    );
+    assert.doesNotMatch(
+        html,
+        /Escolher ficheiro|Nenhum ficheiro escolhido|capture="environment"/,
     );
 });
 

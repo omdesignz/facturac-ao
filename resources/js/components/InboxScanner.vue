@@ -3,6 +3,7 @@ import { Camera, ImageUp, LoaderCircle, X } from '@lucide/vue';
 import type jsQR from 'jsqr';
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import FileInput from '@/components/FileInput.vue';
 import { readAgtQr } from '@/lib/agt-qr';
 import type { InvoiceIdentifier } from '@/lib/agt-qr';
 
@@ -10,7 +11,7 @@ const emit = defineEmits<{
     found: [identifier: InvoiceIdentifier];
     started: [];
 }>();
-const picker = ref<HTMLInputElement | null>(null);
+const picker = ref<InstanceType<typeof FileInput> | null>(null);
 const preview = ref<HTMLVideoElement | null>(null);
 const scanning = ref(false);
 const busy = ref(false);
@@ -176,14 +177,14 @@ async function camera() {
     }
 }
 
-async function photo() {
-    const file = picker.value?.files?.[0];
+async function photo(event: Event) {
+    const file = (event.currentTarget as HTMLInputElement).files?.[0];
 
     if (!picker.value || !file) {
         return;
     }
 
-    picker.value.value = '';
+    picker.value.reset();
     stop();
     emit('started');
     error.value = '';
@@ -283,7 +284,7 @@ defineExpose({ stop });
                 ><Camera class="size-4" aria-hidden="true" /> Abrir
                 câmara</AppButton
             >
-            <AppButton :disabled="busy" @click="picker?.click()"
+            <AppButton :disabled="busy" @click="picker?.choose()"
                 ><LoaderCircle
                     v-if="busy"
                     class="size-4 motion-safe:animate-spin"
@@ -291,11 +292,11 @@ defineExpose({ stop });
                 {{ busy ? 'A ler…' : 'Ler imagem' }}</AppButton
             >
         </div>
-        <input
+        <FileInput
             ref="picker"
-            type="file"
+            picker-only
             accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
-            hidden
+            :disabled="busy"
             @change="photo"
         />
         <p

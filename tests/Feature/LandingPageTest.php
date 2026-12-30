@@ -33,7 +33,7 @@ test('the landing page asks a first-time visitor about cookie choices', function
 
     expect((string) file_get_contents(resource_path('js/pages/Landing.vue')))
         ->toContain("import CookieConsent from '@/components/CookieConsent.vue';")
-        ->toContain('<CookieConsent />');
+        ->toContain('<CookieConsent sticky />');
 });
 
 test('the landing page proves itself with the real product and accessible motion', function () {

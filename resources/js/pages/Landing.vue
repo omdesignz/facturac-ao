@@ -1228,7 +1228,7 @@ const questions = [
                 :payments="footer.payments"
             />
         </footer>
-        <CookieConsent />
+        <CookieConsent sticky />
     </div>
 </template>
 <style scoped>
@@ -2055,6 +2055,14 @@ footer > div p + p {
     }
     footer nav a {
         padding-block: 0.625rem;
+    }
+}
+@media (max-height: 30rem) {
+    .masthead {
+        position: relative;
+    }
+    footer {
+        padding-block-end: 1rem;
     }
 }
 @media (max-width: 37.5rem) {

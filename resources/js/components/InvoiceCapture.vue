@@ -16,6 +16,7 @@ import {
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import FileInput from '@/components/FileInput.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import {
     blankLine,
@@ -42,8 +43,8 @@ const emit = defineEmits<{
     reading: [busy: boolean];
 }>();
 const uid = useId();
-const upload = ref<HTMLInputElement>();
-const camera = ref<HTMLInputElement>();
+const upload = ref<InstanceType<typeof FileInput>>();
+const camera = ref<InstanceType<typeof FileInput>>();
 const error = ref('');
 const progress = ref('');
 const confirmed = ref(false);
@@ -268,17 +269,17 @@ async function select(event: Event) {
             v-if="!progress && (!details || details.identity === 'mismatch')"
             class="mt-3 grid grid-cols-2 items-center gap-2 max-[354px]:grid-cols-1 sm:ms-7 sm:flex sm:flex-wrap"
         >
-            <input
+            <FileInput
                 ref="upload"
-                type="file"
-                class="hidden"
+                picker-only
+                :disabled="disabled"
                 accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/avif"
                 @change="select"
             />
-            <input
+            <FileInput
                 ref="camera"
-                type="file"
-                class="hidden"
+                picker-only
+                :disabled="disabled"
                 accept="image/*"
                 capture="environment"
                 @change="select"
@@ -287,7 +288,7 @@ async function select(event: Event) {
                 size="sm"
                 :disabled="disabled"
                 aria-label="Escolher ficheiro"
-                @click="upload?.click()"
+                @click="upload?.choose()"
                 ><FileUp class="size-4" aria-hidden="true" /><span
                     class="sm:hidden"
                     >Ficheiro</span
@@ -299,7 +300,7 @@ async function select(event: Event) {
                 size="sm"
                 :disabled="disabled"
                 aria-label="Tirar fotografia"
-                @click="camera?.click()"
+                @click="camera?.choose()"
                 ><Camera class="size-4" aria-hidden="true" /><span
                     class="sm:hidden"
                     >Fotografar</span
