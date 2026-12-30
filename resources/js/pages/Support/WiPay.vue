@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Head, useHttp } from '@inertiajs/vue3';
 import {
-    Activity,
     BadgeCheck,
     CircleCheck,
     CirclePause,
@@ -18,13 +17,12 @@ import PasswordInput from '@/components/PasswordInput.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { billingDate } from '@/lib/billing';
 import { confirmAction } from '@/lib/confirm';
-import { edit, update, verify, verifySandbox } from '@/routes/support/wipay';
+import { edit, update, verify } from '@/routes/support/wipay';
 
 interface Gateway {
     revision: number;
     environment: 'sandbox' | 'production' | null;
     available: boolean;
-    sandboxConfigured: boolean;
     activeId: string | null;
     activatedAt: string | null;
     pausedAt: string | null;
@@ -33,7 +31,6 @@ interface Gateway {
 }
 type Change = 'activate' | 'discard' | 'pause' | 'resume';
 type Action = 'stage' | Change;
-type Operation = Action | 'verify' | 'sandbox';
 type Submission = {
     action: Action;
     revision: number;
@@ -49,13 +46,7 @@ const reset = ref(0);
 const reload = ref(false);
 const failure = ref('');
 const success = ref('');
-const busy = ref<Operation | null>(null);
-const canTestSandbox = computed(
-    () =>
-        props.canChange &&
-        current.value.environment === 'sandbox' &&
-        current.value.sandboxConfigured,
-);
+const busy = ref<Action | 'verify' | null>(null);
 const status = computed(() => {
     if (current.value.pausedAt) {
         return 'Em pausa';
@@ -87,12 +78,6 @@ const form = useHttp<Submission, Gateway>({
     revision: current.value.revision,
 });
 const check = useHttp<Partial<Submission>, { verified: boolean }>({});
-const sandbox = useHttp<
-    { revision: number; action?: never },
-    { verified: boolean; environment: string }
->({
-    revision: current.value.revision,
-});
 
 // Read only for this request. Inertia copies successful form data into reset defaults.
 function field(id: string): string {
@@ -123,7 +108,6 @@ onBeforeUnmount(() => {
     clearFields();
     form.cancel();
     check.cancel();
-    sandbox.cancel();
 });
 
 const notices: Record<Action, string> = {
@@ -134,13 +118,8 @@ const notices: Record<Action, string> = {
     resume: 'Pagamentos em produção retomados.',
 };
 
-async function submit(action: Operation) {
-    if (
-        !props.canChange ||
-        busy.value ||
-        reload.value ||
-        (action === 'sandbox' && !canTestSandbox.value)
-    ) {
+async function submit(action: Action | 'verify') {
+    if (!props.canChange || busy.value || reload.value) {
         return;
     }
 
@@ -149,23 +128,8 @@ async function submit(action: Operation) {
     success.value = '';
     form.clearErrors();
     check.clearErrors();
-    sandbox.clearErrors();
 
     try {
-        if (action === 'sandbox') {
-            sandbox.revision = current.value.revision;
-            const result = await sandbox.submit(verifySandbox());
-
-            if (result?.verified === true && result.environment === 'sandbox') {
-                success.value =
-                    'Ligação à sandbox confirmada. A WiPay validou os acessos de pagamento e assinatura. Nenhum pagamento foi criado.';
-            } else {
-                feedback(sandbox.hasErrors ? 422 : undefined);
-            }
-
-            return;
-        }
-
         if (action === 'verify') {
             const result = await check.submit(verify());
 
@@ -201,37 +165,24 @@ async function submit(action: Operation) {
             check.response = null;
         }
 
-        sandbox.response = null;
         busy.value = null;
     }
 }
 
 function feedback(code?: number) {
-    reload.value =
-        code !== 422 || !!form.errors.revision || !!sandbox.errors.revision;
+    reload.value = code !== 422 || !!form.errors.revision;
     failure.value =
-        sandbox.errors.revision ||
-        sandbox.errors.action ||
         check.errors.action ||
         form.errors.revision ||
         form.errors.action ||
         form.errors.confirmed ||
-        requestFailure(code);
-}
-
-function requestFailure(code?: number): string {
-    switch (code) {
-        case 423:
-            return 'Volte a confirmar a sua palavra-passe para continuar.';
-        case 422:
-            return busy.value === 'sandbox'
-                ? 'Não foi possível testar a ligação à sandbox. Actualize a página e tente novamente.'
-                : 'Reveja os campos e volte a introduzir o par de credenciais.';
-        case 429:
-            return 'Demasiadas tentativas. Aguarde um minuto antes de voltar a tentar.';
-        default:
-            return 'Não foi possível confirmar o resultado. Actualize a página antes de tentar novamente.';
-    }
+        (code === 423
+            ? 'Volte a confirmar a sua palavra-passe para continuar.'
+            : code === 422
+              ? 'Reveja os campos e volte a introduzir o par de credenciais.'
+              : code === 429
+                ? 'Demasiadas tentativas. Aguarde um minuto antes de voltar a tentar.'
+                : 'Não foi possível confirmar o resultado. Actualize a página antes de tentar novamente.');
 }
 
 async function confirmSave() {
@@ -354,45 +305,6 @@ async function change(action: Change) {
                             </span>
                         </div>
                         <p class="mt-3">{{ message }}</p>
-                        <div
-                            v-if="
-                                canChange && current.environment === 'sandbox'
-                            "
-                            class="mt-4 flex flex-col gap-3 border-t border-[var(--ui-line)] pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-                            :aria-busy="busy === 'sandbox'"
-                        >
-                            <p v-if="canTestSandbox" class="text-[0.8125rem]">
-                                O teste usa as credenciais já configuradas no
-                                servidor e não cria pagamentos.
-                            </p>
-                            <p v-else class="text-[0.8125rem]">
-                                As credenciais da sandbox não estão disponíveis
-                                no servidor.
-                            </p>
-                            <AppButton
-                                v-if="canTestSandbox"
-                                type="button"
-                                class="shrink-0 max-sm:w-full"
-                                :disabled="!!busy || reload"
-                                @click="submit('sandbox')"
-                            >
-                                <LoaderCircle
-                                    v-if="busy === 'sandbox'"
-                                    class="size-4 motion-safe:animate-spin"
-                                    aria-hidden="true"
-                                />
-                                <Activity
-                                    v-else
-                                    class="size-4"
-                                    aria-hidden="true"
-                                />
-                                {{
-                                    busy === 'sandbox'
-                                        ? 'A testar a sandbox…'
-                                        : 'Testar ligação à sandbox'
-                                }}
-                            </AppButton>
-                        </div>
                         <div
                             v-if="current.activeId"
                             class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-line)] pt-4"

@@ -55,6 +55,3 @@ Use the existing server configuration until a verified staff member with explici
 
 ## WiPay checks without credential storage
 Use the dedicated POST verification route for a one-off WiPay check. Never stage credentials, save results, cache a token or initiate checkout on that path. Submitting the form with Enter must only test. Saving requires an explicit, separate confirmation.
-
-## Sandbox checks use only the currently configured test account
-Send only the settings revision to the dedicated staff sandbox endpoint. Check the effective sandbox configuration on the server and reject stale requests, supplied credentials and live or paused accounts. Check both scopes fresh without using the checkout token store. A successful test must never enable checkout.

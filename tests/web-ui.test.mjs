@@ -1570,7 +1570,6 @@ test('only designated staff see WiPay, with separate read-only, verification and
     const gateway = {
         environment: 'sandbox',
         available: false,
-        sandboxConfigured: true,
         revision: 1,
         activatedAt: null,
         activeId: null,
@@ -1599,24 +1598,15 @@ test('only designated staff see WiPay, with separate read-only, verification and
     assert.match(readOnly, /Modo de testes/);
     assert.doesNotMatch(
         readOnly,
-        /Client Secret|Testar ligação à sandbox|Testar sem guardar|Verificar e guardar|Activar pagamentos reais/,
+        /Client Secret|Testar sem guardar|Verificar e guardar|Activar pagamentos reais/,
     );
     const form = await view(true);
-    assert.match(form, /Testar ligação à sandbox/);
-    assert.match(form, /credenciais já configuradas no servidor/);
-    const missingSandbox = await view(true, { sandboxConfigured: false });
-    assert.match(
-        missingSandbox,
-        /credenciais da sandbox não estão disponíveis/,
-    );
-    assert.doesNotMatch(missingSandbox, /Testar ligação à sandbox/);
     const merchantForm =
         form.match(
             /<form[^>]*aria-labelledby="merchant-credentials"[^>]*>[\s\S]*?<\/form>/,
         )?.[0] ?? '';
     const buttons =
         merchantForm.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
-    assert.doesNotMatch(merchantForm, /Testar ligação à sandbox/);
     const submissions = buttons.filter((button) =>
         button.includes('type="submit"'),
     );
@@ -1637,16 +1627,16 @@ test('only designated staff see WiPay, with separate read-only, verification and
         checkedAt: '2026-12-30T12:33:00Z',
     });
     assert.match(pending, /wp_••••1234/);
-    assert.match(pending, /Testar ligação à sandbox/);
     assert.match(pending, /Activar pagamentos reais/);
     assert.doesNotMatch(pending, /type="password"/);
-    const live = await view(true, {
-        activeId: 'wp_••••1234',
-        available: true,
-        environment: 'production',
-    });
-    assert.match(live, /Suspender pagamentos/);
-    assert.doesNotMatch(live, /Testar ligação à sandbox/);
+    assert.match(
+        await view(true, {
+            activeId: 'wp_••••1234',
+            available: true,
+            environment: 'production',
+        }),
+        /Suspender pagamentos/,
+    );
 });
 
 test('a company with multiple sites does not appear to be invoicing from headquarters in every view', async () => {

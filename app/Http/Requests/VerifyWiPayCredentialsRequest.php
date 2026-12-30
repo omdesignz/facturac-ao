@@ -24,12 +24,6 @@ class VerifyWiPayCredentialsRequest extends FormRequest
     /** @return array<string, list<mixed>> */
     public function rules(): array
     {
-        if ($this->routeIs('support.wipay.verify-sandbox')) {
-            abort_if(array_diff(array_keys($this->all()), ['revision']) !== [], 422, 'O teste da sandbox não aceita credenciais nem outras opções.');
-
-            return ['revision' => ['bail', 'required', 'integer:strict', 'min:1']];
-        }
-
         return [
             ...$this->credentialRules(),
             'action' => ['missing'],

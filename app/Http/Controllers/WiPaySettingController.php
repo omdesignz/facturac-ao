@@ -32,14 +32,6 @@ final class WiPaySettingController extends Controller
         return response()->json(['verified' => true])->header('Cache-Control', 'private, no-store');
     }
 
-    public function verifySandbox(VerifyWiPayCredentialsRequest $request, WiPaySetting $setting, VerifyWiPayCredentials $verifier): JsonResponse
-    {
-        $verifier->sandbox($setting, $request->integer('revision'));
-
-        return response()->json(['verified' => true, 'environment' => PaymentEnvironment::Sandbox->value])
-            ->header('Cache-Control', 'private, no-store');
-    }
-
     public function update(ManageWiPayRequest $request, ManageWiPaySettings $settings): JsonResponse
     {
         $setting = $settings->execute($request->user(), $request->change());
@@ -57,7 +49,6 @@ final class WiPaySettingController extends Controller
         return [
             'revision' => $setting->revision,
             'environment' => $configuration->environment?->value,
-            'sandboxConfigured' => $configuration->isConfiguredSandbox(),
             'available' => $configuration->isAvailable()
                 && ($configuration->environment !== PaymentEnvironment::Sandbox || ! app()->isProduction()),
             'activeId' => $setting->active_credentials !== null ? $this->masked($configuration->clientId) : null,

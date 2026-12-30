@@ -5,7 +5,6 @@ namespace App\Actions;
 use App\Billing\Exceptions\PaymentGatewayException;
 use App\Billing\WiPay\WiPayClient;
 use App\Billing\WiPay\WiPayConfiguration;
-use App\Models\WiPaySetting;
 use App\PaymentEnvironment;
 use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
@@ -24,31 +23,10 @@ final readonly class VerifyWiPayCredentials
             throw ValidationException::withMessages(['action' => 'Estas credenciais pertencem ao ambiente de testes configurado. Use as de produção.']);
         }
 
-        $this->check(WiPayConfiguration::production($credentials, true));
-    }
-
-    public function sandbox(WiPaySetting $setting, int $revision): void
-    {
-        $configuration = $setting->configuration();
-        if ($setting->revision !== $revision || ! $configuration->isConfiguredSandbox()) {
-            throw ValidationException::withMessages(['revision' => 'A ligação à sandbox não está disponível nesta configuração. Actualize a página.']);
-        }
-
-        $this->check($configuration);
-    }
-
-    private function check(#[SensitiveParameter] WiPayConfiguration $configuration): void
-    {
         try {
-            $this->client->checkFreshCredentials($configuration);
-        } catch (PaymentGatewayException $exception) {
-            $message = match (true) {
-                $configuration->environment !== PaymentEnvironment::Sandbox => 'A WiPay não confirmou os acessos de pagamento e assinatura. Verifique as credenciais e tente novamente. A conta em uso mantém-se.',
-                $exception->failureCode === 'wipay_token_unavailable' => 'Não foi possível contactar a sandbox da WiPay. Tente novamente dentro de momentos.',
-                default => 'A WiPay não confirmou a ligação à sandbox. Verifique as credenciais de teste no servidor e tente novamente.',
-            };
-
-            throw ValidationException::withMessages(['action' => $message]);
+            $this->client->checkFreshCredentials(WiPayConfiguration::production($credentials, true));
+        } catch (PaymentGatewayException) {
+            throw ValidationException::withMessages(['action' => 'A WiPay não confirmou os acessos de pagamento e assinatura. Verifique as credenciais e tente novamente. A conta em uso mantém-se.']);
         }
     }
 }
