@@ -63,6 +63,12 @@ class LegalEntityPolicy
             && ! session()->has((string) config('impersonation.session.impersonator'));
     }
 
+    public function updateContact(User $user, LegalEntity $legalEntity): bool
+    {
+        return $this->activeMembership($user, $legalEntity)?->role->canManageWorkspace() === true
+            && ! session()->has((string) config('impersonation.session.impersonator'));
+    }
+
     public function updateBankDetails(User $user, LegalEntity $legalEntity): bool
     {
         return $this->activeMembership($user, $legalEntity)?->role->canManageWorkspace() === true;

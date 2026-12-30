@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\CompanyNifStatus;
 use App\Fiscal\Agt\TaxpayerLookup;
 use App\LegalEntityStatus;
 use App\Models\LegalEntity;
@@ -43,7 +44,7 @@ final class CheckCompanyVatRegime implements ShouldBeUnique, ShouldQueue
     {
         $company = self::eligible()->find($this->companyId);
         $nif = $company?->tax_identification_number;
-        if (! config('agt.nif_lookup_enabled') || ! $company || ! $nif || ! preg_match(TaxpayerLookup::FORMAT, $nif) || $nif === '9999999999') {
+        if (! config('agt.nif_lookup_enabled') || ! $company || ! $nif || ! TaxpayerLookup::eligible($nif)) {
             return;
         }
         $binding = $company->vatObservationBinding();
@@ -59,13 +60,22 @@ final class CheckCompanyVatRegime implements ShouldBeUnique, ShouldQueue
 
             return;
         }
-        if (($record['status'] ?? null) !== 'A' || $record['regime'] === null) {
+        if ($record === null) {
             return;
         }
 
         DB::transaction(function () use ($binding, $history, $today, $record): void {
             $company = self::eligible()->lockForUpdate()->find($this->companyId);
             if (! $company || $company->vatObservationBinding() !== $binding) {
+                return;
+            }
+            if ($company->nif_lookup_status !== null) {
+                $status = CompanyNifStatus::fromLookup($record, $company->tax_regime?->value);
+                if ($status !== $company->nif_lookup_status) {
+                    DB::table('legal_entities')->where('id', $company->id)->update(['nif_lookup_status' => $status->value]);
+                }
+            }
+            if ($record['status'] !== 'A' || $record['regime'] === null) {
                 return;
             }
             $last = $history->first();

@@ -9,10 +9,17 @@ const props = withDefaults(
         value: string;
         label?: string;
         link?: boolean;
+        iconOnly?: boolean;
         variant?: ButtonVariant;
         size?: ButtonSize;
     }>(),
-    { label: 'Copiar', link: false, variant: 'quiet', size: 'sm' },
+    {
+        label: 'Copiar',
+        link: false,
+        iconOnly: false,
+        variant: 'quiet',
+        size: 'sm',
+    },
 );
 
 const copied = ref(false);
@@ -54,6 +61,8 @@ onBeforeUnmount(clear);
             :size="size"
             :variant="variant"
             :disabled="!value"
+            :class="{ 'aspect-square px-0!': iconOnly }"
+            :title="iconOnly ? label : undefined"
             @click="copy"
         >
             <span class="grid size-4 place-items-center" aria-hidden="true">
@@ -67,7 +76,7 @@ onBeforeUnmount(clear);
                     />
                 </Transition>
             </span>
-            <span class="grid" aria-live="polite">
+            <span :class="iconOnly ? 'sr-only' : 'grid'" aria-live="polite">
                 <span
                     class="col-start-1 row-start-1"
                     :class="{ invisible: copied }"

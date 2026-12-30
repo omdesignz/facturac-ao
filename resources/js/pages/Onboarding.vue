@@ -16,6 +16,7 @@ import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import CompanyDocumentSamples from '@/components/CompanyDocumentSamples.vue';
 import CompanyLogoEditor from '@/components/CompanyLogoEditor.vue';
+import CompanyPhoneField from '@/components/CompanyPhoneField.vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
 import DateInput from '@/components/DateInput.vue';
@@ -33,7 +34,7 @@ import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { dashboard } from '@/routes';
 import { update as updateBankDetails } from '@/routes/company/bank-details';
 import { index as userGuideIndex } from '@/routes/help/guide';
-import { update as onboardingUpdate } from '@/routes/onboarding';
+import { contact, update as onboardingUpdate } from '@/routes/onboarding';
 import { exportMethod as saftExport } from '@/routes/saft';
 
 interface CompanyProfile {
@@ -69,6 +70,10 @@ const props = defineProps<{
     taxpayerKeyState: KeyState | null;
     setupProgress: SetupProgress;
     company: CompanyProfile;
+    companyContact: { company: string | null; phone: string } | null;
+    invalidCompanyNif: boolean;
+    nifLookupStatus:
+        'pending' | 'active' | 'inactive' | 'regime_mismatch' | null;
     taxRegimes: TaxRegimeOption[];
     provinces: { value: string; label: string }[];
     canUpdate: boolean;
@@ -85,14 +90,24 @@ const props = defineProps<{
 }>();
 
 const companyForm = ref<FormComponentRef>();
+const contactForm = ref<FormComponentRef>();
+const phone = ref(props.companyContact?.phone ?? '');
 const banking = useForm({ ...props.bankDetails });
 const logoPending = ref(false);
 const markOwnVisit = useUnsavedChanges(
     () =>
         Boolean(
-            companyForm.value?.isDirty || banking.isDirty || logoPending.value,
+            companyForm.value?.isDirty ||
+            contactForm.value?.isDirty ||
+            banking.isDirty ||
+            logoPending.value,
         ),
-    () => Boolean(companyForm.value?.processing || banking.processing),
+    () =>
+        Boolean(
+            companyForm.value?.processing ||
+            contactForm.value?.processing ||
+            banking.processing,
+        ),
 );
 
 function clearFieldError(event: Event): void {
@@ -143,9 +158,10 @@ const flashSuccess = computed(
 );
 const profileIsConfigured = computed(
     () =>
-        props.company.status === 'configured' ||
-        props.company.status === 'homologation' ||
-        props.company.status === 'active',
+        !props.invalidCompanyNif &&
+        (props.company.status === 'configured' ||
+            props.company.status === 'homologation' ||
+            props.company.status === 'active'),
 );
 
 const profile = ref({ ...props.company });
@@ -179,7 +195,27 @@ function applyRegime(regime: string | null): void {
 
 function syncSavedProfile(): void {
     profile.value = { ...props.company };
+    phone.value = props.companyContact?.phone ?? '';
 }
+
+const nifNotice = computed(() => {
+    if (props.invalidCompanyNif) {
+        return props.canUpdate
+            ? 'Corrija o NIF da empresa ou introduza o BI do titular antes de continuar.'
+            : 'O NIF guardado não identifica o emitente. Contacte o apoio para corrigir o perfil protegido.';
+    }
+
+    switch (props.nifLookupStatus) {
+        case 'pending':
+            return 'NIF por confirmar na AGT. Os dados foram guardados manualmente. A Facturac volta a consultar a AGT todos os dias.';
+        case 'inactive':
+            return 'A AGT indica que o NIF está inactivo. Confira o cadastro no Portal do Contribuinte.';
+        case 'regime_mismatch':
+            return 'O regime de IVA difere do cadastro da AGT. Reveja os dados da empresa com o seu contabilista.';
+        default:
+            return '';
+    }
+});
 
 const saftFrom = ref(startOfYearIsoDate());
 const saftTo = ref(localIsoDate());
@@ -333,9 +369,10 @@ const taxRegimeOptions = computed(() =>
                                         v-if="canUpdate"
                                         class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
                                     >
-                                        Introduza o NIF para consultar o nome e
-                                        o regime de IVA na AGT. Conserve as
-                                        letras e os zeros iniciais.
+                                        Use o NIF de 10 dígitos ou o BI do
+                                        titular, com as letras e os zeros
+                                        iniciais. A Facturac consulta o nome e o
+                                        regime de IVA na AGT.
                                     </p>
                                     <p
                                         v-else
@@ -350,6 +387,17 @@ const taxRegimeOptions = computed(() =>
                                 </div>
                             </div>
 
+                            <p
+                                v-if="
+                                    nifNotice &&
+                                    profile.tax_identification_number ===
+                                        company.tax_identification_number
+                                "
+                                role="status"
+                                class="mx-5 mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm/5 text-amber-900 sm:mx-6 dark:bg-amber-400/10 dark:text-amber-200"
+                            >
+                                {{ nifNotice }}
+                            </p>
                             <fieldset
                                 :disabled="!canUpdate || processing"
                                 class="grid grid-cols-1 gap-x-5 gap-y-5 p-5 sm:grid-cols-6 sm:p-6 disabled:[&_:disabled]:text-[var(--ui-ink-2)]"
@@ -357,7 +405,7 @@ const taxRegimeOptions = computed(() =>
                                 <FormField
                                     class="sm:col-span-2"
                                     for="tax-id"
-                                    label="NIF"
+                                    label="NIF ou BI"
                                     :error="errors.tax_identification_number"
                                     error-id="tax-id-error"
                                     ><input
@@ -544,7 +592,8 @@ const taxRegimeOptions = computed(() =>
                                                 "
                                                 aria-describedby="tax-regime-confirmed-error"
                                             />
-                                            Confirmo que este é o regime do meu
+                                            Confirmo que o nome, o NIF ou BI e o
+                                            regime de IVA correspondem ao meu
                                             cadastro fiscal.
                                         </label>
                                         <FormError
@@ -696,6 +745,12 @@ const taxRegimeOptions = computed(() =>
                                         :options="provinceOptions"
                                         placeholder="Escolha a província"
                                 /></FormField>
+                                <CompanyPhoneField
+                                    v-if="canUpdate && companyContact"
+                                    v-model="phone"
+                                    class="sm:col-span-6"
+                                    :error="errors.contact_phone"
+                                />
                             </fieldset>
 
                             <div
@@ -742,7 +797,49 @@ const taxRegimeOptions = computed(() =>
                             </div>
                         </section>
                     </Form>
-                    <aside class="self-start">
+                    <aside class="space-y-5 self-start">
+                        <Form
+                            v-if="!canUpdate && companyContact?.company"
+                            ref="contactForm"
+                            v-bind="contact.form()"
+                            @before="markOwnVisit"
+                            :options="{ preserveScroll: true }"
+                            set-defaults-on-success
+                            @success="phone = companyContact?.phone ?? ''"
+                            class="space-y-4 rounded-2xl surface p-5"
+                            #default="{
+                                errors,
+                                processing,
+                                isDirty,
+                                clearErrors,
+                            }"
+                        >
+                            <input
+                                type="hidden"
+                                name="company"
+                                :value="companyContact.company"
+                            />
+                            <CompanyPhoneField
+                                v-model="phone"
+                                :error="errors.contact_phone"
+                                :disabled="processing"
+                                @update:model-value="
+                                    clearErrors('contact_phone')
+                                "
+                            />
+                            <FormError :message="errors.company" />
+                            <AppButton
+                                type="submit"
+                                variant="outline"
+                                :disabled="processing || !isDirty"
+                            >
+                                {{
+                                    processing
+                                        ? 'A guardar…'
+                                        : 'Guardar contacto'
+                                }}
+                            </AppButton>
+                        </Form>
                         <details
                             class="group/options overflow-hidden rounded-2xl surface"
                         >

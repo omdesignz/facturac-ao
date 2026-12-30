@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\CompanyNifStatus;
 use App\LegalEntityStatus;
 use App\TaxRegime;
 use Carbon\CarbonImmutable;
@@ -22,6 +23,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $workspace_id
  * @property string $legal_name
  * @property string|null $trade_name
+ * @property string|null $contact_phone
+ * @property CompanyNifStatus|null $nif_lookup_status
  * @property string|null $tax_identification_number
  * @property TaxRegime|null $tax_regime
  * @property string|null $main_cae_code
@@ -57,7 +60,7 @@ use Spatie\Activitylog\Support\LogOptions;
     'timezone',
     'onboarding_completed_at',
 ])]
-#[Hidden(['agt_taxpayer_public_key', 'agt_key_proved_at', 'agt_key_confirmed_at'])]
+#[Hidden(['contact_phone', 'nif_lookup_status', 'agt_taxpayer_public_key', 'agt_key_proved_at', 'agt_key_confirmed_at'])]
 class LegalEntity extends Model
 {
     /** @use HasFactory<LegalEntityFactory> */
@@ -204,6 +207,7 @@ class LegalEntity extends Model
     {
         return [
             'tax_regime' => TaxRegime::class,
+            'nif_lookup_status' => CompanyNifStatus::class,
             'status' => LegalEntityStatus::class,
             'onboarding_completed_at' => 'immutable_datetime',
             'agt_taxpayer_public_key' => 'encrypted',

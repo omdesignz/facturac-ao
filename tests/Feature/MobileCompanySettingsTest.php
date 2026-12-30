@@ -28,8 +28,10 @@ function mobileCompanyFields(string $version): array
     ];
 }
 
+require_once __DIR__.'/../TaxpayerLookupFixtures.php';
+
 beforeEach(function () {
-    Http::preventStrayRequests();
+    fakeActiveTaxpayer();
     $this->owner = User::factory()->withWorkspace('Kianda Comercial')->create();
     $this->company = $this->owner->currentWorkspace;
     $this->withHeader('X-Company', $this->company->public_id);
@@ -81,6 +83,17 @@ test('mobile setup accepts an omitted CAE and bank account number', function () 
         ->assertJsonPath('data.bank.bank_account_number', null);
 
     expect($this->company->legalEntities()->sole()->main_cae_code)->toBeNull();
+});
+
+test('mobile setup supports the company phone without clearing it for older clients', function (): void {
+    Sanctum::actingAs($this->owner, [SignInMobileDevice::TOKEN_ABILITY]);
+    $version = $this->getJson(route('mobile.v1.company.settings'))->json('data.profile_version');
+    $saved = $this->putJson(route('mobile.v1.company.profile'), [
+        ...mobileCompanyFields($version), 'contact_phone' => '923 123 456',
+    ])->assertOk()->assertJsonPath('data.profile.contact_phone', '+244923123456');
+    $this->putJson(route('mobile.v1.company.profile'), mobileCompanyFields($saved->json('data.profile_version')))
+        ->assertOk()->assertJsonPath('data.profile.contact_phone', '+244923123456');
+    Http::assertSentCount(1);
 });
 
 test('profile requires a pinned mobile session, fresh proof and explicit regime confirmation', function () {

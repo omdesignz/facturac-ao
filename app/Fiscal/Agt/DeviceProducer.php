@@ -125,7 +125,8 @@ final readonly class DeviceProducer
     public function assertBound(AgtConnection $connection, LegalEntity $company): void
     {
         $binding = $connection->device_signing;
-        if (! $binding || $connection->workspace_id !== $company->workspace_id || $connection->legal_entity_id !== $company->id
+        if (! $binding || ! TaxpayerLookup::eligible($company->tax_identification_number)
+            || $connection->workspace_id !== $company->workspace_id || $connection->legal_entity_id !== $company->id
             || $connection->status !== AgtConnectionStatus::Verified || ! $connection->verified_at
             || $binding['workspace'] !== $company->workspace->public_id || $binding['nif'] !== $company->tax_identification_number
             || $connection->taxpayer_key_reference !== 'device:'.$company->public_id

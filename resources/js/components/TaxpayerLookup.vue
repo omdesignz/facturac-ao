@@ -32,10 +32,13 @@ const nif = computed(() => {
 
     return props.purpose === 'company' ? value.replace(/[.\s-]/g, '') : value;
 });
+const placeholder = computed(() =>
+    ['999999999', '9999999999', '0000000000'].includes(nif.value),
+);
 const eligible = computed(
     () =>
         !!workspace.value &&
-        nif.value !== '9999999999' &&
+        !placeholder.value &&
         /^(?:[0-9]{10}|[0-9]{9}[A-Z]{2}[0-9]{3})$/.test(nif.value),
 );
 const record = ref<Taxpayer | null>(null);
@@ -135,9 +138,21 @@ onBeforeUnmount(cancel);
 </script>
 
 <template>
-    <div v-if="eligible" aria-live="polite" class="text-sm/5">
+    <div
+        v-if="eligible || (company && placeholder)"
+        aria-live="polite"
+        class="text-sm/5"
+    >
         <p
-            v-if="state === 'pending'"
+            v-if="company && placeholder"
+            class="flex items-start gap-2 text-amber-800 dark:text-amber-300"
+        >
+            <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            Um número genérico não identifica a empresa. Use o NIF próprio ou o
+            BI do titular.
+        </p>
+        <p
+            v-else-if="state === 'pending'"
             class="flex items-center gap-2 text-zinc-600 dark:text-zinc-300"
         >
             <LoaderCircle aria-hidden="true" class="size-4 animate-spin" /> A
@@ -189,8 +204,16 @@ onBeforeUnmount(cancel);
                 v-if="state === 'failed'"
                 class="text-zinc-600 dark:text-zinc-300"
             >
-                Não foi possível confirmar o NIF na AGT. Confira o número ou
-                preencha os dados manualmente.
+                Não foi possível confirmar o NIF na AGT.
+                <template v-if="company">
+                    Confira o NIF ou BI e preencha o nome e o regime de IVA
+                    conforme o cadastro fiscal. Pode guardar o perfil.
+                    Voltaremos a consultar a AGT.
+                </template>
+                <template v-else
+                    >Confira o número ou preencha os dados
+                    manualmente.</template
+                >
             </p>
             <button
                 type="button"

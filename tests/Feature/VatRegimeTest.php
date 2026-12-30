@@ -16,9 +16,11 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
+require_once __DIR__.'/../TaxpayerLookupFixtures.php';
+
 test('company onboarding drives catalogue, FT draft and unsigned AGT preview without issuing', function (string $regime, string $choice, string $code, ?string $reason, int $tax, string $operation, string $province): void {
     Queue::fake();
-    Http::preventStrayRequests();
+    fakeActiveTaxpayer($regime);
     $user = User::factory()->withWorkspace('Empresa de demonstração')->create();
     $this->actingAs($user)->put(route('onboarding.update'), [
         'legal_name' => 'Exemplo Fiscal, Lda.', 'trade_name' => null, 'tax_identification_number' => '5412345678',
@@ -94,7 +96,8 @@ test('company onboarding drives catalogue, FT draft and unsigned AGT preview wit
         expect(app(FiscalDocumentPdf::class)->render($preview, $record))->toStartWith('%PDF-');
         expect($html)->toContain($notice, $reason);
     }
-    Http::assertNothingSent();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => $request->method() === 'GET' && str_ends_with($request->url(), 'numeroDocumento=5412345678'));
 })->with([
     ['general', 'IVA_NOR_14', 'NOR', null, 1400, 'TB', 'LUA'],
     ['general', 'IVA_INT_7', 'INT', null, 700, 'SHS', 'LUA'],

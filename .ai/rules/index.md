@@ -5,6 +5,7 @@ Before planning or editing, check every row for a glob matching the file's path 
 | Applies to | Rule file |
 | --- | --- |
 | app/Actions/ImportReceivedInvoices.php | .ai/rules/actions-importreceivedinvoices-php.md |
+| app/Actions/SaveCompanyProfile.php | .ai/rules/actions-savecompanyprofile-php.md |
 | app/Actions/SaveCompanyProfile.php, app/Actions/UpdateCollectionFollowUp.php, app/Actions/PrepareRepeatInvoice.php, app/Actions/ImportReceivedInvoices.php, app/Actions/ManageExpenseItems.php | .ai/rules/actions.md |
 | app/Fiscal/Agents/** | .ai/rules/agents.md |
 | app/Fiscal/Agt/** | .ai/rules/agt.md |
@@ -16,3 +17,4 @@ Before planning or editing, check every row for a glob matching the file's path 
 | resources/js/app.ts | .ai/rules/js.md |
 | app/Http/Controllers/Api/Mobile/MobileInvoiceController.php, app/Http/Controllers/Api/Mobile/** | .ai/rules/mobile.md |
 | app/Fiscal/Saft/** | .ai/rules/saft.md |
+| app/Support/CompanyDirectory*.php | .ai/rules/support.md |

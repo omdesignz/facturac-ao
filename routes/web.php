@@ -206,6 +206,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/empresas', [SupportCompanyController::class, 'index'])
             ->middleware('cache.headers:private;no_store')
             ->name('support.companies.index');
+        Route::get('/empresas/excel', [SupportCompanyController::class, 'exportExcel'])
+            ->middleware(['throttle:6,1,company-directory-export', 'cache.headers:private;no_store'])
+            ->name('support.companies.export-excel');
+        Route::patch('/empresas/{workspace}/classificacao', [SupportCompanyController::class, 'review'])
+            ->middleware('throttle:30,1,company-directory-review')
+            ->name('support.companies.review');
 
         Route::get('/reclamacoes', [SupportComplaintController::class, 'index'])
             ->name('support.complaints.index');
@@ -369,6 +375,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware(['throttle:10,1,agt-nif-minute', 'throttle:120,1440,agt-nif-day'])->name('agt.nif');
         Route::get('/onboarding', [OnboardingController::class, 'show'])->name('onboarding');
         Route::put('/onboarding', [OnboardingController::class, 'update'])->middleware('throttle:10,1,company-profile')->name('onboarding.update');
+        Route::put('/onboarding/contacto', [OnboardingController::class, 'updateContact'])
+            ->middleware('throttle:10,1,company-contact')->name('onboarding.contact');
         Route::put('/current-workspace/{workspace}', [CurrentWorkspaceController::class, 'update'])
             ->name('workspace.current.update');
         Route::get('/settings/security', SecurityController::class)

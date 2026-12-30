@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\Models\LegalEntity;
 use App\Models\User;
 use App\Models\Workspace;
@@ -17,7 +18,7 @@ class VerifyTaxpayerKeyRequest extends FormRequest
         $workspace = $this->attributes->get('currentWorkspace');
         $entity = $workspace instanceof Workspace ? $workspace->legalEntities()->oldest('id')->first() : null;
         $user = $this->user();
-        if (! $entity instanceof LegalEntity || blank($entity->tax_identification_number)
+        if (! $entity instanceof LegalEntity || ! TaxpayerLookup::eligible($entity->tax_identification_number)
             || $entity->agtConnections()->where('environment', 'production')->whereNotNull('device_signing')->exists()
             || ! $user instanceof User || ! $user->can('manageAgtConnection', $entity)
             || $this->session()->has((string) config('impersonation.session.impersonator'))

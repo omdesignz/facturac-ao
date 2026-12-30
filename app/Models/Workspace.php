@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
 #[Fillable(['name', 'slug', 'created_by_user_id'])]
+#[Hidden(['is_test_account'])]
 class Workspace extends Model
 {
     /** @use HasFactory<WorkspaceFactory> */
@@ -34,6 +36,7 @@ class Workspace extends Model
     {
         return [
             'requires_mfa_to_issue' => 'boolean',
+            'is_test_account' => 'boolean',
         ];
     }
 

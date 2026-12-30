@@ -1,11 +1,13 @@
 <?php
 
+use App\CompanyNifStatus;
 use App\LegalEntityStatus;
 use App\Models\LegalEntity;
 use App\Models\User;
 use App\Models\Workspace;
 use App\WorkspaceRole;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->staff = User::factory()->supportStaff()->create();
@@ -105,3 +107,90 @@ test('pagination retains filters and reaches every registration even with tied d
         ->where('filters.search', 'Oficina')->where('filters.status', 'pending')
         ->has('companies.data', 1)->where('companies.data.0.public_id', $workspaces->first()->public_id));
 });
+
+test('the private aggregate view exposes only counts and distinguishes legacy placeholders from test signals', function (): void {
+    $owner = User::factory()->create(['email' => 'contacto@loja.ao', 'name' => 'Nome confidencial']);
+    $account = Workspace::factory()->for($owner, 'creator')->create(['name' => 'Oficina']);
+    LegalEntity::factory()->configured()->for($account)->create([
+        'legal_name' => 'Empresa confidencial', 'trade_name' => null, 'tax_identification_number' => '999999999',
+        'contact_phone' => '+244923123456',
+    ]);
+    LegalEntity::factory()->configured()->for($account)->create(['tax_identification_number' => '003043408LA033', 'nif_lookup_status' => CompanyNifStatus::Pending]);
+    $possible = Workspace::factory()->for($owner, 'creator')->create(['name' => 'Empresa-TESTE, SA']);
+    LegalEntity::factory()->count(2)->configured()->for($possible)->create();
+    Workspace::factory()->for($owner, 'creator')->create(['name' => 'Conta normal', 'is_test_account' => true]);
+    $this->actingAs($this->staff)->get($this->directory.'?resumo=1')
+        ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertDontSee('confidencial')->assertDontSee('contacto@loja.ao')->assertDontSee('923123456')
+        ->assertDontSee('003043408LA033')->assertDontSee('999999999')
+        ->assertInertia(fn (Assert $page) => $page->where('companies', null)
+            ->where('counts.accounts', 3)->where('counts.registrations', 5)
+            ->where('counts.possible', 1)->where('counts.test', 1)
+            ->where('counts.invalid', 1)->where('counts.generic', 1)->where('counts.pending', 1));
+
+    foreach (['nif=invalid' => 1, 'nif=generic' => 1, 'nif=pending' => 1, 'review=possible' => 2, 'review=test' => 1, 'review=customers' => 2] as $filter => $total) {
+        $this->get($this->directory.'?'.$filter)->assertInertia(fn (Assert $page) => $page->where('companies.total', $total));
+    }
+    $this->get($this->directory.'?nif=invalid')->assertInertia(fn (Assert $page) => $page
+        ->where('companies.data.0.invalid_nif', true)->where('companies.data.0.signal', null)
+        ->where('companies.data.0.phone', '+244923123456'));
+    expect($account->refresh()->is_test_account)->toBeNull()->and($possible->refresh()->is_test_account)->toBeNull();
+});
+
+test('the suggestions use whole words, test domains and configured sample identifiers across the entire account', function (): void {
+    $owner = User::factory()->create(['email' => 'rita@comercio.ao']);
+    $real = Workspace::factory()->for($owner, 'creator')->create(['name' => 'Atestado Contest Demonstrativo']);
+    $other = Workspace::factory()->for($owner, 'creator')->create(['name' => 'Outro negócio']);
+    $email = User::factory()->create(['email' => 'hello@fictional.test']);
+    Workspace::factory()->for($email, 'creator')->create(['name' => 'Conta nova']);
+    $sample = Workspace::factory()->for($owner, 'creator')->create(['name' => 'Exemplo']);
+    LegalEntity::factory()->configured()->for($sample)->create(['tax_identification_number' => config('agt.homologation_test_identities.HML-T01.tax_identification_number')]);
+    LegalEntity::factory()->configured()->for($other)->create(['legal_name' => 'Filial Norte', 'trade_name' => 'Demo - Loja']);
+    LegalEntity::factory()->configured()->for($other)->create(['legal_name' => 'Filial Sul', 'trade_name' => null]);
+
+    $this->actingAs($this->staff)->get($this->directory.'?review=possible')
+        ->assertInertia(fn (Assert $page) => $page->where('companies.total', 4)
+            ->where('counts.possible', 3)->where('companies.data.0.signal', 'NIF de homologação da AGT')
+            ->where('companies.data.1.signal', 'Domínio de email de exemplo'));
+    $this->get($this->directory.'?review=customers')->assertInertia(fn (Assert $page) => $page
+        ->where('companies.total', 1)->where('companies.data.0.public_id', $real->public_id));
+    $this->get($this->directory.'?review=possible&search=Sul')->assertInertia(fn (Assert $page) => $page
+        ->where('companies.total', 1)->where('companies.data.0.workspace_public_id', $other->public_id));
+});
+
+test('staff classification is reversible, audited, safe on stale edits and has no customer or fiscal side effects', function (): void {
+    $account = Workspace::factory()->create(['name' => 'Empresa de Teste']);
+    $entity = LegalEntity::factory()->configured()->for($account)->create(['tax_identification_number' => '999999999']);
+    $url = route('support.companies.review', $account);
+    $this->actingAs($this->staff)->from($this->directory);
+    $this->patch($url, ['expected' => 'unreviewed', 'decision' => 'suspend'])->assertSessionHasErrors('decision');
+    $this->patch($url, ['decision' => 'test'])->assertSessionHasErrors('expected');
+    $this->patch($url, ['expected' => 'unreviewed', 'decision' => 'test'])->assertSessionHasNoErrors();
+    $this->patch($url, ['expected' => 'unreviewed', 'decision' => 'test'])->assertSessionHasNoErrors();
+    $this->patch($url, ['expected' => 'unreviewed', 'decision' => 'regular'])->assertSessionHasErrors('review');
+    expect($account->fresh()->is_test_account)->toBeTrue()
+        ->and($account->fresh()->updated_at->equalTo($account->updated_at))->toBeTrue()
+        ->and($account->fresh()->toArray())->not->toHaveKey('is_test_account');
+    $this->get($this->directory)->assertInertia(fn (Assert $page) => $page
+        ->where('counts.test', 1)->where('counts.possible', 0)->where('companies.data.0.review', 'test'));
+    $this->patch($url, ['expected' => 'test', 'decision' => 'regular'])->assertSessionHasNoErrors();
+    $this->get($this->directory.'?review=regular&nif=invalid')->assertInertia(fn (Assert $page) => $page
+        ->where('counts.possible', 0)->where('counts.test', 0)->where('counts.invalid', 1)->where('companies.total', 1));
+    $this->patch($url, ['expected' => 'regular', 'decision' => 'unreviewed'])->assertSessionHasNoErrors();
+    $this->get($this->directory)->assertInertia(fn (Assert $page) => $page->where('counts.possible', 1));
+    expect($entity->refresh()->tax_identification_number)->toBe('999999999')
+        ->and($entity->status)->toBe(LegalEntityStatus::Configured)
+        ->and($account->refresh()->is_test_account)->toBeNull();
+    $log = Activity::inLog('support')->forSubject($account)->causedBy($this->staff)->get();
+    expect($log)->toHaveCount(3)->and($log->first()->properties->toArray())
+        ->toMatchArray(['from' => 'unreviewed', 'to' => 'test'])
+        ->not->toHaveKeys(['email', 'contact_phone', 'nif', 'name']);
+});
+
+test('invalid historical NIFs are flagged without ever changing a stored profile', function (?string $value, bool $invalid): void {
+    $company = LegalEntity::factory()->configured()->create(['tax_identification_number' => $value]);
+    $this->actingAs($this->staff)->get($this->directory)->assertInertia(fn (Assert $page) => $page
+        ->where('companies.data.0.invalid_nif', $invalid)->where('counts.invalid', $invalid ? 1 : 0));
+    expect($company->refresh()->tax_identification_number)->toBe($value);
+})->with([[null, true], ['999999999', true], ['0000000000', true], ['9999999999', true], ['5011111111', false],
+    ['AAAAAAA111', true], ['003043408LA033', false], ['003043408L0033', true], ['003043408LA0331', true]]);

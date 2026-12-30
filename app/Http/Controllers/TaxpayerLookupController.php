@@ -19,7 +19,7 @@ final class TaxpayerLookupController extends Controller
 
         $data = $request->validate([
             'purpose' => ['required', 'in:company,customer'],
-            'nif' => ['required', 'string', 'regex:'.TaxpayerLookup::FORMAT, 'not_in:9999999999'],
+            'nif' => ['required', 'string', 'regex:'.TaxpayerLookup::FORMAT, 'not_in:'.implode(',', TaxpayerLookup::PLACEHOLDERS)],
         ]);
 
         $company = $data['purpose'] === 'company';

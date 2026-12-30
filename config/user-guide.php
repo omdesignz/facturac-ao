@@ -114,7 +114,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Confirme a identidade',
-                    'body' => 'Em Configuração, abra Preparar empresa e introduza o NIF com as letras e os zeros iniciais. A Facturac consulta a AGT e preenche o nome e o regime de IVA quando disponíveis. Confira os dados e confirme o regime. O CAE é opcional. Se a consulta falhar ou faltar o regime, consulte o cadastro e preencha os campos em falta. Se o NIF não estiver activo, esclareça a situação com a AGT.',
+                    'body' => 'Em Preparar empresa, introduza o NIF de 10 dígitos ou o BI do titular. Conserve as letras e os zeros iniciais. O NIF de consumidor final não identifica a empresa. A Facturac consulta a AGT e preenche o nome e o regime de IVA quando disponíveis. Se a consulta falhar ou faltar o regime, complete os dados conforme o cadastro fiscal e confirme-os. A Facturac volta a consultar a AGT diariamente.',
                 ],
                 [
                     'title' => 'Identifique o estabelecimento',
@@ -142,7 +142,7 @@ return [
                     'title' => 'Conferir a resposta da AGT',
                     'alt' => 'Identidade legal com NIF activo, nome devolvido pela AGT, CAE e confirmação do regime.',
                     'caption' => 'Ao completar o NIF, aguarde a consulta. Confira o nome e o regime de IVA.',
-                    'instruction' => 'Confirme o regime apenas se corresponder ao cadastro. O CAE principal é opcional. Se a consulta falhar, use Consultar NIF na AGT ou complete os campos em falta com os dados do Portal.',
+                    'instruction' => 'Confirme os dados apenas se corresponderem ao cadastro. O CAE e o telefone da empresa são opcionais. O telefone destina-se ao contacto pela equipa Facturac e não aparece nas facturas.',
                 ],
                 [
                     'src' => '/brand/guide-office.png',

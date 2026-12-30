@@ -2,12 +2,15 @@
 
 namespace App\Actions;
 
+use App\CompanyNifStatus;
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\LegalEntityStatus;
 use App\Models\Establishment;
 use App\Models\LegalEntity;
 use App\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class SaveCompanyProfile
@@ -16,6 +19,7 @@ class SaveCompanyProfile
      * @param  array{
      *     legal_name: string,
      *     trade_name: string|null,
+     *     contact_phone?: string|null,
      *     tax_identification_number: string,
      *     tax_regime: string,
      *     main_cae_code: string|null,
@@ -26,9 +30,10 @@ class SaveCompanyProfile
      *     province_code: string
      * }  $data
      */
-    public function execute(Workspace $workspace, array $data): LegalEntity
+    public function execute(Workspace $workspace, array $data, CompanyNifStatus $nifStatus = CompanyNifStatus::Pending): LegalEntity
     {
-        return DB::transaction(function () use ($workspace, $data): LegalEntity {
+        return DB::transaction(function () use ($workspace, $data, $nifStatus): LegalEntity {
+            Workspace::query()->lockForUpdate()->findOrFail($workspace->id);
             $legalEntity = LegalEntity::query()
                 ->where('workspace_id', $workspace->id)
                 ->oldest('id')
@@ -42,6 +47,10 @@ class SaveCompanyProfile
                 throw new LogicException('The legal entity profile is locked after AGT access is associated.');
             }
 
+            if (! TaxpayerLookup::eligible($data['tax_identification_number'])) {
+                throw ValidationException::withMessages(['tax_identification_number' => 'Indique o NIF próprio da empresa ou o BI do titular.']);
+            }
+
             $legalEntity ??= new LegalEntity([
                 'workspace_id' => $workspace->id,
                 'country_code' => 'AO',
@@ -50,6 +59,11 @@ class SaveCompanyProfile
             ]);
 
             $onboardingCompletedAt = $legalEntity->onboarding_completed_at ?? now();
+
+            $legalEntity->nif_lookup_status = $nifStatus;
+            if (array_key_exists('contact_phone', $data)) {
+                $legalEntity->contact_phone = $data['contact_phone'];
+            }
 
             $legalEntity->fill([
                 'legal_name' => trim($data['legal_name']),

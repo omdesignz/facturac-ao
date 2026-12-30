@@ -34,10 +34,10 @@ final readonly class MobileCompanySettingsController
 
     public function profile(UpdateMobileCompanyProfileRequest $request, SaveCompanyProfile $save, TaxpayerLookup $lookup): JsonResponse
     {
-        $profile = $request->companyProfile();
-        $lookup->checkIssuer($request->attributes->get('currentWorkspace')->id, $profile['tax_identification_number'], $profile['tax_regime']);
+        $data = $request->companyProfile();
+        $nifStatus = $lookup->checkIssuer($request->attributes->get('currentWorkspace')->id, $data['tax_identification_number'], $data['tax_regime']);
 
-        return DB::transaction(function () use ($request, $save): JsonResponse {
+        return DB::transaction(function () use ($request, $save, $data, $nifStatus): JsonResponse {
             /** @var Workspace $current */
             $current = $request->attributes->get('currentWorkspace');
             $workspace = Workspace::query()->lockForUpdate()->findOrFail($current->id);
@@ -47,11 +47,10 @@ final readonly class MobileCompanySettingsController
             if (! hash_equals($this->settings->profileVersion($workspace, $entity, $office), $request->validated('expected_version'))) {
                 return $this->changed();
             }
-            $data = $request->companyProfile();
             if ($entity?->establishments()->where('code', $data['establishment_code'])->where('is_head_office', false)->exists()) {
                 throw ValidationException::withMessages(['establishment_code' => ['Este código já pertence a outro estabelecimento.']]);
             }
-            $save->execute($workspace, $data);
+            $save->execute($workspace, $data, $nifStatus);
 
             return $this->show($request);
         });

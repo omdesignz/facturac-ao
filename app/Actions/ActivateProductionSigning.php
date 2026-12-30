@@ -10,6 +10,7 @@ use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\ProductionSeriesAuthorization;
 use App\Fiscal\Agt\SeriesOffices;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\FiscalDocumentType;
 use App\FiscalSeriesContingency;
 use App\FiscalSeriesStatus;
@@ -44,7 +45,7 @@ final readonly class ActivateProductionSigning
             ->whereHas('user', fn ($query) => $query->whereNotNull('two_factor_confirmed_at')->whereNotNull('two_factor_secret'))
             ->when($lock, fn ($q) => $q->lockForUpdate())->first();
         if ($manager === null || ! in_array($entity->status, [LegalEntityStatus::Configured, LegalEntityStatus::Active, LegalEntityStatus::Homologation], true)
-            || ! preg_match('/\A(?:[0-9]{10}|[0-9]{9}[A-Z]{2}[0-9]{3})\z/', (string) $entity->tax_identification_number)
+            || ! TaxpayerLookup::eligible($entity->tax_identification_number)
             || LegalEntity::query()->where('tax_identification_number', $entity->tax_identification_number)->whereKeyNot($entity->id)->exists()) {
             throw new DomainException('Confira a empresa e o NIF antes de pedir a série.');
         }

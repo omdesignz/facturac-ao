@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Fiscal\Agt\TaxpayerLookup;
+use App\Http\Requests\Concerns\ValidatesCompanyPhone;
 use App\Models\LegalEntity;
 use App\Models\Workspace;
 use App\Province;
@@ -13,12 +15,15 @@ use Illuminate\Validation\Rules\Enum;
 
 class UpdateOnboardingRequest extends FormRequest
 {
+    use ValidatesCompanyPhone;
+
     /**
      * Return the validated profile as a stable application boundary.
      *
      * @return array{
      *     legal_name: string,
      *     trade_name: string|null,
+     *     contact_phone?: string|null,
      *     tax_identification_number: string,
      *     tax_regime: string,
      *     main_cae_code: string|null,
@@ -31,7 +36,7 @@ class UpdateOnboardingRequest extends FormRequest
      */
     public function companyProfile(): array
     {
-        return [
+        $profile = [
             'legal_name' => $this->string('legal_name')->toString(),
             'trade_name' => $this->filled('trade_name')
                 ? $this->string('trade_name')->toString()
@@ -45,6 +50,12 @@ class UpdateOnboardingRequest extends FormRequest
             'municipality' => $this->string('municipality')->toString(),
             'province_code' => $this->string('province_code')->toString(),
         ];
+
+        if ($this->has('contact_phone')) {
+            $profile['contact_phone'] = $this->validated('contact_phone');
+        }
+
+        return $profile;
     }
 
     /**
@@ -54,7 +65,8 @@ class UpdateOnboardingRequest extends FormRequest
     {
         $workspace = $this->attributes->get('currentWorkspace');
 
-        if (! $workspace instanceof Workspace) {
+        if (! $workspace instanceof Workspace
+            || ($this->has('contact_phone') && session()->has((string) config('impersonation.session.impersonator')))) {
             return false;
         }
 
@@ -85,10 +97,13 @@ class UpdateOnboardingRequest extends FormRequest
         return [
             'legal_name' => ['required', 'string', 'min:2', 'max:255'],
             'trade_name' => ['nullable', 'string', 'max:255'],
+            'contact_phone' => $this->companyPhoneRules(),
             'tax_identification_number' => [
+                'bail',
                 'required',
                 'string',
-                'regex:/^[A-Z0-9]{9,32}$/',
+                Rule::notIn(TaxpayerLookup::PLACEHOLDERS),
+                'regex:'.TaxpayerLookup::FORMAT,
                 Rule::unique('legal_entities', 'tax_identification_number')
                     ->where('workspace_id', $workspace->id)
                     ->ignore($legalEntityId),
@@ -112,11 +127,17 @@ class UpdateOnboardingRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return ['tax_regime_confirmed.accepted' => 'Confirme o regime que consta do seu cadastro fiscal. Se tiver dúvidas, consulte a AGT ou o seu contabilista.'];
+        return [
+            ...$this->companyPhoneMessages(),
+            'tax_identification_number.not_in' => 'O NIF genérico não identifica a empresa. Indique o NIF próprio da empresa ou o BI do titular.',
+            'tax_identification_number.regex' => 'Indique o NIF de 10 dígitos ou o BI com 9 dígitos, 2 letras e 3 dígitos.',
+            'tax_regime_confirmed.accepted' => 'Confirme o regime que consta do seu cadastro fiscal. Se tiver dúvidas, consulte a AGT ou o seu contabilista.',
+        ];
     }
 
     protected function prepareForValidation(): void
     {
+        $this->prepareCompanyPhone();
         $this->merge([
             'tax_identification_number' => $this->normaliseCode($this->input('tax_identification_number')),
             'main_cae_code' => $this->normaliseCode($this->input('main_cae_code')),

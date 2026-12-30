@@ -40,6 +40,9 @@ final readonly class MobileCompanySettings
     {
         $office = $entity?->establishments()->where('is_head_office', true)->first();
         $profile = $this->profile($entity, $office);
+        if ($entity ? $user->can('updateContact', $entity) : $user->can('update', $workspace)) {
+            $profile['contact_phone'] = $entity?->contact_phone;
+        }
         $locked = $entity !== null && (! in_array($entity->status, [LegalEntityStatus::Draft, LegalEntityStatus::Configured], true)
             || $entity->agtConnections()->exists());
         $canBank = $entity !== null && $user->can('updateBankDetails', $entity);
@@ -56,6 +59,7 @@ final readonly class MobileCompanySettings
             'workspace_name' => $workspace->name,
             'company_public_id' => $entity?->public_id,
             'profile' => $profile,
+            'nif_lookup_status' => $entity?->nif_lookup_status?->value,
             'bank' => $bank,
             'profile_version' => $this->profileVersion($workspace, $entity, $office),
             'bank_version' => $canBank ? $this->bankVersion($entity) : null,
@@ -82,6 +86,7 @@ final readonly class MobileCompanySettings
     {
         return $this->revision->for('company-profile', [
             $workspace->public_id, $entity?->public_id, $office?->public_id, $this->profile($entity, $office),
+            ...($entity?->contact_phone !== null ? [$entity->contact_phone] : []),
         ]);
     }
 

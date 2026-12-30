@@ -7,6 +7,7 @@ use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
 use App\Fiscal\Agt\TaxpayerLookup;
 use App\FiscalDocumentType;
+use App\Http\Requests\UpdateCompanyContactRequest;
 use App\Http\Requests\UpdateOnboardingRequest;
 use App\Models\User;
 use App\Models\Workspace;
@@ -86,11 +87,19 @@ class OnboardingController extends Controller
         abort_unless($user instanceof User, 401);
 
         $canUpdateLogo = $legalEntity !== null && Gate::allows('updateLogo', $legalEntity);
+        $canUpdateContact = $legalEntity ? Gate::allows('updateContact', $legalEntity)
+            : Gate::allows('update', $workspace) && ! $request->session()->has((string) config('impersonation.session.impersonator'));
 
         return Inertia::render('Onboarding', [
             'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),
             'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user, $agtConnection),
             'company' => $company,
+            'nifLookupStatus' => $legalEntity?->nif_lookup_status?->value,
+            'invalidCompanyNif' => $legalEntity !== null && ! TaxpayerLookup::eligible($legalEntity->tax_identification_number),
+            'companyContact' => $canUpdateContact ? [
+                'company' => $legalEntity?->public_id,
+                'phone' => $legalEntity->contact_phone ?? '',
+            ] : null,
             'bankDetails' => [
                 'bank_name' => $legalEntity->bank_name ?? '',
                 'bank_account_holder' => $legalEntity->bank_account_holder ?? '',
@@ -119,6 +128,15 @@ class OnboardingController extends Controller
         ]);
     }
 
+    public function updateContact(UpdateCompanyContactRequest $request): RedirectResponse
+    {
+        $company = $request->company();
+        $company->contact_phone = $request->validated('contact_phone');
+        $company->save();
+
+        return redirect()->route('onboarding')->with('success', 'Contacto da empresa actualizado.');
+    }
+
     public function update(
         UpdateOnboardingRequest $request,
         SaveCompanyProfile $saveCompanyProfile,
@@ -127,8 +145,8 @@ class OnboardingController extends Controller
         /** @var Workspace $workspace */
         $workspace = $request->attributes->get('currentWorkspace');
         $profile = $request->companyProfile();
-        $lookup->checkIssuer($workspace->id, $profile['tax_identification_number'], $profile['tax_regime']);
-        $saveCompanyProfile->execute($workspace, $profile);
+        $nifStatus = $lookup->checkIssuer($workspace->id, $profile['tax_identification_number'], $profile['tax_regime']);
+        $saveCompanyProfile->execute($workspace, $profile, $nifStatus);
 
         return redirect()
             ->route('onboarding')

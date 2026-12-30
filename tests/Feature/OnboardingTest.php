@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\SaveCompanyProfile;
 use App\LegalEntityStatus;
 use App\Models\LegalEntity;
 use App\Models\User;
@@ -7,7 +8,15 @@ use App\Models\WorkspaceMembership;
 use App\Province;
 use App\TaxRegime;
 use App\WorkspaceRole;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
+
+require_once __DIR__.'/../TaxpayerLookupFixtures.php';
+
+beforeEach(function (): void {
+    fakeActiveTaxpayer();
+});
 
 function validCompanyProfile(array $overrides = []): array
 {
@@ -26,6 +35,16 @@ function validCompanyProfile(array $overrides = []): array
         ...$overrides,
     ];
 }
+
+test('a direct profile save also rejects the final consumer NIF without touching the directory', function (): void {
+    $workspace = User::factory()->withWorkspace()->create()->currentWorkspace;
+    $data = validCompanyProfile(['tax_identification_number' => '999999999']);
+
+    expect(fn () => app(SaveCompanyProfile::class)->execute($workspace, $data))
+        ->toThrow(ValidationException::class)
+        ->and($workspace->legalEntities()->doesntExist())->toBeTrue();
+    Http::assertNothingSent();
+});
 
 test('an owner persists a normalized company and head office atomically', function () {
     $user = User::factory()->withWorkspace('Kwanza Workspace')->create();

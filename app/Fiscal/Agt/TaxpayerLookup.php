@@ -2,6 +2,8 @@
 
 namespace App\Fiscal\Agt;
 
+use App\CompanyNifStatus;
+use App\Fiscal\Pos\FinalConsumer;
 use App\TaxRegime;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
@@ -15,7 +17,11 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class TaxpayerLookup
 {
-    public const string FORMAT = '/\A(?:[0-9]{10}|[0-9]{9}[A-Z]{2}[0-9]{3})\z/';
+    public const string PATTERN = '[0-9]{10}|[0-9]{9}[A-Z]{2}[0-9]{3}';
+
+    public const string FORMAT = '/\A(?:'.self::PATTERN.')\z/';
+
+    public const array PLACEHOLDERS = [FinalConsumer::TAX_IDENTIFICATION_NUMBER, '0000000000', '9999999999'];
 
     private const string ENDPOINT = 'https://sifp.minfin.gov.ao/sigt/contribuinte/consultarNIF/v5/obter';
 
@@ -29,7 +35,7 @@ final readonly class TaxpayerLookup
      */
     public function find(string $nif, ?int $issuerWorkspace = null): ?array
     {
-        if (! config('agt.nif_lookup_enabled') || ! $this->eligible($nif)) {
+        if (! config('agt.nif_lookup_enabled') || ! self::eligible($nif)) {
             return null;
         }
 
@@ -78,7 +84,7 @@ final readonly class TaxpayerLookup
         if (! config('agt.nif_lookup_enabled')) {
             return [];
         }
-        $suppliers = array_values(array_unique(array_filter($nifs, $this->eligible(...))));
+        $suppliers = array_values(array_unique(array_filter($nifs, self::eligible(...))));
         if ($suppliers === []) {
             return [];
         }
@@ -91,7 +97,9 @@ final readonly class TaxpayerLookup
 
             $responses = Http::pool(function (Pool $pool) use ($profile, $suppliers): void {
                 foreach ($suppliers as $nif) {
-                    $this->directory($pool->newRequest()->acceptJson(), $profile)->timeout(3)
+                    /** @var PendingRequest $request */
+                    $request = $pool->newRequest();
+                    $this->directory($request->acceptJson(), $profile)->timeout(3)
                         ->get(self::ENDPOINT, $this->query($nif));
                 }
             }, concurrency: 5);
@@ -110,9 +118,9 @@ final readonly class TaxpayerLookup
         return $names;
     }
 
-    private function eligible(string $nif): bool
+    public static function eligible(?string $nif): bool
     {
-        return $nif !== '9999999999' && preg_match(self::FORMAT, $nif) === 1;
+        return $nif !== null && ! in_array($nif, self::PLACEHOLDERS, true) && preg_match(self::FORMAT, $nif) === 1;
     }
 
     /** @param  array<string,mixed>  $profile */
@@ -156,19 +164,21 @@ final readonly class TaxpayerLookup
         ];
     }
 
-    public function checkIssuer(int $workspace, string $nif, ?string $regime, bool $issuing = false): void
+    public function checkIssuer(int $workspace, string $nif, ?string $regime, bool $issuing = false): CompanyNifStatus
     {
-        $result = $this->find($nif, $workspace);
-        if ($result === null) {
-            return;
+        if (! self::eligible($nif)) {
+            throw ValidationException::withMessages([$issuing ? 'approval' : 'tax_identification_number' => 'Use o NIF próprio da empresa ou o número do BI do titular. O NIF de consumidor final não é válido para o emitente.']);
         }
 
-        if ($result['status'] !== 'A') {
+        $status = CompanyNifStatus::fromLookup($this->find($nif, $workspace), $regime);
+        if ($status === CompanyNifStatus::Inactive) {
             throw ValidationException::withMessages([$issuing ? 'approval' : 'tax_identification_number' => 'A AGT não indica um NIF activo. Confira o cadastro no Portal do Contribuinte antes de continuar.']);
         }
 
-        if ($result['regime'] !== null && $regime !== $result['regime']) {
+        if ($status === CompanyNifStatus::RegimeMismatch) {
             throw ValidationException::withMessages([$issuing ? 'approval' : 'tax_regime' => 'O regime de IVA difere do cadastro da AGT. Confira o regime da empresa antes de continuar.']);
         }
+
+        return $status;
     }
 }

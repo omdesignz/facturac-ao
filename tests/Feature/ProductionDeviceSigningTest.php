@@ -4,6 +4,7 @@ use App\Actions\IssueFiscalDocument;
 use App\Actions\SaveFiscalDocumentDraft;
 use App\AgtEnvironment;
 use App\AgtSubmissionStatus;
+use App\CompanyNifStatus;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\Contracts\AgtGateway;
 use App\Fiscal\Agt\DeviceProducer;
@@ -875,6 +876,38 @@ test('a saved draft with incompatible VAT cannot reach device signing or advance
         'draft' => $draft->public_id, 'revision' => $draft->revision])->assertUnprocessable()->assertDontSee('signing_input');
     expect($draft->fresh()->document_no)->toBeNull()->and($series->fresh()->next_number)->toBe(1)->and(AgtSubmission::count())->toBe(0);
     Http::assertSentCount(1);
+    Queue::assertNothingPushed();
+});
+
+test('an offline directory permits the approval review for a pending issuer only with a verified connection and open authorised series', function (): void {
+    Queue::fake();
+    config(['agt.nif_lookup_enabled' => true]);
+    Http::fake([
+        $this->endpoint => Http::response($this->listing),
+        '*/consultarNIF/v5/obter*' => Http::response([], 503),
+    ]);
+    $this->company->forceFill(['nif_lookup_status' => CompanyNifStatus::Pending])->save();
+    $series = enableTestFt();
+    $draft = deviceDraft();
+    $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), $this->app['session']->getId());
+    $url = route('agt.device.challenge', 'issue');
+    $context = ['company' => $this->company->public_id, 'series' => $series->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision];
+    $this->get(route('onboarding'))->assertInertia(fn (Assert $p) => $p
+        ->where('nifLookupStatus', 'pending')->where('setupProgress.production_ready', true));
+    $this->postJson($url, $context)->assertOk()->assertJsonPath('purpose', 'issue')->assertJsonStructure(['signing_input']);
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/consultarNIF/v5/obter'));
+
+    $series->forceFill(['status' => FiscalSeriesStatus::Closed])->save();
+    $this->postJson($url, $context)->assertUnprocessable()->assertDontSee('signing_input');
+    $series->forceFill(['status' => FiscalSeriesStatus::Open])->save();
+    AgtConnection::sole()->forceFill(['verified_at' => null])->save();
+    $this->postJson($url, $context)->assertUnprocessable()->assertDontSee('signing_input');
+    expect($series->refresh()->next_number)->toBe(1)
+        ->and($draft->refresh()->document_no)->toBeNull()
+        ->and(AgtSubmission::count())->toBe(0);
     Queue::assertNothingPushed();
 });
 

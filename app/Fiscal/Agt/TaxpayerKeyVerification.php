@@ -16,7 +16,7 @@ final readonly class TaxpayerKeyVerification
 
     public static function onboardingState(?LegalEntity $company, User $user): ?string
     {
-        if ($company === null || blank($company->tax_identification_number)
+        if ($company === null || ! TaxpayerLookup::eligible($company->tax_identification_number)
             || ! $user->can('manageAgtConnection', $company)
             || session()->has((string) config('impersonation.session.impersonator'))) {
             return null;

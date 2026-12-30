@@ -60,10 +60,10 @@ final readonly class ProductionSetup
     {
         $today = now('Africa/Luanda');
         $verified = self::verified($connection);
-        $profile = $entity?->onboarding_completed_at !== null && filled($entity->tax_identification_number);
+        $profile = $entity?->onboarding_completed_at !== null && TaxpayerLookup::eligible($entity->tax_identification_number);
         $headOffice = $office?->is_head_office && $office->is_active && filled($office->code)
             && $office->legal_entity_id === $entity?->id && $office->workspace_id === $entity->workspace_id;
-        $available = $entity && $verified && $headOffice ? $connection->fiscalSeries()
+        $available = $profile && $verified && $headOffice ? $connection->fiscalSeries()
             ->where('workspace_id', $entity->workspace_id)->where('legal_entity_id', $entity->id)
             ->where('environment', AgtEnvironment::Production)->with('establishment')
             ->whereHas('establishment', fn ($query) => $query->where('is_active', true)

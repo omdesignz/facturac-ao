@@ -1,7 +1,8 @@
 <?php
 
 use App\Actions\SignInMobileDevice;
-use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
+use App\CompanyNifStatus;
+use App\Fiscal\Agt\TaxpayerLookup;
 use App\Jobs\CheckCompanyVatRegime;
 use App\Models\Customer;
 use App\Models\LegalEntity;
@@ -12,16 +13,17 @@ use App\Notifications\PushChannel;
 use App\Notifications\VatRegimeChanged;
 use App\WorkspaceRole;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 
+require_once __DIR__.'/../TaxpayerLookupFixtures.php';
+
 beforeEach(function (): void {
-    config(['app.debug' => false, 'agt.nif_lookup_enabled' => true, 'inertia.ssr.enabled' => false]);
-    Http::preventStrayRequests();
+    config(['app.debug' => false, 'inertia.ssr.enabled' => false]);
     $this->owner = User::factory()->withWorkspace()->create();
     $this->workspace = $this->owner->currentWorkspace;
     $this->intent = ['workspace' => $this->workspace->public_id, 'purpose' => 'company', 'nif' => '5000000001'];
@@ -31,16 +33,7 @@ beforeEach(function (): void {
     $this->responseFor = static fn (array $row): array => ['ObterContribuinte' => ['mensagem' => 'Consulta realizada com sucesso.', 'contribuinte' => $row]];
     $this->actingAs($this->owner);
 
-    static $key;
-    $key ??= openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-    $detail = ['productId' => 'facturac.ao', 'productVersion' => '1.1.0', 'softwareValidationNumber' => 'FE/TEST', 'signatureVersion' => 1];
-    $signer = app(OpenSslJwsSigner::class);
-    $input = $signer->signingInput($detail);
-    openssl_sign($input, $bytes, $key, OPENSSL_ALGO_SHA256);
-    $profile = ['username' => 'example-producer', 'password' => 'example-password',
-        'software_public' => openssl_pkey_get_details($key)['key'],
-        'software' => ['softwareInfoDetail' => $detail, 'jwsSoftwareSignature' => $input.'.'.$signer->base64Url($bytes)]];
-    DB::table('agt_device_producers')->insert(['id' => 1, 'enabled_at' => now(), 'profile' => Crypt::encryptString(json_encode($profile, JSON_THROW_ON_ERROR))]);
+    enableTestTaxpayerDirectory();
 });
 
 test('the company lookup binds the response to the requested NIF and only maps current regimes', function (string $code, ?string $regime): void {
@@ -84,7 +77,7 @@ test('lookup requires write permission, a matching workspace and a valid non-gen
     Http::fake();
     $this->postJson(route('agt.nif'), [...$this->intent, 'workspace' => 'other'])->assertForbidden();
     $this->postJson(route('agt.nif'), [...$this->intent, 'purpose' => 'customer'])->assertForbidden();
-    foreach (['9999999999', '123', '123456789QZ123&foo', 'https://invalid.example'] as $value) {
+    foreach (['999999999', '9999999999', '0000000000', '123', '123456789QZ123&foo', 'https://invalid.example'] as $value) {
         $this->postJson(route('agt.nif'), [...$this->intent, 'nif' => $value])->assertUnprocessable();
     }
     WorkspaceMembership::where('user_id', $this->owner->id)->update(['role' => WorkspaceRole::Viewer->value]);
@@ -95,7 +88,7 @@ test('lookup requires write permission, a matching workspace and a valid non-gen
     Http::assertNothingSent();
 });
 
-test('issuer save checks the server result and keeps the manual fallback for unavailable data', function (string $state, string $code, ?string $error): void {
+test('issuer save checks the server result and accepts a manually confirmed regime only when the active record omits it', function (string $state, string $code, ?string $error): void {
     Http::fake([$this->endpoint.'*' => Http::response(($this->responseFor)([...$this->record, 'estadoContribuinte' => $state, 'regimeIva' => $code]))]);
     $this->postJson(route('agt.nif'), $this->intent)->assertOk();
     $form = ['legal_name' => 'Oficina de teste', 'tax_identification_number' => '500.000.000-1', 'tax_regime' => 'simplified', 'tax_regime_confirmed' => true,
@@ -110,6 +103,106 @@ test('issuer save checks the server result and keeps the manual fallback for una
     }
     Http::assertSentCount(1);
 })->with([['G', 'SIMP', 'tax_identification_number'], ['F', 'SIMP', 'tax_identification_number'], ['A', 'GNAD', 'tax_regime'], ['A', 'SIMP', null], ['A', '', null]]);
+
+test('company setup rejects placeholders before any directory request, including formatted values', function (string $nif): void {
+    Http::fake();
+    $this->put(route('onboarding.update'), directoryProfile($nif))
+        ->assertSessionHasErrors('tax_identification_number');
+    expect($this->workspace->legalEntities()->exists())->toBeFalse();
+    Http::assertNothingSent();
+})->with(['999999999', '999.999.999', '9999999999', '000.000.000-0', 'abcdefghi', '123456789', '123456789LA00', 'ABC1234567']);
+
+test('an outage, incomplete or mismatched response never verifies a manually declared profile', function (): void {
+    Http::fake([$this->endpoint.'*' => Http::sequence()
+        ->push(($this->responseFor)([...$this->record, 'numeroNIF' => '5000000002']))
+        ->push([], 503)
+        ->push([], 302, ['Location' => 'https://other.invalid'])
+        ->push('not json')->pushFailedConnection()
+        ->push(($this->responseFor)($this->record))]);
+    $form = [...directoryProfile('5000000001'), 'verified' => true, 'active' => true, 'nif_lookup_status' => 'active', 'record' => $this->record];
+    for ($i = 0; $i < 5; $i++) {
+        $this->put(route('onboarding.update'), $form)->assertSessionHasNoErrors();
+        $company = $this->workspace->legalEntities()->sole();
+        expect($company->nif_lookup_status)->toBe(CompanyNifStatus::Pending)
+            ->and($company->tax_identification_number)->toBe('5000000001')
+            ->and($company->onboarding_completed_at)->not->toBeNull()
+            ->and($this->workspace->establishments()->count())->toBe(1);
+    }
+    $this->get(route('onboarding'))->assertInertia(fn ($page) => $page->where('nifLookupStatus', 'pending'));
+
+    $this->put(route('onboarding.update'), $form)->assertSessionHasNoErrors();
+    expect($this->workspace->legalEntities()->sole()->nif_lookup_status)->toBe(CompanyNifStatus::Active);
+    Http::assertSentCount(6);
+});
+
+test('the last successful lookup is confined to its company, NIF and five minute window', function (): void {
+    Http::fake([$this->endpoint.'*' => Http::sequence()->push(($this->responseFor)($this->record))->whenEmpty(Http::response([], 503))]);
+    $this->postJson(route('agt.nif'), $this->intent)->assertJsonPath('record.active', true);
+    $this->put(route('onboarding.update'), directoryProfile('5000000002'))->assertSessionHasNoErrors();
+    expect($this->workspace->legalEntities()->sole()->nif_lookup_status)->toBe(CompanyNifStatus::Pending);
+    $other = User::factory()->withWorkspace()->create();
+    $this->actingAs($other)->put(route('onboarding.update'), directoryProfile('5000000001'))->assertSessionHasNoErrors();
+    expect($other->currentWorkspace->legalEntities()->sole()->nif_lookup_status)->toBe(CompanyNifStatus::Pending);
+    $this->travel(6)->minutes();
+    $this->actingAs($this->owner)->put(route('onboarding.update'), directoryProfile('5000000001'))->assertSessionHasNoErrors();
+    expect($this->workspace->legalEntities()->sole()->nif_lookup_status)->toBe(CompanyNifStatus::Pending);
+    Http::assertSentCount(4);
+});
+
+test('a BI can be entered manually during downtime without bypassing the required declaration or the issuer checks', function (): void {
+    Http::fake();
+    config(['agt.nif_lookup_enabled' => false]);
+    $form = directoryProfile('003 043 408-la-033');
+    $this->put(route('onboarding.update'), [...$form, 'tax_regime_confirmed' => false])->assertSessionHasErrors('tax_regime_confirmed');
+    $this->put(route('onboarding.update'), [...$form, 'legal_name' => ''])->assertSessionHasErrors('legal_name');
+    expect(LegalEntity::count())->toBe(0);
+    $this->put(route('onboarding.update'), $form)->assertSessionHasNoErrors();
+    expect($this->workspace->legalEntities()->sole()->tax_identification_number)->toBe('003043408LA033');
+    config(['agt.nif_lookup_enabled' => true]);
+    DB::table('agt_device_producers')->update(['enabled_at' => null]);
+    $this->put(route('onboarding.update'), $form)->assertSessionHasNoErrors();
+    expect($this->workspace->legalEntities()->sole()->nif_lookup_status)->toBe(CompanyNifStatus::Pending);
+    expect(app(TaxpayerLookup::class)->checkIssuer($this->workspace->id, '003043408LA033', 'simplified', true))->toBe(CompanyNifStatus::Pending);
+    expect(fn () => app(TaxpayerLookup::class)->checkIssuer($this->workspace->id, '999999999', 'simplified', true))
+        ->toThrow(ValidationException::class);
+    Http::assertNothingSent();
+});
+
+test('daily confirmation reconciles a manual profile without overwriting fiscal details', function (string $code, string $status, CompanyNifStatus $expected): void {
+    Notification::fake();
+    Http::fake([$this->endpoint.'*' => Http::sequence()
+        ->push([], 503)
+        ->push(($this->responseFor)([...$this->record, 'nome' => 'Outro nome', 'estadoContribuinte' => $status, 'regimeIva' => $code]))]);
+    $this->put(route('onboarding.update'), directoryProfile('5000000001'))->assertSessionHasNoErrors();
+    $entity = $this->workspace->legalEntities()->sole();
+    expect($entity->nif_lookup_status)->toBe(CompanyNifStatus::Pending);
+    (new CheckCompanyVatRegime($entity->id))->handle(app(TaxpayerLookup::class));
+    expect($entity->refresh()->nif_lookup_status)->toBe($expected)
+        ->and($entity->legal_name)->toBe('Oficina de teste')
+        ->and($entity->tax_regime->value)->toBe('simplified')
+        ->and($entity->tax_identification_number)->toBe('5000000001');
+    Http::assertSentCount(2);
+})->with([
+    ['SIMP', 'A', CompanyNifStatus::Active],
+    ['', 'A', CompanyNifStatus::Active],
+    ['SIMP', 'G', CompanyNifStatus::Inactive],
+    ['EXCL', 'A', CompanyNifStatus::RegimeMismatch],
+]);
+
+test('mobile setup rejects placeholders and saves a manual BI when the directory is offline', function (): void {
+    Sanctum::actingAs($this->owner, [SignInMobileDevice::TOKEN_ABILITY]);
+    $this->withHeader('X-Company', $this->workspace->public_id);
+    $version = $this->getJson(route('mobile.v1.company.settings'))->json('data.profile_version');
+    Http::fake([$this->endpoint.'*' => Http::response([], 503)]);
+    foreach (['999999999', '0000000000'] as $nif) {
+        $this->putJson(route('mobile.v1.company.profile'), [...directoryProfile($nif), 'password' => 'password', 'expected_version' => $version])
+            ->assertUnprocessable()->assertJsonValidationErrors('tax_identification_number');
+    }
+    $this->putJson(route('mobile.v1.company.profile'), [...directoryProfile('003043408la033'), 'password' => 'password', 'expected_version' => $version])
+        ->assertOk()->assertJsonPath('data.nif_lookup_status', 'pending')
+        ->assertJsonPath('data.profile.tax_identification_number', '003043408LA033');
+    Http::assertSentCount(1);
+});
 
 test('disabled production access and excessive lookups send nothing to AGT', function (): void {
     Http::fake();

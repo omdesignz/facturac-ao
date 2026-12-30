@@ -1685,7 +1685,22 @@ test('the company directory shows registration details, filters, pagination and 
                     ...shared.auth,
                     user: { ...shared.auth.user, is_support_staff: true },
                 },
-                filters: { search: 'Kianda', status: 'configured' },
+                filters: {
+                    search: 'Kianda',
+                    status: 'configured',
+                    review: 'possible',
+                    nif: '',
+                },
+                counts: {
+                    accounts: 28,
+                    registrations: 29,
+                    possible: 26,
+                    test: 2,
+                    invalid: 0,
+                    generic: 0,
+                    pending: 1,
+                    attention: 0,
+                },
                 statuses: [
                     { value: 'configured', label: 'Perfil configurado' },
                 ],
@@ -1710,6 +1725,12 @@ test('the company directory shows registration details, filters, pagination and 
             trade_name: 'Loja Kianda',
             workspace: 'Kianda',
             registrant: { name: 'Rita Campos', email: 'rita@example.test' },
+            email_verified: true,
+            phone: '+244923123456',
+            workspace_public_id: 'account_1',
+            review: 'unreviewed',
+            review_label: 'Possível teste',
+            signal: 'Domínio de email de exemplo',
             nif: '5000000099',
             status: 'configured',
             registered_at: '2026-12-28T15:00:00Z',
@@ -1719,10 +1740,25 @@ test('the company directory shows registration details, filters, pagination and 
             name: 'Kianda Sul',
             workspace: 'Kianda Sul',
             registrant: null,
+            workspace_public_id: 'account_2',
+            review: 'unreviewed',
+            review_label: 'Possível teste',
+            signal: 'Nome do espaço ou de uma empresa sugere um teste',
             status: 'configured',
         },
     ]);
     assert.match(html, /action="\/support\/empresas"/);
+    assert.match(html, /Exportar Excel/);
+    assert.match(
+        html,
+        /href="\/support\/empresas\/excel\?search=Kianda&amp;status=configured&amp;review=possible"/,
+    );
+    assert.match(html, /href="mailto:rita@example\.test"/);
+    assert.match(html, /href="tel:\+244923123456"/);
+    assert.match(html, /Copiar telefone de Kianda Comércio/);
+    assert.match(html, /Classificar Kianda · Possível teste/);
+    assert.match(html, /Domínio de email de exemplo/);
+    assert.doesNotMatch(html, /<select\b/);
     assert.match(html, /Registada por/);
     assert.match(html, /Rita Campos/);
     assert.match(html, /rita@example\.test/);
@@ -1739,6 +1775,41 @@ test('the company directory shows registration details, filters, pagination and 
     const empty = await page([]);
     assert.match(empty, /Nenhuma empresa corresponde aos filtros/);
     assert.match(empty, /Ver todas as empresas/);
+    assert.doesNotMatch(empty, /href="\/support\/empresas\/excel/);
+});
+
+test('the private aggregate view renders counts without contacts or a download action', async () => {
+    const html = await render(
+        'pages/Support/Companies',
+        {
+            auth: {
+                ...shared.auth,
+                user: { ...shared.auth.user, is_support_staff: true },
+            },
+            filters: {},
+            statuses: [],
+            companies: null,
+            counts: {
+                accounts: 52,
+                registrations: 56,
+                possible: 7,
+                test: 2,
+                invalid: 6,
+                generic: 5,
+                pending: 1,
+                attention: 0,
+            },
+        },
+        '/support/empresas?resumo=1',
+        1160,
+    );
+    assert.match(html, /Mostrar empresas/);
+    assert.match(html, /Com NIF de consumidor final/);
+    assert.match(html, /Possíveis testes/);
+    assert.doesNotMatch(
+        html,
+        /Exportar Excel|Classificar |Copiar email|\/support\/empresas\/excel/,
+    );
 });
 
 test('the support workspace explains disclosure before offering any real account action', async () => {
@@ -4655,6 +4726,9 @@ test('changing the VAT regime preserves the local company form until a successfu
         'pages/Onboarding',
         {
             company,
+            companyContact: { company: null, phone: '' },
+            invalidCompanyNif: false,
+            nifLookupStatus: 'pending',
             taxpayerKeyState: null,
             canUpdate: true,
             canUpdateLogo: true,
@@ -4683,6 +4757,10 @@ test('changing the VAT regime preserves the local company form until a successfu
     const html = rendered.split('</script>').pop();
     assert.match(html, /<form[^>]+id="company-profile"[^>]+novalidate/);
     assert.match(html, /<input[^>]+id="tax-id"[^>]+aria-invalid="false"/);
+    assert.match(html, /NIF ou BI/);
+    assert.match(html, /NIF por confirmar na AGT/);
+    assert.match(html, /<input[^>]*name="contact_phone"[^>]*type="tel"/);
+    assert.doesNotMatch(html, /<input[^>]*id="company-phone"[^>]*required/);
     assert.match(
         html,
         /for="cae"[^>]*>CAE principal[^<]*<span[^>]*>\(opcional\)/,
@@ -5044,6 +5122,24 @@ test('the NIF lookup uses the selected workspace, supports BI and rejects stale 
     await lookup.check();
     assert.equal(lookup.state.value, 'failed');
     assert.equal(lookup.record.value, null);
+});
+
+test('generic identifiers are explained before any company lookup', async () => {
+    for (const number of [
+        '999999999',
+        '999.999.999',
+        '9999999999',
+        '0000000000',
+    ]) {
+        const html = await render(
+            'components/TaxpayerLookup',
+            { purpose: 'company', number, name: '' },
+            '/onboarding',
+            390,
+        );
+        assert.match(html, /Um número genérico não identifica a empresa/);
+        assert.doesNotMatch(html, /Consultar NIF na AGT/);
+    }
 });
 
 test('customer lookup keeps manual names and skips foreign, generic and partial NIFs', async () => {

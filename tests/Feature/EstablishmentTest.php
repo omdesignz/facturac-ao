@@ -15,6 +15,8 @@ use App\WorkspaceRole;
 use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
 
+require_once __DIR__.'/../TaxpayerLookupFixtures.php';
+
 /**
  * @return array{owner: User, legalEntity: LegalEntity, headOffice: Establishment}
  */
@@ -396,6 +398,7 @@ test('onboarding refuses a typed province code', function () {
 });
 
 test('onboarding accepts a province from the list', function () {
+    fakeActiveTaxpayer();
     $fixture = establishmentFixture();
 
     $this->actingAs($fixture['owner'])

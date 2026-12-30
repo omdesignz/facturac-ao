@@ -2,64 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CompanyDirectoryRequest;
+use App\Http\Requests\ReviewTestAccountRequest;
 use App\LegalEntityStatus;
 use App\Models\Workspace;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\Request;
+use App\Support\CompanyDirectory;
+use App\Support\CompanyDirectoryWorkbook;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SupportCompanyController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(CompanyDirectoryRequest $request, CompanyDirectory $directory): Response
     {
-        $search = $request->string('search')->trim()->limit(255, '')->toString();
-        $status = $request->enum('status', LegalEntityStatus::class);
-        $pending = $request->query('status') === 'pending';
-        $filters = ['search' => $search, 'status' => $pending ? 'pending' : ($status->value ?? '')];
-
-        // A registration has a workspace before the first fiscal profile is saved.
-        $companies = Workspace::query()
-            ->with('creator:id,name,email')
-            ->leftJoin('legal_entities', 'legal_entities.workspace_id', '=', 'workspaces.id')
-            ->select([
-                'workspaces.public_id', 'workspaces.name', 'workspaces.created_at',
-                'workspaces.created_by_user_id',
-                'legal_entities.public_id as company_id', 'legal_entities.legal_name',
-                'legal_entities.trade_name', 'legal_entities.tax_identification_number',
-                'legal_entities.status',
-            ])
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                $query->where(function (Builder $names) use ($search): void {
-                    $names->whereSearchLike('workspaces.name', "%{$search}%")
-                        ->orWhereSearchLike('legal_entities.legal_name', "%{$search}%")
-                        ->orWhereSearchLike('legal_entities.trade_name', "%{$search}%")
-                        ->orWhereSearchLike('legal_entities.tax_identification_number', "%{$search}%");
-                });
-            })
-            ->when($pending, fn (Builder $query) => $query->whereNull('legal_entities.id'))
-            ->when($status, fn (Builder $query) => $query->where('legal_entities.status', $status))
-            ->latest('workspaces.created_at')
-            ->orderByDesc('workspaces.id')
-            ->orderByDesc('legal_entities.id')
-            ->paginate(25)
-            ->appends($filters)
-            ->through(fn (Workspace $row): array => [
-                'public_id' => $row->getAttribute('company_id') ?? $row->public_id,
-                'name' => $row->getAttribute('legal_name') ?? $row->name,
-                'trade_name' => $row->getAttribute('trade_name'),
-                'workspace' => $row->name,
-                'registrant' => $row->creator?->only(['name', 'email']),
-                'nif' => $row->getAttribute('tax_identification_number'),
-                'status' => $row->getAttribute('status') ?? 'pending',
-                'registered_at' => $row->created_at?->toIso8601String(),
-            ]);
-
+        $summaryOnly = $request->boolean('resumo');
+        $filters = $request->filters();
         Inertia::encryptHistory();
 
         return Inertia::render('Support/Companies', [
-            'companies' => $companies,
-            'filters' => $filters,
+            'counts' => $directory->counts(),
+            'companies' => $summaryOnly ? null : $directory->results($filters)
+                ->paginate(25)->appends($filters)->through($directory->present(...)),
+            'filters' => $summaryOnly ? [] : $filters,
             'statuses' => [
                 ['value' => 'pending', 'label' => 'Perfil por preencher'],
                 ...array_map(fn (LegalEntityStatus $state): array => [
@@ -67,5 +35,47 @@ class SupportCompanyController extends Controller
                 ], LegalEntityStatus::cases()),
             ],
         ]);
+    }
+
+    public function exportExcel(CompanyDirectoryRequest $request, CompanyDirectory $directory, CompanyDirectoryWorkbook $workbook): StreamedResponse
+    {
+        $filters = $request->filters();
+
+        return $workbook->download(
+            $directory->results($filters)->cursor()->map($directory->present(...)),
+            count(array_filter($filters, fn (string $value): bool => $value !== '')) > 0,
+        );
+    }
+
+    public function review(ReviewTestAccountRequest $request, Workspace $workspace): RedirectResponse
+    {
+        $decision = $request->validated('decision');
+
+        DB::transaction(function () use ($request, $workspace, $decision): void {
+            $locked = Workspace::query()->lockForUpdate()->findOrFail($workspace->id);
+            $previous = match ($locked->is_test_account) {
+                true => 'test',
+                false => 'regular',
+                null => 'unreviewed',
+            };
+            if ($previous === $decision) {
+                return;
+            }
+            if ($previous !== $request->validated('expected')) {
+                throw ValidationException::withMessages(['review' => 'Outra pessoa já reviu esta conta. Confira a classificação actual.']);
+            }
+
+            DB::table('workspaces')->where('id', $locked->id)->update([
+                'is_test_account' => $decision === 'unreviewed' ? null : $decision === 'test',
+            ]);
+            activity('support')->performedOn($locked)->causedBy($request->user())
+                ->withProperties(['from' => $previous, 'to' => $decision])->log('support.companies.reviewed');
+        });
+
+        return back()->with('success', match ($decision) {
+            'test' => 'Conta marcada como teste.',
+            'regular' => 'Conta identificada como real.',
+            default => 'Classificação removida. A conta volta à análise automática.',
+        });
     }
 }
