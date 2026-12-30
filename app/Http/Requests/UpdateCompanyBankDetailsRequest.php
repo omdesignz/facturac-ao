@@ -6,7 +6,6 @@ use App\Models\LegalEntity;
 use App\Models\Workspace;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class UpdateCompanyBankDetailsRequest extends FormRequest
 {
@@ -29,7 +28,7 @@ class UpdateCompanyBankDetailsRequest extends FormRequest
         return [
             'bank_name' => ['nullable', 'required_with:bank_iban,bank_account_number', 'string', 'max:120'],
             'bank_account_holder' => ['nullable', 'required_with:bank_iban,bank_account_number', 'string', 'max:255'],
-            'bank_account_number' => ['nullable', Rule::requiredIf(fn (): bool => $this->filled('bank_name') && ! $this->filled('bank_iban')), 'string', 'max:64'],
+            'bank_account_number' => ['nullable', 'string', 'max:64'],
             'bank_iban' => ['nullable', 'string', 'max:34', function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_string($value) || ! preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/D', $value)
                     || (str_starts_with($value, 'AO') && ! preg_match('/^AO06[0-9]{21}$/D', $value))) {

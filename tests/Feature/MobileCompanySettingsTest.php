@@ -64,6 +64,25 @@ test('registration can progress from an empty workspace to a protected company a
         ->and($this->company->establishments()->sole()->is_head_office)->toBeTrue();
 });
 
+test('mobile setup accepts an omitted CAE and bank account number', function () {
+    Sanctum::actingAs($this->owner, [SignInMobileDevice::TOKEN_ABILITY]);
+    $fields = mobileCompanyFields($this->getJson(route('mobile.v1.company.settings'))->json('data.profile_version'));
+    unset($fields['main_cae_code']);
+
+    $profile = $this->putJson(route('mobile.v1.company.profile'), $fields)
+        ->assertOk()->assertJsonPath('data.profile.main_cae_code', '');
+
+    $this->putJson(route('mobile.v1.company.bank'), [
+        'password' => 'password',
+        'expected_version' => $profile->json('data.bank_version'),
+        'bank_name' => 'Banco Exemplo',
+        'bank_account_holder' => 'Kianda',
+    ])->assertOk()->assertJsonPath('data.bank.bank_name', 'Banco Exemplo')
+        ->assertJsonPath('data.bank.bank_account_number', null);
+
+    expect($this->company->legalEntities()->sole()->main_cae_code)->toBeNull();
+});
+
 test('profile requires a pinned mobile session, fresh proof and explicit regime confirmation', function () {
     Sanctum::actingAs($this->owner, [SignInMobileDevice::TOKEN_ABILITY]);
     $url = route('mobile.v1.company.profile');

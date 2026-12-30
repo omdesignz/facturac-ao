@@ -18,7 +18,7 @@ class SaveCompanyProfile
      *     trade_name: string|null,
      *     tax_identification_number: string,
      *     tax_regime: string,
-     *     main_cae_code: string,
+     *     main_cae_code: string|null,
      *     establishment_code: string,
      *     establishment_name: string,
      *     address_line: string,
@@ -56,7 +56,7 @@ class SaveCompanyProfile
                 'trade_name' => filled($data['trade_name']) ? trim($data['trade_name']) : null,
                 'tax_identification_number' => Str::upper($data['tax_identification_number']),
                 'tax_regime' => $data['tax_regime'],
-                'main_cae_code' => Str::upper($data['main_cae_code']),
+                'main_cae_code' => filled($data['main_cae_code']) ? Str::upper($data['main_cae_code']) : null,
                 'status' => LegalEntityStatus::Configured,
                 'onboarding_completed_at' => $onboardingCompletedAt,
             ])->save();

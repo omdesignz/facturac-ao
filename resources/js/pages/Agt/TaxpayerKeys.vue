@@ -123,10 +123,10 @@ onBeforeUnmount(() => {
 function invalid(errors: Record<string, unknown>): void {
     if ('check_agt' in errors) {
         message.value =
-            'A AGT não confirmou a consulta. Confira o NIF e as chaves de produção e tente novamente.';
+            'A AGT não confirmou a consulta. Confira o NIF e a chave privada de produção e tente novamente.';
     } else if ('public_key' in errors || 'proof' in errors) {
         message.value = saved.value.confirmed_at
-            ? 'Use a chave já confirmada. Para a substituir, contacte o apoio.'
+            ? 'Cole a chave privada da adesão já confirmada. Para alterar a adesão, contacte o apoio.'
             : 'A assinatura não foi aceite. Copie a chave privada da empresa indicada.';
     } else {
         refresh.value = true;
@@ -301,7 +301,7 @@ async function verify(): Promise<void> {
                         aria-labelledby="portal-steps"
                     >
                         <h2 id="portal-steps" class="text-base font-semibold">
-                            Como obter as chaves
+                            Como obter a chave privada
                         </h2>
                         <TaxpayerKeyGuide
                             class="mt-4"
@@ -518,9 +518,13 @@ async function verify(): Promise<void> {
                                     aria-hidden="true"
                                 />
                                 <p>
-                                    A chave privada só é usada neste dispositivo
-                                    e é apagada do campo ao verificar. Nunca
-                                    envie chaves ou palavras-passe ao apoio.
+                                    <strong
+                                        >Cole apenas a chave privada desta
+                                        empresa.</strong
+                                    >
+                                    O navegador usa-a para assinar a
+                                    verificação. A chave privada não é enviada
+                                    ao servidor. Nunca a envie ao apoio.
                                 </p>
                             </div>
                             <p
@@ -548,7 +552,7 @@ async function verify(): Promise<void> {
                                         >{{
                                             reuseKey
                                                 ? 'Usar outra chave privada'
-                                                : 'Usar a chave pública guardada'
+                                                : 'Voltar à adesão anterior'
                                         }}</AppButton
                                     ></template
                                 >
@@ -569,16 +573,37 @@ async function verify(): Promise<void> {
                                         class="form-input"
                                         maxlength="10000"
                                         :disabled="busy"
+                                        aria-describedby="private-key-help"
                                         placeholder="Cole a chave privada"
                                     />
                                 </FormField>
 
-                                <p class="text-sm/6 text-[var(--ui-ink-2)]">
+                                <p
+                                    id="private-key-help"
+                                    class="text-sm/6 text-[var(--ui-ink-2)]"
+                                >
                                     {{
-                                        canCheckAgt
-                                            ? 'O servidor da Facturac guarda apenas a chave pública. A consulta à AGT confirma o NIF sem criar uma série. Pode reutilizar a chave privada durante 3 minutos para pedir a série.'
-                                            : 'A Facturac vai verificar o par e guardar a chave pública. A consulta à AGT ainda não está disponível.'
+                                        reuseKey
+                                            ? 'A Facturac verifica a assinatura com a chave pública já registada para esta empresa.'
+                                            : 'O navegador obtém automaticamente a chave pública a partir da chave privada. O servidor guarda apenas a chave pública para verificar a assinatura.'
                                     }}
+                                </p>
+                                <p class="text-sm/6 text-[var(--ui-ink-2)]">
+                                    <template v-if="canCheckAgt">
+                                        A consulta à AGT confirma o NIF sem
+                                        criar uma série.
+                                        <template v-if="seriesYears.length"
+                                            >Depois da confirmação, tem 3
+                                            minutos para pedir a série nesta
+                                            página sem voltar a colar a chave
+                                            privada.</template
+                                        >
+                                    </template>
+                                    <template v-else
+                                        >A consulta à AGT ainda não está
+                                        disponível. Pode verificar a assinatura
+                                        sem confirmar o NIF.</template
+                                    >
                                 </p>
                                 <DeviceKeyManager
                                     v-if="deviceStorage && canCheckAgt"
@@ -608,13 +633,14 @@ async function verify(): Promise<void> {
                                         :disabled="busy"
                                     />
                                     <span
-                                        >Confirmo que a chave pertence ao NIF
+                                        >Confirmo que a chave privada pertence
+                                        ao NIF
                                         <strong
                                             class="[overflow-wrap:anywhere]"
                                             >{{ company.nif }}</strong
                                         >{{
                                             replaceKey
-                                                ? ' e autorizo a actualização da chave pública'
+                                                ? ' e autorizo a substituição da chave pública registada pela correspondente a esta chave privada'
                                                 : ''
                                         }}.</span
                                     >
@@ -653,7 +679,7 @@ async function verify(): Promise<void> {
                                                 ? 'A verificar…'
                                                 : canCheckAgt
                                                   ? 'Verificar com a AGT'
-                                                  : 'Verificar e guardar'
+                                                  : 'Verificar chave'
                                         }}
                                     </AppButton>
                                     <AppButton

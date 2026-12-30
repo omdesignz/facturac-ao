@@ -55,6 +55,18 @@ test('an owner persists a normalized company and head office atomically', functi
         ->exists())->toBeTrue();
 });
 
+test('an owner can clear the CAE without losing the configured profile', function () {
+    $user = User::factory()->withWorkspace()->create();
+    $this->actingAs($user)->put(route('onboarding.update'), validCompanyProfile())->assertSessionHasNoErrors();
+
+    $this->put(route('onboarding.update'), validCompanyProfile(['main_cae_code' => '']))
+        ->assertSessionHasNoErrors();
+
+    $entity = $user->currentWorkspace->legalEntities()->sole();
+    expect($entity->main_cae_code)->toBeNull()
+        ->and($entity->status)->toBe(LegalEntityStatus::Configured);
+});
+
 test('the AGT homologation NIF is accepted without losing its alphanumeric suffix', function () {
     $user = User::factory()->withWorkspace('Homologação AGT')->create();
     $workspace = $user->currentWorkspace()->firstOrFail();

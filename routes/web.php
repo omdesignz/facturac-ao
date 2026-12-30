@@ -90,6 +90,7 @@ use App\Http\Controllers\StockController;
 use App\Http\Controllers\SubscriptionCouponController;
 use App\Http\Controllers\SubscriptionPackageController;
 use App\Http\Controllers\SupplyController;
+use App\Http\Controllers\SupportCompanyController;
 use App\Http\Controllers\SupportComplaintController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TaxpayerAssociationController;
@@ -201,6 +202,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/impersonation/{user}', [ImpersonationController::class, 'store'])
             ->middleware(['password.confirm', 'throttle:10,1'])
             ->name('support.impersonation.store');
+
+        Route::get('/empresas', [SupportCompanyController::class, 'index'])
+            ->middleware('cache.headers:private;no_store')
+            ->name('support.companies.index');
 
         Route::get('/reclamacoes', [SupportComplaintController::class, 'index'])
             ->name('support.complaints.index');

@@ -50,7 +50,7 @@ return [
                 ],
                 [
                     'title' => 'Registe a empresa e active dois factores',
-                    'body' => 'Em Hoje, abra Empresa e estabelecimento. Confira NIF, regime de IVA, CAE e sede. Escolha Guardar perfil da empresa e depois Activar dois factores. Confirme a palavra-passe da Facturac, escolha Activar MFA, leia o código QR com uma aplicação de autenticação e introduza os seis dígitos. Guarde os códigos de recuperação.',
+                    'body' => 'Em Hoje, abra Empresa e estabelecimento. Confira o NIF, o regime de IVA e a sede. O CAE é opcional. Escolha Guardar perfil da empresa e depois Activar dois factores. Confirme a palavra-passe da Facturac, escolha Activar MFA, leia o código QR com uma aplicação de autenticação e introduza os seis dígitos. Guarde os códigos de recuperação.',
                 ],
                 [
                     'title' => 'Confirme a ligação e abra um rascunho',
@@ -114,7 +114,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Confirme a identidade',
-                    'body' => 'Em Configuração, abra Preparar empresa e introduza o NIF com as letras e os zeros iniciais. A Facturac consulta a AGT e preenche o nome e o regime de IVA quando disponíveis. Confira os dados, confirme o regime e indique o CAE. Se a consulta falhar ou faltar o regime, consulte o cadastro e preencha os campos em falta. Se o NIF não estiver activo, esclareça a situação com a AGT.',
+                    'body' => 'Em Configuração, abra Preparar empresa e introduza o NIF com as letras e os zeros iniciais. A Facturac consulta a AGT e preenche o nome e o regime de IVA quando disponíveis. Confira os dados e confirme o regime. O CAE é opcional. Se a consulta falhar ou faltar o regime, consulte o cadastro e preencha os campos em falta. Se o NIF não estiver activo, esclareça a situação com a AGT.',
                 ],
                 [
                     'title' => 'Identifique o estabelecimento',
@@ -142,7 +142,7 @@ return [
                     'title' => 'Conferir a resposta da AGT',
                     'alt' => 'Identidade legal com NIF activo, nome devolvido pela AGT, CAE e confirmação do regime.',
                     'caption' => 'Ao completar o NIF, aguarde a consulta. Confira o nome e o regime de IVA.',
-                    'instruction' => 'Confirme o regime apenas se corresponder ao cadastro. Indique o CAE principal. Se a consulta falhar, use Consultar NIF na AGT ou complete os campos em falta com os dados do Portal.',
+                    'instruction' => 'Confirme o regime apenas se corresponder ao cadastro. O CAE principal é opcional. Se a consulta falhar, use Consultar NIF na AGT ou complete os campos em falta com os dados do Portal.',
                 ],
                 [
                     'src' => '/brand/guide-office.png',

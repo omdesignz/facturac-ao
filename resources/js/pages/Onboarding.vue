@@ -109,10 +109,20 @@ function focusProfileError(): void {
 }
 
 const bankFields = [
-    { name: 'bank_name', label: 'Banco', max: 120 },
-    { name: 'bank_account_holder', label: 'Titular da conta', max: 255 },
-    { name: 'bank_account_number', label: 'Número da conta', max: 64 },
-    { name: 'bank_iban', label: 'IBAN', max: 42 },
+    { name: 'bank_name', label: 'Banco', max: 120, optional: false },
+    {
+        name: 'bank_account_holder',
+        label: 'Titular da conta',
+        max: 255,
+        optional: false,
+    },
+    {
+        name: 'bank_account_number',
+        label: 'Número da conta',
+        max: 64,
+        optional: true,
+    },
+    { name: 'bank_iban', label: 'IBAN', max: 42, optional: true },
 ] as const;
 
 function saveBankDetails(): void {
@@ -423,6 +433,7 @@ const taxRegimeOptions = computed(() =>
                                     class="sm:col-span-2"
                                     for="cae"
                                     label="CAE principal"
+                                    optional
                                     :error="errors.main_cae_code"
                                     error-id="cae-error"
                                     ><input
@@ -435,7 +446,6 @@ const taxRegimeOptions = computed(() =>
                                         "
                                         name="main_cae_code"
                                         type="text"
-                                        required
                                         v-model="profile.main_cae_code"
                                         class="block form-input font-mono uppercase"
                                         placeholder="Ex.: 62010"
@@ -849,9 +859,10 @@ const taxRegimeOptions = computed(() =>
                                     <p
                                         class="mt-1 text-sm/6 text-zinc-500 dark:text-zinc-400"
                                     >
-                                        Aparecem nas facturas e notas de débito
-                                        por pagar. Indique o IBAN ou o número da
-                                        conta. Alterações aplicam-se apenas aos
+                                        Os dados bancários só aparecem nas
+                                        facturas e notas de débito por pagar se
+                                        indicar o IBAN ou o número da conta. As
+                                        alterações aplicam-se apenas aos
                                         próximos documentos.
                                     </p>
                                     <form
@@ -859,15 +870,15 @@ const taxRegimeOptions = computed(() =>
                                         id="bank-details-form"
                                         @submit.prevent="saveBankDetails"
                                     >
-                                        <div
+                                        <FormField
                                             v-for="field in bankFields"
                                             :key="field.name"
+                                            :for="field.name"
+                                            :label="field.label"
+                                            :optional="field.optional"
+                                            :error="banking.errors[field.name]"
+                                            :error-id="`${field.name}-error`"
                                         >
-                                            <label
-                                                :for="field.name"
-                                                class="block text-sm font-medium"
-                                                >{{ field.label }}</label
-                                            >
                                             <input
                                                 :id="field.name"
                                                 v-model="banking[field.name]"
@@ -877,7 +888,7 @@ const taxRegimeOptions = computed(() =>
                                                     !canUpdateBankDetails
                                                 "
                                                 type="text"
-                                                class="mt-2 block form-input"
+                                                class="block form-input"
                                                 :aria-invalid="
                                                     !!banking.errors[field.name]
                                                 "
@@ -887,13 +898,7 @@ const taxRegimeOptions = computed(() =>
                                                         : undefined
                                                 "
                                             />
-                                            <FormError
-                                                :id="`${field.name}-error`"
-                                                :message="
-                                                    banking.errors[field.name]
-                                                "
-                                            />
-                                        </div>
+                                        </FormField>
                                         <AppButton
                                             variant="gold"
                                             v-if="canUpdateBankDetails"

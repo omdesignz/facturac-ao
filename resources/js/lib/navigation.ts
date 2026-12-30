@@ -65,6 +65,7 @@ import { index as suppliersIndex } from '@/routes/suppliers';
 import { index as purchasePrices } from '@/routes/supply';
 import { index as supportIndex } from '@/routes/support';
 import { show as supportAgt } from '@/routes/support/agt';
+import { index as supportCompanies } from '@/routes/support/companies';
 import { index as supportComplaints } from '@/routes/support/complaints';
 import { index as supportCoupons } from '@/routes/support/coupons';
 import { index as supportDocumentPacks } from '@/routes/support/document-packs';
@@ -398,6 +399,14 @@ const internalGroup: NavigationGroup = {
             prefetch: false,
             match: '/support/pacotes',
             icon: Layers,
+        },
+        {
+            name: 'Empresas registadas',
+            href: supportCompanies.url(),
+            staffSection: 'Comercial',
+            prefetch: false,
+            match: '/support/empresas',
+            icon: Building2,
         },
         {
             name: 'Documentos extra',

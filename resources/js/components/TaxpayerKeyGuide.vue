@@ -107,9 +107,8 @@ defineProps<{ nif: string; onboarding?: boolean }>();
                 class="mt-0.5 size-4 shrink-0 text-[var(--ui-positive)]"
                 aria-hidden="true"
             />
-            A Facturac identifica a chave pública neste dispositivo. Só precisa
-            de colar a chave privada uma vez para verificar o NIF e pedir a
-            série.
+            Copie apenas a chave privada. Não precisa de copiar a chave pública
+            nem de a colar na Facturac.
         </p>
     </div>
 </template>

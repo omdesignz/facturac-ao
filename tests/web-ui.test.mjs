@@ -1465,6 +1465,7 @@ test('the secondary menu groups operations and company controls while naming the
     }
 
     assert.doesNotMatch(html, /href="\/support"/);
+    assert.doesNotMatch(html, /href="\/support\/empresas"/);
     assert.match(html, /Mais opções, Orçamentos/);
     assert.match(html, /Operações/);
     assert.match(html, /Empresa e conta/);
@@ -1668,10 +1669,64 @@ test('support staff retain access to the internal destinations under More', asyn
         },
         '/support/reclamacoes',
     );
+    assert.match(html, /href="\/support\/empresas"/);
     assert.match(html, /href="\/support\/reclamacoes"/);
     assert.match(html, /href="\/support\/pacotes"/);
     assert.match(html, /href="\/support\/receitas"/);
     assert.match(html, /href="\/support\/documentos-extra"/);
+});
+
+test('the company directory shows registration details, filters, pagination and empty results', async () => {
+    const page = (data) =>
+        render(
+            'pages/Support/Companies',
+            {
+                auth: {
+                    ...shared.auth,
+                    user: { ...shared.auth.user, is_support_staff: true },
+                },
+                filters: { search: 'Kianda', status: 'configured' },
+                statuses: [
+                    { value: 'configured', label: 'Perfil configurado' },
+                ],
+                companies: {
+                    data,
+                    total: data.length ? 26 : 0,
+                    current_page: 1,
+                    last_page: data.length ? 2 : 1,
+                    prev_page_url: null,
+                    next_page_url: data.length
+                        ? '/support/empresas?search=Kianda&status=configured&page=2'
+                        : null,
+                },
+            },
+            '/support/empresas',
+            390,
+        );
+    const html = await page([
+        {
+            public_id: 'company_1',
+            name: 'Kianda Comércio',
+            trade_name: 'Loja Kianda',
+            workspace: 'Kianda',
+            nif: '5000000099',
+            status: 'configured',
+            registered_at: '2026-12-28T15:00:00Z',
+        },
+    ]);
+    assert.match(html, /action="\/support\/empresas"/);
+    assert.match(html, /Kianda Comércio/);
+    assert.match(html, /Loja Kianda/);
+    assert.match(html, /5000000099/);
+    assert.match(html, /Perfil configurado/);
+    assert.match(html, /26 empresas/);
+    assert.match(
+        html,
+        /href="\/support\/empresas\?search=Kianda&amp;status=configured&amp;page=2"/,
+    );
+    const empty = await page([]);
+    assert.match(empty, /Nenhuma empresa corresponde aos filtros/);
+    assert.match(empty, /Ver todas as empresas/);
 });
 
 test('the support workspace explains disclosure before offering any real account action', async () => {
@@ -3621,6 +3676,31 @@ test('representatives can find their exact company and get a key from the Portal
     assert.match(html, /href="https:\/\/portaldocontribuinte.minfin.gov.ao\/"/);
     assert.match(html, /rel="noopener noreferrer"/);
     assert.match(html, /placeholder="Cole a chave privada"/);
+    assert.match(html, /Cole apenas a chave privada desta empresa/);
+    assert.match(html, /A chave privada não é enviada ao servidor/);
+    assert.match(html, /O navegador obtém automaticamente a chave pública/);
+    assert.doesNotMatch(html, /id="public-key"|Cole a chave pública/);
+    const retry = await render(
+        'pages/Agt/TaxpayerKeys',
+        {
+            company,
+            canCheckAgt: true,
+            seriesYears: [2026],
+            registration: {
+                fingerprint: 'b'.repeat(64),
+                proved_at: '2026-12-28T15:00:00Z',
+                confirmed_at: null,
+            },
+        },
+        '/agt/taxpayer-keys',
+        375,
+    );
+    assert.match(retry, /chave pública já registada para esta empresa/);
+    assert.match(retry, /Confirmo que a chave privada pertence ao NIF/);
+    assert.doesNotMatch(
+        retry,
+        /id="public-key"|O navegador obtém automaticamente/,
+    );
     assert.doesNotMatch(html, /Rever pedido de série FT/);
     const dialogGuide = await render('components/TaxpayerKeyGuide', {
         nif: company.nif,
@@ -4591,6 +4671,15 @@ test('changing the VAT regime preserves the local company form until a successfu
     const html = rendered.split('</script>').pop();
     assert.match(html, /<form[^>]+id="company-profile"[^>]+novalidate/);
     assert.match(html, /<input[^>]+id="tax-id"[^>]+aria-invalid="false"/);
+    assert.match(
+        html,
+        /for="cae"[^>]*>CAE principal[^<]*<span[^>]*>\(opcional\)/,
+    );
+    assert.doesNotMatch(html, /<input[^>]*id="cae"[^>]*required/);
+    assert.match(
+        html,
+        /for="bank_account_number"[^>]*>Número da conta[^<]*<span[^>]*>\(opcional\)/,
+    );
     assert.match(html, /Escolher o logótipo/);
     assert.match(html, /Pré-visualizar PDFs/);
     assert.doesNotMatch(html, /\/amostras\/FT.pdf/);
