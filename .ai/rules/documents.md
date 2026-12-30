@@ -13,3 +13,6 @@ TransportDocumentPresenter now derives positions 1/11/21/31 only from a verified
 
 ## Homologation requires adjustment source-line references
 AGT schema-2 homologation on 2026-10-13 rejected the app-generated NC payload without lines[].referenceInfo.referenceItemLineNo. NC and ND portal fixtures passed after setting 1 for their known single-line original FT. Carry the actual original line number for adjustments; never default every line to 1 or infer from its new position. Portal fixture passes are not proof that the app builder emits this field. Evidence: output/agt-certification-1.1.0/results.json.
+
+## Freeze v8 only when issuing an RG with withholding or captive VAT
+At issue, use v8 for RG receipts with a positive stored withholding or captive amount. Display the amounts attributed to the actual settlement and retain the gross total. Multiple rates can contribute to one amount. Historical print records keep their frozen versions, and missing historical prints follow the original v7 backfill path.

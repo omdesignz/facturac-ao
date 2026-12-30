@@ -3,6 +3,7 @@
 namespace App\Fiscal\Documents;
 
 use App\Fiscal\SupportedTaxTreatment;
+use App\FiscalDocumentType;
 use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentPrint;
 use App\Models\LegalEntity;
@@ -35,7 +36,7 @@ class FiscalDocumentPrints
      * Freeze how the document prints. Called inside the issuing transaction;
      * safe to call again, and from documents issued before records existed.
      */
-    public function record(FiscalDocument $document): FiscalDocumentPrint
+    public function record(FiscalDocument $document, bool $atIssue = false): FiscalDocumentPrint
     {
         if ($document->document_no === null) {
             throw new LogicException('A draft has no number and nothing to print.');
@@ -49,8 +50,12 @@ class FiscalDocumentPrints
 
         $document->loadMissing(['legalEntity', 'establishment']);
         $layout = (string) config('fiscal.print.layout');
+        if ($atIssue && $document->document_type === FiscalDocumentType::Receipt
+            && $document->withholdings()->where('amount_minor', '>', 0)->exists()) {
+            $layout = config()->string('fiscal.print.withheld_receipt_layout');
+        }
         $issuer = $this->issuer($document);
-        if ($layout === 'v7' && $document->legalEntity->tax_regime !== null) {
+        if (in_array($layout, ['v7', 'v8'], true) && $document->legalEntity->tax_regime !== null) {
             $issuer['vat_notice'] = SupportedTaxTreatment::forCompany($document->legalEntity)->reason();
         }
         [$logoPath, $logoSha256] = $this->logo($document->legalEntity);

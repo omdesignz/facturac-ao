@@ -71,6 +71,7 @@ return [
          * never an edit to one that documents already depend on.
          */
         'layout' => 'v7',
+        'withheld_receipt_layout' => 'v8',
         'layouts' => [
             'v1' => ['margin_top' => 34, 'font' => 'dejavusans'],
             // Lighter type, hairline rules and one clear total, in the
@@ -108,6 +109,14 @@ return [
                 'substitutions' => true,
             ],
             'v7' => [
+                'margin_top' => 42,
+                'margin_bottom' => 35,
+                'margin_header' => 10,
+                'margin_footer' => 9,
+                'font' => 'hankengrotesk',
+                'substitutions' => true,
+            ],
+            'v8' => [
                 'margin_top' => 42,
                 'margin_bottom' => 35,
                 'margin_header' => 10,

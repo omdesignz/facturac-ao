@@ -14,6 +14,8 @@ use App\Fiscal\Agt\Contracts\JwsSigner;
 use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\Fiscal\Documents\FiscalDocumentPresenter;
+use App\Fiscal\Documents\FiscalDocumentPrints;
+use App\Fiscal\Documents\PrintFormat;
 use App\Fiscal\Documents\V2_0\FiscalDocumentPayloadBuilder;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
@@ -228,6 +230,58 @@ test('partial receipts conserve every net VAT and withholding cent and keep old 
         ->and($receipts[0]->submissions()->first()->request_body)->toBe($originalBody);
     $projected = app(FiscalDocumentPayloadBuilder::class)->document($receipts[0]);
     expect((string) $projected['paymentReceipt']['sourceDocuments'][0]['creditAmount'])->toBe('0.33');
+    expect(collect($receipts)->map(fn (FiscalDocument $receipt): string => app(FiscalDocumentPrints::class)->verified($receipt)->layout_version)->all())
+        ->toBe(['v8', 'v8', 'v8']);
+});
+
+test('only new RG prints disclose the settled withholding and captive VAT without inventing a mixed rate', function (): void {
+    $company = schemaTwoCompany();
+    $invoice = static function (array $withholdings) use ($company): FiscalDocument {
+        $profile = schemaTwoProfile($company, ['withholdings' => $withholdings]);
+        $profile['lines'][0] = [...$profile['lines'][0], 'quantity' => '1', 'unit_price' => '100.00', 'operation_type' => 'SG'];
+        $source = app(SaveFiscalDocumentDraft::class)->execute($company['entity'], $company['user'], $profile);
+        app(IssueFiscalDocument::class)->execute($source, $company['user'], $company['series']->public_id, $source->revision);
+        recordAuthoritativeAgtAcceptance($source);
+
+        return $source->refresh();
+    };
+    $first = $invoice([['type' => 'II', 'rate_basis_points' => 650], ['type' => 'IVA-CATIVO', 'rate_basis_points' => 5000]]);
+    $second = $invoice([['type' => 'II', 'rate_basis_points' => 500]]);
+    $company['series'] = FiscalSeries::factory()->create([
+        'workspace_id' => $first->workspace_id, 'legal_entity_id' => $first->legal_entity_id,
+        'establishment_id' => $first->establishment_id, 'agt_connection_id' => $first->agt_connection_id,
+        'document_type' => FiscalDocumentType::Receipt, 'series_code' => 'RG26TEST',
+    ]);
+    $profile = schemaTwoReceiptProfile($company, $first, 5700);
+    $profile['settlements'][] = ['document_public_id' => $second->public_id, 'amount_minor' => 11400];
+    $draft = app(SaveFiscalDocumentDraft::class)->execute($company['entity'], $company['user'], $profile);
+    $submission = app(IssueFiscalDocument::class)->execute($draft, $company['user'], $company['series']->public_id, $draft->revision);
+    $before = $submission->request_body;
+    $receipt = $draft->fresh();
+    $prints = app(FiscalDocumentPrints::class);
+    $record = $prints->verified($receipt);
+    $presenter = app(FiscalDocumentPresenter::class);
+    $data = $presenter->forPrint($receipt, $record);
+    $format = app(PrintFormat::class);
+    $html = view('documents.pdf.'.$record->layout_version.'.receipt', [
+        'document' => $data, 'settlements' => $presenter->settlements($receipt), 'logo' => null,
+        'money' => $format->money(...), 'number' => $format->decimal(...), 'percent' => $format->percent(...),
+    ])->render();
+    expect($record->layout_version)->toBe('v8')
+        ->and($data['withholding_total_minor'])->toBe(1175)
+        ->and($html)->toContain('Retenção na fonte', 'Imposto Industrial', '8,25', 'Cativação', '3,50', '11,75', '171,00', '7,00', '14,00')
+        ->not->toContain('0,00%', '6,50%')
+        ->and($prints->pdf($receipt))->toStartWith('%PDF-')
+        ->and($submission->fresh()->request_body)->toBe($before);
+
+    $historic = schemaTwoSource($company, documentType: FiscalDocumentType::Receipt);
+    FiscalDocumentWithholding::query()->create([
+        'workspace_id' => $historic->workspace_id, 'legal_entity_id' => $historic->legal_entity_id,
+        'fiscal_document_id' => $historic->id, 'withholding_type' => 'IRT', 'rate_basis_points' => 650,
+        'base_minor' => 10000, 'amount_minor' => 650,
+    ]);
+    expect($prints->verified($historic)->layout_version)->toBe('v7')
+        ->and($prints->record($historic, atIssue: true)->layout_version)->toBe('v7');
 });
 
 test('a competing issued receipt blocks stale allocations without consuming a number', function () {
@@ -267,6 +321,7 @@ test('partial receipt print rows match their frozen net and tax allocation', fun
         $receipt = app(SaveFiscalDocumentDraft::class)->execute($company['entity'], $company['user'], schemaTwoReceiptProfile($company, $source, $paidMinor));
         app(IssueFiscalDocument::class)->execute($receipt, $company['user'], $company['series']->public_id, $receipt->revision);
         $row = app(FiscalDocumentPresenter::class)->settlements($receipt->fresh())[0];
+        expect(app(FiscalDocumentPrints::class)->verified($receipt->fresh())->layout_version)->toBe('v7');
 
         expect($row['net_minor'])->toBe($netMinor)
             ->and($row['taxes_by_type'])->toBe(['IEC' => 0, 'IVA' => $taxMinor, 'IS' => 0])

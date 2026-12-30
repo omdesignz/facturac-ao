@@ -33,6 +33,7 @@ const FROZEN_LAYOUTS = [
     'v5' => 'f1937f06e32a89fb5ba929d2ec462a5349b9b031024c6d7c267b4f85fe5c9107',
     'v6' => 'a6b45c4d519dba9d41d4fb0e372de0638d8d98b61623b7806988a6c66392f85f',
     'v7' => 'ee4f98f3c4e754a3fbd614f6135c5aa9e7b563c35349c09d60172872a65505f0',
+    'v8' => '19c4f07327d07ea78640a843a84d6f2425e55d7f68f8c03dc77508c583b55f0f',
     'v3' => '9bbc27d2710db39bf2fce4bff2f0ea6ebfadcbbdba4e37bcd3d311ca36f014f4',
 ];
 
@@ -600,7 +601,8 @@ test('every layout version in use has its engine settings and is pinned', functi
     $current = config('fiscal.print.layout');
 
     expect(array_keys(config('fiscal.print.layouts')))->toBe(array_keys(FROZEN_LAYOUTS))
-        ->and(FROZEN_LAYOUTS)->toHaveKey($current);
+        ->and(FROZEN_LAYOUTS)->toHaveKey($current)
+        ->and(FROZEN_LAYOUTS)->toHaveKey(config('fiscal.print.withheld_receipt_layout'));
 });
 
 test('new documents print with the current layout; older ones keep theirs', function () {
