@@ -80,6 +80,11 @@ class LegalEntityPolicy
             && ! session()->has((string) config('impersonation.session.impersonator'));
     }
 
+    public function createSupplier(User $user, LegalEntity $legalEntity): bool
+    {
+        return $this->viewPurchases($user, $legalEntity);
+    }
+
     public function viewPurchases(User $user, LegalEntity $legalEntity): bool
     {
         return in_array($this->activeMembership($user, $legalEntity)?->role, [

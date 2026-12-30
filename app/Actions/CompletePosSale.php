@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Billing\SubscriptionAccess;
 use App\Exceptions\BillingActionRefused;
 use App\Exceptions\FiscalFinalizationBlocked;
+use App\Fiscal\Agt\Signing\CheckoutApproval;
 use App\Fiscal\Documents\CatalogueDocumentLines;
 use App\Fiscal\Pos\FinalConsumer;
 use App\Fiscal\Pos\PosSeriesResolver;
@@ -65,12 +66,12 @@ final readonly class CompletePosSale
      * @throws BillingActionRefused
      * @throws AuthorizationException
      */
-    public function execute(PosSession $session, User $user, array $sale): PosSale
+    public function execute(PosSession $session, User $user, array $sale, ?CheckoutApproval $checkout = null): PosSale
     {
         app(SubscriptionAccess::class)->require($session->workspace_id, SubscriptionFeature::Pos);
 
         try {
-            return DB::transaction(fn (): PosSale => $this->complete($session, $user, $sale));
+            return DB::transaction(fn (): PosSale => $this->complete($session, $user, $sale, $checkout));
         } catch (UniqueConstraintViolationException $exception) {
             // Two identical requests raced past the lock: the loser finds the
             // winner's sale and answers with it. Anything else is not ours.
@@ -87,7 +88,7 @@ final readonly class CompletePosSale
     /**
      * @param  Sale  $sale
      */
-    private function complete(PosSession $session, User $user, array $sale): PosSale
+    private function complete(PosSession $session, User $user, array $sale, ?CheckoutApproval $checkout): PosSale
     {
         $locked = PosSession::query()
             ->with(['legalEntity', 'establishment'])
@@ -150,7 +151,7 @@ final readonly class CompletePosSale
 
         [$tendered, $change] = $this->tender($sale, $total);
 
-        $series = $this->series->forEstablishment($legalEntity, $locked->establishment, $type);
+        $series = $checkout ? $checkout->series : $this->series->forEstablishment($legalEntity, $locked->establishment, $type);
 
         if (! $series instanceof FiscalSeries) {
             throw FiscalFinalizationBlocked::because(
@@ -158,7 +159,11 @@ final readonly class CompletePosSale
             );
         }
 
-        $this->issue->execute($draft, $user, $series->public_id, $draft->revision);
+        if ($checkout) {
+            $checkout->finish($this->issue, $draft, $user);
+        } else {
+            $this->issue->execute($draft, $user, $series->public_id, $draft->revision);
+        }
 
         $posSale = PosSale::query()->create([
             'workspace_id' => $locked->workspace_id,

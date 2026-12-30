@@ -379,6 +379,21 @@ export interface DeviceReview {
     series?: string;
     revision?: number;
     draft?: string;
+    checkout?: {
+        id: string;
+        total: number;
+        register: string | null;
+        tendered: number | null;
+        payment: string | null;
+        basis: string | null;
+        lines: {
+            name: string;
+            quantity: number;
+            scale: number;
+            unit: string;
+            gross: number;
+        }[];
+    };
 }
 
 export function verifySigningInput(review: DeviceReview): void {

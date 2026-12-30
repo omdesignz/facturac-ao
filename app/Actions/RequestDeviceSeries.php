@@ -15,11 +15,13 @@ use App\Models\LegalEntity;
 use App\Models\User;
 use App\SubscriptionFeature;
 use DomainException;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use JsonException;
 
 final readonly class RequestDeviceSeries
 {
@@ -42,6 +44,7 @@ final readonly class RequestDeviceSeries
         $fields = ['documentType' => $type->value, 'establishmentNumber' => $number, 'seriesContingencyIndicator' => 'N',
             'seriesYear' => $year, 'taxRegistrationNumber' => $company->tax_identification_number];
         $scope = hash('sha256', $this->json->encode($fields));
+        $this->guardPendingRequests($company, $type, $year, $scope);
         $previous = DB::table('agt_device_series_requests')->where('scope', $scope)->first();
         if ($previous && ($previous->workspace_id !== $company->workspace_id || $previous->legal_entity_id !== $company->id
             || ($previous->establishment_id === null ? ! $office->is_head_office || $office->code !== $number : $previous->establishment_id !== $office->id)
@@ -98,6 +101,7 @@ final readonly class RequestDeviceSeries
         // Commit the unique intent before the external call. A lost response must never trigger another request.
         DB::transaction(function () use ($company, $actor, $uuid, $review, $body, $type): void {
             [$entity,$office,$currentKey,,$number] = $this->activation->target($company->workspace->public_id, true, $actor, $review['year'], $type, $review['establishment']);
+            $this->guardPendingRequests($entity, $type, $review['year'], $review['scope'], true);
             if (! hash_equals($review['fingerprint'], hash('sha256', $currentKey))) {
                 throw new DomainException;
             }
@@ -118,5 +122,29 @@ final readonly class RequestDeviceSeries
         DB::table('agt_device_series_requests')->where('submission_uuid', $uuid)->update(['response' => Crypt::encryptString($response->body()), 'updated_at' => now()]);
 
         return $this->activation->activateRequest($actor, $company, $uuid, $data, $this->producer);
+    }
+
+    /** A later agency number must never turn a pending legacy request into a second authorisation. */
+    private function guardPendingRequests(LegalEntity $company, FiscalDocumentType $type, int $year, string $scope, bool $lock = false): void
+    {
+        $pending = DB::table('agt_device_series_requests')
+            ->where('workspace_id', $company->workspace_id)->where('legal_entity_id', $company->id)
+            ->whereNull('establishment_id')->whereNull('activated_at')->where('scope', '!=', $scope)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->get(['request']);
+        foreach ($pending as $record) {
+            try {
+                $fields = json_decode(Crypt::decryptString($record->request), true, 8, JSON_THROW_ON_ERROR);
+                if (isset($fields['documentType'], $fields['seriesYear'], $fields['taxRegistrationNumber'])
+                    && $fields['taxRegistrationNumber'] === $company->tax_identification_number
+                    && is_int($fields['seriesYear']) && is_string($fields['documentType'])
+                    && FiscalDocumentType::tryFrom($fields['documentType']) !== null
+                    && ($fields['documentType'] !== $type->value || $fields['seriesYear'] !== $year)) {
+                    continue;
+                }
+            } catch (DecryptException|JsonException) {
+                // Without the original scope we cannot rule out a duplicate.
+            }
+            throw ValidationException::withMessages(['approval' => 'Existe um pedido anterior sem estabelecimento confirmado. Contacte o apoio antes de pedir outra série.']);
+        }
     }
 }

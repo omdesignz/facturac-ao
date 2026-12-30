@@ -333,6 +333,21 @@ test('sale keys are long enough, safe and unique', () => {
     }
 });
 
+test('a pending device approval must be resolved before a changed cart gets a key', () => {
+    const pending = {
+        ...attemptFor(null, 'first-cart').attempt,
+        unanswered: true,
+        checkout: '01MB3A6GRGTA302AW33KK4B2CS',
+        documentChoice: { type: 'TV', tvBasis: 'retail', confirmed: true },
+    };
+    const restored = attemptFor(JSON.parse(JSON.stringify(pending)), 'second-cart');
+    assert.deepEqual(restored.attempt, pending);
+    assert.equal(restored.priorUnanswered, true);
+    const resolved = attemptFor({ ...pending, unanswered: false, checkout: undefined }, 'second-cart');
+    assert.notEqual(resolved.attempt.key, pending.key);
+    assert.equal(resolved.priorUnanswered, false);
+});
+
 test('a sale key survives a retry of the same cart and not a different one', () => {
     const lines = [
         {

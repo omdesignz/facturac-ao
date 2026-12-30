@@ -30,6 +30,9 @@ class StorePosSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...($this->routeIs('pos.sales.approval', 'mobile.v1.till.sales.approval')
+                ? ['series_public_id' => ['required', 'string', 'ulid'], 'password' => ['prohibited'], 'passkey' => ['prohibited'], 'signature' => ['prohibited']]
+                : ['series_public_id' => ['prohibited']]),
             /*
              * Made by the till for each sale and kept across retries, so a
              * request sent twice is one sale. Long enough to be unguessable

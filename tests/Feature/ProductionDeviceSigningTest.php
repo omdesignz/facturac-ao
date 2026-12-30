@@ -2,6 +2,7 @@
 
 use App\Actions\IssueFiscalDocument;
 use App\Actions\SaveFiscalDocumentDraft;
+use App\Actions\SignInMobileDevice;
 use App\AgtEnvironment;
 use App\AgtSubmissionStatus;
 use App\CompanyNifStatus;
@@ -23,16 +24,23 @@ use App\Jobs\PollAgtSubmissionStatus;
 use App\Jobs\SubmitAgtDocument;
 use App\Models\AgtConnection;
 use App\Models\AgtSubmission;
+use App\Models\Customer;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
 use App\Models\FiscalSeries;
 use App\Models\LegalEntity;
+use App\Models\MobileInvoice;
+use App\Models\PosRegister;
+use App\Models\PosSale;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\WorkspaceSubscription;
+use App\WorkspaceRole;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -43,6 +51,8 @@ use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
 use Spatie\Activitylog\Models\Activity;
+
+require_once __DIR__.'/../PosFixtures.php';
 
 function deviceTestKey(string $kind): OpenSSLAsymmetricKey
 {
@@ -152,7 +162,8 @@ test('one approved production activation binds an unused series, protects secret
     Queue::assertNothingPushed();
     $this->actingAs($this->manager)->get(route('agt.connection.show'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('productionSigning.series', 'FT27TEST')->where('productionSigning.next', 1)
-            ->has('productionSigning', 6)->where('productionSigning.type', 'FT')->missing('guardrails')->where('deviceApproval.live', false));
+            ->has('productionSigning', 7)->where('productionSigning.type', 'FT')->where('companySeries.0.status', 'future')
+            ->where('companySeries.0.establishment', $this->office->public_id)->missing('guardrails')->where('deviceApproval.live', false));
     $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
     config(['agt.environments.production.enabled' => true]);
     expect(app(PosSeriesResolver::class)->exists($this->company, $this->office, FiscalDocumentType::Invoice))->toBeFalse();
@@ -337,7 +348,9 @@ test('one company can authorise the same year and type at two sites and cannot m
     $this->get(route('establishments.index'))->assertInertia(fn (Assert $p) => $p
         ->where('establishments.0.agt_number', '012')->where('establishments.0.agency_authorised', false)
         ->where('establishments.2.public_id', $shop->public_id)->where('establishments.2.agency_authorised', true)
-        ->where('establishments.2.series_count', 1));
+        ->where('establishments.2.series_count', 1)
+        ->where('establishments.2.series.0.code', 'FT27LOJA')->where('establishments.2.series.0.status', 'future')
+        ->where('establishments.0.series.0.code', 'FT27TEST')->has('establishments.1.series', 0));
     expect(fn () => $shop->fresh()->update(['agt_number' => '009']))->toThrow(ValidationException::class);
     expect($shop->fresh()->agt_number)->toBe('007');
     expect($connection->fresh()->deviceAuthorization(2027, FiscalDocumentType::Invoice, $shop)['series'])->toBe('FT27LOJA')
@@ -345,7 +358,8 @@ test('one company can authorise the same year and type at two sites and cannot m
         ->and($connection->fresh()->deviceAuthorization(2027, FiscalDocumentType::Invoice, $this->office))->toBe($original)
         ->and($connection->fresh()->deviceAuthorization(2027, FiscalDocumentType::Invoice, $second))->toBeNull();
     $this->get($url)->assertInertia(fn (Assert $p) => $p->where('deviceApproval.years', [2026])
-        ->where('productionSigning.establishment', '007')->where('productionSigning.series', 'FT27LOJA')->where('deviceApproval.live', false));
+        ->where('productionSigning.establishment', '007')->where('productionSigning.series', 'FT27LOJA')->where('deviceApproval.live', false)
+        ->has('companySeries', 2)->where('companySeries.0.establishment', $this->office->public_id)->where('companySeries.1.establishment', $shop->public_id));
     $this->get(route('invoices.create'))->assertInertia(fn (Assert $p) => $p->has('eligibleSeries', 0));
     $simulation = deviceIntent('simulation', ['company' => $this->company->public_id, 'series' => $series->public_id]);
     $this->postJson(route('agt.device.approve', 'simulation'), $simulation)->assertOk()->assertJson(['issued' => false, 'next' => 1]);
@@ -931,6 +945,25 @@ test('AGT issuer status and regime conflicts stop device approval before a numbe
     Queue::assertNothingPushed();
 })->with([['G', 'GNAD'], ['F', 'GNAD'], ['A', 'SIMP']]);
 
+test('a pending request without an office cannot be repeated under a new agency number', function (): void {
+    fakeDeviceSeries(['FT']);
+    $ft = enableTestFt();
+    $other = Establishment::factory()->create(['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id,
+        'name' => 'Filial', 'code' => 'FIL', 'agt_number' => '007']);
+    $context = ['company' => $this->company->public_id, 'establishment' => $other->public_id, 'year' => 2027];
+    $query = DB::table('agt_device_series_requests');
+    $query->insert(['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id, 'user_id' => $this->manager->id,
+        'scope' => str_repeat('c', 64), 'submission_uuid' => (string) Str::uuid(),
+        'request' => Crypt::encryptString($ft->agtConnection->device_signing['request']), 'created_at' => now(), 'updated_at' => now()]);
+    $begin = route('agt.device.challenge', 'series');
+    $this->postJson($begin, [...$context, 'document_type' => 'FT'])->assertUnprocessable()->assertJsonValidationErrors('approval');
+    $this->postJson($begin, [...$context, 'document_type' => 'FR'])->assertOk();
+    $query->update(['request' => 'damaged']);
+    $this->postJson($begin, [...$context, 'document_type' => 'FR'])->assertUnprocessable()->assertJsonValidationErrors('approval');
+    expect($query->count())->toBe(1)->and(FiscalDocument::count())->toBe(0);
+    Http::assertSentCount(1);
+});
+
 test('all seven series can coexist for the same year without issuing or replacing historic FT evidence', function (): void {
     Queue::fake();
     $types = ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'];
@@ -1062,6 +1095,9 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         $this->post(route('invoices.store'), $payload)->assertSessionHasNoErrors()->assertRedirect();
         $draft = FiscalDocument::where('document_type', $code)->sole();
         $series = $site->fiscalSeries()->where('document_type', $code)->sole();
+        if (in_array($code, ['FT', 'NC', 'RG'], true)) {
+            expect(PosSeriesResolver::approvalGuidance($this->company, $series->document_type, $site))->toContain($code);
+        }
         $this->get(route('invoices.edit', $draft))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('eligibleSeries.0.device', true)->where('eligibleSeries.0.establishment_public_id', $site->public_id));
         $context = ['company' => $this->company->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision, 'series' => $series->public_id];
@@ -1900,4 +1936,375 @@ test('approved listings expose only complete consistent line breakdowns inline w
         $this->assertDatabaseCount($table, 0);
     }
     Queue::assertNothingPushed();
+});
+
+describe('archived series requests', function (): void {
+    beforeEach(function (): void {
+        Http::fake([$this->endpoint => Http::response($this->listing)]);
+        expect(Artisan::call('agt:device-signing', ($this->prepare)()))->toBe(0);
+        $this->series = FiscalSeries::sole();
+        $connection = $this->series->agtConnection;
+        $binding = $connection->device_signing;
+        unset($binding['establishment'], $binding['office'], $binding['type']);
+        $connection->device_signing = $binding;
+        $connection->save();
+        $fields = json_decode($binding['request'], true, flags: JSON_THROW_ON_ERROR);
+        $scope = array_intersect_key($fields, array_flip(['documentType', 'establishmentNumber', 'seriesContingencyIndicator', 'seriesYear', 'taxRegistrationNumber']));
+        DB::table('agt_device_series_requests')->insert([
+            'submission_uuid' => $fields['submissionUUID'], 'scope' => hash('sha256', app(CanonicalJson::class)->encode($scope)),
+            'workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id, 'user_id' => $this->manager->id,
+            'request' => Crypt::encryptString($binding['request']), 'response' => Crypt::encryptString($binding['response']),
+            'created_at' => now(), 'activated_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->staff = User::factory()->supportStaff()->create([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt('device-test'), 'two_factor_confirmed_at' => now(),
+        ]);
+        $this->overview = route('support.companies.series', [$this->tenant, $this->company->public_id]);
+        $this->repair = route('support.companies.repair-series', [$this->tenant, $this->company->public_id, $this->series->public_id]);
+        $this->actingAs($this->staff)->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+    });
+
+    test('only restores a proven original site once and never moves a series or its counters', function (): void {
+        Queue::fake();
+        $this->travelTo(Carbon::parse('2028-01-02 12:00', 'Africa/Luanda'));
+        $this->series->update(['next_number' => 24, 'last_issued_number' => 23]);
+        $before = $this->series->fresh()->getAttributes();
+        $original = (array) DB::table('agt_device_series_requests')->sole();
+        Establishment::factory()->create(['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id,
+            'code' => 'NORTE', 'agt_number' => '007'])->makeHeadOffice();
+        $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+        $page = $this->get($this->overview)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertInertia(fn (Assert $p) => $p->component('Support/CompanySeries')
+                ->where('rows.0.state', 'repairable')->where('rows.0.office', 'SEDE')->where('rows.0.establishment', $this->office->public_id)
+                ->where('unmatched', 0)->where('pending', 0)->missing('rows.0.request')->missing('rows.0.response'));
+        foreach (['sample-password', 'sample-producer', 'BEGIN PUBLIC KEY', 'jwsSignature', 'submissionUUID'] as $sensitive) {
+            $page->assertDontSee($sensitive);
+        }
+        $input = ['establishment' => $this->office->public_id, 'revision' => $page->inertiaProps('rows.0.revision')];
+        $this->patch($this->repair, $input)->assertRedirect($this->overview)->assertSessionHasNoErrors();
+        $saved = (array) DB::table('agt_device_series_requests')->sole();
+        expect($saved)->toBe([...$original, 'updated_at' => $saved['updated_at'], 'establishment_id' => $this->office->id])
+            ->and($this->series->fresh()->getAttributes())->toBe($before);
+        $this->get($this->overview)->assertInertia(fn (Assert $p) => $p->where('rows.0.state', 'linked')->where('rows.0.revision', null));
+        $this->patchJson($this->repair, $input)->assertUnprocessable();
+        $log = Activity::where('event', 'series-request-establishment-restored')->sole();
+        expect($log->causer_id)->toBe($this->staff->id)->and($log->subject_id)->toBe($this->series->id)
+            ->and($log->properties->all())->not->toHaveKeys(['request', 'response', 'binding', 'taxpayer_public', 'software_public'])
+            ->and($log->properties->all())->toMatchArray(['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id,
+                'request_id' => $saved['id'], 'previous_establishment_id' => null, 'establishment_id' => $this->office->id, 'environment' => 'production'])
+            ->and(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
+        Http::assertSentCount(1);
+        Queue::assertNothingPushed();
+    });
+
+    test('fails closed on missing conflicting or stale evidence', function (string $mutation): void {
+        $revision = $this->get($this->overview)->assertOk()->inertiaProps('rows.0.revision');
+        $requests = DB::table('agt_device_series_requests');
+        $expected = 'blocked';
+        switch ($mutation) {
+            case 'response':
+                $requests->update(['response' => Crypt::encryptString($this->packet['response'].' ')]);
+                break;
+            case 'request':
+                $requests->update(['request' => 'unreadable']);
+                break;
+            case 'scope':
+                $requests->update(['scope' => str_repeat('a', 64)]);
+                break;
+            case 'pending':
+                $requests->update(['activated_at' => null]);
+                break;
+            case 'different site':
+                $other = Establishment::factory()->create(['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id, 'code' => 'LOJA']);
+                $requests->update(['establishment_id' => $other->id]);
+                break;
+            case 'range':
+                $this->series->update(['last_authorized_number' => 300]);
+                break;
+            case 'agency range':
+                $this->series->update(['agt_last_document_no' => '999']);
+                break;
+            case 'conflicting grants':
+                $connection = $this->series->agtConnection;
+                $binding = $connection->device_signing;
+                $binding['additional']['FT:2027:other'] = [...$binding, 'establishment' => (string) Str::ulid()];
+                $connection->forceFill(['device_signing' => $binding])->save();
+                break;
+            case 'unreadable grant':
+                DB::table('agt_connections')->where('id', $this->series->agt_connection_id)->update(['device_signing' => 'unreadable']);
+                break;
+            case 'moved':
+                $this->office->update(['name' => 'Nome diferente']);
+                $expected = 'repairable';
+                break;
+            case 'missing':
+                $requests->update(['submission_uuid' => (string) Str::uuid()]);
+                $expected = 'no_request';
+                break;
+            case 'audit':
+                activity()->disableLogging();
+                $expected = 'repairable';
+                break;
+        }
+        $original = $requests->sole()->establishment_id;
+        $this->get($this->overview)->assertInertia(fn (Assert $p) => $p->where('rows.0.state', $expected));
+        $this->patchJson($this->repair, ['establishment' => $this->office->public_id, 'revision' => $revision])->assertUnprocessable();
+        expect($requests->sole()->establishment_id)->toBe($original)
+            ->and(Activity::where('event', 'series-request-establishment-restored')->count())->toBe(0);
+        Http::assertSentCount(1);
+    })->with(['response', 'request', 'scope', 'pending', 'different site', 'range', 'agency range', 'conflicting grants', 'unreadable grant', 'moved', 'missing', 'audit']);
+
+    test('rejects cross company requests, customer roles and missing security checks', function (): void {
+        $revision = $this->get($this->overview)->assertOk()->inertiaProps('rows.0.revision');
+        $input = ['establishment' => $this->office->public_id, 'revision' => $revision];
+        $other = User::factory()->withWorkspace('Outra')->create()->currentWorkspace;
+        $this->get(route('support.companies.series', [$other, $this->company->public_id]))->assertNotFound();
+        $this->patchJson(route('support.companies.repair-series', [$other, $this->company->public_id, $this->series->public_id]), $input)->assertNotFound();
+        $this->patchJson($this->repair, [...$input, 'establishment' => (string) Str::ulid()])->assertNotFound();
+        $this->actingAs($this->manager)->get($this->overview)->assertNotFound();
+        $this->patchJson($this->repair, $input)->assertNotFound();
+        $this->actingAs(User::factory()->supportStaff()->create())->get($this->overview)->assertRedirect(route('settings.security'));
+        $this->actingAs($this->staff)->withSession(['auth.password_confirmed_at' => now()->timestamp - 301])->get($this->overview)->assertRedirect(route('password.confirm'));
+        $this->patchJson($this->repair, $input)->assertStatus(423);
+        $this->withSession(['auth.password_confirmed_at' => time(), config('impersonation.session.impersonator') => $this->staff->id])
+            ->patchJson($this->repair, $input)->assertForbidden();
+        expect(DB::table('agt_device_series_requests')->sole()->establishment_id)->toBeNull();
+    });
+});
+
+describe('representative checkout', function (): void {
+    beforeEach(function (): void {
+        Queue::fake();
+        fakeDeviceSeries(['FT', 'FR', 'TV'], branch: true);
+        $this->hq = enableTestFt();
+        $this->shop = Establishment::factory()->create(['legal_entity_id' => $this->company->id, 'workspace_id' => $this->tenant->id,
+            'code' => 'FILIAL', 'name' => 'Loja do Kilamba', 'agt_number' => '10', 'address_line' => 'Rua das Acácias, 24']);
+        foreach (['FT', 'FR', 'TV'] as $type) {
+            $this->postJson(route('agt.device.approve', 'series'), deviceIntent('series', ['company' => $this->company->public_id,
+                'year' => 2027, 'document_type' => $type, 'establishment' => $this->shop->public_id]))->assertOk();
+        }
+        $this->grants = $this->shop->fiscalSeries()->get()->keyBy(fn ($s) => $s->document_type->value);
+        $this->travelTo(Carbon::parse('2027-01-03 09:00:00', 'Africa/Luanda'));
+        $this->flushSession();
+        $this->web = function (): void {
+            auth()->forgetGuards();
+            $this->actingAs($this->manager, 'web')->withSession(['auth.password_confirmed_at' => time()]);
+            $this->withCookie(config('session.cookie'), session()->getId());
+        };
+        ($this->web)();
+        $this->phone = function (): void {
+            auth()->forgetGuards();
+            $this->withToken($this->manager->createToken('mobile', [SignInMobileDevice::TOKEN_ABILITY])->plainTextToken)
+                ->withHeader('X-Company', $this->tenant->public_id);
+        };
+        $register = PosRegister::factory()->create(['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id,
+            'establishment_id' => $this->shop->id, 'name' => 'Caixa Sul']);
+        $this->shift = posOpenSession(['legalEntity' => $this->company, 'owner' => $this->manager, 'register' => $register]);
+        $this->product = posItem(['legalEntity' => $this->company]);
+        $this->order = posSalePayload([[$this->product, '2']], 22800,
+            ['series_public_id' => $this->grants['FR']->public_id, 'tendered_minor' => 25000]);
+        $this->customer = Customer::factory()->create(['workspace_id' => $this->tenant->id, 'legal_entity_id' => $this->company->id,
+            'name' => 'Cliente', 'tax_identification_number' => '5417000000', 'payment_terms_days' => 30]);
+        $this->invoice = [
+            'client_key' => (string) Str::uuid(), 'customer_public_id' => $this->customer->public_id,
+            'lines' => $this->order['lines'], 'expected_total_minor' => 22800, 'establishment_public_id' => $this->shop->public_id,
+            'series_public_id' => $this->grants['FT']->public_id,
+        ];
+    });
+
+    test('a billing colleague can locate authorised series without gaining approval rights', function (): void {
+        $this->manager->workspaceMemberships()->where('workspace_id', $this->tenant->id)->update(['role' => 'billing']);
+        $this->get(route('invoices.create'))->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->has('eligibleSeries', 0)->has('representativeSeries', 4)
+                ->where('representativeSeries.1.establishment', $this->shop->public_id)
+                ->missing('representativeSeries.1.next_number')->missing('representativeSeries.1.request'));
+        $this->get(route('pos.show'))->assertInertia(fn (Assert $p) => $p
+            ->where('session.series_available', false)->where('registers.0.has_series', false)->has('registers.0.series_codes', 2));
+        $this->postJson(route('pos.sales.approval', $this->shift), $this->order)->assertForbidden();
+        ($this->phone)();
+        $this->getJson(route('mobile.v1.company.production-series'))->assertOk()->assertJsonCount(4, 'data.series')
+            ->assertJsonPath('data.approval_allowed', false);
+        $this->getJson(route('mobile.v1.till.show'))->assertOk()->assertJsonPath('data.registers.0.representative_required', true)
+            ->assertJsonPath('data.session.approval_series', null);
+        $this->getJson(route('mobile.v1.invoices.setup'))->assertJsonPath('data.can_request_approval', false)
+            ->assertJsonPath('data.can_issue', false)->assertJsonCount(2, 'data.approval_series');
+        $this->postJson(route('mobile.v1.invoices.approval'), $this->invoice)->assertForbidden();
+        expect(FiscalDocument::count())->toBe(0);
+        Http::assertSentCount(10);
+    });
+
+    test('a sale requires an exact review and commits once after device approval', function (string $type, bool $mobile): void {
+        $series = $this->grants[$type];
+        $order = $type === 'TV' ? [...$this->order, 'document_type' => 'TV', 'tv_basis' => 'vending_machine', 'tv_conditions_confirmed' => true,
+            'series_public_id' => $series->public_id] : $this->order;
+        $this->get(route('pos.show'))->assertInertia(fn (Assert $p) => $p->where('session.series_available', true)
+            ->where('session.sales_ticket_series_available', true)->where('session.approval_series.'.$type.'.id', $series->public_id)
+            ->where('registers.0.has_series', true));
+        $this->postJson(route('pos.sales.store', $this->shift), array_diff_key($order, ['series_public_id' => true]))->assertStatus(409);
+        $name = $mobile ? 'mobile.v1.till.sales.' : 'pos.sales.';
+        if ($mobile) {
+            ($this->phone)();
+            $this->getJson(route('mobile.v1.till.show'))->assertOk()
+                ->assertJsonPath('data.session.company_public_id', $this->company->public_id)
+                ->assertJsonPath('data.session.approval_series.'.$type.'.id', $series->public_id)
+                ->assertJsonPath('data.registers.0.has_approval_series', true)
+                ->assertJsonPath('data.sales_ticket_bases.0.value', 'vending_machine');
+            $this->postJson(route('mobile.v1.till.sales.preview', $this->shift), ['document_type' => $type, 'lines' => [
+                ['catalogue_item_public_id' => $this->product->public_id, 'quantity' => '2'],
+            ]])->assertOk()->assertJsonPath('data.gross_total_minor', 22800);
+        }
+        $ticket = $this->postJson(route($name.'approval', $this->shift), $order)->assertOk()->assertJsonPath('data.series', $series->public_id)->json('data');
+        $this->getJson(route($name.'recover', [$this->shift, $order['client_key']]))->assertOk()->assertJsonPath('data', null);
+        if ($mobile) {
+            ($this->web)();
+            $this->get($ticket['approval_path'])->assertOk()->assertInertia(fn (Assert $p) => $p->where('order.site', $this->shop->name));
+        } else {
+            expect($ticket['approval_path'])->toBeNull();
+            $this->get(route('device-checkout.show', $ticket['checkout']))->assertNotFound();
+        }
+        $context = array_intersect_key($ticket, array_flip(['company', 'series', 'checkout']));
+        $this->postJson(route('agt.device.challenge', 'issue'), [...$context, 'draft' => (string) Str::ulid(), 'revision' => 1])->assertUnprocessable();
+        $this->postJson(route('agt.device.challenge', 'issue'), [...$context, 'series' => $this->hq->public_id])->assertNotFound();
+        $this->postJson(route('agt.device.challenge', 'issue'), $context)->assertOk()
+            ->assertJsonPath('checkout.tendered', 25000)->assertJsonPath('checkout.register', 'Caixa Sul')->assertJsonPath('checkout.total', 22800)
+            ->assertJsonPath('checkout.lines.0.gross', 22800)->assertJsonPath('office', '10')->assertJsonPath('document_type', $type);
+        $proof = deviceIntent('issue', $context);
+        expect(FiscalDocument::count())->toBe(0)->and(PosSale::count())->toBe(0)->and($series->fresh()->next_number)->toBe(1);
+        $this->travel(15)->seconds();
+        $result = $this->postJson(route('agt.device.approve', 'issue'), $proof)->assertOk()->assertJsonPath('issued', true)
+            ->assertJsonPath('number', $type.' '.$type.'27NEW/1');
+        if ($mobile) {
+            $result->assertJsonPath('pos', null);
+        } else {
+            $result->assertJsonPath('pos.sale.change_minor', 2200);
+        }
+        $this->postJson(route('agt.device.approve', 'issue'), $proof)->assertStatus(410);
+        if ($mobile) {
+            ($this->phone)();
+        }
+        $this->getJson(route($name.'recover', [$this->shift, $order['client_key']]))->assertOk()
+            ->assertJsonPath($mobile ? 'data.receipt.document_no' : 'data.sale.document_no', $type.' '.$type.'27NEW/1');
+        expect(FiscalDocument::count())->toBe(1)->and(PosSale::count())->toBe(1)->and(FiscalDocument::sole()->establishment_id)->toBe($this->shop->id)
+            ->and($series->fresh()->next_number)->toBe(2)->and($this->hq->fresh()->next_number)->toBe(1);
+        Http::assertSentCount(10);
+    })->with([['FR', false], ['TV', false], ['FR', true], ['TV', true]]);
+
+    test('a cancelled changed or expired checkout can never allocate a number', function (string $mutation): void {
+        $ticket = $this->postJson(route('pos.sales.approval', $this->shift), $this->order)->assertOk()->json('data');
+        $context = array_intersect_key($ticket, array_flip(['company', 'series', 'checkout']));
+        $proof = deviceIntent('issue', $context);
+        $approve = route('agt.device.approve', 'issue');
+        switch ($mutation) {
+            case 'expired':
+                $this->travel(11)->minutes();
+                $this->postJson($approve, $proof)->assertStatus(410);
+                break;
+            case 'role':
+                $this->tenant->memberships()->where('user_id', $this->manager->id)->update(['is_active' => false]);
+                expect($this->postJson($approve, $proof)->isSuccessful())->toBeFalse();
+                break;
+            case 'changed':
+                $this->product->update(['unit_price_minor' => 12000]);
+                $this->postJson($approve, $proof)->assertUnprocessable();
+                break;
+            case 'switch':
+                $new = $this->postJson(route('pos.sales.approval', $this->shift), [...$this->order, 'tendered_minor' => 30000])->assertOk()->json('data');
+                $this->postJson($approve, [...$proof, 'checkout' => $new['checkout']])->assertUnprocessable();
+                break;
+            case 'forged':
+                $this->postJson($approve, [...$proof, 'checkout_summary' => ['id' => $ticket['checkout']]])->assertUnprocessable();
+                $this->postJson($approve, [...$proof, 'signature' => base64_encode('invalid')])->assertUnprocessable();
+                break;
+            case 'closed':
+                $this->shift->update(['status' => 'closed', 'closed_at' => now()]);
+                $this->postJson($approve, $proof)->assertConflict();
+                break;
+            case 'cancel':
+                $this->deleteJson(route('pos.sales.cancel', [$ticket['checkout'], (string) Str::uuid()]))->assertNotFound();
+                $lock = Cache::lock('device-checkout-lock:'.$ticket['checkout'], 120);
+                $url = route('pos.sales.cancel', [$ticket['checkout'], $this->order['client_key']]);
+                expect($lock->get())->toBeTrue();
+                $this->deleteJson($url)->assertConflict();
+                $lock->release();
+                $this->deleteJson($url)->assertOk()->assertJsonPath('data.closed', true);
+                $this->postJson($approve, $proof)->assertStatus(410);
+                $this->getJson(route('pos.sales.recover', [$this->shift, $this->order['client_key']]))->assertJsonPath('data', null);
+                break;
+        }
+        expect(FiscalDocument::count())->toBe(0)->and(PosSale::count())->toBe(0)->and(AgtSubmission::count())->toBe(0)
+            ->and(FiscalSeries::where('next_number', '!=', 1)->count())->toBe(0);
+        Queue::assertNothingPushed();
+        Http::assertSentCount(10);
+    })->with(['expired', 'role', 'changed', 'switch', 'forged', 'closed', 'cancel']);
+
+    test('phone drafts stay at the selected branch and an approval link cannot cross accounts', function (): void {
+        ($this->phone)();
+        $this->getJson(route('mobile.v1.invoices.setup'))->assertOk()
+            ->assertJsonPath('data.can_issue', false)->assertJsonPath('data.can_request_approval', true)
+            ->assertJsonPath('data.company_public_id', $this->company->public_id)
+            ->assertJsonCount(2, 'data.approval_series')->assertJsonPath('data.approval_series.1.code', 'FT27NEW');
+        $ticket = $this->postJson(route('mobile.v1.invoices.approval'), $this->invoice)->assertOk()->json('data');
+        $input = array_diff_key($this->invoice, ['series_public_id' => true]);
+        $this->postJson(route('mobile.v1.invoices.store'), [...$input, 'issue' => true])->assertUnprocessable();
+        $this->postJson(route('mobile.v1.invoices.store'), [...$input, 'issue' => false, 'client_key' => (string) Str::uuid()])->assertCreated();
+        expect(FiscalDocument::sole()->establishment_id)->toBe($this->shop->id)->and(FiscalDocument::sole()->document_no)->toBeNull();
+        ($this->web)();
+        $other = posMember(['legalEntity' => $this->company, 'workspace' => $this->tenant], WorkspaceRole::Administrator);
+        $this->actingAs($other, 'web')->get($ticket['approval_path'])->assertNotFound();
+        expect(MobileInvoice::count())->toBe(1)->and(AgtSubmission::count())->toBe(0);
+    });
+
+    test('closing a mobile review invalidates any outstanding approval and cannot race a submission', function (): void {
+        ($this->phone)();
+        $ticket = $this->postJson(route('mobile.v1.invoices.approval'), $this->invoice)->assertOk()->json('data');
+        ($this->web)();
+        $context = array_intersect_key($ticket, array_flip(['company', 'series', 'checkout']));
+        $proof = deviceIntent('issue', $context);
+        $this->assertIsString($ticket['checkout']);
+        ($this->phone)();
+        $url = route('mobile.v1.approvals.cancel', $ticket['checkout']);
+        $lock = Cache::lock('device-checkout-lock:'.$ticket['checkout'], 120);
+        $lock->get();
+        $this->deleteJson($url)->assertConflict();
+        $lock->release();
+        $this->deleteJson($url)->assertOk()->assertJsonPath('data.closed', true);
+        $this->getJson(route('mobile.v1.invoices.recover', $this->invoice['client_key']))->assertJsonPath('data', null);
+        ($this->web)();
+        $this->postJson(route('agt.device.approve', 'issue'), $proof)->assertStatus(410);
+        expect(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0);
+        Http::assertSentCount(10);
+    });
+
+    test('mobile reads scoped series and prepares a branch FT with only an authenticated web continuation', function (): void {
+        ($this->phone)();
+        $this->getJson(route('mobile.v1.company.production-series'), ['X-Company' => (string) Str::ulid()])->assertConflict();
+        $this->getJson(route('mobile.v1.company.production-series'))->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonCount(4, 'data.series')->assertJsonPath('data.approval_allowed', true)
+            ->assertJsonPath('data.series.1.establishment', $this->shop->public_id)->assertJsonPath('data.series.1.status', 'available')
+            ->assertJsonMissingPath('data.series.1.device_signing');
+        $url = route('mobile.v1.invoices.approval');
+        $this->postJson($url, [...$this->invoice, 'series_public_id' => $this->hq->public_id])->assertUnprocessable();
+        $this->postJson($url, [...$this->invoice, 'issue' => true])->assertUnprocessable();
+        $ticket = $this->postJson($url, $this->invoice)->assertOk()->json('data');
+        expect($ticket['approval_path'])->toBe('/aprovar/'.$ticket['checkout']);
+        ($this->web)();
+        $selection = ['type' => 'FT', 'estabelecimento' => $this->shop->public_id, 'serie' => $this->grants['FT']->public_id];
+        $this->get(route('invoices.create', $selection))->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->where('document.establishment_public_id', $this->shop->public_id));
+        $this->get(route('invoices.create', [...$selection, 'serie' => $this->hq->public_id]))->assertNotFound();
+        $this->get(route('invoices.create', [...$selection, 'type' => 'FR']))->assertNotFound();
+        $this->get(route('invoices.create', [...$selection, 'estabelecimento' => (string) Str::ulid()]))->assertNotFound();
+        $this->get($ticket['approval_path'])->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertInertia(fn (Assert $p) => $p->component('Invoices/Checkout')->where('order.code', 'FT27NEW'));
+        $context = array_intersect_key($ticket, array_flip(['company', 'series', 'checkout']));
+        $proof = deviceIntent('issue', $context);
+        expect(FiscalDocument::count())->toBe(0)->and(MobileInvoice::count())->toBe(0);
+        $this->travel(30)->seconds();
+        $this->postJson(route('agt.device.approve', 'issue'), $proof)->assertOk()->assertJsonPath('number','FT FT27NEW/1');
+        ($this->phone)();
+        $this->getJson(route('mobile.v1.invoices.recover',$this->invoice['client_key']))->assertOk()->assertJsonPath('data.document_no','FT FT27NEW/1');
+        expect(MobileInvoice::count())->toBe(1)->and(FiscalDocument::count())->toBe(1)
+            ->and(FiscalDocument::sole()->establishment_id)->toBe($this->shop->id)->and($this->hq->fresh()->next_number)->toBe(1);
+        Http::assertSentCount(10);
+    });
 });

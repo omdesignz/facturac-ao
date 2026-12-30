@@ -179,7 +179,7 @@ return [
                 ],
                 [
                     'title' => 'Escolha o estabelecimento, o tipo e o ano',
-                    'body' => 'Cada estabelecimento usa as suas séries. Em Ligação à AGT, escolha o local, o tipo e o ano. Para facturas, use Rever pedido de série FT. Confira o NIF e a agência. Aprovar e pedir série envia o pedido à AGT sem emitir factura. Uma série futura abre a 1 de Janeiro, à hora de Luanda.',
+                    'body' => 'Cada estabelecimento usa as suas séries. Em Ligação à AGT, escolha o local, o tipo e o ano. Para facturas, use Rever pedido de série FT. Confira o NIF e a agência. Aprovar e pedir série envia o pedido à AGT sem emitir factura. Consulte a série em Estabelecimentos. Depois de confirmada, a mesma série fica disponível nos documentos e, para FR e TV, no ponto de venda desse local. Uma série futura abre a 1 de Janeiro, à hora de Luanda. Se faltar uma associação antiga, contacte o apoio sem repetir o pedido.',
                 ],
             ],
             'checklist' => [
@@ -611,7 +611,7 @@ return [
                 ],
                 [
                     'title' => 'Prepare e cobre',
-                    'body' => 'Use a grelha ou a lista junto à pesquisa. Prima F2 para procurar ou leia o código de barras. No telemóvel, abra Ver venda para ajustar quantidades, descontos e comprador. Escolha Cobrar ou prima F9 para conferir o documento e o pagamento.',
+                    'body' => 'Use a grelha ou a lista junto à pesquisa. Prima F2 para procurar ou leia o código de barras. No telemóvel, abra Ver venda para ajustar quantidades, descontos e comprador. Escolha Cobrar ou prima F9 para conferir o documento e o pagamento. Se assinar no dispositivo, abra o turno com a conta do representante. Confira o estabelecimento, a série e o valor antes de aprovar cada venda.',
                 ],
                 [
                     'title' => 'Confira e feche',
@@ -1037,7 +1037,7 @@ return [
                     'mobile' => ['src' => '/brand/guide-phone-supplier.png', 'width' => 1140, 'height' => 2529],
                     'title' => 'Consultar as compras de um fornecedor',
                     'alt' => 'Despesas filtradas pelo Comércio Horizonte, com um único fornecedor e duas facturas.',
-                    'caption' => 'Em Fornecedores, escolha um nome para ver o histórico de despesas.',
+                    'caption' => 'Em Fornecedores, escolha um nome para ver o histórico de despesas. Também pode usar Adicionar fornecedor antes da primeira compra.',
                     'instruction' => 'Filtre por período ou categoria. Abra uma factura para consultar os valores, alterar a categoria ou guardar uma nota interna. O número, a data e os valores importados mantêm-se.',
                 ],
             ],
@@ -1051,7 +1051,7 @@ return [
             'route' => 'expenses.index',
             'minutes' => 3,
             'steps' => [
-                ['title' => 'Defina o vencimento', 'body' => 'Em Despesas, abra a compra e escolha Pagamentos e comprovativos. Indique a data em Pagar até. Para receber um aviso, escolha um vencimento futuro e uma opção em Avisar a equipa. Guarde o vencimento.'],
+                ['title' => 'Confira o fornecedor e o vencimento', 'body' => 'Em Fornecedores, escolha Adicionar fornecedor e indique o nome e o NIF ou BI. O proprietário, os administradores e os contabilistas podem guardar a ficha sem criar despesas ou alterar o stock. Para uma compra já registada, abra Despesas e escolha Pagamentos e comprovativos. Indique a data em Pagar até e guarde. Para receber um aviso, escolha uma data futura e uma opção em Avisar a equipa.'],
                 ['title' => 'Registe o que pagou', 'body' => 'Depois de pagar, escolha Registar pagamento. Indique o valor, a data e a referência. Em Conferir pagamento, confirme o fornecedor e o saldo que ficará em aberto.'],
                 ['title' => 'Anexe o comprovativo', 'body' => 'Em Associar a, escolha a compra ou o pagamento certo. Junte um PDF, JPG ou PNG até 5 MB e guarde. Para consultar o conjunto de compras, abra o fornecedor e descarregue o extracto em Excel.'],
             ],

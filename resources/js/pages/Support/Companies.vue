@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Form, Head, router } from '@inertiajs/vue3';
+import { Form, Head, Link, router } from '@inertiajs/vue3';
 import {
     Building2,
+    ChevronRight,
     Download,
     Eye,
     EyeOff,
@@ -25,7 +26,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { plural } from '@/lib/plural';
-import { exportExcel, index, review } from '@/routes/support/companies';
+import { exportExcel, index, review, series } from '@/routes/support/companies';
 import type { SelectOption } from '@/types/select';
 
 interface Company {
@@ -452,6 +453,28 @@ async function decide(
                                             : 'Sem NIF'
                                     }}
                                 </p>
+                                <Link
+                                    v-if="
+                                        company.public_id !==
+                                        company.workspace_public_id
+                                    "
+                                    :href="
+                                        series.url([
+                                            company.workspace_public_id,
+                                            company.public_id,
+                                        ])
+                                    "
+                                    :aria-label="
+                                        'Ver séries de ' + company.name
+                                    "
+                                    class="mt-1 inline-flex min-h-8 items-center gap-1 rounded text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                                >
+                                    Séries
+                                    <ChevronRight
+                                        class="size-3.5"
+                                        aria-hidden="true"
+                                    />
+                                </Link>
                             </td>
                             <td class="owner text-[var(--ui-ink-2)]">
                                 <p class="font-medium text-[var(--ui-ink)]">

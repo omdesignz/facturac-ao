@@ -3,6 +3,10 @@
 use App\Actions\CreateMobileInvoice;
 use App\Actions\SignInMobileDevice;
 use App\AgtEnvironment;
+use App\Fiscal\Agt\Contracts\JwsSigner;
+use App\Fiscal\Agt\Contracts\SigningKeyResolver;
+use App\Fiscal\Agt\Data\ResolvedSigningKey;
+use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
 use App\FiscalOperationType;
@@ -281,6 +285,16 @@ test('at the monthly limit a phone can replay and save drafts but cannot issue a
     $company = phoneInvoiceCompany();
     $production = $company['connection']->replicate();
     $production->environment = AgtEnvironment::Production;
+    $resolver = $this->mock(SigningKeyResolver::class);
+    foreach (['software', 'taxpayer'] as $role) {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        $public = openssl_pkey_get_details($key)['key'];
+        expect(openssl_pkey_export($key, $private))->toBeTrue();
+        $production->{$role.'_key_fingerprint'} = hash('sha256', $public);
+        $resolver->shouldReceive('resolve')->with($production->{$role.'_key_reference'})
+            ->andReturn(new ResolvedSigningKey($private, hash('sha256', $public), 2048, $public));
+    }
+    app()->instance(JwsSigner::class, app(OpenSslJwsSigner::class));
     $production->save();
     $series = posSeries($company['legalEntity'], $company['establishment'], $production, [
         'series_code' => 'FT01', 'document_type' => FiscalDocumentType::Invoice,

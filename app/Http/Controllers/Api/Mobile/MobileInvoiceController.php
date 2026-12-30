@@ -51,14 +51,14 @@ class MobileInvoiceController
 
         return response()->json(['data' => [
             'recovery_scope' => implode(':', [$user->id, $legalEntity->workspace_id, $legalEntity->public_id]),
-            ...$context->invoice($legalEntity, $user),
+            ...$context->invoice($legalEntity, $user, includeSeries: $request->header('X-Company') === $legalEntity->workspace->public_id),
             'can_create_customers' => Gate::allows('create', Customer::class),
             'can_create_items' => Gate::allows('create', CatalogueItem::class),
             'tax_treatments' => array_map(
                 fn (array $option): array => ['value' => $option['value'], 'label' => $option['label']],
                 SupportedTaxTreatment::options($legalEntity),
             ),
-        ]]);
+        ]])->header('Cache-Control', 'private, no-store');
     }
 
     public function repeat(Request $request, string $documentPublicId, PrepareRepeatInvoice $repeat, ReceivablesQuery $receivables): JsonResponse
@@ -119,6 +119,9 @@ class MobileInvoiceController
         $user = $this->user($request);
         $legalEntity = $this->legalEntity($request);
         $issue = $request->boolean('issue');
+        if ($request->filled('establishment_public_id') && $request->header('X-Company') !== $legalEntity->workspace->public_id) {
+            return $this->refusal('COMPANY_CHANGED', 'Volte a escolher a empresa antes de guardar.', Response::HTTP_CONFLICT);
+        }
 
         if (Gate::denies('create', FiscalDocument::class)) {
             return $this->refusal('INVOICE_NOT_ALLOWED', 'A sua função nesta empresa não permite criar facturas.', Response::HTTP_FORBIDDEN);
@@ -143,6 +146,7 @@ class MobileInvoiceController
             $invoice = $this->invoices->execute($legalEntity, $user, [
                 'client_key' => (string) $request->validated('client_key'),
                 'customer_public_id' => (string) $request->validated('customer_public_id'),
+                'establishment_public_id' => $request->validated('establishment_public_id'),
                 'lines' => $request->invoiceLines(),
                 'notes' => $request->notes(),
                 'expected_total_minor' => (int) $request->validated('expected_total_minor'),

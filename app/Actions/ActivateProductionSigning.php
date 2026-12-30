@@ -204,7 +204,10 @@ final readonly class ActivateProductionSigning
                 throw new DomainException('O registo de auditoria é obrigatório.');
             }
 
-            if ($actor !== null && DB::table('agt_device_series_requests')->where('submission_uuid', $receipt['uuid'])->whereNull('activated_at')->update(['activated_at' => now(), 'updated_at' => now()]) !== 1) {
+            if ($actor !== null && DB::table('agt_device_series_requests')->where('submission_uuid', $receipt['uuid'])
+                ->where('workspace_id', $entity->workspace_id)->where('legal_entity_id', $entity->id)
+                ->where(fn ($query) => $query->where('establishment_id', $office->id)->orWhereNull('establishment_id'))
+                ->whereNull('activated_at')->update(['establishment_id' => $office->id, 'activated_at' => now(), 'updated_at' => now()]) !== 1) {
                 throw new DomainException;
             }
 

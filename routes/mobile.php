@@ -45,6 +45,7 @@ use App\Http\Controllers\Api\Mobile\MobileSubscriptionController;
 use App\Http\Controllers\Api\Mobile\MobileTillController;
 use App\Http\Controllers\Api\Mobile\MobileTodayController;
 use App\Http\Controllers\Api\Mobile\MobileTransportDocumentController;
+use App\Http\Controllers\DeviceCheckoutController;
 use App\Http\Controllers\TaxpayerLookupController;
 use App\Http\Controllers\TransactionReportController;
 use App\Http\Middleware\ConfirmMobileAction;
@@ -181,6 +182,15 @@ Route::name('mobile.v1.')->group(function (): void {
                 ->name('credit-notes.store');
             Route::get('documents/{documentPublicId}/repeat-invoice', [MobileInvoiceController::class, 'repeat'])->name('invoices.repeat');
             Route::get('invoices/setup', [MobileInvoiceController::class, 'setup'])->name('invoices.setup');
+            Route::middleware([RequireMobileWorkspace::class, 'throttle:30,1,mobile-checkout'])->group(function (): void {
+                Route::get('company/production-series', [DeviceCheckoutController::class, 'series'])->name('company.production-series');
+                Route::post('invoices/approval', [DeviceCheckoutController::class, 'invoice'])->name('invoices.approval');
+                Route::delete('approvals/{id}', [DeviceCheckoutController::class, 'cancel'])->whereUlid('id')->name('approvals.cancel');
+                Route::post('till/sessions/{posSession}/approval', [DeviceCheckoutController::class, 'sale'])
+                    ->middleware(SubstituteBindings::class)->name('till.sales.approval');
+                Route::get('till/sessions/{posSession}/sales/{clientKey}', [DeviceCheckoutController::class, 'recover'])
+                    ->where('clientKey', '[A-Za-z0-9_-]{16,64}')->middleware(SubstituteBindings::class)->name('till.sales.recover');
+            });
             Route::get('invoices/requests/{clientKey}', [MobileInvoiceController::class, 'recover'])
                 ->whereUuid('clientKey')->name('invoices.recover');
             Route::post('invoices/preview', [MobileInvoiceController::class, 'preview'])->name('invoices.preview');

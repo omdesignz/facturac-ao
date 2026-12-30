@@ -79,11 +79,15 @@ final readonly class InvoiceApproval
         ];
     }
 
-    /** @param array<string,string> $data */
+    /** @param array<string,mixed> $data */
     public function approve(FiscalDocument $document, FiscalSeries $series, User $actor, #[\SensitiveParameter] array $data): string
     {
         $connection = $series->agtConnection;
-        $this->challenge->consume($this->review($document, $series, false), $document->legalEntity, $actor,
+        $review = $this->review($document, $series, false);
+        if (isset($data['checkout_summary'])) {
+            $review = CheckoutApproval::bind($review, $data['checkout_summary']);
+        }
+        $this->challenge->consume($review, $document->legalEntity, $actor,
             $connection->device_signing['taxpayer_public'], $data);
 
         return $this->device->document($connection, $document, $data['signature']);

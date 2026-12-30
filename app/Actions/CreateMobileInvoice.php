@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Billing\SubscriptionAccess;
 use App\Exceptions\FiscalFinalizationBlocked;
+use App\Fiscal\Agt\Signing\CheckoutApproval;
 use App\Fiscal\Calculation\CalculatedFiscalLine;
 use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\Documents\CatalogueDocumentLines;
@@ -101,17 +102,17 @@ final readonly class CreateMobileInvoice
     }
 
     /**
-     * @param  array{client_key: string, customer_public_id: string, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool, expected_environment?: string|null}  $invoice
+     * @param  array{client_key: string, customer_public_id: string, establishment_public_id?: string|null, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool, expected_environment?: string|null}  $invoice
      *
      * @throws FiscalFinalizationBlocked
      * @throws ValidationException
      */
-    public function execute(LegalEntity $legalEntity, User $user, array $invoice): MobileInvoice
+    public function execute(LegalEntity $legalEntity, User $user, array $invoice, ?CheckoutApproval $checkout = null): MobileInvoice
     {
         app(SubscriptionAccess::class)->require($legalEntity->workspace_id, SubscriptionFeature::Invoicing);
 
         try {
-            return DB::transaction(fn (): MobileInvoice => $this->create($legalEntity, $user, $invoice));
+            return DB::transaction(fn (): MobileInvoice => $this->create($legalEntity, $user, $invoice, $checkout));
         } catch (UniqueConstraintViolationException $exception) {
             // Two identical requests raced past the check: the loser's whole
             // transaction, number included, is gone, and it answers with the winner's.
@@ -120,9 +121,9 @@ final readonly class CreateMobileInvoice
     }
 
     /**
-     * @param  array{client_key: string, customer_public_id: string, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool, expected_environment?: string|null}  $invoice
+     * @param  array{client_key: string, customer_public_id: string, establishment_public_id?: string|null, lines: Lines, notes?: string|null, expected_total_minor: int, issue: bool, expected_environment?: string|null}  $invoice
      */
-    private function create(LegalEntity $legalEntity, User $user, array $invoice): MobileInvoice
+    private function create(LegalEntity $legalEntity, User $user, array $invoice, ?CheckoutApproval $checkout): MobileInvoice
     {
         $existing = $this->existing($legalEntity, $invoice['client_key']);
 
@@ -131,12 +132,17 @@ final readonly class CreateMobileInvoice
         }
 
         $customer = $this->customer($legalEntity, $invoice['customer_public_id']);
-        $establishment = $this->establishment($legalEntity)
+        $establishment = $checkout?->series->establishment ?? (isset($invoice['establishment_public_id']) && ! $invoice['issue']
+            ? $legalEntity->establishments()->where('workspace_id', $legalEntity->workspace_id)->where('is_active', true)
+                ->where('public_id', $invoice['establishment_public_id'])->firstOrFail()
+            : $this->establishment($legalEntity))
             ?? throw FiscalFinalizationBlocked::because('Esta empresa não tem um estabelecimento activo.');
 
         $draft = $this->draft($legalEntity, $user, $establishment, FiscalDocumentType::Invoice, $customer, $invoice);
 
-        if ($invoice['issue']) {
+        if ($checkout) {
+            $checkout->finish($this->issue, $draft, $user);
+        } elseif ($invoice['issue']) {
             $this->issue($legalEntity, $establishment, $draft, $user, FiscalDocumentType::Invoice, expectedEnvironment: $invoice['expected_environment'] ?? null);
         }
 

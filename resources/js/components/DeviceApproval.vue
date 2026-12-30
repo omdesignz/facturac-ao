@@ -22,6 +22,7 @@ import TaxpayerKeyGuide from '@/components/TaxpayerKeyGuide.vue';
 import type { InboxResult, DetailResult } from '@/lib/agt-inbox';
 import { deviceError, savedKey, unlockForReview } from '@/lib/device-key-store';
 import type { SavedKey } from '@/lib/device-key-store';
+import { announceSeries } from '@/lib/production-series';
 import {
     verifySigningInput,
     signDeviceApproval,
@@ -32,8 +33,12 @@ import { show as connection } from '@/routes/agt/connection';
 import { challenge, approve } from '@/routes/agt/device';
 import { show as billing } from '@/routes/billing';
 import { create as createInvoice } from '@/routes/invoices';
+import type { PosSaleResponse } from '@/types/pos';
 
 interface Result {
+    checkout?: string;
+    number?: string;
+    pos?: PosSaleResponse | null;
     establishment?: string;
     office_name?: string;
     inbox?: InboxResult;
@@ -53,6 +58,7 @@ const props = defineProps<{
     context: Record<string, string | number>;
     deviceKey?: CryptoKey | null;
     expectedType?: string;
+    expectedCheckout?: { site: string; total: number; code: string };
     expectedOffice?: string;
     expectedNif?: string;
     expectedReference?: string;
@@ -81,6 +87,8 @@ const context = computed(() =>
 let manual = false;
 let operation: AbortController | undefined;
 const emit = defineEmits<{
+    checkout: [number: string, sale: PosSaleResponse | null];
+    cancelled: [uncertain: boolean];
     complete: [];
     forget: [];
     inbox: [result: InboxResult];
@@ -140,7 +148,9 @@ function clearFields() {
         password.value.value = '';
     }
 }
+let checkoutSubmitted = false;
 function reset() {
+    checkoutSubmitted = false;
     attempt++;
     operation?.abort();
     manual = false;
@@ -164,7 +174,12 @@ function close() {
     }
 
     const complete = result.value;
+    const uncertain = checkoutSubmitted;
     reset();
+
+    if (!complete && props.context.checkout) {
+        emit('cancelled', uncertain);
+    }
 
     if (complete?.series) {
         router.visit(
@@ -196,6 +211,8 @@ function onError(errors: Record<string, unknown>) {
         : String(
               errors.passkey_id ??
                   errors.approval ??
+                  errors.expected_total_minor ??
+                  errors.tv_basis ??
                   'Actualize os dados e volte a tentar.',
           );
 }
@@ -216,9 +233,11 @@ function onHttpException({ status, data }: { status: number; data: string }) {
     error.value =
         status === 429
             ? 'Aguarde um minuto antes de voltar a tentar.'
-            : status === 403
-              ? 'Confirme o acesso à empresa e a autenticação de dois factores.'
-              : 'Consulte o estado da operação antes de repetir.';
+            : status === 410 && props.context.checkout
+              ? 'O pedido expirou. Consulte o resultado antes de voltar a preparar a operação.'
+              : status === 403
+                ? 'Confirme o acesso à empresa e a autenticação de dois factores.'
+                : 'Consulte o estado da operação antes de repetir.';
 
     return false;
 }
@@ -289,8 +308,18 @@ async function start() {
                 (data.purpose === 'simulation' && reviewContext.draft)) &&
                 (!props.expectedType ||
                     data.document_type !== props.expectedType ||
-                    data.draft !== reviewContext.draft ||
-                    data.revision !== reviewContext.revision)) ||
+                    data.draft !==
+                        (reviewContext.checkout ?? reviewContext.draft) ||
+                    data.revision !==
+                        (reviewContext.checkout ? 1 : reviewContext.revision) ||
+                    (reviewContext.checkout &&
+                        (!props.expectedCheckout ||
+                            data.checkout?.id !== reviewContext.checkout ||
+                            data.establishment !==
+                                props.expectedCheckout.site ||
+                            data.series !== props.expectedCheckout.code ||
+                            data.gross !== props.expectedCheckout.total ||
+                            data.checkout?.total !== data.gross)))) ||
             (data.purpose === 'detail' &&
                 (data.nif !== props.expectedNif ||
                     data.issuer !== reviewContext.issuer ||
@@ -411,6 +440,7 @@ async function confirm() {
         }
 
         submitted = true;
+        checkoutSubmitted = Boolean(reviewContext.checkout);
         const data = await finish
             .transform(() => ({
                 ...reviewContext,
@@ -466,8 +496,29 @@ async function confirm() {
 
         window.clearTimeout(expiry);
 
+        if (reviewContext.checkout) {
+            if (
+                !data.issued ||
+                !data.number ||
+                data.checkout !== reviewContext.checkout ||
+                JSON.stringify(reviewContext) !== JSON.stringify(context.value)
+            ) {
+                throw new Error();
+            }
+
+            reset();
+            router.flushAll();
+            emit('checkout', data.number, data.pos ?? null);
+
+            return;
+        }
+
         if (data.series) {
             router.flushAll();
+
+            if (props.purpose === 'series') {
+                announceSeries(account.value.company);
+            }
         }
 
         result.value = data;
@@ -504,9 +555,18 @@ async function confirm() {
         }
     }
 }
-onMounted(() => window.addEventListener('pagehide', reset));
+function hideApproval() {
+    const pending = visible.value && props.context.checkout && !result.value;
+    const uncertain = checkoutSubmitted;
+    reset();
+
+    if (pending) {
+        emit('cancelled', uncertain);
+    }
+}
+onMounted(() => window.addEventListener('pagehide', hideApproval));
 onBeforeUnmount(() => {
-    window.removeEventListener('pagehide', reset);
+    window.removeEventListener('pagehide', hideApproval);
     reset();
 });
 defineExpose({ start });

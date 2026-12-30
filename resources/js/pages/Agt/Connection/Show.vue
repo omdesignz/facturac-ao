@@ -19,6 +19,8 @@ import type { SeriesOffice } from '@/components/SeriesOfficeSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { VerifiedStorage } from '@/lib/device-key-store';
+import { useSeriesRefresh } from '@/lib/production-series';
+import type { ProductionSeries } from '@/lib/production-series';
 import type { KeyState } from '@/lib/taxpayer-key';
 import { show as showConnection } from '@/routes/agt/connection';
 
@@ -26,6 +28,7 @@ import { create as createInvoice } from '@/routes/invoices';
 
 const props = defineProps<{
     deviceStorage?: VerifiedStorage | null;
+    companySeries?: ProductionSeries[];
     deviceApproval: {
         company: string;
         series: string | null;
@@ -56,6 +59,22 @@ const props = defineProps<{
     companyName: string;
 }>();
 
+useSeriesRefresh(props.deviceApproval?.company ?? '', [
+    'companySeries',
+    'productionSigning',
+    'deviceApproval',
+    'setupProgress',
+]);
+const otherOffices = computed(() =>
+    (props.companySeries ?? []).filter(
+        (row) => row.establishment !== props.deviceApproval?.establishment,
+    ),
+);
+const selectedSummary = computed(() =>
+    props.companySeries?.find(
+        (row) => row.public_id === props.deviceApproval?.series,
+    ),
+);
 const switching = ref(false);
 const site = computed(() =>
     props.deviceApproval?.offices?.find(
@@ -88,6 +107,13 @@ const signingStatus = computed(() => {
 
     if (!props.productionSigning) {
         return 'Sem série autorizada';
+    }
+
+    if (
+        selectedSummary.value &&
+        !['available', 'future'].includes(selectedSummary.value.status)
+    ) {
+        return selectedSummary.value.label;
     }
 
     if (
@@ -236,7 +262,9 @@ function formatDate(value: string | null): string {
                         <p
                             v-if="
                                 productionSigning.year >
-                                deviceApproval.currentYear
+                                    deviceApproval.currentYear &&
+                                (!selectedSummary ||
+                                    selectedSummary.status === 'future')
                             "
                             class="mt-3 text-sm"
                         >
@@ -424,7 +452,11 @@ function formatDate(value: string | null): string {
                             deviceApproval.series &&
                             productionSigning &&
                             !switching &&
-                            (productionSigning.type ?? 'FT') === 'FT'
+                            (productionSigning.type ?? 'FT') === 'FT' &&
+                            (!selectedSummary ||
+                                ['available', 'future'].includes(
+                                    selectedSummary.status,
+                                ))
                         "
                         class="mt-5 flex flex-wrap items-center gap-3"
                     >
@@ -437,6 +469,65 @@ function formatDate(value: string | null): string {
                             }"
                         />
                     </div>
+                </section>
+                <section
+                    v-if="otherOffices.length"
+                    class="rounded-2xl surface p-5 sm:p-6"
+                    aria-labelledby="more-series"
+                >
+                    <h2
+                        id="more-series"
+                        class="font-semibold text-[var(--ui-ink)]"
+                    >
+                        Séries noutros estabelecimentos
+                    </h2>
+                    <p class="mt-1 text-sm leading-6 text-[var(--ui-ink-2)]">
+                        Cada série pertence ao local autorizado. Seleccione um
+                        estabelecimento para consultar os detalhes.
+                    </p>
+                    <ul class="mt-3 divide-y divide-[var(--ui-line)]">
+                        <li
+                            v-for="row in otherOffices"
+                            :key="row.public_id"
+                            class="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-3 text-sm"
+                        >
+                            <div class="min-w-0 flex-1 basis-44 wrap-anywhere">
+                                <p class="font-medium text-[var(--ui-ink)]">
+                                    {{ row.site }}
+                                </p>
+                                <p class="mt-1 text-xs text-[var(--ui-ink-2)]">
+                                    {{ row.type }} · {{ row.year }} ·
+                                    <span class="font-mono">{{
+                                        row.code
+                                    }}</span>
+                                </p>
+                            </div>
+                            <StatusBadge
+                                :tone="
+                                    row.status === 'available'
+                                        ? 'success'
+                                        : 'neutral'
+                                "
+                                :label="row.label"
+                            />
+                            <Link
+                                v-if="row.status !== 'inactive'"
+                                :href="
+                                    showConnection.url({
+                                        query: {
+                                            estabelecimento: row.establishment,
+                                        },
+                                    })
+                                "
+                                class="inline-flex min-h-10 items-center gap-1 rounded px-2 font-medium focus-ring hover:bg-[var(--ui-wash)]"
+                                :aria-label="
+                                    'Ver ' + row.code + ' em ' + row.site
+                                "
+                                >Ver série
+                                <ArrowUpRight class="size-4" aria-hidden="true"
+                            /></Link>
+                        </li>
+                    </ul>
                 </section>
             </div>
         </div>

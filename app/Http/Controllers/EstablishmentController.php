@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\BillingActionRefused;
+use App\Fiscal\Agt\ProductionSeries;
+use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\SeriesOffices;
 use App\Http\Requests\StoreEstablishmentRequest;
 use App\Models\Customer;
 use App\Models\Establishment;
+use App\Models\FiscalSeries;
 use App\Models\LegalEntity;
 use App\Models\Workspace;
 use App\Province;
@@ -54,6 +57,11 @@ class EstablishmentController extends Controller
             ->where('legal_entity_id', $legalEntity->id)->whereNull('activated_at')->pluck('establishment_id');
         $canManageAgt = Gate::allows('manageAgtConnection', $legalEntity) && ! $request->session()->has((string) config('impersonation.session.impersonator'));
         $authorisedNumbers = SeriesOffices::authorisedNumbers($legalEntity);
+        $today = now('Africa/Luanda');
+        $series = ! $request->session()->has((string) config('impersonation.session.impersonator'))
+            ? ProductionSeries::forCompany($legalEntity, ProductionSetup::connection($legalEntity))
+                ->map(fn (FiscalSeries $row): array => ProductionSeries::summary($row, $today))->groupBy('establishment')
+            : collect();
 
         return Inertia::render('Establishments/Index', [
             'establishments' => array_values($establishments
@@ -62,7 +70,8 @@ class EstablishmentController extends Controller
                     'code' => $establishment->code,
                     'agt_number' => $authorisedNumbers[$establishment->public_id] ?? $establishment->agt_number,
                     'agency_authorised' => isset($authorisedNumbers[$establishment->public_id]),
-                    'pending_series' => $pending->containsStrict($establishment->id),
+                    'pending_series' => $pending->containsStrict($establishment->id)
+                        || ($pending->containsStrict(null) && ($establishment->is_head_office || $establishment->code === 'SEDE')),
                     'name' => $establishment->name,
                     'address_line' => $establishment->address_line,
                     'municipality' => $establishment->municipality ?? '',
@@ -72,16 +81,19 @@ class EstablishmentController extends Controller
                     'is_head_office' => $establishment->is_head_office,
                     'is_active' => $establishment->is_active,
                     'series_count' => $establishment->fiscal_series_count,
+                    'series' => $series->get($establishment->public_id, []),
                     'document_count' => $establishment->fiscal_documents_count,
                     'stock_count' => $establishment->stock_levels_count,
                     // Nothing points here yet, so removing it loses nothing.
                     'can_delete' => ! $establishment->is_head_office && ! $pending->containsStrict($establishment->id)
+                        && ! ($pending->containsStrict(null) && $establishment->code === 'SEDE')
                         && ! $establishment->fiscal_series_exists && ! $establishment->fiscal_documents_exists && ! $establishment->stock_levels_count
                         && ! $establishment->transport_documents_exists && ! $establishment->quotes_exists && ! $establishment->recurring_invoices_exists,
                 ])->all()),
             'provinces' => Province::options(),
             'canManage' => Gate::allows('create', Customer::class),
             'canManageAgt' => $canManageAgt,
+            'companyId' => $legalEntity->public_id,
             'editOffice' => $canManageAgt && is_string($request->query('editar')) ? $establishments->firstWhere('public_id', $request->query('editar'))?->public_id : null,
         ]);
     }

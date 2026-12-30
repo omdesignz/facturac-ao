@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import PosOpenShift from '@/components/pos/PosOpenShift.vue';
 import PosTill from '@/components/pos/PosTill.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { useSeriesRefresh } from '@/lib/production-series';
 import type {
     PosCatalogueItem,
     PosCustomer,
@@ -17,8 +18,9 @@ import type {
  * open it is the till itself, and everything it needs arrives with the page so
  * the only request a sale makes is the sale.
  */
-defineProps<{
+const props = defineProps<{
     company: {
+        public_id: string;
         legal_name: string;
         trade_name: string | null;
         currency_code: string;
@@ -33,6 +35,11 @@ defineProps<{
     customers: PosCustomer[];
     agreedPrices: Record<string, Record<string, string>>;
 }>();
+useSeriesRefresh(props.company.public_id, [
+    'session',
+    'registers',
+    'catalogue',
+]);
 </script>
 
 <template>
@@ -41,6 +48,7 @@ defineProps<{
 
         <PosTill
             v-if="session !== null"
+            :company-id="company.public_id"
             :session="session"
             :catalogue="catalogue"
             :customers="customers"

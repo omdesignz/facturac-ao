@@ -10,6 +10,8 @@ use App\Exceptions\FiscalFinalizationBlocked;
 use App\Exceptions\SubscriptionRequired;
 use App\Fiscal\Documents\MobileDocumentReceipt;
 use App\Fiscal\IssuingVerification;
+use App\Fiscal\Pos\PosSeriesResolver;
+use App\FiscalDocumentType;
 use App\Http\Requests\PreviewMobileCreditNoteRequest;
 use App\Http\Requests\StoreMobileCreditNoteRequest;
 use App\Models\FiscalDocument;
@@ -51,7 +53,8 @@ class MobileCreditNoteController
             ! $access['features'][SubscriptionFeature::Invoicing->value] => 'O plano actual não inclui facturação. Veja a assinatura em facturac.ao.',
             ! IssuingVerification::satisfiedBy($user, $legalEntity->workspace_id) => 'Para emitir, active a autenticação em dois passos em facturac.ao.',
             ($refusal = $this->notes->refusal($source)) !== null => $refusal,
-            ($environment = $this->notes->issuingEnvironment($source)) === null => 'Não há série de Nota de Crédito disponível. Peça uma série à AGT em facturac.ao.',
+            ($environment = $this->notes->issuingEnvironment($source)) === null => PosSeriesResolver::approvalGuidance($legalEntity, FiscalDocumentType::CreditNote, $source->establishment)
+                ?? 'Não há série de Nota de Crédito disponível. Peça uma série à AGT em facturac.ao.',
             default => $subscription->issuanceLimitReason($environment, $access['document_usage']),
         };
 

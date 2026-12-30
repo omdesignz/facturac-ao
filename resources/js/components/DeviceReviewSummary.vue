@@ -163,6 +163,71 @@ const note =
                             </p>
                         </dd>
                     </div>
+                    <template v-if="review.checkout">
+                        <div v-if="review.checkout.register" :class="row">
+                            <dt :class="label">Caixa</dt>
+                            <dd class="font-medium">
+                                {{ review.checkout.register }}
+                            </dd>
+                        </div>
+                        <div v-if="review.checkout.basis" :class="row">
+                            <dt :class="label">Condição do talão</dt>
+                            <dd>{{ review.checkout.basis }}</dd>
+                        </div>
+                        <div>
+                            <dt :class="label">
+                                Artigos · {{ review.checkout.lines.length }}
+                            </dt>
+                            <dd class="mt-1 divide-y divide-[var(--ui-line)]">
+                                <div
+                                    v-for="(line, index) in review.checkout
+                                        .lines"
+                                    :key="index"
+                                    class="flex items-start justify-between gap-3 py-1.5"
+                                >
+                                    <span class="min-w-0"
+                                        >{{ line.name
+                                        }}<span
+                                            class="block text-xs text-[var(--ui-ink-3)]"
+                                            >{{
+                                                (
+                                                    line.quantity /
+                                                    10 ** line.scale
+                                                ).toLocaleString('pt-AO', {
+                                                    maximumFractionDigits: 4,
+                                                })
+                                            }}
+                                            {{ line.unit }}</span
+                                        ></span
+                                    >
+                                    <span class="shrink-0">{{
+                                        amount(line.gross)
+                                    }}</span>
+                                </div>
+                            </dd>
+                        </div>
+                        <div v-if="review.checkout.payment" :class="row">
+                            <dt :class="label">Pagamento</dt>
+                            <dd>{{ review.checkout.payment }}</dd>
+                        </div>
+                        <template v-if="review.checkout.tendered !== null">
+                            <div :class="row">
+                                <dt :class="label">Recebido</dt>
+                                <dd>{{ amount(review.checkout.tendered) }}</dd>
+                            </div>
+                            <div :class="row">
+                                <dt :class="label">Troco</dt>
+                                <dd>
+                                    {{
+                                        amount(
+                                            review.checkout.tendered -
+                                                review.checkout.total,
+                                        )
+                                    }}
+                                </dd>
+                            </div>
+                        </template>
+                    </template>
                     <div v-if="review.payment" :class="row">
                         <dt :class="label">Pagamento</dt>
                         <dd class="font-medium">

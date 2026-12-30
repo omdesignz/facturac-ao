@@ -6,7 +6,7 @@ use App\Actions\PrepareCreditNoteCorrection;
 use App\Actions\PrepareRepeatInvoice;
 use App\Actions\ResolveCustomerPrices;
 use App\Actions\SaveFiscalDocumentDraft;
-use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Documents\CurrentAgtState;
 use App\Fiscal\IssuingVerification;
@@ -64,6 +64,7 @@ class FiscalDocumentController extends Controller
 
         $request->validate([
             'estabelecimento' => ['sometimes', 'required', 'ulid', 'prohibits:repeat,corrigir,cliente'],
+            'serie' => ['sometimes', 'required', 'ulid', 'prohibits:repeat,corrigir,cliente'],
             'repeat' => ['sometimes', 'nullable', 'string', 'max:26'],
             'corrigir' => ['sometimes', 'nullable', 'string', 'max:26'],
             'cliente' => ['sometimes', 'nullable', 'ulid', 'prohibits:repeat,corrigir'],
@@ -116,6 +117,11 @@ class FiscalDocumentController extends Controller
         }
 
         $props = $this->pageProps($legalEntity, null, $requestedType);
+        if ($request->filled('serie')) {
+            $matching = array_filter($props['eligibleSeries'], static fn (array $row): bool => $row['device'] && $row['establishment_public_id'] === $request->query('estabelecimento')
+                && $row['document_type'] === $request->query('type') && $row['environment'] === 'production');
+            abort_unless(count($matching) === 1 && reset($matching)['public_id'] === $request->query('serie'), 404);
+        }
         if ($request->filled('estabelecimento')) {
             $site = $request->query('estabelecimento');
             abort_unless(in_array($site, array_column($props['establishments'], 'public_id'), true), 404);
@@ -285,14 +291,15 @@ class FiscalDocumentController extends Controller
             ->latest('document_date')
             ->limit(200)
             ->get();
-        $deviceReady = Gate::allows('manageAgtConnection', $legalEntity) && request()->user()?->hasEnabledTwoFactorAuthentication()
-            && ! session()->has((string) config('impersonation.session.impersonator')) && DeviceProducer::enabled();
+        $user = request()->user();
+        $deviceReady = $user instanceof User && ProductionSeries::canApprove($user, $legalEntity);
+        $today = now('Africa/Luanda');
         $staff = request()->user()?->isSupportStaff() && config('impersonation.enabled')
             && ! session()->has((string) config('impersonation.session.impersonator'));
         $series = $legalEntity->fiscalSeries()
             ->unless($staff, fn ($query) => $query->where('environment', 'production'))
             ->where('workspace_id', $legalEntity->workspace_id)
-            ->with(['establishment', 'agtConnection:id,workspace_id,legal_entity_id,establishment_number,device_signing'])
+            ->with(['establishment', 'agtConnection:id,workspace_id,legal_entity_id,environment,status,schema_version,verified_at,establishment_number,device_signing'])
             ->whereHas('establishment', fn ($query) => $query->where('is_active', true))
             ->whereIn('status', [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse])
             ->where('contingency_indicator', FiscalSeriesContingency::Normal)
@@ -314,6 +321,8 @@ class FiscalDocumentController extends Controller
 
         return [
             'recoveryScope' => $legalEntity->public_id,
+            'representativeSeries' => $deviceReady ? [] : ProductionSeries::available($legalEntity, $today)
+                ->map(fn (FiscalSeries $series): array => ProductionSeries::summary($series, $today))->values()->all(),
             'creditGuide' => null,
             'transportLines' => TransportDocumentLine::query()
                 ->where('workspace_id', $legalEntity->workspace_id)
@@ -390,7 +399,7 @@ class FiscalDocumentController extends Controller
             'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'eligibleSeries' => $series
                 ->filter(fn (FiscalSeries $row): bool => $row->agtConnection->device_signing === null
-                    || ($row->canAllocate() && ($row->agtConnection->deviceAuthorization($row->series_year, $row->document_type, $row->establishment)['series'] ?? null) === $row->series_code))
+                    || ProductionSeries::status($row, $today) === 'available')
                 ->map(fn (FiscalSeries $fiscalSeries): array => [
                     'public_id' => $fiscalSeries->public_id,
                     'environment' => $fiscalSeries->environment,

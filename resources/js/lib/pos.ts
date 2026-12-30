@@ -518,6 +518,8 @@ export interface SaleAttempt {
     signature: string;
     /** The last try got no answer, so the sale may or may not exist. */
     unanswered: boolean;
+    /** A pending device review is closed under the approval lock before the cart can change. */
+    checkout?: string;
     documentChoice?: SaleDocumentChoice;
 }
 
@@ -528,6 +530,12 @@ export function attemptFor(
 ): { attempt: SaleAttempt; priorUnanswered: boolean } {
     if (previous !== null && previous.signature === signature) {
         return { attempt: previous, priorUnanswered: false };
+    }
+
+    // Keep the original approval addressable even when the cart or available
+    // series changed while the browser was waiting for a receipt.
+    if (previous?.unanswered && previous.checkout) {
+        return { attempt: previous, priorUnanswered: true };
     }
 
     return {

@@ -21,6 +21,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { focusFirstInvalid } from '@/lib/focus';
 import { plural } from '@/lib/plural';
+import { useSeriesRefresh } from '@/lib/production-series';
+import type { ProductionSeries } from '@/lib/production-series';
 import { useRecordDialog } from '@/lib/use-record-dialog';
 import { show as agtConnection } from '@/routes/agt/connection';
 import {
@@ -44,6 +46,7 @@ interface EstablishmentRow {
     is_head_office: boolean;
     is_active: boolean;
     series_count: number;
+    series?: ProductionSeries[];
     document_count: number;
     stock_count: number;
     can_delete: boolean;
@@ -54,9 +57,11 @@ const props = defineProps<{
     provinces: { value: string; label: string }[];
     canManage: boolean;
     canManageAgt?: boolean;
+    companyId?: string;
     editOffice?: string | null;
 }>();
 
+useSeriesRefresh(props.companyId ?? '', ['establishments']);
 const editing = ref<EstablishmentRow | null>(null);
 
 const freshRecord = () => ({
@@ -412,6 +417,35 @@ const withoutSeries = computed(() =>
                                 }}</Link
                             >
                         </div>
+                        <ul
+                            v-if="establishment.series?.length"
+                            class="mt-2 divide-y divide-[var(--ui-line)] border-t border-[var(--ui-line)]"
+                            :aria-label="'Séries de ' + establishment.name"
+                        >
+                            <li
+                                v-for="row in establishment.series"
+                                :key="row.public_id"
+                                class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-xs"
+                            >
+                                <span
+                                    class="font-medium text-[var(--ui-ink-2)] tabular-nums"
+                                    >{{ row.type }} · {{ row.year }}</span
+                                >
+                                <span
+                                    class="font-mono wrap-anywhere text-[var(--ui-ink)]"
+                                    >{{ row.code }}</span
+                                >
+                                <StatusBadge
+                                    class="ms-auto"
+                                    :tone="
+                                        row.status === 'available'
+                                            ? 'success'
+                                            : 'neutral'
+                                    "
+                                    :label="row.label"
+                                />
+                            </li>
+                        </ul>
                     </li>
                 </ul>
 

@@ -3,11 +3,13 @@
 namespace App\Fiscal\Pos;
 
 use App\Billing\SubscriptionAccess;
+use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\IssuingVerification;
 use App\Models\LegalEntity;
 use App\Models\PosRegister;
 use App\Models\PosSession;
 use App\Models\User;
+use App\PosSalesTicketBasis;
 use App\PosSessionStatus;
 use App\SubscriptionFeature;
 use Illuminate\Support\Facades\Gate;
@@ -44,6 +46,8 @@ final readonly class MobileTillState
             ->where('status', PosSessionStatus::Open)
             ->first();
 
+        $available = $this->series->available($legalEntity);
+        $approvals = ProductionSeries::canApprove($user, $legalEntity) ? $available : [];
         $reason = match (true) {
             ! Gate::allows('create', PosSession::class) => 'A sua função nesta empresa não permite vender.',
             ! $this->subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Pos) => 'O plano actual não inclui o ponto de venda. Veja a assinatura em facturac.ao.',
@@ -56,25 +60,32 @@ final readonly class MobileTillState
             'can_sell' => $reason === null,
             'reason' => $reason,
             'payment_methods' => PosPaymentMethods::options(),
+            'sales_ticket_bases' => PosSalesTicketBasis::options(),
             'final_consumer' => FinalConsumer::props(),
             'registers' => array_values($registers->map(fn (PosRegister $register): array => [
                 'public_id' => $register->public_id,
                 'name' => $register->name,
                 'establishment_name' => $register->establishment->name,
                 'has_series' => $this->series->exists($legalEntity, $register->establishment),
+                'has_approval_series' => ! empty($approvals[$register->establishment_id]),
+                'representative_required' => isset($available[$register->establishment_id]) && ! isset($approvals[$register->establishment_id]),
                 'open_session' => $register->openSession instanceof PosSession
                     ? $this->presenter->openSessionOf($register->openSession, $user->id)
                     : null,
             ])->all()),
-            'session' => $session instanceof PosSession ? $this->session($legalEntity, $session) : null,
+            'session' => $session instanceof PosSession ? $this->session($legalEntity, $session, $approvals) : null,
         ];
     }
 
     /**
+     * @param  array<int,array<string,array{id:string,code:string}>>|null  $approvals
      * @return array<string, mixed>
      */
-    public function session(LegalEntity $legalEntity, PosSession $session): array
+    public function session(LegalEntity $legalEntity, PosSession $session, ?array $approvals = null): array
     {
+        $actor = request()->user();
+        $approvals ??= $actor instanceof User && ProductionSeries::canApprove($actor, $legalEntity) ? $this->series->available($legalEntity) : [];
+
         return [
             'public_id' => $session->public_id,
             'opened_at' => $session->opened_at->toIso8601String(),
@@ -82,6 +93,9 @@ final readonly class MobileTillState
             'currency_code' => $session->currency_code,
             'register_name' => $session->register->name,
             'establishment_name' => $session->establishment->name,
+            'establishment_public_id' => $session->establishment->public_id,
+            'company_public_id' => $legalEntity->public_id,
+            'approval_series' => $approvals[$session->establishment_id] ?? null,
             'series_available' => $this->series->exists($legalEntity, $session->establishment),
             'summary' => $this->presenter->tillSummary($this->summary->forSession($session)),
             'cash_movements' => array_values($session->cashMovements()

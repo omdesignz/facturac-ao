@@ -88,7 +88,8 @@ final readonly class MobileQuotePresenter
             Gate::denies('issue', $document) => 'A sua função nesta empresa não permite emitir facturas.',
             ! $this->subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Invoicing) => 'O plano actual não inclui facturação. Gira o plano em facturac.ao.',
             ! IssuingVerification::satisfiedBy($user, $legalEntity->workspace_id) => 'Para emitir, active a autenticação em dois passos em facturac.ao.',
-            ! $this->series->exists($legalEntity, $document->establishment, FiscalDocumentType::Invoice) => 'Não há série de Factura disponível.',
+            ! $this->series->exists($legalEntity, $document->establishment, FiscalDocumentType::Invoice) => PosSeriesResolver::approvalGuidance($legalEntity, FiscalDocumentType::Invoice, $document->establishment)
+                ?? 'Não há série de Factura disponível.',
             default => null,
         };
 

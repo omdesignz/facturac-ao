@@ -327,6 +327,7 @@ test('the finance guide explains what is saved, what affects stock and what rema
             expect($manual)->toContain(e($image['title']), e($image['instruction']));
         }
     }
+    expect($chapters['despesas']['steps'][0]['body'])->toContain('Adicionar fornecedor', 'NIF ou BI', 'sem criar despesas ou alterar o stock');
     expect($chapters['despesas']['answer'])->toContain('não envia uma cobrança', 'não emite recibos')
         ->and($chapters['precos']['answer'])->toContain('Dar entrada', 'uma só vez')
         ->and($chapters['precos']['screenshots'][3]['instruction'])->toContain('3 800 Kz', '90 dias')

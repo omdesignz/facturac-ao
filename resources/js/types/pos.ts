@@ -68,10 +68,14 @@ export interface PosRegisterChoice {
     is_active: boolean;
     establishment: { public_id: string; name: string };
     has_series: boolean;
+    series_codes?: string[];
     open_session: PosOpenSessionOf | null;
 }
 
 export interface PosSessionProps {
+    approval_series?: Partial<
+        Record<'FR' | 'TV', { id: string; code: string }>
+    >;
     public_id: string;
     opened_at: string;
     opening_float_minor: number;

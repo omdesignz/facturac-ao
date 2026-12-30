@@ -23,6 +23,7 @@ import {
 import { useMediaQuery } from '@vueuse/core';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import DeviceApproval from '@/components/DeviceApproval.vue';
 import FormField from '@/components/FormField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import {
@@ -45,15 +46,25 @@ import {
     buttonOutlineSmall,
     currencyLabel,
 } from '@/lib/pos-ui';
-import { store as storeSale } from '@/routes/pos/sales';
+import {
+    approval,
+    cancel as closeReview,
+    recover,
+    store as storeSale,
+} from '@/routes/pos/sales';
 import type {
     PosCustomerChoice,
     PosPaymentMethod,
     PosSaleResponse,
+    PosSessionProps,
 } from '@/types/pos';
 
 const props = defineProps<{
     open: boolean;
+    companyId?: string;
+    siteId?: string;
+    approvalSeries?: PosSessionProps['approval_series'];
+    invoiceReceiptAvailable?: boolean;
     sessionId: string;
     totalMinor: number;
     unitCount: number;
@@ -70,7 +81,7 @@ const emit = defineEmits<{
     /** The cashier went back without charging. */
     close: [];
     /** The sale was issued: the till updates itself while this dialog stays. */
-    completed: [response: PosSaleResponse];
+    completed: [response: PosSaleResponse, keepCart: boolean];
     /** The total changed under the cashier's feet: go back and look at the cart. */
     review: [];
     /** «Nova venda»: the sale is done and the dialog can go. */
@@ -95,6 +106,25 @@ type SalePayload = {
 const REQUEST_TIMEOUT_MS = 30_000;
 const CASH = 'NU';
 
+interface Ticket {
+    company: string;
+    series: string;
+    checkout: string;
+    document_type: string;
+    establishment: string;
+    expected_total_minor: number;
+}
+const dialog = ref<InstanceType<typeof DeviceApproval> | null>(null);
+const ticket = ref<Ticket | null>(null);
+const prepare = useHttp<Record<string, never>, { data: Ticket }>({});
+const closing = useHttp<
+    Record<string, never>,
+    { data: { closed: boolean; checkout: string } }
+>({});
+const recovery = useHttp<
+    Record<string, never>,
+    { data: PosSaleResponse | null }
+>({});
 const http = useHttp<SalePayload, PosSaleResponse>({
     client_key: '',
     document_type: 'FR',
@@ -113,6 +143,7 @@ type Stage = 'form' | 'sending' | 'done';
 const stage = ref<Stage>('form');
 const method = ref(CASH);
 const documentType = ref<'FR' | 'TV'>('FR');
+const deviceSeries = computed(() => props.approvalSeries?.[documentType.value]);
 const tvBasis = ref<string | null>(null);
 const tvConditionsConfirmed = ref(false);
 const documentChoiceLocked = ref(false);
@@ -120,6 +151,8 @@ const tenderedText = ref('');
 const failure = ref<SaleFailure | null>(null);
 const mismatch = ref(false);
 const doubt = ref(false);
+const previousSale = ref(false);
+const checkingSale = ref(false);
 const result = ref<PosSaleResponse | null>(null);
 const announcement = ref('');
 const changeAnnouncement = ref('');
@@ -150,28 +183,41 @@ const tenderTooHigh = computed(
     () => changeMinor.value !== null && changeMinor.value > MAX_CHANGE_MINOR,
 );
 
+const mustCheckSale = computed(
+    () =>
+        failure.value?.kind === 'unanswered' &&
+        Boolean(attempt?.checkout || deviceSeries.value),
+);
 const canConfirm = computed(
     () =>
         stage.value === 'form' &&
-        (documentType.value === 'FR' ||
-            ((props.salesTicketSeriesAvailable || documentChoiceLocked.value) &&
-                tvBasis.value !== null &&
-                tvConditionsConfirmed.value)) &&
-        snapshot.value.total > 0 &&
-        snapshot.value.total <= MAX_TOTAL_MINOR &&
-        failure.value?.kind !== 'expired' &&
-        (!isCash.value ||
-            (changeMinor.value !== null &&
-                changeMinor.value >= 0 &&
-                !tenderTooHigh.value)),
+        (mustCheckSale.value ||
+            (((documentType.value === 'FR' &&
+                props.invoiceReceiptAvailable !== false) ||
+                (documentType.value === 'TV' &&
+                    (props.salesTicketSeriesAvailable ||
+                        documentChoiceLocked.value) &&
+                    tvBasis.value !== null &&
+                    tvConditionsConfirmed.value)) &&
+                snapshot.value.total > 0 &&
+                snapshot.value.total <= MAX_TOTAL_MINOR &&
+                failure.value?.kind !== 'expired' &&
+                (!isCash.value ||
+                    (changeMinor.value !== null &&
+                        changeMinor.value >= 0 &&
+                        !tenderTooHigh.value)))),
 );
 
 const confirmLabel = computed(() =>
     failure.value?.kind === 'unanswered'
-        ? 'Tentar outra vez'
-        : documentType.value === 'TV'
-          ? 'Emitir talão de venda'
-          : 'Emitir factura-recibo',
+        ? mustCheckSale.value
+            ? 'Consultar venda'
+            : 'Tentar outra vez'
+        : deviceSeries.value
+          ? 'Rever e aprovar ' + documentType.value
+          : documentType.value === 'TV'
+            ? 'Emitir talão de venda'
+            : 'Emitir factura-recibo',
 );
 
 /* ------------------------------------------------------- the saved attempt */
@@ -195,6 +241,13 @@ function readAttempt(): SaleAttempt | null {
                 key: (parsed as SaleAttempt).key,
                 signature: (parsed as SaleAttempt).signature,
                 unanswered: (parsed as SaleAttempt).unanswered === true,
+                checkout:
+                    typeof (parsed as SaleAttempt).checkout === 'string' &&
+                    /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(
+                        (parsed as SaleAttempt).checkout!,
+                    )
+                        ? (parsed as SaleAttempt).checkout
+                        : undefined,
                 documentChoice: (parsed as SaleAttempt).documentChoice,
             };
         }
@@ -251,6 +304,7 @@ watch(
 
         stage.value = 'form';
         failure.value = null;
+        previousSale.value = false;
         mismatch.value = false;
         result.value = null;
         announcement.value = '';
@@ -268,7 +322,9 @@ watch(
 
         const previous = readAttempt();
         const choice = previous?.unanswered ? previous.documentChoice : null;
-        documentType.value = choice?.type === 'TV' ? 'TV' : 'FR';
+        documentType.value =
+            choice?.type ??
+            (props.invoiceReceiptAvailable === false ? 'TV' : 'FR');
         tvBasis.value =
             typeof choice?.tvBasis === 'string' ? choice.tvBasis : null;
         tvConditionsConfirmed.value = choice?.confirmed === true;
@@ -278,7 +334,17 @@ watch(
         const chosen = attemptFor(previous, currentSignature());
 
         attempt = chosen.attempt;
-        doubt.value = chosen.priorUnanswered;
+        doubt.value = chosen.priorUnanswered && !attempt.checkout;
+
+        if (attempt.unanswered && (attempt.checkout || deviceSeries.value)) {
+            failure.value = {
+                kind: 'unanswered',
+                message: chosen.priorUnanswered
+                    ? 'A venda anterior ficou sem resposta. Consulte o resultado antes de cobrar o carrinho actual.'
+                    : 'Consulte a venda antes de voltar a aprovar.',
+            };
+        }
+
         writeAttempt(attempt);
     },
     { immediate: true },
@@ -322,8 +388,10 @@ async function confirm(): Promise<void> {
     }
 
     const chosen = attemptFor(attempt, currentSignature());
+    const recovering =
+        attempt.unanswered && Boolean(attempt.checkout || deviceSeries.value);
 
-    if (chosen.priorUnanswered) {
+    if (chosen.priorUnanswered && !recovering) {
         showFailure({
             kind: 'unanswered',
             message:
@@ -333,6 +401,7 @@ async function confirm(): Promise<void> {
         return;
     }
 
+    checkingSale.value = recovering;
     attempt = {
         ...chosen.attempt,
         unanswered: true,
@@ -372,9 +441,106 @@ async function confirm(): Promise<void> {
     timeout = setTimeout(() => {
         timedOut = true;
         http.cancel();
+        prepare.cancel();
+        recovery.cancel();
+        closing.cancel();
     }, REQUEST_TIMEOUT_MS);
 
     try {
+        const selected = deviceSeries.value;
+
+        if (recovering) {
+            if (attempt.checkout) {
+                const closed = await closing.delete(
+                    closeReview.url([attempt.checkout, attempt.key]),
+                );
+
+                if (
+                    !closed?.data.closed ||
+                    closed.data.checkout !== attempt.checkout
+                ) {
+                    throw new Error('Pending approval');
+                }
+            }
+
+            const found = await recovery.get(
+                recover.url([props.sessionId, attempt.key]),
+            );
+
+            if (!found || found.data === undefined) {
+                throw new Error('recovery');
+            }
+
+            if (found.data) {
+                succeed(found.data, chosen.priorUnanswered);
+
+                return;
+            }
+
+            attempt = {
+                ...attempt,
+                unanswered: false,
+                checkout: undefined,
+            };
+            writeAttempt(attempt);
+            documentChoiceLocked.value = false;
+            stage.value = 'form';
+            showFailure({
+                kind: 'rejected',
+                message:
+                    'Não há uma venda registada para este pedido. Confira os dados antes de voltar a aprovar.',
+            });
+
+            return;
+        }
+
+        if (selected) {
+            const response = await prepare
+                .transform(() => ({
+                    ...http.data(),
+                    series_public_id: selected.id,
+                }))
+                .post(approval.url(props.sessionId));
+            const next = response?.data;
+
+            if (
+                !next ||
+                next.company !== props.companyId ||
+                next.establishment !== props.siteId ||
+                next.series !== selected.id ||
+                next.document_type !== documentType.value ||
+                next.expected_total_minor !== snapshot.value.total
+            ) {
+                const problem = firstValidationMessage(prepare.errors);
+                cancelled(Boolean(problem?.field === 'client_key'));
+                showFailure({
+                    kind:
+                        problem?.field === 'client_key'
+                            ? 'unanswered'
+                            : 'rejected',
+                    message:
+                        problem?.message ??
+                        'Não foi possível preparar a venda. Actualize as séries e confira o carrinho.',
+                });
+
+                return;
+            }
+
+            attempt = { ...attempt, checkout: next.checkout };
+            writeAttempt(attempt);
+            ticket.value = next;
+            await nextTick();
+
+            if (!dialog.value) {
+                throw new Error('approval');
+            }
+
+            clearTimeout(timeout);
+            await dialog.value.start();
+
+            return;
+        }
+
         const response = await http.post(storeSale.url(props.sessionId));
 
         if (!response) {
@@ -396,6 +562,12 @@ async function confirm(): Promise<void> {
 
         succeed(response);
     } catch (error) {
+        if (recovering) {
+            cancelled(true);
+
+            return;
+        }
+
         const reason = describeSaleFailure(error);
 
         documentChoiceLocked.value = reason.kind === 'unanswered';
@@ -406,11 +578,50 @@ async function confirm(): Promise<void> {
             timedOut ? describeSaleFailure(new Error('timeout')) : reason,
         );
     } finally {
+        checkingSale.value = false;
         clearTimeout(timeout);
     }
 }
 
-function succeed(response: PosSaleResponse): void {
+function cancelled(uncertain: boolean) {
+    ticket.value = null;
+    stage.value = 'form';
+    documentChoiceLocked.value = uncertain;
+
+    if (attempt) {
+        attempt = {
+            ...attempt,
+            unanswered: uncertain,
+            checkout: uncertain ? attempt.checkout : undefined,
+        };
+        writeAttempt(attempt);
+    }
+
+    if (uncertain) {
+        showFailure({
+            kind: 'unanswered',
+            message: 'Consulte a venda antes de voltar a aprovar.',
+        });
+    }
+}
+
+function approved(number: string, response: PosSaleResponse | null) {
+    if (
+        !response ||
+        response.sale.document_no !== number ||
+        response.sale.total_minor !== snapshot.value.total
+    ) {
+        cancelled(true);
+
+        return;
+    }
+
+    ticket.value = null;
+    succeed(response);
+}
+
+function succeed(response: PosSaleResponse, keepCart = false): void {
+    previousSale.value = keepCart;
     result.value = response;
     stage.value = 'done';
     doubt.value = false;
@@ -423,7 +634,7 @@ function succeed(response: PosSaleResponse): void {
             : '';
 
     announcement.value = `Venda emitida.${change}`;
-    emit('completed', response);
+    emit('completed', response, keepCart);
 
     void nextTick(() => newSaleButton.value?.focus());
 }
@@ -586,6 +797,13 @@ const choiceClass =
                                     </DialogTitle>
                                 </div>
 
+                                <p
+                                    v-if="previousSale"
+                                    class="mt-4 text-sm text-[var(--ui-ink-2)]"
+                                >
+                                    Esta é a venda anterior. O carrinho actual
+                                    foi mantido.
+                                </p>
                                 <div class="mt-8">
                                     <template
                                         v-if="
@@ -676,7 +894,11 @@ const choiceClass =
                                         :class="buttonGold"
                                         @click="emit('finished')"
                                     >
-                                        Nova venda
+                                        {{
+                                            previousSale
+                                                ? 'Voltar ao carrinho'
+                                                : 'Nova venda'
+                                        }}
                                     </button>
                                 </div>
                             </div>
@@ -744,6 +966,10 @@ const choiceClass =
                                                         name="pos-document-type"
                                                         class="sr-only"
                                                         value="FR"
+                                                        :disabled="
+                                                            invoiceReceiptAvailable ===
+                                                            false
+                                                        "
                                                         :checked="
                                                             documentType ===
                                                             'FR'
@@ -782,6 +1008,28 @@ const choiceClass =
                                                     Talão de venda
                                                 </label>
                                             </div>
+                                            <p
+                                                v-if="deviceSeries"
+                                                class="text-sm leading-5 wrap-anywhere text-[var(--ui-ink-2)]"
+                                            >
+                                                Série
+                                                <strong>{{
+                                                    deviceSeries.code
+                                                }}</strong>
+                                                · Aprovação do representante no
+                                                dispositivo
+                                            </p>
+                                            <p
+                                                v-if="
+                                                    invoiceReceiptAvailable ===
+                                                    false
+                                                "
+                                                class="text-xs leading-5 text-[var(--ui-ink-2)]"
+                                            >
+                                                Sem série FR neste local. Use TV
+                                                apenas se a venda cumprir as
+                                                condições indicadas.
+                                            </p>
                                             <p
                                                 v-if="
                                                     !salesTicketSeriesAvailable
@@ -1140,12 +1388,35 @@ const choiceClass =
                                         />
                                         {{
                                             isSending
-                                                ? 'A emitir…'
+                                                ? checkingSale
+                                                    ? 'A consultar venda…'
+                                                    : deviceSeries
+                                                      ? 'A aguardar aprovação…'
+                                                      : 'A emitir…'
                                                 : confirmLabel
                                         }}
                                     </button>
                                 </div>
                             </form>
+                            <DeviceApproval
+                                v-if="ticket && deviceSeries"
+                                ref="dialog"
+                                purpose="issue"
+                                embedded
+                                :context="{
+                                    company: ticket.company,
+                                    checkout: ticket.checkout,
+                                    series: ticket.series,
+                                }"
+                                :expected-type="ticket.document_type"
+                                :expected-checkout="{
+                                    site: ticket.establishment,
+                                    code: deviceSeries.code,
+                                    total: snapshot.total,
+                                }"
+                                @checkout="approved"
+                                @cancelled="cancelled"
+                            />
                         </DialogPanel>
                     </TransitionChild>
                 </div>

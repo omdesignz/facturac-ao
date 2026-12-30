@@ -3,6 +3,8 @@
 namespace App\Fiscal\Pos;
 
 use App\AgtConnectionStatus;
+use App\AgtEnvironment;
+use App\Fiscal\Agt\ProductionSeries;
 use App\FiscalDocumentType;
 use App\FiscalSeriesContingency;
 use App\FiscalSeriesStatus;
@@ -21,6 +23,37 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class PosSeriesResolver
 {
+    /** @return array<int,array<string,array{id:string,code:string}>> */
+    public function available(LegalEntity $company): array
+    {
+        $today = now('Africa/Luanda');
+        $options = [];
+        foreach (ProductionSeries::available($company, $today) as $series) {
+            if (in_array($series->document_type, [FiscalDocumentType::InvoiceReceipt, FiscalDocumentType::SalesTicket], true)) {
+                $options[$series->establishment_id][$series->document_type->value] = ['id' => $series->public_id, 'code' => $series->series_code];
+            }
+        }
+
+        return $options;
+    }
+
+    /** Keep older mobile screens from recommending a second request for an already authorised series. */
+    public static function approvalGuidance(LegalEntity $company, FiscalDocumentType $type, ?Establishment $site = null): ?string
+    {
+        $series = ProductionSeries::available($company, now('Africa/Luanda'))
+            ->first(fn (FiscalSeries $row): bool => $row->document_type === $type
+                && ($site === null || $row->establishment_id === $site->id));
+        if (! $series) {
+            return null;
+        }
+
+        return match ($type) {
+            FiscalDocumentType::Invoice => 'A série FT deste estabelecimento exige aprovação do representante. Abra o rascunho em Documentos no navegador para rever e assinar.',
+            FiscalDocumentType::CreditNote => 'A série NC deste estabelecimento exige aprovação do representante. Abra a factura em Documentos no navegador para preparar a nota de crédito.',
+            default => 'Já existe uma série RG. Abra Documentos no navegador, escolha Recibo e confirme o estabelecimento. O representante aprova no dispositivo.',
+        };
+    }
+
     public function forEstablishment(LegalEntity $legalEntity, Establishment $establishment, FiscalDocumentType $type = FiscalDocumentType::InvoiceReceipt, ?string $environment = null): ?FiscalSeries
     {
         return $this->eligible($legalEntity, $establishment, $type, $environment)
@@ -35,8 +68,8 @@ final class PosSeriesResolver
     }
 
     /**
-     * A null environment leaves the choice to the series, as the till and the
-     * phone do; the API names the one its credential is bound to.
+     * The till and phone must never fall back to test numbering when a company
+     * signs on a device. Integrations name the environment of their credential.
      *
      * @return Builder<FiscalSeries>
      */
@@ -53,6 +86,12 @@ final class PosSeriesResolver
             ->where('invoicing_method', 'FESF')
             ->whereColumn('next_number', '<=', 'last_authorized_number')
             ->when($environment !== null, fn (Builder $query) => $query->where('environment', $environment))
+            ->when($environment === null, fn (Builder $query) => $query->whereNotExists(
+                fn ($devices) => $devices->selectRaw('1')->from('agt_connections')
+                    ->whereColumn('agt_connections.legal_entity_id', 'fiscal_series.legal_entity_id')
+                    ->whereColumn('agt_connections.workspace_id', 'fiscal_series.workspace_id')
+                    ->where('agt_connections.environment', AgtEnvironment::Production)->whereNotNull('agt_connections.device_signing')
+            ))
             ->whereHas('agtConnection', fn (Builder $query) => $query
                 ->whereNull('device_signing')
                 ->where('status', AgtConnectionStatus::Verified)

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     ChartNoAxesColumn,
     ChevronRight,
     Inbox,
+    LoaderCircle,
+    Plus,
     ReceiptText,
     Search,
     Store,
@@ -13,18 +15,22 @@ import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
+import FormField from '@/components/FormField.vue';
+import RecordDialog from '@/components/RecordDialog.vue';
 import RegisterFooter from '@/components/RegisterFooter.vue';
 import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import TitleBar from '@/components/TitleBar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { displayDate } from '@/lib/dates';
+import { focusFirstInvalid } from '@/lib/focus';
 import { displayMoney } from '@/lib/purchases';
 import type { Supplier } from '@/lib/purchases';
+import { useRecordDialog } from '@/lib/use-record-dialog';
 import { useRegisterSearch } from '@/lib/use-register-search';
 import { inbox } from '@/routes/agt';
 import { index as expenses } from '@/routes/expenses';
-import { index } from '@/routes/suppliers';
+import { index, store } from '@/routes/suppliers';
 import { index as prices } from '@/routes/supply';
 import type { Register } from '@/types/register';
 
@@ -44,6 +50,8 @@ const props = defineProps<{
     search: string;
     sort?: string;
     canImport: boolean;
+    company: string;
+    canAdd: boolean;
 }>();
 const term = ref(props.search);
 const purchases = (supplier: Supplier) =>
@@ -68,7 +76,31 @@ function searchSuppliers() {
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
-useRegisterSearch(term, searchSuppliers);
+const cancelSearch = useRegisterSearch(term, searchSuppliers);
+const fresh = () => ({ company: props.company, nif: '', name: '' });
+const form = useForm(fresh());
+const { dialogOpen, confirmation, openRecord, closeDialog, markSave } =
+    useRecordDialog(form, fresh);
+
+function addSupplier() {
+    cancelSearch();
+    openRecord();
+}
+
+function submit() {
+    if (form.processing || !props.canAdd || form.company !== props.company) {
+        return;
+    }
+
+    form.post(store.url(), {
+        onBefore: markSave,
+        preserveState: 'errors',
+        onError: () => void focusFirstInvalid(),
+        onSuccess: () => {
+            dialogOpen.value = false;
+        },
+    });
+}
 </script>
 
 <template>
@@ -96,11 +128,19 @@ useRegisterSearch(term, searchSuppliers);
                     <AppButton
                         class="max-md:grow"
                         v-if="canImport"
-                        variant="ink"
                         :href="inbox.url({ query: { recebidas: 1 } })"
                         ><Inbox class="size-4" aria-hidden="true" />Caixa
                         AGT</AppButton
                     >
+                    <AppButton
+                        v-if="canAdd"
+                        class="max-md:grow"
+                        variant="ink"
+                        @click="addSupplier"
+                    >
+                        <Plus class="size-4" aria-hidden="true" />
+                        Adicionar fornecedor
+                    </AppButton>
                 </template>
             </TitleBar>
             <section
@@ -131,8 +171,8 @@ useRegisterSearch(term, searchSuppliers);
                     </div>
                 </div>
                 <p v-if="suppliers.data.length && canImport" class="sr-only">
-                    Cada NIF é registado uma única vez, ao importar a primeira
-                    despesa.
+                    Cada fornecedor é registado uma só vez por NIF ou BI. Ao
+                    importar uma factura, a Facturac procura esse registo.
                 </p>
                 <EmptyState
                     v-if="!suppliers.data.length"
@@ -141,23 +181,23 @@ useRegisterSearch(term, searchSuppliers);
                     :title="
                         search
                             ? 'Nenhum fornecedor encontrado'
-                            : 'Os fornecedores aparecem aqui'
+                            : 'Ainda não há fornecedores'
                     "
                     :description="
                         search
                             ? 'Experimente outro nome ou NIF.'
-                            : 'Ao importar uma factura recebida na Caixa AGT, a Facturac regista o fornecedor pelo NIF e reúne as respectivas despesas.'
+                            : canAdd
+                              ? 'Adicione o primeiro fornecedor com o nome e o NIF ou BI. As facturas importadas da Caixa AGT ficam associadas ao mesmo fornecedor.'
+                              : 'Os fornecedores registados pela sua empresa aparecem aqui.'
                     "
                 >
                     <AppButton v-if="search" @click="term = ''"
                         >Limpar procura</AppButton
                     >
-                    <AppButton
-                        v-else-if="canImport"
-                        variant="ink"
-                        :href="inbox.url({ query: { recebidas: 1 } })"
-                        >Consultar recebidas</AppButton
-                    >
+                    <AppButton v-else-if="canAdd" @click="addSupplier">
+                        <Plus class="size-4" aria-hidden="true" /> Adicionar
+                        fornecedor
+                    </AppButton>
                 </EmptyState>
                 <div
                     v-else
@@ -166,7 +206,7 @@ useRegisterSearch(term, searchSuppliers);
                     <DataTable
                         interactive
                         class="hidden xl:block"
-                        caption="Fornecedores com despesas importadas"
+                        caption="Fornecedores da empresa"
                     >
                         <template #head>
                             <th>Fornecedor</th>
@@ -232,6 +272,11 @@ useRegisterSearch(term, searchSuppliers);
                                 }}
                             </td>
                             <td class="text-end font-semibold tabular-nums">
+                                <span
+                                    v-if="!supplier.totals.length"
+                                    class="font-normal text-[var(--ui-ink-3)]"
+                                    >Sem despesas</span
+                                >
                                 <div
                                     v-for="total in supplier.totals"
                                     :key="total.currency"
@@ -297,6 +342,7 @@ useRegisterSearch(term, searchSuppliers);
                                         }}
                                     </p>
                                     <div
+                                        v-if="supplier.totals.length"
                                         class="mt-2 flex flex-wrap gap-x-3 font-semibold tabular-nums"
                                     >
                                         <span
@@ -357,5 +403,78 @@ useRegisterSearch(term, searchSuppliers);
                 <RegisterFooter :page="suppliers" />
             </section>
         </div>
+        <RecordDialog
+            v-if="canAdd"
+            eyebrow="Compras"
+            title="Adicionar fornecedor"
+            description="Ao importar facturas da Caixa AGT, a Facturac usa o NIF para encontrar este fornecedor."
+            :open="dialogOpen"
+            :confirmation="confirmation"
+            @close="closeDialog"
+        >
+            <form class="space-y-5" @submit.prevent="submit">
+                <FormField
+                    for="supplier-nif"
+                    label="NIF ou BI"
+                    :error="form.errors.nif"
+                    error-id="supplier-nif-error"
+                    #default="{ validation }"
+                >
+                    <input
+                        v-bind="validation"
+                        id="supplier-nif"
+                        v-model="form.nif"
+                        class="block form-input font-mono uppercase"
+                        type="text"
+                        required
+                        maxlength="24"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        :disabled="form.processing"
+                    />
+                </FormField>
+                <FormField
+                    for="supplier-name"
+                    label="Nome do fornecedor"
+                    :error="form.errors.name"
+                    error-id="supplier-name-error"
+                    #default="{ validation }"
+                >
+                    <input
+                        v-bind="validation"
+                        id="supplier-name"
+                        v-model="form.name"
+                        class="block form-input"
+                        type="text"
+                        required
+                        maxlength="255"
+                        autocomplete="off"
+                        :disabled="form.processing"
+                    />
+                </FormField>
+                <div class="flex flex-wrap justify-end gap-3 pt-1">
+                    <AppButton
+                        type="button"
+                        variant="quiet"
+                        :disabled="form.processing"
+                        @click="closeDialog"
+                        >Cancelar</AppButton
+                    >
+                    <AppButton
+                        type="submit"
+                        variant="ink"
+                        :disabled="form.processing"
+                    >
+                        <LoaderCircle
+                            v-if="form.processing"
+                            class="size-4 animate-spin"
+                            aria-hidden="true"
+                        />
+                        Guardar fornecedor
+                    </AppButton>
+                </div>
+            </form>
+        </RecordDialog>
     </AppLayout>
 </template>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\ImportReceivedInvoices;
 use App\Actions\IssueFiscalDocument;
 use App\Actions\RequestDeviceSeries;
+use App\Exceptions\BillingActionRefused;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\DeviceProducer;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
@@ -13,6 +14,7 @@ use App\Fiscal\Agt\InvoiceDetail;
 use App\Fiscal\Agt\InvoiceInbox;
 use App\Fiscal\Agt\RestAgtGateway;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
+use App\Fiscal\Agt\Signing\DeviceCheckout;
 use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Signing\InvoiceRehearsal;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
@@ -47,6 +49,7 @@ class DeviceApprovalController extends Controller
         $data = $request->safe()->except('password');
         $approved = $request->routeIs('agt.device.approve');
         $result = null;
+        $review = null;
         try {
             if ($purpose === 'inbox' || $purpose === 'detail') {
                 $connection = $inbox->connection($company);
@@ -58,6 +61,13 @@ class DeviceApprovalController extends Controller
                     $result = $purpose === 'detail'
                         ? ['detail' => ['direction' => $review['direction'], 'row' => $prepared['lists'][$review['direction']]['rows'][0]]]
                         : ['inbox' => $prepared];
+                }
+            } elseif ($purpose === 'issue' && isset($data['checkout'])) {
+                $checkout = app(DeviceCheckout::class)->run($company, $actor, $data, $approved);
+                if ($approved) {
+                    $result = $checkout;
+                } else {
+                    $review = $checkout;
                 }
             } elseif ($purpose === 'issue') {
                 $document = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();
@@ -116,13 +126,14 @@ class DeviceApprovalController extends Controller
                 }
             }
             if (! $approved) {
+                abort_unless(is_array($review), 409);
                 $result = $challenge->start($review, $company, $actor, $data['passkey_id'] ?? null);
             }
 
             return response()->json($result)->header('Cache-Control', 'private, no-store');
         } catch (ModelNotFoundException $e) {
             throw $e;
-        } catch (FiscalFinalizationBlocked $e) {
+        } catch (BillingActionRefused|FiscalFinalizationBlocked $e) {
             throw ValidationException::withMessages(['approval' => $e->getMessage()]);
         } catch (SigningKeyUnavailable) {
             throw ValidationException::withMessages(['approval' => 'A assinatura não corresponde à empresa ou ao pedido. Confira a chave.']);

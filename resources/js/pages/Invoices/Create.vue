@@ -52,6 +52,8 @@ import { addDaysToIsoDate } from '@/lib/dates';
 import { canonicalDecimal, displayDecimal, parseScaled } from '@/lib/decimal';
 import { invoiceRecoveryDocument } from '@/lib/draft-recovery';
 import { roundFiscalLineAmount } from '@/lib/fiscal-rounding';
+import { useSeriesRefresh } from '@/lib/production-series';
+import type { ProductionSeries } from '@/lib/production-series';
 
 import { parseTypedLines } from '@/lib/typed-lines';
 import { useDraftRecovery } from '@/lib/use-draft-recovery';
@@ -270,6 +272,7 @@ const props = defineProps<{
     operationTypes: SelectOption[];
     taxTreatments: VatTreatment[];
     eligibleSeries: FiscalSeries[];
+    representativeSeries?: ProductionSeries[];
     document: DraftDocument;
     permissions: { issue: boolean };
     guardrails: {
@@ -287,12 +290,39 @@ const props = defineProps<{
 }>();
 
 const today = new Date().toLocaleDateString('sv-SE');
+useSeriesRefresh(props.recoveryScope, [
+    'establishments',
+    'eligibleSeries',
+    'representativeSeries',
+    'guardrails',
+    'permissions',
+]);
+
+function representativeSeriesAt(site: string) {
+    return props.representativeSeries?.find(
+        (row) =>
+            row.establishment === site &&
+            row.type === form.document_type &&
+            row.year === Number(form.document_date.slice(0, 4)),
+    );
+}
 
 const establishmentOptions = computed<ListboxOption[]>(() =>
     props.establishments.map((establishment) => ({
         value: establishment.public_id,
         label: establishment.name,
-        hint: establishment.code,
+        hint:
+            props.eligibleSeries.find(
+                (series) =>
+                    series.environment === 'production' &&
+                    series.establishment_public_id ===
+                        establishment.public_id &&
+                    series.document_type === form.document_type &&
+                    series.series_year ===
+                        Number(form.document_date.slice(0, 4)),
+            )?.series_code ??
+            representativeSeriesAt(establishment.public_id)?.code ??
+            establishment.code,
     })),
 );
 
@@ -1125,6 +1155,39 @@ const issueBlockReason = computed(() => {
     }
 
     if (compatibleSeries.value.length === 0) {
+        const assisted = representativeSeriesAt(form.establishment_public_id);
+
+        if (assisted) {
+            return (
+                'A série ' +
+                assisted.code +
+                ' requer aprovação no dispositivo do representante. Guarde o rascunho para que o representante o possa rever e assinar.'
+            );
+        }
+
+        const otherSites = props.establishments.filter(
+            (site) =>
+                representativeSeriesAt(site.public_id) ||
+                props.eligibleSeries.some(
+                    (series) =>
+                        series.environment === 'production' &&
+                        series.establishment_public_id === site.public_id &&
+                        series.document_type === form.document_type &&
+                        series.series_year ===
+                            Number(form.document_date.slice(0, 4)),
+                ),
+        );
+
+        if (otherSites.length) {
+            return (
+                'Sem série para este local. ' +
+                form.document_type +
+                ' disponível em ' +
+                otherSites.map((site) => site.name).join(', ') +
+                '. Seleccione o local apenas se a operação lhe corresponder.'
+            );
+        }
+
         return 'Não existe uma série AGT compatível com o local, tipo e ano.';
     }
 

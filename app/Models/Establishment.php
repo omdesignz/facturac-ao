@@ -175,7 +175,12 @@ class Establishment extends Model
 
     public function hasPendingSeriesRequest(): bool
     {
-        return DB::table('agt_device_series_requests')->where('establishment_id', $this->id)
+        return DB::table('agt_device_series_requests')->where(function ($query): void {
+            $query->where('establishment_id', $this->id);
+            if ($this->is_head_office || $this->getOriginal('is_head_office') || $this->getOriginal('code') === 'SEDE') {
+                $query->orWhereNull('establishment_id');
+            }
+        })
             ->where('workspace_id', $this->workspace_id)->where('legal_entity_id', $this->legal_entity_id)
             ->whereNull('activated_at')->exists();
     }

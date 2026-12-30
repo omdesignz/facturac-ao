@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Fortify;
+use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
@@ -43,6 +44,68 @@ beforeEach(function (): void {
         ['name' => 'Transporte', 'unit' => 'H', 'type' => 'service', 'quantity' => '1', 'net_minor' => 6250],
     ]];
     $this->store = fn (array $items) => $this->postJson(route('expenses.store'), ['confirmed' => true, 'items' => $items]);
+});
+
+test('purchases members add suppliers before the first expense without registering a buyer or moving stock', function (WorkspaceRole $role): void {
+    $this->owner->workspaceMemberships()->sole()->update(['role' => $role]);
+    $this->get(route('suppliers.index'))->assertOk()->assertInertia(fn (Assert $p) => $p
+        ->where('company', $this->company->public_id)->where('canAdd', true)
+        ->where('canImport', $role !== WorkspaceRole::Accountant));
+    $payload = ['company' => $this->company->public_id, 'name' => '  Oficina   da Ilha ', 'nif' => '000 000 001-la-123'];
+    $this->post(route('suppliers.store'), $payload)->assertSessionHasNoErrors()->assertRedirect(route('suppliers.index'));
+    $supplier = Supplier::sole();
+    expect($supplier->name)->toBe('Oficina da Ilha')->and($supplier->tax_identification_number)->toBe('000000001LA123')
+        ->and($supplier->workspace_id)->toBe($this->company->workspace_id)->and($supplier->legal_entity_id)->toBe($this->company->id);
+    $this->get(route('suppliers.index'))->assertOk()->assertInertia(fn (Assert $p) => $p
+        ->where('suppliers.data.0.id', $supplier->public_id)->where('suppliers.data.0.count', 0)
+        ->where('suppliers.data.0.lastDate', null)->where('suppliers.data.0.totals', []));
+    $this->postJson(route('suppliers.store'), [...$payload, 'nif' => '000000001LA123', 'name' => 'Nome diferente'])
+        ->assertUnprocessable()->assertJsonValidationErrors('nif');
+    expect(Supplier::sole()->name)->toBe('Oficina da Ilha');
+    $entry = Activity::where('event', 'supplier.created')->sole();
+    expect($entry->subject_id)->toBe($supplier->id)->and($entry->causer_id)->toBe($this->owner->id)
+        ->and($entry->properties->all())->toMatchArray(['workspace_id' => $this->company->workspace_id, 'legal_entity_id' => $this->company->id])
+        ->and($entry->properties->all())->not->toHaveKeys(['nif', 'name', 'tax_identification_number']);
+    $this->assertDatabaseCount('expenses', 0)->assertDatabaseCount('customers', 0)->assertDatabaseCount('supply_items', 0)
+        ->assertDatabaseCount('stock_movements', 0)->assertDatabaseCount('fiscal_documents', 0);
+    Http::assertNothingSent();
+})->with([WorkspaceRole::Owner, WorkspaceRole::Administrator, WorkspaceRole::Accountant]);
+
+test('a later authorised import reuses the manual supplier only inside the same company', function (): void {
+    $other = LegalEntity::factory()->configured()->create();
+    $other->suppliers()->create(['workspace_id' => $other->workspace_id, 'name' => 'Outra empresa', 'tax_identification_number' => $this->row['supplier']]);
+    $payload = ['company' => $this->company->public_id, 'name' => 'Oficina', 'nif' => $this->row['supplier']];
+    $this->post(route('suppliers.store'), $payload)->assertSessionHasNoErrors()->assertRedirect(route('suppliers.index'));
+    $supplier = $this->company->suppliers()->sole();
+    expect(($this->preview)()['newSupplier'])->toBeFalse();
+    ($this->store)([($this->item)()])->assertOk()->assertJsonPath('expenses.0.created', true);
+    expect($supplier->fresh()->name)->toBe('Oficina')->and(Expense::sole()->supplier_id)->toBe($supplier->id)
+        ->and($other->suppliers()->sole()->name)->toBe('Outra empresa');
+    $this->get(route('suppliers.index', ['search' => 'Oficina']))->assertInertia(fn (Assert $p) => $p
+        ->where('suppliers.total', 1)->where('suppliers.data.0.count', 1)->where('suppliers.data.0.lastDate', '2026-09-10'));
+    Http::assertNothingSent();
+});
+
+test('manual supplier creation rejects invalid identities without leaking a company or changing its directory', function (): void {
+    $payload = ['company' => $this->company->public_id, 'name' => 'Comércio da Ilha', 'nif' => '5000000018'];
+    $url = route('suppliers.store');
+    foreach (['999999999', '9999999999', '0000000000', 'abc', '123456789', '5000000099', '000000001-LA-00', []] as $nif) {
+        $this->postJson($url, [...$payload, 'nif' => $nif])->assertUnprocessable()->assertJsonValidationErrors(['nif']);
+    }
+    foreach ([' ', '. .', str_repeat('a', 256), "Nome\u{202e}oculto"] as $name) {
+        $this->postJson($url, [...$payload, 'name' => $name])->assertUnprocessable()->assertJsonValidationErrors(['name']);
+    }
+    $this->postJson($url, [...$payload, 'company' => (string) Str::ulid()])->assertConflict();
+    $membership = $this->owner->workspaceMemberships()->sole();
+    foreach ([WorkspaceRole::Billing, WorkspaceRole::Viewer] as $role) {
+        $membership->update(['role' => $role]);
+        $this->postJson($url, $payload)->assertForbidden();
+    }
+    $membership->update(['role' => WorkspaceRole::Administrator]);
+    $this->withSession([(string) config('impersonation.session.impersonator') => $this->owner->id])
+        ->postJson($url, $payload)->assertForbidden();
+    $this->assertDatabaseCount('suppliers', 0);
+    Http::assertNothingSent();
 });
 
 test('the same invoice from overlapping pages or a repeated confirmation only creates one purchase', function (): void {

@@ -212,7 +212,8 @@ class MobileQuoteController
         $chosen = $series->forEstablishment($legalEntity, $document->establishment, FiscalDocumentType::Invoice);
 
         if ($chosen === null) {
-            return $this->refusal('INVOICE_BLOCKED', 'Não há série de Factura disponível. Peça uma série à AGT em facturac.ao.', Response::HTTP_CONFLICT);
+            return $this->refusal('INVOICE_BLOCKED', PosSeriesResolver::approvalGuidance($legalEntity, FiscalDocumentType::Invoice, $document->establishment)
+                ?? 'Não há série de Factura disponível. Peça uma série à AGT em facturac.ao.', Response::HTTP_CONFLICT);
         }
 
         try {

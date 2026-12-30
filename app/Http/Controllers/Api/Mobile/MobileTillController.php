@@ -13,11 +13,10 @@ use App\Exceptions\SubscriptionRequired;
 use App\Fiscal\Calculation\CalculatedFiscalLine;
 use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\Documents\CatalogueDocumentLines;
-use App\Fiscal\Documents\MobileDocumentReceipt;
 use App\Fiscal\IssuingVerification;
 use App\Fiscal\Pos\FinalConsumer;
 use App\Fiscal\Pos\MobileTillState;
-use App\Fiscal\Pos\PosPresenter;
+use App\Fiscal\Pos\PosSaleResult;
 use App\FiscalDocumentType;
 use App\Http\Requests\ClosePosSessionRequest;
 use App\Http\Requests\PreviewMobilePosSaleRequest;
@@ -100,7 +99,8 @@ class MobileTillController
 
         $customer = $this->customer($legalEntity, $request->validated('customer_public_id'));
         $requested = $catalogueLines->for($legalEntity, $posSession->currency_code, $customer, $request->saleLines());
-        $calculation = $calculator->calculate($requested, FiscalDocumentType::InvoiceReceipt);
+        $type = FiscalDocumentType::from($request->validated('document_type', 'FR'));
+        $calculation = $calculator->calculate($requested, $type);
 
         return response()->json(['data' => [
             'customer_name' => $customer->name ?? FinalConsumer::NAME,
@@ -124,8 +124,7 @@ class MobileTillController
         StorePosSaleRequest $request,
         PosSession $posSession,
         CompletePosSale $complete,
-        MobileDocumentReceipt $receipt,
-        PosPresenter $presenter,
+        PosSaleResult $results,
     ): JsonResponse {
         $legalEntity = $this->legalEntity($request);
         $user = $this->user($request);
@@ -139,16 +138,10 @@ class MobileTillController
             return $this->refusal('SALE_NOT_ALLOWED', 'Só quem abriu o turno pode vender nele.', Response::HTTP_FORBIDDEN);
         }
 
-        return $this->answer(function () use ($complete, $posSession, $user, $request, $receipt, $legalEntity, $presenter): JsonResponse {
+        return $this->answer(function () use ($complete, $posSession, $user, $request, $results, $legalEntity): JsonResponse {
             $sale = $complete->execute($posSession, $user, $request->sale());
 
-            return response()->json(['data' => [
-                'receipt' => $receipt->forDocument($sale->fiscalDocument, $sale->replayed, $legalEntity),
-                'tendered_minor' => $sale->tendered_minor,
-                'change_minor' => $sale->change_minor,
-                'payment_method_label' => $presenter->sale($sale)['payment_method_label'],
-                'session' => $this->till->session($legalEntity, $posSession->fresh(['register', 'establishment']) ?? $posSession),
-            ]], $sale->replayed ? Response::HTTP_OK : Response::HTTP_CREATED);
+            return response()->json(['data' => $results->mobile($legalEntity, $posSession, $sale)], $sale->replayed ? Response::HTTP_OK : Response::HTTP_CREATED);
         });
     }
 

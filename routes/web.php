@@ -39,6 +39,7 @@ use App\Http\Controllers\DataImportMappingController;
 use App\Http\Controllers\DataImportTemplateController;
 use App\Http\Controllers\DebtController;
 use App\Http\Controllers\DeviceApprovalController;
+use App\Http\Controllers\DeviceCheckoutController;
 use App\Http\Controllers\DocumentPackController;
 use App\Http\Controllers\EstablishmentController;
 use App\Http\Controllers\FiscalDocumentBulkDownloadController;
@@ -93,6 +94,7 @@ use App\Http\Controllers\SupplyController;
 use App\Http\Controllers\SupportCompanyController;
 use App\Http\Controllers\SupportComplaintController;
 use App\Http\Controllers\SupportController;
+use App\Http\Controllers\SupportSeriesController;
 use App\Http\Controllers\TaxpayerAssociationController;
 use App\Http\Controllers\TaxpayerKeyController;
 use App\Http\Controllers\TaxpayerLookupController;
@@ -212,6 +214,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::patch('/empresas/{workspace}/classificacao', [SupportCompanyController::class, 'review'])
             ->middleware('throttle:30,1,company-directory-review')
             ->name('support.companies.review');
+        Route::middleware(['mfa', 'password.confirm:password.confirm,300', 'cache.headers:private;no_store'])->group(function (): void {
+            Route::get('/empresas/{workspace}/{company}/series', [SupportSeriesController::class, 'show'])
+                ->whereUlid(['workspace', 'company'])->name('support.companies.series');
+            Route::patch('/empresas/{workspace}/{company}/series/{series}', [SupportSeriesController::class, 'repair'])
+                ->whereUlid(['workspace', 'company', 'series'])->middleware('throttle:10,1,repair-series')
+                ->name('support.companies.repair-series');
+        });
 
         Route::get('/reclamacoes', [SupportComplaintController::class, 'index'])
             ->name('support.complaints.index');
@@ -596,6 +605,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/ponto-de-venda/turnos/{posSession}/vendas', [PosSaleController::class, 'store'])
             ->middleware(['mfa:issuing', 'throttle:120,1'])
             ->name('pos.sales.store');
+        Route::middleware(['mfa', 'cache.headers:private;no_store', 'throttle:60,1,device-checkout'])->group(function (): void {
+            Route::post('/ponto-de-venda/turnos/{posSession}/aprovar', [DeviceCheckoutController::class, 'sale'])->name('pos.sales.approval');
+            Route::delete('/ponto-de-venda/aprovacoes/{id}/{clientKey}', [DeviceCheckoutController::class, 'cancel'])
+                ->whereUlid('id')->where('clientKey', '[A-Za-z0-9_-]{16,64}')->name('pos.sales.cancel');
+            Route::get('/ponto-de-venda/turnos/{posSession}/vendas/{clientKey}', [DeviceCheckoutController::class, 'recover'])
+                ->where('clientKey', '[A-Za-z0-9_-]{16,64}')->name('pos.sales.recover');
+            Route::get('/aprovar/{id}', [DeviceCheckoutController::class, 'show'])->whereUlid('id')->name('device-checkout.show');
+        });
         Route::get('/ponto-de-venda/vendas/{posSale}/talao', PosSaleReceiptController::class)
             ->middleware('cache.headers:private;no_store')
             ->name('pos.sales.receipt');
@@ -687,6 +704,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('/despesas/importar', 'store')->middleware(['mfa', 'throttle:30,1'])->name('expenses.store');
             Route::put('/despesas/{expense}', 'update')->whereUlid('expense')->middleware('throttle:60,1')->name('expenses.update');
             Route::get('/fornecedores', 'suppliers')->name('suppliers.index');
+            Route::post('/fornecedores', 'storeSupplier')->middleware('throttle:30,1,suppliers')->name('suppliers.store');
         });
         Route::middleware(['mfa', 'cache.headers:private;no_store', 'throttle:30,1,agt-decision-simulation'])->prefix('agt/inbox/simulacao')->name('agt.simulation.')->group(function (): void {
             Route::post('/rever', [InboxDecisionSimulationController::class, 'review'])->name('review');

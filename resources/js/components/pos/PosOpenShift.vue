@@ -142,7 +142,7 @@ function submit(): void {
                 title="Ponto de venda"
                 :description="
                     canSell && freeRegisters.length
-                        ? 'Abra um turno para registar vendas e emitir facturas-recibo.'
+                        ? 'Abra um turno para emitir facturas-recibo ou talões de venda.'
                         : undefined
                 "
             >
@@ -270,9 +270,20 @@ function submit(): void {
                                         >
                                         <span
                                             class="mt-1 block text-[0.8125rem] [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
-                                            >{{
-                                                register.establishment.name
-                                            }}</span
+                                            >{{ register.establishment.name
+                                            }}<template
+                                                v-if="
+                                                    register.series_codes
+                                                        ?.length
+                                                "
+                                            >
+                                                ·
+                                                {{
+                                                    register.series_codes.join(
+                                                        ' · ',
+                                                    )
+                                                }}</template
+                                            ></span
                                         >
                                         <span
                                             v-if="register.open_session"
@@ -302,7 +313,11 @@ function submit(): void {
                                     />
                                     <StatusBadge
                                         v-else
-                                        label="Sem série FR"
+                                        :label="
+                                            register.series_codes?.length
+                                                ? 'Requer representante'
+                                                : 'Sem série de venda'
+                                        "
                                         tone="warning"
                                     />
                                 </span>
@@ -422,11 +437,12 @@ function submit(): void {
                         title="Série para o ponto de venda"
                     >
                         <template #description
-                            >Cada caixa precisa de uma série de factura-recibo
-                            (FR) compatível com este estabelecimento e o ano em
-                            curso. Se a sua empresa assina no dispositivo,
-                            prepare a factura-recibo no editor. A caixa ainda
-                            não aceita esse método de assinatura.</template
+                            >A caixa usa a série de factura-recibo (FR) ou de
+                            talão de venda (TV) do estabelecimento para o ano em
+                            curso. Para assinar no dispositivo, o representante
+                            abre o seu turno e aprova cada venda. Também pode
+                            guardar uma factura-recibo em rascunho para o
+                            representante rever.</template
                         >
                         <AppButton
                             variant="ink"

@@ -11,6 +11,7 @@ use App\Fiscal\Documents\FiscalSeriesYearWindow;
 use App\Fiscal\StrictCommandJson;
 use App\FiscalDocumentType;
 use App\Models\AgtConnection;
+use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -56,6 +57,18 @@ final readonly class ProductionSeriesAuthorization
      */
     public function receipt(#[\SensitiveParameter] array $packet, string $nif, string $office, FiscalDocumentType $type = FiscalDocumentType::Invoice): array
     {
+        return $this->archivedReceipt($packet, $nif, $office, $type, now());
+    }
+
+    /**
+     * Recheck an archived grant against the window when the request was submitted.
+     * This only verifies local evidence and cannot activate a series.
+     *
+     * @param  array<string,string>  $packet
+     * @return array{type:FiscalDocumentType, series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}
+     */
+    public function archivedReceipt(#[\SensitiveParameter] array $packet, string $nif, string $office, FiscalDocumentType $type, CarbonInterface $submitted): array
+    {
         $request = json_decode($packet['request'], true, 8, JSON_THROW_ON_ERROR);
         $year = $request['seriesYear'] ?? null;
         $detail = $request['softwareInfo']['softwareInfoDetail'] ?? [];
@@ -64,7 +77,7 @@ final readonly class ProductionSeriesAuthorization
         if (! in_array($type, FiscalDocumentType::issuable(), true) || ! is_array($request) || $this->json->encode($request) !== $packet['request']
             || array_keys($request) !== ['documentType', 'establishmentNumber', 'jwsSignature', 'schemaVersion', 'seriesContingencyIndicator', 'seriesYear', 'softwareInfo', 'submissionTimeStamp', 'submissionUUID', 'taxRegistrationNumber']
             || $request['schemaVersion'] !== '2.0' || ! Str::isUuid($request['submissionUUID'])
-            || array_intersect_key($request, $scope) !== $scope || ! in_array($year, $this->years->allowedYears(now()), true)
+            || array_intersect_key($request, $scope) !== $scope || ! in_array($year, $this->years->allowedYears($submitted), true)
             || ! is_array($detail) || count($request['softwareInfo']) !== 2
             || array_keys($detail) !== ['productId', 'productVersion', 'signatureVersion', 'softwareValidationNumber']
             || $detail['productId'] !== 'facturac.ao' || $detail['signatureVersion'] !== 1

@@ -16,6 +16,7 @@ class PreviewMobilePosSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'document_type' => ['sometimes', 'required', 'in:FR,TV'],
             'customer_public_id' => ['nullable', 'string', 'max:40'],
             'lines' => ['required', 'array', 'min:1', 'max:200'],
             'lines.*' => ['required', 'array:catalogue_item_public_id,quantity'],

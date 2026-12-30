@@ -7,6 +7,7 @@ use App\Analytics\PayablesQuery;
 use App\ExpenseCategory;
 use App\Http\Requests\ImportExpensesRequest;
 use App\Http\Requests\PurchaseIndexRequest;
+use App\Http\Requests\StoreSupplierRequest;
 use App\Http\Requests\UpdateExpenseRequest;
 use App\Models\Expense;
 use App\Models\LegalEntity;
@@ -88,6 +89,7 @@ class PurchaseController extends Controller
         $company = $this->company($request);
         $search = trim((string) $request->validated('search'));
         $sort = $request->validated('sort') ?? 'recent';
+        $created = $request->session()->get('created_supplier');
         $suppliers = $company->suppliers()->where('workspace_id', $company->workspace_id)
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($nested) use ($search): void {
@@ -95,8 +97,10 @@ class PurchaseController extends Controller
                 });
             })
             ->withCount('expenses')->withMax('expenses', 'document_date')
+            ->when(is_string($created) && $search === '' && $sort === 'recent',
+                fn ($query) => $query->orderByRaw('CASE WHEN public_id = ? THEN 0 ELSE 1 END', [$created]))
             ->when($sort === 'count', fn ($query) => $query->orderByDesc('expenses_count'))
-            ->when($sort === 'recent', fn ($query) => $query->orderByDesc('expenses_max_document_date'))
+            ->when($sort === 'recent', fn ($query) => $query->withExists('expenses')->orderByDesc('expenses_exists')->orderByDesc('expenses_max_document_date'))
             ->orderByRaw('CASE WHEN name IS NULL THEN 1 ELSE 0 END')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
         $itemCounts = DB::table('expense_items as l')->join('expenses as e', 'e.id', '=', 'l.expense_id')
             ->where('l.workspace_id', $company->workspace_id)->where('l.legal_entity_id', $company->id)
@@ -110,6 +114,8 @@ class PurchaseController extends Controller
         Inertia::encryptHistory();
 
         return Inertia::render('Purchases/Suppliers', [
+            'company' => $company->public_id,
+            'canAdd' => $request->user()->can('createSupplier', $company),
             'canImport' => $request->user()->can('manageAgtConnection', $company),
             'search' => $search,
             'sort' => $sort,
@@ -151,6 +157,37 @@ class PurchaseController extends Controller
         });
 
         return back()->with('success', 'Despesa actualizada.');
+    }
+
+    public function storeSupplier(StoreSupplierRequest $request): RedirectResponse
+    {
+        $company = $this->company($request);
+        abort_unless($company->public_id === $request->validated('company'), 409);
+
+        $supplier = DB::transaction(function () use ($company, $request): Supplier {
+            $locked = LegalEntity::query()->where('workspace_id', $company->workspace_id)
+                ->lockForUpdate()->findOrFail($company->id);
+            Gate::authorize('createSupplier', $locked);
+            $nif = $request->validated('nif');
+            if (strtoupper((string) $locked->tax_identification_number) === $nif) {
+                throw ValidationException::withMessages(['nif' => 'O NIF do fornecedor deve ser diferente do NIF da sua empresa.']);
+            }
+            $supplier = $locked->suppliers()->firstOrCreate(
+                ['workspace_id' => $locked->workspace_id, 'tax_identification_number' => $nif],
+                ['name' => $request->validated('name')],
+            );
+            if (! $supplier->wasRecentlyCreated) {
+                throw ValidationException::withMessages(['nif' => 'Já existe um fornecedor com este NIF nesta empresa. Procure-o na lista.']);
+            }
+            activity()->performedOn($supplier)->causedBy($request->user())->event('supplier.created')
+                ->withProperties(['workspace_id' => $locked->workspace_id, 'legal_entity_id' => $locked->id])
+                ->log('Fornecedor adicionado à lista');
+
+            return $supplier;
+        });
+
+        return redirect()->route('suppliers.index')->with('created_supplier', $supplier->public_id)
+            ->with('success', 'Fornecedor adicionado.');
     }
 
     private function company(Request $request): LegalEntity

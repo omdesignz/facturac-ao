@@ -54,6 +54,7 @@ import type {
 } from '@/types/pos';
 
 const props = defineProps<{
+    companyId?: string;
     session: PosSessionProps;
     catalogue: PosCatalogueItem[];
     customers: PosCustomer[];
@@ -167,12 +168,17 @@ function addItem(item: PosCatalogueItem): void {
     cartView.value?.revealLine(item.public_id);
 }
 
+const hasSaleSeries = computed(
+    () =>
+        props.session.series_available ||
+        props.session.sales_ticket_series_available,
+);
 const chargeBlockedReason = computed<string | null>(() => {
     if (cart.isEmpty.value) {
         return 'empty';
     }
 
-    return props.session.series_available ? null : 'series';
+    return hasSaleSeries.value ? null : 'series';
 });
 
 function startCharge(): void {
@@ -214,9 +220,11 @@ function reviewSale(): void {
     leavePayment();
 }
 
-function saleCompleted(response: PosSaleResponse): void {
-    cart.clear();
-    forgetCart(props.session.public_id);
+function saleCompleted(response: PosSaleResponse, keepCart = false): void {
+    if (!keepCart) {
+        cart.clear();
+        forgetCart(props.session.public_id);
+    }
 
     liveSummary.value = response.summary;
     liveSales.value = [
@@ -392,17 +400,24 @@ const paymentLines = computed(() => cart.salePayloadLines());
             <FlashBanner />
 
             <div
-                v-if="!session.series_available"
+                v-if="!hasSaleSeries"
                 class="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm/6 text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/20"
                 role="status"
             >
                 <FileClock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                 <p>
-                    Não há série de Factura/Recibo disponível neste
-                    estabelecimento. Não é possível vender até a AGT atribuir
-                    uma série.
+                    Sem série de venda disponível para esta conta neste
+                    estabelecimento. As séries de produção exigem a aprovação do
+                    representante.
                     <Link
-                        :href="agtConnection.url()"
+                        :href="
+                            agtConnection.url({
+                                query: {
+                                    estabelecimento:
+                                        session.establishment.public_id,
+                                },
+                            })
+                        "
                         class="rounded font-semibold underline underline-offset-4 focus-ring"
                         >Ver séries da AGT</Link
                     >
@@ -436,7 +451,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
                             :customer="cart.customer.value"
                             :final-consumer-name="finalConsumer.name"
                             :currency-code="session.currency_code"
-                            :series-available="session.series_available"
+                            :series-available="hasSaleSeries"
                             @pick-customer="openCustomer"
                             @charge="startCharge"
                             @clear="cart.clear()"
@@ -556,7 +571,7 @@ const paymentLines = computed(() => cart.salePayloadLines());
                                     :customer="cart.customer.value"
                                     :final-consumer-name="finalConsumer.name"
                                     :currency-code="session.currency_code"
-                                    :series-available="session.series_available"
+                                    :series-available="hasSaleSeries"
                                     @pick-customer="openCustomer"
                                     @charge="startCharge"
                                     @clear="cart.clear()"
@@ -585,6 +600,10 @@ const paymentLines = computed(() => cart.salePayloadLines());
 
         <PosPaymentDialog
             :open="paymentOpen"
+            :company-id="companyId"
+            :site-id="session.establishment.public_id"
+            :approval-series="session.approval_series"
+            :invoice-receipt-available="session.series_available"
             :session-id="session.public_id"
             :total-minor="cart.totals.value.grossMinor"
             :unit-count="cart.unitCount.value"

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ResolveCustomerPrices;
+use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Pos\FinalConsumer;
 use App\Fiscal\Pos\PosCatalogue;
 use App\Fiscal\Pos\PosPaymentMethods;
@@ -70,9 +71,12 @@ class PosController extends Controller
         $customers = $session instanceof PosSession
             ? $legalEntity->customers()->where('is_active', true)->orderBy('name')->limit(250)->get()
             : collect();
+        $available = $this->series->available($legalEntity);
+        $approvals = ProductionSeries::canApprove($viewer, $legalEntity) ? $available : [];
 
         return Inertia::render('Pos/Index', [
             'company' => [
+                'public_id' => $legalEntity->public_id,
                 'legal_name' => $legalEntity->legal_name,
                 'trade_name' => $legalEntity->trade_name,
                 'currency_code' => $legalEntity->currency_code,
@@ -81,8 +85,8 @@ class PosController extends Controller
             'canSell' => Gate::allows('create', FiscalDocument::class),
             'paymentMethods' => PosPaymentMethods::options(),
             'finalConsumer' => FinalConsumer::props(),
-            'registers' => $this->registers($legalEntity, $viewer->id),
-            'session' => $session instanceof PosSession ? $this->sessionProps($legalEntity, $session) : null,
+            'registers' => $this->registers($legalEntity, $viewer->id, $approvals, $available),
+            'session' => $session instanceof PosSession ? $this->sessionProps($legalEntity, $session, $approvals[$session->establishment_id] ?? []) : null,
             'catalogue' => $session instanceof PosSession ? $this->catalogue->forSession($session) : [],
             'customers' => array_values($customers->map(fn (Customer $customer): array => [
                 'public_id' => $customer->public_id,
@@ -94,9 +98,11 @@ class PosController extends Controller
     }
 
     /**
+     * @param  array<int,array<string,array{id:string,code:string}>>  $approvals
+     * @param  array<int,array<string,array{id:string,code:string}>>  $available
      * @return list<array<string, mixed>>
      */
-    private function registers(LegalEntity $legalEntity, int $viewerId): array
+    private function registers(LegalEntity $legalEntity, int $viewerId, array $approvals, array $available): array
     {
         $registers = $legalEntity->posRegisters()
             ->with(['establishment', 'openSession.openedBy'])
@@ -106,8 +112,8 @@ class PosController extends Controller
         /** @var array<int, bool> $hasSeries */
         $hasSeries = [];
 
-        return array_values($registers->map(function (PosRegister $register) use ($legalEntity, $viewerId, &$hasSeries): array {
-            $hasSeries[$register->establishment_id] ??= $this->series->exists($legalEntity, $register->establishment);
+        return array_values($registers->map(function (PosRegister $register) use ($legalEntity, $viewerId, &$hasSeries, $approvals, $available): array {
+            $hasSeries[$register->establishment_id] ??= isset($approvals[$register->establishment_id]) || $this->series->exists($legalEntity, $register->establishment);
             $open = $register->openSession;
 
             return [
@@ -119,6 +125,7 @@ class PosController extends Controller
                     'name' => $register->establishment->name,
                 ],
                 'has_series' => $hasSeries[$register->establishment_id],
+                'series_codes' => array_column($available[$register->establishment_id] ?? [], 'code'),
                 'open_session' => $open instanceof PosSession
                     ? $this->presenter->openSessionOf($open, $viewerId)
                     : null,
@@ -127,9 +134,10 @@ class PosController extends Controller
     }
 
     /**
+     * @param  array<string,array{id:string,code:string}>  $approvals
      * @return array<string, mixed>
      */
-    private function sessionProps(LegalEntity $legalEntity, PosSession $session): array
+    private function sessionProps(LegalEntity $legalEntity, PosSession $session, array $approvals): array
     {
         $recentSales = $session->sales()
             ->with('fiscalDocument')
@@ -150,8 +158,9 @@ class PosController extends Controller
                 'public_id' => $session->establishment->public_id,
                 'name' => $session->establishment->name,
             ],
-            'series_available' => $this->series->exists($legalEntity, $session->establishment),
-            'sales_ticket_series_available' => $this->series->exists($legalEntity, $session->establishment, FiscalDocumentType::SalesTicket),
+            'approval_series' => (object) $approvals,
+            'series_available' => isset($approvals['FR']) || $this->series->exists($legalEntity, $session->establishment),
+            'sales_ticket_series_available' => isset($approvals['TV']) || $this->series->exists($legalEntity, $session->establishment, FiscalDocumentType::SalesTicket),
             'sales_ticket_bases' => PosSalesTicketBasis::options(),
             'summary' => $this->presenter->tillSummary($this->summary->forSession($session)),
             'cash_movements' => array_values($session->cashMovements()

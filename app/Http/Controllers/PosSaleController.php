@@ -5,9 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\CompletePosSale;
 use App\Exceptions\BillingActionRefused;
 use App\Exceptions\FiscalFinalizationBlocked;
-use App\Fiscal\Pos\PosCatalogue;
-use App\Fiscal\Pos\PosPresenter;
-use App\Fiscal\Pos\PosSessionSummary;
+use App\Fiscal\Pos\PosSaleResult;
 use App\Http\Controllers\Concerns\ResolvesPosCompany;
 use App\Http\Requests\StorePosSaleRequest;
 use App\Models\PosSession;
@@ -34,11 +32,7 @@ class PosSaleController extends Controller
 {
     use ResolvesPosCompany;
 
-    public function __construct(
-        private PosSessionSummary $summary,
-        private PosPresenter $presenter,
-        private PosCatalogue $catalogue,
-    ) {}
+    public function __construct(private readonly PosSaleResult $results) {}
 
     public function store(
         StorePosSaleRequest $request,
@@ -65,16 +59,7 @@ class PosSaleController extends Controller
             return response()->json(['message' => $exception->getMessage()], 403);
         }
 
-        $payload = [
-            'sale' => [
-                ...$this->presenter->sale($sale),
-                'tendered_minor' => $sale->tendered_minor,
-                'change_minor' => $sale->change_minor,
-                'replayed' => $sale->replayed,
-            ],
-            'summary' => $this->presenter->tillSummary($this->summary->forSession($posSession)),
-            'stock' => $this->catalogue->afterSale($posSession, $sale->fiscalDocument),
-        ];
+        $payload = $this->results->web($posSession, $sale);
 
         return response()->json($payload, $sale->replayed ? 200 : 201);
     }

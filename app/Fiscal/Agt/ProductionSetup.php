@@ -6,8 +6,6 @@ use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\Billing\SubscriptionAccess;
 use App\FiscalDocumentType;
-use App\FiscalSeriesContingency;
-use App\FiscalSeriesStatus;
 use App\Models\AgtConnection;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
@@ -26,7 +24,7 @@ final readonly class ProductionSetup
         return $entity?->agtConnections()->where('workspace_id', $entity->workspace_id)
             ->where('environment', AgtEnvironment::Production)
             ->whereNotNull('device_signing')
-            ->first(['id', 'workspace_id', 'legal_entity_id', 'status', 'verified_at', 'establishment_number', 'taxpayer_key_fingerprint', 'device_signing']);
+            ->first(['id', 'workspace_id', 'legal_entity_id', 'environment', 'schema_version', 'status', 'verified_at', 'establishment_number', 'taxpayer_key_fingerprint', 'device_signing']);
     }
 
     public static function verified(?AgtConnection $connection): bool
@@ -63,18 +61,9 @@ final readonly class ProductionSetup
         $profile = $entity?->onboarding_completed_at !== null && TaxpayerLookup::eligible($entity->tax_identification_number);
         $headOffice = $office?->is_head_office && $office->is_active && filled($office->code)
             && $office->legal_entity_id === $entity?->id && $office->workspace_id === $entity->workspace_id;
-        $available = $profile && $verified && $headOffice ? $connection->fiscalSeries()
-            ->where('workspace_id', $entity->workspace_id)->where('legal_entity_id', $entity->id)
-            ->where('environment', AgtEnvironment::Production)->with('establishment')
-            ->whereHas('establishment', fn ($query) => $query->where('is_active', true)
-                ->when($selectedSite, fn ($site) => $site->where('public_id', $selectedSite)))
-            ->whereIn('document_type', FiscalDocumentType::issuable())->where('series_year', $today->year)
-            ->whereIn('status', [FiscalSeriesStatus::Open, FiscalSeriesStatus::InUse])
-            ->where('contingency_indicator', FiscalSeriesContingency::Normal)->where('invoicing_method', 'FESF')
-            ->whereColumn('next_number', '>=', 'first_authorized_number')->whereColumn('next_number', '<=', 'last_authorized_number')
-            ->where(fn ($query) => $query->whereNull('last_document_date')->orWhereDate('last_document_date', '<=', $today->toDateString()))
-            ->orderBy('id')->get(['document_type', 'series_code', 'establishment_id'])
-            ->filter(fn (FiscalSeries $row): bool => ($connection->deviceAuthorization($today->year, $row->document_type, $row->establishment)['series'] ?? null) === $row->series_code)
+        $available = $profile && $verified && $headOffice ? ProductionSeries::forCompany($entity, $connection, $today->year)
+            ->filter(fn (FiscalSeries $row): bool => (! $selectedSite || $row->establishment->public_id === $selectedSite)
+                && ProductionSeries::status($row, $today) === 'available')
             ->sortByDesc(fn (FiscalSeries $row): bool => $row->establishment_id === $office->id) : collect();
         $eligible = $available->pluck('document_type')->uniqueStrict()->values()->all();
         $readyType = collect(FiscalDocumentType::issuable())->first(fn (FiscalDocumentType $type): bool => in_array($type, $eligible, true));
