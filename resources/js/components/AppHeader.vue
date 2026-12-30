@@ -36,6 +36,7 @@ const companyName = computed(() =>
 const titles: Record<string, string> = {
     Dashboard: 'Hoje',
     'Agt/TaxpayerKeys': 'Chaves do contribuinte',
+    'Customers/ManagePortal': 'Portal do Cliente',
     'Notifications/Index': 'Notificações',
     'Settings/Integrations': 'Integrações e API',
     'Pos/Registers/Index': 'Caixas',

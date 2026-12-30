@@ -7518,6 +7518,29 @@ test('customer portal keeps secrets out of the landing page and only offers shar
             setup = s;
         },
     );
+    const requests = await render(
+        'pages/Customers/ManagePortal',
+        { ...shared, customer: null, canManage: true, all: true },
+        '/clientes/portal?all=1',
+        1440,
+    );
+
+    for (const html of [requests, owner]) {
+        assert.match(
+            html,
+            /aria-current="location"[^>]*>Portal do Cliente<\/span>/,
+        );
+        const sidebar = html.match(
+            /<aside\b[^>]*aria-label="Barra lateral"[^>]*>.*?<\/aside>/s,
+        )?.[0];
+        const selected = sidebar?.match(/<a\b[^>]*aria-current="page"[^>]*>/g);
+        assert.deepEqual(
+            selected?.map((link) => link.match(/href="([^"]+)"/)?.[1]),
+            ['/customers'],
+        );
+        assert.match(html, /href="\/ajuda\/guia\?chapter=portal-cliente"/);
+    }
+
     assert.match(owner, /Criar acesso/);
     assert.match(owner, /&lt;b&gt;Nome incorrecto&lt;\/b&gt;/);
     assert.equal(setup.replies.value, false);

@@ -462,8 +462,18 @@ function assistantGroup(url: string): NavigationGroup {
 /** The pages the invoice composer lives under, for highlighting Documentos. */
 const DOCUMENT_COMPOSER_PREFIX = '/documents/invoices';
 
-function pathOf(url: string): string {
-    return url.split(/[?#]/, 1)[0] ?? url;
+function navigationPath(url: string): string {
+    const path = url.split(/[?#]/, 1)[0] ?? url;
+
+    if (path.startsWith(DOCUMENT_COMPOSER_PREFIX)) {
+        return '/documentos';
+    }
+
+    if (path === '/agt/taxpayer-keys') {
+        return '/agt/connection';
+    }
+
+    return path === '/clientes/portal' ? '/customers' : path;
 }
 
 /**
@@ -474,12 +484,7 @@ export function currentItem(
     groups: NavigationGroup[],
     url: string,
 ): NavigationItem | null {
-    const current = pathOf(url);
-    const path = current.startsWith(DOCUMENT_COMPOSER_PREFIX)
-        ? '/documentos'
-        : current === '/agt/taxpayer-keys'
-          ? '/agt/connection'
-          : current;
+    const path = navigationPath(url);
     let best: NavigationItem | null = null;
 
     for (const group of groups) {
