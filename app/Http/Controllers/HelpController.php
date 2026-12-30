@@ -7,6 +7,7 @@ use App\ComplaintCategory;
 use App\Http\Requests\StoreComplaintRequest;
 use App\Models\Complaint;
 use App\Models\PlatformSetting;
+use App\Support\PublicFooter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -28,6 +29,7 @@ class HelpController extends Controller
                 'support_email' => $settings['support_email'] ?? '',
                 'support_phone' => $settings['support_phone'] ?? '',
                 'support_whatsapp' => $settings['support_whatsapp'] ?? '',
+                'whatsapp_url' => PublicFooter::whatsappUrl(),
                 'support_hours' => $settings['support_hours'] ?? '',
                 'complaints_email' => $settings['complaints_email'] ?? '',
                 'response_days' => (int) ($settings['complaints_response_days'] ?? 5),

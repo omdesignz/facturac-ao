@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Exceptions\BillingActionRefused;
+use App\Fiscal\Documents\DocumentPrintStyles;
 use App\Models\PortalGrant;
 use App\Models\Quote;
 use App\Models\User;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class TransitionQuote
 {
+    public function __construct(private DocumentPrintStyles $printStyles) {}
+
     /**
      * @throws BillingActionRefused
      */
@@ -62,6 +65,10 @@ final readonly class TransitionQuote
             'sent_at' => $status === QuoteStatus::Sent ? now() : $quote->sent_at,
             'decided_at' => $status === QuoteStatus::Sent ? null : now(),
         ])->save();
+
+        if ($status === QuoteStatus::Sent) {
+            $this->printStyles->freeze($quote);
+        }
 
         $activity = activity('quote')->performedOn($quote)->event($status->value);
         if ($actor instanceof PortalGrant) {

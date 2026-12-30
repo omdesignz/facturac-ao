@@ -9,6 +9,7 @@ import {
     ChevronDown,
     Menu,
     RotateCcw,
+    Share2,
     X,
 } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
@@ -17,6 +18,8 @@ import PeriodSwitch from '@/components/billing/PeriodSwitch.vue';
 import BrandWordmark from '@/components/BrandWordmark.vue';
 import CookieConsent from '@/components/CookieConsent.vue';
 import DevicePhone from '@/components/DevicePhone.vue';
+import FooterChannels from '@/components/FooterChannels.vue';
+import type { FooterChannels as ChannelList } from '@/components/FooterChannels.vue';
 import LandingDevelopers from '@/components/LandingDevelopers.vue';
 import LandingPractice from '@/components/LandingPractice.vue';
 import LandingShowcase from '@/components/LandingShowcase.vue';
@@ -26,7 +29,7 @@ import {
     periodOptions,
 } from '@/lib/packages';
 import { currencyLabel } from '@/lib/pos-ui';
-import { login, register } from '@/routes';
+import { login, register, share } from '@/routes';
 import { show as legalShow } from '@/routes/legal';
 
 const props = defineProps<{
@@ -63,6 +66,7 @@ const props = defineProps<{
     setupGuideUrl?: string;
     provinceCount: number;
     contact: { support_email: string | null; company: string | null };
+    footer: ChannelList & { whatsapp: string | null };
 }>();
 
 const menuOpen = ref(false);
@@ -1175,6 +1179,10 @@ const questions = [
                 /></a>
                 <p v-if="contact.company">{{ contact.company }}</p>
                 <p>Certificado da AGT n.º {{ certification.number }}</p>
+                <Link :href="share.url()" class="share-link focus-ring">
+                    <Share2 class="size-3.5" aria-hidden="true" />
+                    Partilhar o facturac
+                </Link>
             </div>
             <nav aria-label="Produto">
                 <p>Produto</p>
@@ -1197,6 +1205,17 @@ const questions = [
                 <Link :href="legalShow.url('cookies')" class="focus-ring"
                     >Cookies</Link
                 >
+            </nav>
+            <nav aria-label="Contactos">
+                <p>Contactos</p>
+                <a
+                    v-if="footer.whatsapp"
+                    :href="footer.whatsapp"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 focus-ring"
+                    >WhatsApp <ArrowUpRight aria-hidden="true" class="size-3.5"
+                /></a>
                 <a
                     v-if="contact.support_email"
                     :href="'mailto:' + contact.support_email"
@@ -1204,6 +1223,10 @@ const questions = [
                     >{{ contact.support_email }}</a
                 >
             </nav>
+            <FooterChannels
+                :networks="footer.networks"
+                :payments="footer.payments"
+            />
         </footer>
         <CookieConsent />
     </div>
@@ -1806,7 +1829,9 @@ h4 {
 }
 footer {
     display: grid;
-    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns:
+        minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr)
+        minmax(0, 1.25fr);
     gap: 2.25rem;
     color: var(--muted);
     padding-block: 3.5rem;
@@ -1821,6 +1846,19 @@ footer nav {
 footer .brand {
     color: var(--ui-ink);
     margin-block-end: 1.25rem;
+}
+footer .share-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    margin-block-start: 0.625rem;
+    color: var(--ui-ink);
+    font-weight: 550;
+}
+footer .share-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
 }
 footer nav p {
     color: var(--ui-ink);
@@ -2011,7 +2049,8 @@ footer > div p + p {
         gap: 1.625rem;
         padding-block: 2.5rem;
     }
-    footer > div {
+    footer > div,
+    footer nav[aria-label='Contactos'] {
         grid-column: 1/-1;
     }
     footer nav a {

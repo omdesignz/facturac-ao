@@ -13,6 +13,21 @@ namespace App\Fiscal\Documents;
  */
 class PrintFormat
 {
+    /** @return array{width:float,height:float} */
+    public static function logoBox(string $uri): array
+    {
+        $bytes = base64_decode(str($uri)->after('base64,')->toString(), true);
+        $dimensions = $bytes === false ? false : @getimagesizefromstring($bytes);
+        if (! $dimensions || ! $dimensions[0] || ! $dimensions[1]) {
+            throw new \InvalidArgumentException('Invalid print logo.');
+        }
+
+        [$width, $height] = $dimensions;
+        $scale = min(config('fiscal.print.logo_max_width_mm') / $width, config('fiscal.print.logo_max_height_mm') / $height);
+
+        return ['width' => round($width * $scale, 3), 'height' => round($height * $scale, 3)];
+    }
+
     /** Kwanza and cêntimos: always two decimals. */
     public function money(int $minor): string
     {

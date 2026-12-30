@@ -231,7 +231,7 @@ test('partial receipts conserve every net VAT and withholding cent and keep old 
     $projected = app(FiscalDocumentPayloadBuilder::class)->document($receipts[0]);
     expect((string) $projected['paymentReceipt']['sourceDocuments'][0]['creditAmount'])->toBe('0.33');
     expect(collect($receipts)->map(fn (FiscalDocument $receipt): string => app(FiscalDocumentPrints::class)->verified($receipt)->layout_version)->all())
-        ->toBe(['v8', 'v8', 'v8']);
+        ->toBe(['v9', 'v9', 'v9']);
 });
 
 test('only new RG prints disclose the settled withholding and captive VAT without inventing a mixed rate', function (): void {
@@ -267,7 +267,7 @@ test('only new RG prints disclose the settled withholding and captive VAT withou
         'document' => $data, 'settlements' => $presenter->settlements($receipt), 'logo' => null,
         'money' => $format->money(...), 'number' => $format->decimal(...), 'percent' => $format->percent(...),
     ])->render();
-    expect($record->layout_version)->toBe('v8')
+    expect($record->layout_version)->toBe('v9')
         ->and($data['withholding_total_minor'])->toBe(1175)
         ->and($html)->toContain('Retenção na fonte', 'Imposto Industrial', '8,25', 'Cativação', '3,50', '11,75', '171,00', '7,00', '14,00')
         ->not->toContain('0,00%', '6,50%')
@@ -321,7 +321,7 @@ test('partial receipt print rows match their frozen net and tax allocation', fun
         $receipt = app(SaveFiscalDocumentDraft::class)->execute($company['entity'], $company['user'], schemaTwoReceiptProfile($company, $source, $paidMinor));
         app(IssueFiscalDocument::class)->execute($receipt, $company['user'], $company['series']->public_id, $receipt->revision);
         $row = app(FiscalDocumentPresenter::class)->settlements($receipt->fresh())[0];
-        expect(app(FiscalDocumentPrints::class)->verified($receipt->fresh())->layout_version)->toBe('v7');
+        expect(app(FiscalDocumentPrints::class)->verified($receipt->fresh())->layout_version)->toBe('v9');
 
         expect($row['net_minor'])->toBe($netMinor)
             ->and($row['taxes_by_type'])->toBe(['IEC' => 0, 'IVA' => $taxMinor, 'IS' => 0])

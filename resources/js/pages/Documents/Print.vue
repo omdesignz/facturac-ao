@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { Check, Link2, Printer } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Check, Printer } from '@lucide/vue';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
+import CopyButton from '@/components/CopyButton.vue';
 import { printDocument } from '@/lib/print';
 import { formatRate } from '@/lib/rate';
 
@@ -109,20 +110,6 @@ const outstanding = computed(
     () =>
         props.document.totals.gross_minor - props.document.totals.settled_minor,
 );
-
-const copied = ref(false);
-
-async function copyShareLink(): Promise<void> {
-    if (props.shareUrl === null) {
-        return;
-    }
-
-    await navigator.clipboard.writeText(props.shareUrl);
-    copied.value = true;
-    window.setTimeout(() => {
-        copied.value = false;
-    }, 2000);
-}
 </script>
 
 <template>
@@ -136,17 +123,16 @@ async function copyShareLink(): Promise<void> {
             <p class="text-sm text-zinc-600">
                 Guarde como PDF a partir da janela de impressão.
             </p>
-            <div class="flex items-center gap-2">
-                <button
+            <div class="flex min-w-0 flex-wrap items-start gap-2">
+                <CopyButton
                     v-if="shareUrl"
-                    type="button"
-                    class="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white px-[1.125rem] text-sm font-semibold text-zinc-800 ring-1 ring-zinc-900/10 focus-ring transition ring-inset hover:bg-zinc-50"
-                    @click="copyShareLink"
-                >
-                    <Check v-if="copied" class="size-4" aria-hidden="true" />
-                    <Link2 v-else class="size-4" aria-hidden="true" />
-                    {{ copied ? 'Copiado' : 'Copiar ligação' }}
-                </button>
+                    link
+                    :value="shareUrl"
+                    size="md"
+                    label="Copiar ligação"
+                    variant="outline"
+                    class="max-w-full min-w-0"
+                />
                 <button
                     type="button"
                     class="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2 text-sm font-semibold text-white focus-ring transition hover:bg-zinc-800"

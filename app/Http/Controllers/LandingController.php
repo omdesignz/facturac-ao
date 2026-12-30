@@ -6,6 +6,7 @@ use App\Models\PlatformSetting;
 use App\Models\SubscriptionPackage;
 use App\Models\SubscriptionPlan;
 use App\Province;
+use App\Support\PublicFooter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,7 +21,7 @@ use Inertia\Response;
  */
 class LandingController extends Controller
 {
-    public function __invoke(Request $request): Response|RedirectResponse
+    public function __invoke(Request $request, PublicFooter $footer): Response|RedirectResponse
     {
         // Someone already signed in did not come here to be sold to.
         if ($request->user() !== null) {
@@ -28,6 +29,7 @@ class LandingController extends Controller
         }
 
         return Inertia::render('Landing', [
+            'footer' => $footer->published(),
             'plans' => $this->plans(),
             'packages' => $this->packages(),
             'setupGuideUrl' => config('user-guide.quick_start'),

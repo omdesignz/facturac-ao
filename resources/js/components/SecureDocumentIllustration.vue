@@ -64,13 +64,15 @@ defineProps<{ verified: boolean }>();
                 stroke="white"
                 opacity=".58"
             />
-            <path
-                v-if="verified"
-                d="m126 93 8 8 16-18"
-                stroke="white"
-                stroke-width="4"
-            />
-            <g v-else stroke="#89520a">
+            <Transition name="approved">
+                <path
+                    v-if="verified"
+                    d="m126 93 8 8 16-18"
+                    stroke="white"
+                    stroke-width="4"
+                />
+            </Transition>
+            <g v-if="!verified" stroke="#89520a">
                 <path d="M131 92v-5a7 7 0 1 1 14 0v5" stroke-width="2.3" />
                 <rect
                     x="127"
@@ -92,3 +94,18 @@ defineProps<{ verified: boolean }>();
         </g>
     </svg>
 </template>
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .approved-enter-active {
+        transform-origin: center;
+        transform-box: fill-box;
+        transition:
+            transform 275ms cubic-bezier(0.16, 0.76, 0.32, 1.35),
+            opacity 150ms ease-out;
+    }
+    .approved-enter-from {
+        transform: translateY(3px) scale(0.65);
+        opacity: 0;
+    }
+}
+</style>

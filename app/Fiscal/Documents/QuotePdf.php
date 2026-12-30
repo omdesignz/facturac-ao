@@ -16,21 +16,22 @@ use App\Models\QuoteLine;
 class QuotePdf
 {
     /** Layouts are versioned like the fiscal ones: change one by adding the next. */
-    public const string LAYOUT = 'v1';
+    public const string LAYOUT = 'v2';
 
-    public function __construct(private PdfSheet $sheet) {}
+    public function __construct(private PdfSheet $sheet, private DocumentPrintStyles $styles) {}
 
     public function render(Quote $quote): string
     {
         $quote->loadMissing(['lines', 'legalEntity', 'customer', 'establishment']);
         $legalEntity = $quote->legalEntity;
+        $style = $this->styles->forDocument($quote);
 
         /** @var view-string $view */
-        $view = 'business-documents.pdf.'.self::LAYOUT.'.quote';
+        $view = 'business-documents.pdf.'.$style['layout_version'].'.quote';
 
         return $this->sheet->render($view, [
             'company' => BusinessDocumentIssuer::of($legalEntity, $quote->establishment),
-            'logo' => $this->sheet->logo($legalEntity),
+            'logo' => $this->sheet->logoFromPath($style['logo_path']),
             'quote' => [
                 'reference' => $quote->reference,
                 'status_label' => $quote->effectiveStatus()->label(),

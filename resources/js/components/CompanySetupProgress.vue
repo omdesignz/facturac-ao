@@ -218,8 +218,10 @@ const action = computed(() => {
                             ]"
                         />
                     </span>
-                    {{ completed }} de {{ progress.items.length }} etapas
-                    concluídas
+                    <span role="status" aria-atomic="true"
+                        >{{ completed }} de {{ progress.items.length }} etapas
+                        concluídas</span
+                    >
                 </p>
                 <h2
                     :id="onDashboard ? 'setup-title' : 'setup-heading'"
@@ -243,7 +245,7 @@ const action = computed(() => {
                     variant="gold"
                     :external="action.href.startsWith('#')"
                     :href="action.href"
-                    class="max-sm:w-full"
+                    class="setup-advance max-sm:w-full"
                 >
                     {{ action.label }}
                     <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
@@ -289,12 +291,14 @@ const action = computed(() => {
                               : 'bg-[var(--ui-wash)] text-[var(--ui-ink-3)] ring-1 ring-[var(--ui-line-strong)] ring-inset',
                     ]"
                 >
-                    <Check
-                        v-if="item.done"
-                        class="size-3.5"
-                        :stroke-width="2.75"
-                    />
-                    <template v-else>{{ index + 1 }}</template>
+                    <Transition name="step-check">
+                        <Check
+                            v-if="item.done"
+                            class="size-3.5"
+                            :stroke-width="2.75"
+                        />
+                    </Transition>
+                    <template v-if="!item.done">{{ index + 1 }}</template>
                 </span>
                 <div>
                     <p
@@ -320,3 +324,24 @@ const action = computed(() => {
         </ol>
     </section>
 </template>
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .step-check-enter-active {
+        transition:
+            transform 245ms cubic-bezier(0.15, 0.83, 0.3, 1.35),
+            opacity 135ms ease-out;
+    }
+    .step-check-enter-from {
+        transform: scale(0.55) rotate(-12deg);
+        opacity: 0;
+    }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .setup-advance svg {
+        transition: transform 155ms cubic-bezier(0.2, 0.8, 0.25, 1);
+    }
+    .setup-advance:hover svg {
+        transform: translateX(2px);
+    }
+}
+</style>

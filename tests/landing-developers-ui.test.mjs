@@ -35,6 +35,7 @@ async function render({ packages = [], plans = [], email = null } = {}) {
                 trialDays: 14,
                 provinceCount: 21,
                 contact: { support_email: email, company: null },
+                footer: { whatsapp: null, networks: [], payments: [] },
                 legal: { cookie_consent_required: false, links: [] },
             },
             url: '/',

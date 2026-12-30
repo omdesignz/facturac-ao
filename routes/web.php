@@ -73,6 +73,7 @@ use App\Http\Controllers\PosSaleReceiptController;
 use App\Http\Controllers\PosSessionCloseController;
 use App\Http\Controllers\PosSessionController;
 use App\Http\Controllers\PriceListController;
+use App\Http\Controllers\PublicFooterController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\ReconciliationController;
@@ -108,6 +109,9 @@ use Illuminate\Support\Facades\Route;
 
 // Public: the first thing a visitor without an account can see.
 Route::get('/', LandingController::class)->name('home');
+Route::get('/partilhar', [PublicFooterController::class, 'share'])->name('share');
+Route::get('/pagamentos/imagem/{image}', [PublicFooterController::class, 'show'])
+    ->whereUuid('image')->name('footer.payment');
 
 Route::get('/developers/contracts/{contract}', IntegrationContractController::class)
     ->middleware('throttle:60,1')->name('integrations.contract');
@@ -205,6 +209,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::put('/definicoes', [PlatformSettingController::class, 'update'])
             ->middleware('password.confirm')
             ->name('support.settings.update');
+        Route::post('/definicoes/rodape', [PublicFooterController::class, 'update'])
+            ->middleware(['password.confirm', 'throttle:15,1'])
+            ->name('support.settings.footer');
+        Route::get('/definicoes/rodape/{image}', [PublicFooterController::class, 'preview'])
+            ->whereUuid('image')->name('support.settings.preview');
 
         Route::get('/receitas', [PlatformRevenueController::class, 'index'])
             ->middleware('cache.headers:private;no_store')
@@ -407,6 +416,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/empresa/logotipo', [CompanyLogoController::class, 'show'])
             ->name('company.logo.show');
+        Route::get('/empresa/logotipo/amostra/{kind}', [CompanyLogoController::class, 'preview'])
+            ->whereIn('kind', ['factura', 'recibo'])
+            ->middleware('throttle:24,1')->name('company.logo.preview');
         Route::post('/empresa/logotipo', [CompanyLogoController::class, 'store'])
             ->name('company.logo.store');
         Route::delete('/empresa/logotipo', [CompanyLogoController::class, 'destroy'])

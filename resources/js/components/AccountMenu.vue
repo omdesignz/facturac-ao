@@ -8,13 +8,14 @@ import {
     LogOut,
     Monitor,
     Moon,
+    Share2,
     ShieldCheck,
     Sun,
     UserCog,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useAppearance } from '@/lib/appearance';
-import { logout } from '@/routes';
+import { logout, share } from '@/routes';
 import { index as agents } from '@/routes/agents';
 import { index as helpIndex } from '@/routes/help';
 import { account as accountSettings, security } from '@/routes/settings';
@@ -60,6 +61,7 @@ const links = computed(() => [
         ? [{ label: 'Agentes de IA', href: agents.url(), icon: Cable }]
         : []),
     { label: 'Ajuda e reclamações', href: helpIndex.url(), icon: LifeBuoy },
+    { label: 'Partilhar o facturac', href: share.url(), icon: Share2 },
 ]);
 </script>
 

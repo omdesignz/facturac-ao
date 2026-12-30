@@ -54,6 +54,15 @@ class LegalEntityPolicy
             ], true);
     }
 
+    public function updateLogo(User $user, LegalEntity $legalEntity): bool
+    {
+        return $this->activeMembership($user, $legalEntity)?->role->canManageWorkspace() === true
+            && in_array($legalEntity->status, [
+                LegalEntityStatus::Draft, LegalEntityStatus::Configured, LegalEntityStatus::Homologation, LegalEntityStatus::Active,
+            ], true)
+            && ! session()->has((string) config('impersonation.session.impersonator'));
+    }
+
     public function updateBankDetails(User $user, LegalEntity $legalEntity): bool
     {
         return $this->activeMembership($user, $legalEntity)?->role->canManageWorkspace() === true;

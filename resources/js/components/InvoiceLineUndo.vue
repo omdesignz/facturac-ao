@@ -29,8 +29,21 @@ defineEmits<{ restore: [] }>();
             :disabled="disabled"
             @click="$emit('restore')"
         >
-            <Undo2 class="size-4" aria-hidden="true" />
+            <Undo2 class="undo-icon size-4" aria-hidden="true" />
             Desfazer
         </AppButton>
     </div>
 </template>
+<style scoped>
+@keyframes show-undo {
+    from {
+        opacity: 0;
+        transform: translateX(3px) rotate(22deg);
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .undo-icon {
+        animation: show-undo 160ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    }
+}
+</style>

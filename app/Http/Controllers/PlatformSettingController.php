@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Analytics\WhatsAppNumber;
 use App\Models\PlatformSetting;
+use App\Support\PublicFooter;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,9 +24,13 @@ class PlatformSettingController extends Controller
      */
     private const MULTILINE = ['company_address', 'support_hours'];
 
-    public function edit(): Response
+    public function edit(PublicFooter $footer): Response
     {
         return Inertia::render('Support/Settings', [
+            'footer' => $footer->configuration(),
+            'networkBases' => PublicFooter::NETWORKS,
+            'paymentLimit' => PublicFooter::MAX_PAYMENTS,
+            'paymentCatalogue' => PublicFooter::angolaMethods(),
             'settings' => PlatformSetting::values(),
             'fields' => $this->fields(),
         ]);
@@ -38,6 +45,11 @@ class PlatformSettingController extends Controller
 
         foreach (array_keys($defaults) as $key) {
             $rules[$key] = match (true) {
+                $key === 'support_whatsapp' => ['bail', 'required', 'string', 'max:32', function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! preg_match('/\A\+?[0-9 ()-]+\z/', $value) || ! WhatsAppNumber::from($value)) {
+                        $fail('Indique um número de telemóvel angolano ou inclua o indicativo internacional.');
+                    }
+                }],
                 str_ends_with($key, '_email') => ['required', 'email', 'max:255'],
                 $key === 'complaints_response_days' => ['required', 'integer', 'min:1', 'max:30'],
                 default => ['required', 'string', 'max:500'],
@@ -63,7 +75,7 @@ class PlatformSettingController extends Controller
         $labels = [
             'support_email' => ['Email de apoio', 'Mostrado na página de Ajuda e nos documentos legais.'],
             'support_phone' => ['Telefone de apoio', 'Número que aparece como ligação directa.'],
-            'support_whatsapp' => ['WhatsApp', 'Usado para gerar a ligação wa.me.'],
+            'support_whatsapp' => ['WhatsApp', 'Contacto na Ajuda e, se estiver visível, no rodapé da página inicial.'],
             'support_hours' => ['Horário de atendimento', 'Texto livre, mostrado por baixo dos canais.'],
             'complaints_email' => ['Email de reclamações', 'Para onde o cliente escreve se preferir email.'],
             'complaints_response_days' => ['Prazo de resposta (dias úteis)', 'O prazo que assumimos publicamente para responder.'],

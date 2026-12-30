@@ -3,7 +3,6 @@
 namespace App\Fiscal\Documents;
 
 use App\Fiscal\SupportedTaxTreatment;
-use App\FiscalDocumentType;
 use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentPrint;
 use App\Models\LegalEntity;
@@ -30,6 +29,7 @@ class FiscalDocumentPrints
     public function __construct(
         private FiscalDocumentPdf $renderer,
         private FiscalDocumentPrintSource $source,
+        private DocumentPrintStyles $styles,
     ) {}
 
     /**
@@ -49,16 +49,20 @@ class FiscalDocumentPrints
         }
 
         $document->loadMissing(['legalEntity', 'establishment']);
-        $layout = (string) config('fiscal.print.layout');
-        if ($atIssue && $document->document_type === FiscalDocumentType::Receipt
-            && $document->withholdings()->where('amount_minor', '>', 0)->exists()) {
-            $layout = config()->string('fiscal.print.withheld_receipt_layout');
+        if ($atIssue) {
+            $layout = config()->string('fiscal.print.issue_layout');
+            $path = $document->legalEntity()->where('workspace_id', $document->workspace_id)
+                ->sharedLock()->firstOrFail(['logo_path'])->logo_path;
+        } else {
+            $style = $this->styles->forDocument($document);
+            $layout = $style['layout_version'];
+            $path = $style['logo_path'];
         }
         $issuer = $this->issuer($document);
-        if (in_array($layout, ['v7', 'v8'], true) && $document->legalEntity->tax_regime !== null) {
+        if (in_array($layout, ['v7', 'v8', 'v9'], true) && $document->legalEntity->tax_regime !== null) {
             $issuer['vat_notice'] = SupportedTaxTreatment::forCompany($document->legalEntity)->reason();
         }
-        [$logoPath, $logoSha256] = $this->logo($document->legalEntity);
+        [$logoPath, $logoSha256] = $this->logo($path);
 
         try {
             return FiscalDocumentPrint::query()->create([
@@ -153,9 +157,8 @@ class FiscalDocumentPrints
     }
 
     /** @return array{0: string|null, 1: string|null} */
-    private function logo(LegalEntity $legalEntity): array
+    private function logo(?string $path): array
     {
-        $path = $legalEntity->logo_path;
         $contents = $path === null ? null : Storage::disk((string) config('filesystems.private_disk', 'local'))->get($path);
 
         return $contents === null ? [null, null] : [$path, hash('sha256', $contents)];

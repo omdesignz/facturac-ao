@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\AgtConnectionStatus;
 use App\Billing\SubscriptionAccess;
 use App\Exceptions\BillingActionRefused;
+use App\Fiscal\Documents\DocumentPrintStyles;
 use App\Fiscal\Documents\TransportDocumentNumber;
 use App\Fiscal\Saft\TransportDocumentSigner;
 use App\Models\AgtConnection;
@@ -22,6 +23,7 @@ final readonly class IssueTransportDocument
     public function __construct(
         private TransportDocumentNumber $documentNumber,
         private TransportDocumentSigner $signer,
+        private DocumentPrintStyles $printStyles,
     ) {}
 
     public function execute(
@@ -119,6 +121,7 @@ final readonly class IssueTransportDocument
                 ->first();
             $this->signer->sign($document, $previous);
             $document->save();
+            $this->printStyles->freeze($document);
 
             $sequence->forceFill([
                 'next_number' => $number + 1,

@@ -41,6 +41,7 @@ const props = defineProps<{
         support_email: string;
         support_phone: string;
         support_whatsapp: string;
+        whatsapp_url: string | null;
         support_hours: string;
         complaints_email: string;
         response_days: number;
@@ -92,10 +93,6 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
         resolved: 'success',
         rejected: 'neutral',
     };
-
-const whatsappHref = computed(
-    () => `https://wa.me/${props.channels.support_whatsapp.replace(/\D/g, '')}`,
-);
 </script>
 
 <template>
@@ -183,7 +180,8 @@ const whatsappHref = computed(
                     </a>
 
                     <a
-                        :href="whatsappHref"
+                        v-if="channels.whatsapp_url"
+                        :href="channels.whatsapp_url"
                         target="_blank"
                         rel="noopener noreferrer"
                         class="rounded-2xl surface p-4 focus-ring transition hover:shadow-md"

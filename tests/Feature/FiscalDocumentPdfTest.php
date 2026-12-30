@@ -34,6 +34,7 @@ const FROZEN_LAYOUTS = [
     'v6' => 'a6b45c4d519dba9d41d4fb0e372de0638d8d98b61623b7806988a6c66392f85f',
     'v7' => 'ee4f98f3c4e754a3fbd614f6135c5aa9e7b563c35349c09d60172872a65505f0',
     'v8' => '19c4f07327d07ea78640a843a84d6f2425e55d7f68f8c03dc77508c583b55f0f',
+    'v9' => 'd13a037278ba9d0d05fb782a4f1e795646bcb7cd6008a017d095e6418f69690f',
     'v3' => '9bbc27d2710db39bf2fce4bff2f0ea6ebfadcbbdba4e37bcd3d311ca36f014f4',
 ];
 
@@ -135,11 +136,13 @@ function pageCount(string $pdf): int
  */
 function drawnImageSizes(string $pdf): array
 {
-    preg_match_all('#stream\r?\n(.*?)\r?\nendstream#s', $pdf, $streams);
+    // The compressed bytes can end in a carriage return. Treating that byte
+    // as part of the endstream separator corrupts a valid Flate stream.
+    preg_match_all('#/Length\s+(\d+)\b[^<>]*>>\r?\nstream\r?\n#', $pdf, $streams, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
     $sizes = [];
 
-    foreach ($streams[1] as $stream) {
-        $content = @gzuncompress($stream);
+    foreach ($streams as [[$header, $offset], [$length]]) {
+        $content = @gzuncompress(substr($pdf, $offset + strlen($header), (int) $length));
 
         if ($content === false) {
             continue;
@@ -154,6 +157,14 @@ function drawnImageSizes(string $pdf): array
 
     return $sizes;
 }
+
+test('a trailing carriage return in compressed PDF content is part of the page, even before a newline', function () {
+    $stream = gzcompress('q 85 0 0 85 10 30 cm /I1 Do Q %'.str_repeat('a', 123));
+    $pdf = '<</Filter /FlateDecode /Length '.strlen($stream).">>\nstream\n".$stream."\nendstream\n";
+
+    expect($stream)->toEndWith("\r")
+        ->and(drawnImageSizes($pdf))->toBe([[85.0, 85.0]]);
+});
 
 /** @return list<string> the image dictionaries embedded in the PDF */
 function embeddedImages(string $pdf): array
@@ -588,7 +599,7 @@ test('the backfill freezes a print record for every issued document without one'
 test('a used layout version is frozen: changing it means adding a new version', function (string $version) {
     // Documents issued under a version are re-rendered with these exact files
     // for as long as they are kept. A fix or redesign goes in a new version
-    // and config('fiscal.print.layout') moves to it; a used one never changes.
+    // and config('fiscal.print.issue_layout') moves to it; a used one never changes.
     $files = collect(File::files(resource_path("views/documents/pdf/{$version}")))
         ->sortBy(fn ($file): string => $file->getFilename())
         ->map(fn ($file): string => $file->getFilename().':'.hash_file('sha256', $file->getPathname()))
@@ -602,7 +613,7 @@ test('every layout version in use has its engine settings and is pinned', functi
 
     expect(array_keys(config('fiscal.print.layouts')))->toBe(array_keys(FROZEN_LAYOUTS))
         ->and(FROZEN_LAYOUTS)->toHaveKey($current)
-        ->and(FROZEN_LAYOUTS)->toHaveKey(config('fiscal.print.withheld_receipt_layout'));
+        ->and(FROZEN_LAYOUTS)->toHaveKey(config('fiscal.print.issue_layout'));
 });
 
 test('new documents print with the current layout; older ones keep theirs', function () {
@@ -801,3 +812,48 @@ test('AGT adjustment line metadata does not invalidate existing print layouts', 
         ->update(['reference_line_number' => 3]);
     expect($prints->verified($document)->source_sha256)->toBe($hash);
 })->with(['v1', 'v2', 'v3', 'v4', 'v5', 'v6']);
+
+test('all seven current print forms preserve the AGT verification image and print the amount in words', function (FiscalDocumentType $type) {
+    $fixture = pdfFixture();
+    $document = documentWithLines($fixture, 3, $type);
+    $prints = app(FiscalDocumentPrints::class);
+    $record = $prints->record($document, atIssue: true);
+    expect($record->layout_version)->toBe('v9');
+    $pdf = $prints->pdf($document);
+    $drawn = drawnImageSizes($pdf);
+    expect(pageCount($pdf))->toBe(1)
+        ->and(embeddedImages($pdf)[0])->toContain('/Width 350', '/Height 350')
+        ->and($drawn)->toHaveCount(1)
+        ->and($drawn[0][0])->toEqualWithDelta(30 / 25.4 * 72, .01)
+        ->and($drawn[0][0])->toBe($drawn[0][1]);
+
+    $format = app(PrintFormat::class);
+    $presenter = app(FiscalDocumentPresenter::class);
+    $html = view('documents.pdf.v9.'.($type === FiscalDocumentType::Receipt ? 'receipt' : 'invoice'), [
+        'document' => $presenter->forPrint($document, $record), 'settlements' => $presenter->settlements($document), 'logo' => null,
+        'money' => $format->money(...), 'number' => $format->decimal(...), 'percent' => $format->percent(...),
+    ])->render();
+    expect($html)->toContain('oito mil quinhentos e cinquenta kwanzas', $type->label(), $document->document_no, '123/AGT/2026')
+        ->not->toContain('Amostra sem valor fiscal', 'Retenções e cativações');
+    if ($type !== FiscalDocumentType::Receipt) {
+        expect($html)->toContain('dois mil e quinhentos kwanzas', 'IVA 14%');
+    }
+})->with(FiscalDocumentType::issuable());
+
+test('portrait and landscape logos retain their aspect ratio on every page of the modern print', function (int $width, int $height, float $w, float $h) {
+    Storage::fake('local');
+    $fixture = pdfFixture();
+    $this->actingAs($fixture['owner'])->post(route('company.logo.store'), [
+        'logo' => UploadedFile::fake()->image('prova.png', $width, $height),
+    ])->assertSessionHasNoErrors();
+    $document = documentWithLines($fixture, 44);
+    $prints = app(FiscalDocumentPrints::class);
+    $prints->record($document, atIssue: true);
+    $pdf = $prints->pdf($document);
+    $logos = array_filter(drawnImageSizes($pdf), fn (array $size): bool => $size[0] < 60 || $size[0] > 100);
+    expect(pageCount($pdf))->toBeGreaterThan(1)->and($logos)->toHaveCount(pageCount($pdf));
+    foreach ($logos as [$actualWidth, $actualHeight]) {
+        expect($actualWidth)->toEqualWithDelta($w / 25.4 * 72, .05)
+            ->and($actualHeight)->toEqualWithDelta($h / 25.4 * 72, .05);
+    }
+})->with([[1500, 300, 45.0, 9.0], [200, 600, 6.0, 18.0], [200, 200, 18.0, 18.0]]);

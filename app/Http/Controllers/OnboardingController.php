@@ -95,6 +95,7 @@ class OnboardingController extends Controller
                 'bank_iban' => $legalEntity->bank_iban ?? '',
             ],
             'canUpdateBankDetails' => $legalEntity !== null && Gate::allows('updateBankDetails', $legalEntity),
+            'canUpdateLogo' => $legalEntity !== null && Gate::allows('updateLogo', $legalEntity),
             'taxRegimes' => array_map(
                 fn (TaxRegime $taxRegime): array => [
                     'value' => $taxRegime->value,

@@ -136,18 +136,20 @@ defineExpose({ input, reset });
             >
                 <span
                     :class="[
-                        'grid size-10 place-items-center rounded-full',
+                        'file-symbol grid size-10 place-items-center rounded-full',
+                        hovering && 'over-dropzone',
                         names.length
                             ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             : 'bg-accent-400/15 text-amber-800 dark:text-amber-200',
                     ]"
                 >
-                    <FileCheck2
-                        v-if="names.length"
-                        class="size-5"
-                        aria-hidden="true"
-                    />
-                    <Upload v-else class="size-5" aria-hidden="true" />
+                    <Transition name="file-chosen">
+                        <component
+                            :is="names.length ? FileCheck2 : Upload"
+                            class="col-start-1 row-start-1 size-5"
+                            aria-hidden="true"
+                        />
+                    </Transition>
                 </span>
                 <span
                     v-if="names.length"
@@ -194,3 +196,28 @@ defineExpose({ input, reset });
         </p>
     </div>
 </template>
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+    .file-symbol {
+        transition: transform 185ms cubic-bezier(0.17, 0.8, 0.27, 1);
+    }
+    .over-dropzone {
+        transform: translateY(-3px) scale(1.055);
+    }
+    .file-chosen-enter-active {
+        transition:
+            transform 190ms cubic-bezier(0.2, 0.85, 0.29, 1.2),
+            opacity 110ms ease-out;
+    }
+    .file-chosen-leave-active {
+        transition: opacity 85ms ease-out;
+    }
+    .file-chosen-enter-from {
+        opacity: 0;
+        transform: translateY(2px) scale(0.8);
+    }
+    .file-chosen-leave-to {
+        opacity: 0;
+    }
+}
+</style>

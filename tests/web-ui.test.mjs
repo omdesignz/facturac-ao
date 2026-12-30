@@ -272,6 +272,40 @@ test('AGT keeps an identifiable state link in the phone header', async () => {
     assert.doesNotMatch(empty, /href=/);
 });
 
+test('the public studio offers payment artwork only for a published method and shares no workspace details', async () => {
+    const guest = await render(
+        'pages/ShareStudio',
+        {
+            auth: { user: null, workspaces: [] },
+            currentWorkspace: null,
+            payments: [],
+        },
+        '/partilhar',
+        390,
+    );
+    const html = guest.split('</script>').pop();
+    assert.match(html, /Página inicial/);
+    assert.match(html, /Descarregar PNG/);
+    assert.match(html, /Funcionalidades/);
+    assert.doesNotMatch(html, />Pagamentos<|>Partilhar<|blob:/);
+
+    const member = await render(
+        'pages/ShareStudio',
+        { payments: [{ name: 'PayPay', url: '/brand/payments/paypay.png' }] },
+        '/partilhar',
+        1280,
+    );
+    const studio = member.split('</script>').pop();
+    assert.match(studio, /Voltar a Hoje/);
+    assert.match(studio, />Pagamentos</);
+    assert.match(studio, /https:\/\/wa\.me\/\?text=/);
+    assert.match(studio, /https%3A%2F%2Ffacturac\.ao%2F/);
+    assert.doesNotMatch(
+        studio,
+        /Empresa de teste|workspace_1|demo@example\.test/,
+    );
+});
+
 test('landing pricing offers only published periods, names the limit and handles an empty catalogue', async () => {
     const pricing = (html) => {
         const section = html.match(
@@ -286,6 +320,7 @@ test('landing pricing offers only published periods, names the limit and handles
         currentWorkspace: null,
         plans: [],
         contact: { company: null, support_email: null },
+        footer: { whatsapp: null, networks: [], payments: [] },
         setupGuideUrl: '/guia-primeiros-passos.pdf',
         provinceCount: 21,
         trialDays: 0,
@@ -297,6 +332,8 @@ test('landing pricing offers only published periods, names the limit and handles
         390,
     );
     assert.ok(empty.includes('href="/guia-primeiros-passos.pdf"'));
+    assert.match(empty, /href="\/partilhar"/);
+    assert.doesNotMatch(empty, /wa\.me\//);
     assert.match(empty, /Prepare rascunhos/);
     assert.doesNotMatch(
         empty,
@@ -1601,7 +1638,16 @@ test('the company assignment stays visible on staff coupons and the complaints f
         'pages/Support/Settings',
         {
             auth,
-            settings: { contact: '' },
+            settings: { contact: '', support_whatsapp: '+244 927 808 282' },
+            networkBases: { Instagram: 'https://www.instagram.com/' },
+            paymentCatalogue: [],
+            paymentLimit: 8,
+            footer: {
+                revision: 'initial',
+                show_whatsapp: true,
+                networks: [],
+                payments: [],
+            },
             fields: [
                 {
                     key: 'contact',
@@ -1614,6 +1660,9 @@ test('the company assignment stays visible on staff coupons and the complaints f
         '/support/definicoes',
     );
     assert.match(settings, /aria-describedby="help-contact"/);
+    assert.match(settings, /Mostrar WhatsApp/);
+    assert.match(settings, /Adicionar rede/);
+    assert.match(settings, /Guardar rodapé/);
 });
 
 test('a skipped reminder never selects a different customer and search limits the queue to visible recipients', async () => {
@@ -4322,6 +4371,8 @@ test('changing the VAT regime preserves the local company form until a successfu
     const company = {
         status_label: 'Em preparação',
         legal_name: 'Original',
+        has_logo: false,
+        logo_updated_at: null,
         tax_identification_number: '',
         tax_regime: '',
         province_code: 'LUA',
@@ -4334,6 +4385,7 @@ test('changing the VAT regime preserves the local company form until a successfu
             company,
             taxpayerKeyState: null,
             canUpdate: true,
+            canUpdateLogo: true,
             canUpdateBankDetails: false,
             bankDetails: {},
             agtConnection: { configured: false, verified: false },
@@ -4354,6 +4406,9 @@ test('changing the VAT regime preserves the local company form until a successfu
     const html = rendered.split('</script>').pop();
     assert.match(html, /<form[^>]+id="company-profile"[^>]+novalidate/);
     assert.match(html, /<input[^>]+id="tax-id"[^>]+aria-invalid="false"/);
+    assert.match(html, /Escolher o logótipo/);
+    assert.match(html, /numa factura e num recibo antes de guardar/);
+    assert.doesNotMatch(html, /<iframe|<object type="application\/pdf"/);
     const cleared = [];
     form.companyForm.value = { clearErrors: (key) => cleared.push(key) };
     const typed = {

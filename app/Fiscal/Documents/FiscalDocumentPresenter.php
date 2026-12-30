@@ -134,7 +134,7 @@ class FiscalDocumentPresenter
                     'operation_type' => $line->operation_type->value,
                 ])->all()),
 
-            'tax_summary' => $this->taxSummary($document),
+            'tax_summary' => $this->taxSummary($document, $print?->layout_version === 'v9'),
             'taxes_by_type' => $this->documentTaxesByType($document),
             /*
              * Withholding retained at source by the buyer. The AGT sheet keeps
@@ -378,17 +378,21 @@ class FiscalDocumentPresenter
     /**
      * Tax gathered by rate, which is what the document has to show.
      *
-     * @return list<array{rate: string, base_minor: int, tax_minor: int, exemption_code: string|null}>
+     * @return list<array{type?:string, rate: string, base_minor: int, tax_minor: int, exemption_code: string|null}>
      */
-    private function taxSummary(FiscalDocument $document): array
+    private function taxSummary(FiscalDocument $document, bool $byType): array
     {
         $rows = [];
 
         foreach ($document->lines as $line) {
             foreach ($line->taxes as $tax) {
                 $key = $tax->tax_rate_basis_points.':'.($tax->tax_exemption_code ?? '');
+                if ($byType) {
+                    $key = $tax->tax_type->value.':'.$key;
+                }
 
                 $rows[$key] ??= [
+                    ...($byType ? ['type' => $tax->tax_type->value] : []),
                     'rate' => $this->decimal($tax->tax_rate_basis_points, 2),
                     'base_minor' => 0,
                     'tax_minor' => 0,

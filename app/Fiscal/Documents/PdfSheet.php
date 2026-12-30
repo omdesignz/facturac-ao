@@ -44,7 +44,7 @@ class PdfSheet
         ])->render();
 
         $engine = $metadata['engine'] ?? [];
-        if ($view === 'transport-documents.pdf.guide') {
+        if (in_array($view, ['transport-documents.pdf.guide', 'transport-documents.pdf.v2.guide'], true)) {
             $engine['margin_top'] = match ($data['document']['document_type']) {
                 'GA' => 54,
                 'GD' => 46,
@@ -76,7 +76,7 @@ class PdfSheet
 
         $mpdf->WriteHTML($html);
 
-        if (str($view)->startsWith(['documents.pdf.v4.', 'documents.pdf.v5.', 'documents.pdf.v6.', 'documents.pdf.v7.', 'documents.pdf.v8.'])) {
+        if (str($view)->startsWith(['documents.pdf.v4.', 'documents.pdf.v5.', 'documents.pdf.v6.', 'documents.pdf.v7.', 'documents.pdf.v8.', 'documents.pdf.v9.'])) {
             $document = $data['document'];
             $amounts = $document['document_type'] === 'RG'
                 ? array_column($data['settlements'], 'total_minor')
@@ -84,7 +84,7 @@ class PdfSheet
             app(PageCarryTotals::class)->apply($mpdf, $amounts, $document['currency_code']);
         }
 
-        if ($view === 'transport-documents.pdf.guide') {
+        if (in_array($view, ['transport-documents.pdf.guide', 'transport-documents.pdf.v2.guide'], true)) {
             app(PageCarryTotals::class)->apply($mpdf, array_column($data['document']['lines'], 'net_amount_minor'), $data['document']['currency_code']);
         }
 

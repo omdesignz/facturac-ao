@@ -4,6 +4,8 @@ import { LoaderCircle, SlidersHorizontal } from '@lucide/vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import PublicFooterEditor from '@/components/PublicFooterEditor.vue';
+import type { FooterConfiguration } from '@/components/PublicFooterEditor.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { update } from '@/routes/support/settings';
 
@@ -17,6 +19,10 @@ interface SettingField {
 const props = defineProps<{
     settings: Record<string, string>;
     fields: SettingField[];
+    footer: FooterConfiguration;
+    networkBases: Record<string, string>;
+    paymentLimit: number;
+    paymentCatalogue: FooterConfiguration['payments'];
 }>();
 
 const form = useForm<Record<string, string>>({ ...props.settings });
@@ -35,7 +41,7 @@ function submit(): void {
                 <PageHeader
                     eyebrow="Plataforma"
                     title="Definições da plataforma"
-                    description="Actualize os contactos que aparecem na ajuda e nos documentos legais."
+                    description="Gira os contactos, as redes sociais e os meios de pagamento da página inicial."
                 />
                 <form
                     class="max-w-5xl overflow-hidden rounded-2xl surface"
@@ -59,8 +65,8 @@ function submit(): void {
                                 Contactos e identidade
                             </h2>
                             <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                                Deixar um campo em branco repõe o valor por
-                                omissão.
+                                Dados de apoio e informações dos documentos
+                                legais.
                             </p>
                         </div>
                     </div>
@@ -124,6 +130,14 @@ function submit(): void {
                         </AppButton>
                     </div>
                 </form>
+                <PublicFooterEditor
+                    :key="footer.revision"
+                    :footer="footer"
+                    :network-bases="networkBases"
+                    :payment-limit="paymentLimit"
+                    :payment-catalogue="paymentCatalogue"
+                    :whatsapp="settings.support_whatsapp"
+                />
             </div>
         </div>
     </AppLayout>

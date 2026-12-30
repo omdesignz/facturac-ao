@@ -228,6 +228,7 @@ test('the public entry page renders without unresolved components', async () => 
                 trialDays: 14,
                 provinceCount: 21,
                 contact: { support_email: null, company: null },
+                footer: { whatsapp: null, networks: [], payments: [] },
                 legal: { links: [] },
             },
             url: '/',
@@ -248,6 +249,8 @@ test('the public entry page renders without unresolved components', async () => 
     });
 
     assert.match(response.body, /Comece grátis/);
+    assert.match(response.body, /href="\/partilhar"/);
+    assert.doesNotMatch(response.body, /aria-label="Meios de pagamento"/);
     assert.match(
         response.body,
         /Emita facturas electrónicas, acompanhe os pagamentos/,

@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 class CustomerStatementPdf
 {
     /** Layouts are versioned like the fiscal ones: change one by adding the next. */
-    public const string LAYOUT = 'v1';
+    public const string LAYOUT = 'v2';
 
     public function __construct(
         private ReceivablesQuery $receivables,

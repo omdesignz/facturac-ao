@@ -16,3 +16,6 @@ AGT schema-2 homologation on 2026-10-13 rejected the app-generated NC payload wi
 
 ## Freeze v8 only when issuing an RG with withholding or captive VAT
 At issue, use v8 for RG receipts with a positive stored withholding or captive amount. Display the amounts attributed to the actual settlement and retain the gross total. Multiple rates can contribute to one amount. Historical print records keep their frozen versions, and missing historical prints follow the original v7 backfill path.
+
+## New prints use v9 and company logo changes preserve previous artwork
+New fiscal documents, including RG with settlement withholding and captive VAT, now use fiscal.print.issue_layout v9. Keep v1–v8 immutable and retain the v7 fallback for older fiscal documents without print records. Use document_print_styles when sending a quote or issuing a guide to freeze v2 and the company logo, including its absence. Before replacing a logo, preserve legacy styles while holding the company lock. Preview only an unnumbered sample and keep the selected logo local until an explicit save.

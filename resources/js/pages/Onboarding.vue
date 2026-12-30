@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { FormComponentRef } from '@inertiajs/core';
-import { Form, Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Form, Head, useForm, usePage } from '@inertiajs/vue3';
 import {
     BookOpen,
     Building2,
@@ -8,17 +8,16 @@ import {
     Check,
     Download,
     FileCode2,
-    Image as ImageIcon,
     LoaderCircle,
     LockKeyhole,
     MapPin,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import CompanyLogoEditor from '@/components/CompanyLogoEditor.vue';
 import CompanySetupProgress from '@/components/CompanySetupProgress.vue';
 import type { SetupProgress } from '@/components/CompanySetupProgress.vue';
 import DateInput from '@/components/DateInput.vue';
-import FileInput from '@/components/FileInput.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -26,18 +25,12 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TaxpayerLookup from '@/components/TaxpayerLookup.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { confirmAction } from '@/lib/confirm';
 import { localIsoDate, startOfYearIsoDate } from '@/lib/dates';
 import { focusFirstInvalid } from '@/lib/focus';
 import type { KeyState } from '@/lib/taxpayer-key';
 import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { dashboard } from '@/routes';
 import { update as updateBankDetails } from '@/routes/company/bank-details';
-import {
-    destroy as destroyCompanyLogo,
-    show as showCompanyLogo,
-    store as storeCompanyLogo,
-} from '@/routes/company/logo';
 import { index as userGuideIndex } from '@/routes/help/guide';
 import { update as onboardingUpdate } from '@/routes/onboarding';
 import { exportMethod as saftExport } from '@/routes/saft';
@@ -57,7 +50,7 @@ interface CompanyProfile {
     province_code: string;
     province_label: string;
     has_logo: boolean;
-    logo_updated_at: string | null;
+    logo_updated_at: number | null;
 }
 
 interface TaxRegimeOption {
@@ -79,6 +72,7 @@ const props = defineProps<{
     provinces: { value: string; label: string }[];
     canUpdate: boolean;
     canUpdateBankDetails: boolean;
+    canUpdateLogo: boolean;
     bankDetails: {
         bank_name: string;
         bank_account_holder: string;
@@ -90,8 +84,12 @@ const props = defineProps<{
 
 const companyForm = ref<FormComponentRef>();
 const banking = useForm({ ...props.bankDetails });
+const logoPending = ref(false);
 const markOwnVisit = useUnsavedChanges(
-    () => Boolean(companyForm.value?.isDirty || banking.isDirty),
+    () =>
+        Boolean(
+            companyForm.value?.isDirty || banking.isDirty || logoPending.value,
+        ),
     () => Boolean(companyForm.value?.processing || banking.processing),
 );
 
@@ -169,42 +167,6 @@ function applyRegime(regime: string | null): void {
 
 function syncSavedProfile(): void {
     profile.value = { ...props.company };
-}
-
-const logoInput = ref<InstanceType<typeof FileInput> | null>(null);
-const logoForm = useForm<{ logo: File | null }>({ logo: null });
-
-const logoUrl = computed(
-    () => `${showCompanyLogo.url()}?v=${props.company.logo_updated_at ?? ''}`,
-);
-
-function uploadLogo(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0];
-
-    if (!file) {
-        return;
-    }
-
-    logoForm.logo = file;
-    logoForm.post(storeCompanyLogo.url(), {
-        preserveScroll: true,
-        onFinish: () => {
-            logoInput.value?.reset();
-        },
-    });
-}
-
-async function removeLogo(): Promise<void> {
-    const confirmed = await confirmAction({
-        title: 'Remover o logótipo?',
-        message:
-            'Os documentos passam a sair só com o nome da empresa no cabeçalho.',
-        confirmLabel: 'Remover logótipo',
-    });
-
-    if (confirmed) {
-        router.delete(destroyCompanyLogo.url(), { preserveScroll: true });
-    }
 }
 
 const saftFrom = ref(startOfYearIsoDate());
@@ -785,64 +747,14 @@ const taxRegimeOptions = computed(() =>
                             <div
                                 class="mt-4 divide-y divide-[var(--ui-line)] border-t border-[var(--ui-line)]"
                             >
-                                <section class="p-5">
-                                    <div class="flex gap-4">
-                                        <span
-                                            class="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--ui-wash)] text-[var(--ui-ink-2)]"
-                                        >
-                                            <ImageIcon
-                                                class="size-5"
-                                                aria-hidden="true"
-                                            />
-                                        </span>
-                                        <div class="min-w-0 flex-1">
-                                            <h2
-                                                class="font-semibold text-zinc-950 dark:text-white"
-                                            >
-                                                Logótipo
-                                            </h2>
-                                            <p
-                                                class="mt-1 max-w-xl text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                            >
-                                                Aparece no cabeçalho das
-                                                facturas e recibos. PNG ou JPEG
-                                                até 2 MB — cabe numa caixa de 45
-                                                × 18 mm, por isso uma marca
-                                                larga sai melhor que uma alta.
-                                            </p>
-
-                                            <div
-                                                class="mt-4 flex flex-wrap items-center gap-4"
-                                            >
-                                                <img
-                                                    v-if="company.has_logo"
-                                                    :src="logoUrl"
-                                                    alt="Logótipo actual"
-                                                    class="h-12 w-auto rounded-lg bg-white object-contain p-1 ring-1 ring-zinc-200 dark:ring-white/10"
-                                                />
-
-                                                <FileInput
-                                                    ref="logoInput"
-                                                    aria-label="Escolher o logótipo"
-                                                    accept="image/png,image/jpeg"
-                                                    @change="uploadLogo"
-                                                />
-
-                                                <button
-                                                    v-if="company.has_logo"
-                                                    type="button"
-                                                    class="rounded-xl px-3 py-2 text-sm font-semibold text-zinc-500 focus-ring transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
-                                                    @click="removeLogo"
-                                                >
-                                                    Remover
-                                                </button>
-                                            </div>
-                                            <FormError
-                                                :message="logoForm.errors.logo"
-                                            />
-                                        </div>
-                                    </div>
-                                </section>
+                                <CompanyLogoEditor
+                                    :key="company.tax_identification_number"
+                                    :can-update="canUpdateLogo"
+                                    :has-logo="company.has_logo"
+                                    :has-profile="!!company.legal_name"
+                                    :version="company.logo_updated_at"
+                                    @pending="logoPending = $event"
+                                />
 
                                 <section class="p-5">
                                     <div class="flex gap-4">

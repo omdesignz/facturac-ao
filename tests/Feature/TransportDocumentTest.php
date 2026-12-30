@@ -379,7 +379,7 @@ test('a cancelled guide is stamped ANULADO on every page by the PDF engine', fun
     $watermarks = [];
 
     $this->mock(PdfSheet::class, function (MockInterface $sheet) use (&$watermarks): void {
-        $sheet->shouldReceive('logo')->andReturnNull();
+        $sheet->shouldReceive('logoFromPath')->twice()->with(null)->andReturnNull();
         $sheet->shouldReceive('render')->andReturnUsing(function (string $view, array $data, array $metadata) use (&$watermarks): string {
             $watermarks[] = $metadata['watermark'];
 
