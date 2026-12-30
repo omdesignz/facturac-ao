@@ -49,6 +49,11 @@ final readonly class WiPayConfiguration
             && ($this->environment !== PaymentEnvironment::Production || $this->productionEnabled);
     }
 
+    public function isConfiguredSandbox(): bool
+    {
+        return $this->environment === PaymentEnvironment::Sandbox && $this->isAvailable();
+    }
+
     public function assertAvailable(): void
     {
         if (! $this->isAvailable()) {

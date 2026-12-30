@@ -222,6 +222,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::get('/wipay', [WiPaySettingController::class, 'edit'])->name('support.wipay.edit');
             Route::post('/wipay/verify', [WiPaySettingController::class, 'verify'])
                 ->middleware('throttle:5,1,wipay-verify')->name('support.wipay.verify');
+            Route::post('/wipay/verify-sandbox', [WiPaySettingController::class, 'verifySandbox'])
+                ->middleware('throttle:5,1,wipay-verify')->name('support.wipay.verify-sandbox');
             Route::put('/wipay', [WiPaySettingController::class, 'update'])
                 ->middleware('throttle:10,1,wipay-settings')->name('support.wipay.update');
         });
