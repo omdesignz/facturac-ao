@@ -81,7 +81,6 @@ function pageLabel(label: string): string {
                 <div :class="[wellSection, 'overflow-clip']">
                     <EmptyState
                         v-if="sessions.data.length === 0"
-                        bare
                         :icon="ReceiptText"
                         illustration="receipt"
                         title="Ainda não há turnos"

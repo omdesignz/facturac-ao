@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { CalendarCheck } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import { followUpDate, followUpsForToday } from '@/lib/collection-follow-ups';
 import type { CollectionFollowUpEntry } from '@/lib/collection-follow-ups';
 import { show } from '@/routes/customers';
@@ -42,13 +44,13 @@ const visible = computed(() => (showAll.value ? props.entries : due.value));
                 }}</AppButton
             >
         </div>
-        <p
+        <EmptyState
             v-if="visible.length === 0"
-            class="py-4 text-[0.8125rem] text-[var(--ui-ink-3)]"
-        >
-            Sem seguimentos nesta lista. Abra um cliente para registar o próximo
-            contacto ou uma promessa de pagamento.
-        </p>
+            :icon="CalendarCheck"
+            size="inline"
+            title="Sem seguimentos nesta lista."
+            description="Abra um cliente para registar o próximo contacto ou uma promessa de pagamento."
+        />
         <ul v-else class="mt-3 divide-y divide-[var(--ui-line)]">
             <li
                 v-for="entry in visible"

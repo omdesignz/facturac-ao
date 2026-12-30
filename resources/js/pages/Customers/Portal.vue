@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, useHttp } from '@inertiajs/vue3';
 import {
+    Files,
     ArrowDownToLine,
     ChevronLeft,
     ChevronRight,
@@ -14,6 +15,7 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import BrandWordmark from '@/components/BrandWordmark.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import FileInput from '@/components/FileInput.vue';
 import FormField from '@/components/FormField.vue';
@@ -613,12 +615,15 @@ onBeforeUnmount(() => {
                     class="min-h-52 divide-y divide-[var(--ui-line)]"
                     :class="request.processing ? 'opacity-60' : ''"
                 >
-                    <p
+                    <EmptyState
                         v-if="!data.rows.length"
-                        class="py-16 text-center text-sm text-[var(--ui-ink-3)]"
-                    >
-                        {{ tabs.find((t) => t.value === data?.tab)?.empty }}
-                    </p>
+                        :icon="Files"
+                        :title="
+                            tabs.find((t) => t.value === data?.tab)?.empty ??
+                            'Sem registos.'
+                        "
+                        class="min-h-52"
+                    />
                     <template v-else-if="data.tab === 'activity'">
                         <article
                             v-for="row in data.rows"

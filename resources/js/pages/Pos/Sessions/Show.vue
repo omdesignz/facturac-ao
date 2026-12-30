@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft, Printer } from '@lucide/vue';
+import { Wallet, ReceiptText, ArrowLeft, Printer } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import DataTable from '@/components/DataTable.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PageStat from '@/components/PageStat.vue';
@@ -176,12 +177,12 @@ const linkClass =
                     >
                         Por meio de pagamento
                     </h2>
-                    <p
+                    <EmptyState
                         v-if="summary.by_method.length === 0"
-                        class="mt-3 text-sm text-zinc-600 dark:text-zinc-400"
-                    >
-                        Não houve vendas neste turno.
-                    </p>
+                        :icon="Wallet"
+                        size="inline"
+                        title="Não houve vendas neste turno."
+                    />
                     <dl
                         v-else
                         class="mt-3 divide-y divide-zinc-900/[0.07] dark:divide-white/10"
@@ -397,12 +398,12 @@ const linkClass =
                     >
                         Vendas
                     </h2>
-                    <p
+                    <EmptyState
                         v-if="sales.length === 0"
-                        class="px-5 py-5 text-sm text-zinc-600 sm:px-6 dark:text-zinc-400"
-                    >
-                        Não houve vendas neste turno.
-                    </p>
+                        :icon="ReceiptText"
+                        size="inline"
+                        title="Não houve vendas neste turno."
+                    />
                     <div
                         v-else
                         class="mt-3 overflow-x-auto overscroll-x-contain"

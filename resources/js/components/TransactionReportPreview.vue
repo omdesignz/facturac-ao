@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Rows3, Table2 } from '@lucide/vue';
+import {
+    ListFilter,
+    ChevronLeft,
+    ChevronRight,
+    Rows3,
+    Table2,
+} from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import { displayDate, isIsoDate } from '@/lib/dates';
 import { plural } from '@/lib/plural';
 
@@ -178,10 +185,12 @@ function cell(value: string | number | null, key: string): string {
                 </tbody>
             </table>
         </div>
-        <p v-else class="p-5 text-[0.8125rem] text-[var(--ui-ink-3)]">
-            Sem movimentos para os filtros seleccionados. Pode descarregar o
-            ficheiro só com os cabeçalhos.
-        </p>
+        <EmptyState
+            v-else
+            :icon="ListFilter"
+            title="Sem movimentos para os filtros seleccionados."
+            description="Pode descarregar o ficheiro só com os cabeçalhos."
+        />
     </div>
 </template>
 <style scoped>

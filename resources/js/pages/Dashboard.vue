@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
+    Activity,
     ArrowDownRight,
     ArrowUpRight,
     Inbox,
@@ -26,6 +27,7 @@ import type { Sale } from '@/components/dashboard/RecentSales.vue';
 import SetupGuideLink from '@/components/dashboard/SetupGuideLink.vue';
 import type { PayableSummary } from '@/components/dashboard/UpcomingPayables.vue';
 import UpcomingPayables from '@/components/dashboard/UpcomingPayables.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import ReminderDialog from '@/components/ReminderDialog.vue';
 import TodayDecisions from '@/components/TodayDecisions.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -659,42 +661,28 @@ const chartPoints = computed(() =>
             <div v-if="showFigures && !focus" class="flex flex-wrap gap-7">
                 <section
                     v-if="!showSetup"
-                    :class="[
-                        card,
-                        'grid min-w-0 flex-[999_1_33.75rem] place-items-center px-6 py-12 text-center',
-                    ]"
+                    :class="[card, 'grid min-w-0 flex-[999_1_33.75rem]']"
                 >
-                    <div class="max-w-md">
-                        <h2 :class="cardTitle">
-                            Ainda não emitiu nenhum documento
-                        </h2>
-                        <p
-                            class="mt-1.5 text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            A primeira factura começa como rascunho. Confira os
-                            totais e só depois emita. Se já tem clientes e
-                            artigos noutro programa, traga-os primeiro.
-                        </p>
-                        <div
-                            v-if="canPrepareDocuments"
-                            class="mt-5 flex flex-wrap justify-center gap-2"
-                        >
-                            <AppButton
+                    <EmptyState
+                        illustration="receipt"
+                        heading="h2"
+                        title="Ainda não emitiu nenhum documento"
+                        description="Comece por um rascunho ou importe os clientes e artigos que já tem noutro programa."
+                    >
+                        <template v-if="canPrepareDocuments"
+                            ><AppButton
                                 variant="gold"
                                 size="sm"
                                 :href="invoiceCreate.url()"
-                            >
-                                Criar factura
-                            </AppButton>
-                            <AppButton
+                                >Criar factura</AppButton
+                            ><AppButton
                                 variant="outline"
                                 size="sm"
                                 :href="importIndex.url()"
-                            >
-                                Importar dados
-                            </AppButton>
-                        </div>
-                    </div>
+                                >Importar dados</AppButton
+                            ></template
+                        >
+                    </EmptyState>
                 </section>
                 <div
                     class="grid min-w-0 flex-[1_1_21.25rem] content-start gap-5"
@@ -869,13 +857,13 @@ const chartPoints = computed(() =>
                         <h2 id="activity-title" :class="[cardTitle, 'mbe-3']">
                             Actividade
                         </h2>
-                        <p
+                        <EmptyState
                             v-if="activity.length === 0"
-                            class="pb-3.5 text-[0.8125rem] text-[var(--ui-ink-3)]"
-                        >
-                            O que acontecer na empresa aparece aqui: pagamentos,
-                            validações da AGT e lembretes.
-                        </p>
+                            size="inline"
+                            :icon="Activity"
+                            title="Sem actividade recente."
+                            description="Os pagamentos, validações da AGT e lembretes aparecem aqui."
+                        />
                         <ol v-else role="list">
                             <li
                                 v-for="(entry, index) in activity"

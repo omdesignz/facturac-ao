@@ -5494,6 +5494,117 @@ test('quick periods stay within the fiscal year and calculate February in a leap
     assert.equal(periods.value[1].start, '2026-12-01');
 });
 
+test('analytics shares unboxed empty states, keeps real comparisons and offers a wider period once', async () => {
+    const summary = {
+        billed_minor: 0,
+        credited_minor: 0,
+        paid_minor: 0,
+        outstanding_minor: 0,
+        overdue_minor: 0,
+        overdue_count: 0,
+        document_count: 0,
+        tax_minor: 0,
+        net_minor: 0,
+    };
+    const period = {
+        key: 'this_month',
+        label: 'Este mês',
+        comparison_label: 'Mês anterior',
+        start: '2026-12-01',
+        end: '2026-12-30',
+    };
+    const periods = [
+        { value: 'this_month', label: 'Este mês' },
+        { value: 'last_12_months', label: 'Últimos 12 meses' },
+    ];
+    const props = {
+        summary,
+        period,
+        periods,
+        previousSummary: summary,
+        trend: [
+            { label: '1', value: 0, comparison: 0 },
+            { label: '2', value: 0, comparison: 0 },
+        ],
+        topCustomers: [],
+        typeMix: [],
+        currencyCode: 'AOA',
+        operations: {
+            submissions_total: 0,
+            submissions_accepted: 0,
+            submissions_pending: 0,
+            submissions_failed: 0,
+            acceptance_rate: null,
+            median_seconds_to_settle: null,
+            drafts_open: 0,
+            active_customers: 0,
+            tracked_items: 0,
+            stock_value_minor: 0,
+            stock_low_count: 0,
+        },
+    };
+
+    for (const width of [375, 1280]) {
+        const page = await render(
+            'pages/Analytics/Index',
+            props,
+            '/analises',
+            width,
+        );
+        assert.equal(page.match(/data-empty-state="panel"/g)?.length, 1);
+        assert.equal(page.match(/data-empty-state="inline"/g)?.length, 3);
+        assert.equal(page.match(/Ver os últimos 12 meses/g)?.length, 1);
+        assert.match(page, /Nenhum documento emitido neste período/);
+        assert.doesNotMatch(
+            page,
+            /Sem dados para este período|Ver tabela|data-empty-state="[^"]+"[^>]*(?:bg-|border-dashed)/,
+        );
+    }
+
+    const widest = await render(
+        'pages/Analytics/Index',
+        { ...props, period: { ...period, key: 'last_12_months' } },
+        '/analises',
+        375,
+    );
+    assert.doesNotMatch(widest, /Ver os últimos 12 meses/);
+    const comparison = await render(
+        'pages/Analytics/Index',
+        {
+            ...props,
+            previousSummary: {
+                ...summary,
+                document_count: 1,
+                billed_minor: 500,
+            },
+            trend: [{ label: '1', value: 0, comparison: 500 }, props.trend[1]],
+        },
+        '/analises',
+        1280,
+    );
+    assert.match(comparison, /Ver tabela/);
+    assert.doesNotMatch(comparison, /Nenhum documento emitido neste período/);
+});
+
+test('shared page, panel and inline states have readable titles and decorative artwork without a grey or dashed box', async () => {
+    for (const size of ['page', 'panel', 'inline']) {
+        const html = await render('components/EmptyState', {
+            size,
+            title: 'Sem documentos guardados',
+            description: 'Experimente outro período.',
+        });
+        assert.ok(html.includes('data-empty-state="' + size + '"'));
+        assert.match(html, /Sem documentos guardados/);
+        assert.match(html, /Experimente outro período/);
+        assert.match(html, /aria-hidden="true"/);
+        assert.doesNotMatch(
+            html,
+            /border-dashed|bg-\[var\(--ui-(wash|well)\)\]/,
+        );
+        assert.equal(html.includes('empty-papers'), size !== 'inline');
+    }
+});
+
 test('empty registers have an illustrated next step and filter misses stay compact', async () => {
     const { default: EmptyState } = await server.ssrLoadModule(
         '/resources/js/components/EmptyState.vue',

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Head, router, useHttp } from '@inertiajs/vue3';
-import { FileText, LoaderCircle, UserRound, X } from '@lucide/vue';
+import { Search, FileText, LoaderCircle, UserRound, X } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AssistantPrivacyNotice from '@/components/AssistantPrivacyNotice.vue';
 import AssistantResultCard from '@/components/AssistantResultCard.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -757,12 +758,12 @@ const suggestionClasses =
                                     />
                                     A procurar…
                                 </p>
-                                <p
+                                <EmptyState
                                     v-else-if="visibleCandidates.length === 0"
-                                    class="px-2.5 py-2 text-sm text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Nenhum cliente ou documento encontrado.
-                                </p>
+                                    :icon="Search"
+                                    size="inline"
+                                    title="Nenhum cliente ou documento encontrado."
+                                />
                                 <ul
                                     id="assistant-reference-options"
                                     role="listbox"

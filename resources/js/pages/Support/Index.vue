@@ -18,6 +18,7 @@ import {
 import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -167,38 +168,21 @@ const endedByLabel: Record<string, string> = {
                                 />
                                 A procurar contas…
                             </div>
-                            <div
+                            <EmptyState
                                 v-else-if="!filters.search || !results.length"
-                                class="flex flex-col items-center gap-2 px-5 pt-4 pb-9 text-center"
-                            >
-                                <span
-                                    class="grid size-12 place-items-center rounded-2xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
-                                >
-                                    <UserRoundSearch
-                                        class="size-6"
-                                        :stroke-width="1.7"
-                                        aria-hidden="true"
-                                    />
-                                </span>
-                                <h3
-                                    class="mt-1 text-[0.875rem] font-semibold tracking-[-0.012em] text-[var(--ui-ink)]"
-                                >
-                                    {{
-                                        filters.search
-                                            ? 'Não encontrámos esta conta'
-                                            : 'Identifique a conta'
-                                    }}
-                                </h3>
-                                <p
-                                    class="max-w-[21rem] text-[0.8125rem]/5 wrap-anywhere text-[var(--ui-ink-3)]"
-                                >
-                                    {{
-                                        filters.search
-                                            ? 'Confirme o endereço de email ou experimente parte do nome.'
-                                            : 'Use o email do pedido de apoio para distinguir clientes com nomes parecidos.'
-                                    }}
-                                </p>
-                            </div>
+                                :icon="UserRoundSearch"
+                                heading="h3"
+                                :title="
+                                    filters.search
+                                        ? 'Não encontrámos esta conta'
+                                        : 'Identifique a conta'
+                                "
+                                :description="
+                                    filters.search
+                                        ? 'Confirme o endereço de email ou experimente parte do nome.'
+                                        : 'Use o email do pedido de apoio para distinguir clientes com nomes parecidos.'
+                                "
+                            />
                             <ul
                                 v-else
                                 class="divide-y divide-[var(--ui-line)] border-t border-[var(--ui-line)]"
@@ -312,12 +296,12 @@ const endedByLabel: Record<string, string> = {
                             Últimas 25 sessões
                         </p>
                     </header>
-                    <div
+                    <EmptyState
                         v-if="sessions.length === 0"
-                        class="px-5 py-10 text-center text-[0.8125rem] text-[var(--ui-ink-3)]"
-                    >
-                        Ainda não houve nenhuma sessão de diagnóstico.
-                    </div>
+                        :icon="History"
+                        size="inline"
+                        title="Ainda não houve nenhuma sessão de diagnóstico."
+                    />
                     <div v-else class="overflow-x-auto">
                         <DataTable
                             ><template #head>

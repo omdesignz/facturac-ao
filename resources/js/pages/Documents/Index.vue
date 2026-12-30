@@ -2,6 +2,7 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue';
 import { Head, Link, router, usePage, InfiniteScroll } from '@inertiajs/vue3';
 import {
+    History,
     ArrowUpRight,
     BellRing,
     Check,
@@ -26,12 +27,12 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
 import type { LifecycleStep } from '@/components/DocumentLifecycle.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormField from '@/components/FormField.vue';
 import LoadMore from '@/components/LoadMore.vue';
-import RegisterIllustration from '@/components/RegisterIllustration.vue';
 import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import SelectionTray from '@/components/SelectionTray.vue';
@@ -1150,57 +1151,37 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                     class="relative min-w-0 flex-1 border-b border-[var(--ui-hairline)] transition-opacity duration-150 ease-out"
                     :class="loading ? 'opacity-60 delay-150' : ''"
                 >
-                    <div
+                    <EmptyState
                         v-if="documents.data.length === 0"
-                        class="grid place-items-center px-6 py-20 text-center"
+                        :illustration="hasDocuments ? undefined : 'receipt'"
+                        :icon="FileText"
+                        heading="h2"
+                        :title="
+                            hasDocuments
+                                ? 'Nenhum documento com estes filtros'
+                                : 'Ainda não há documentos'
+                        "
+                        :description="
+                            hasDocuments
+                                ? 'Experimente outro estado, família ou intervalo de datas.'
+                                : 'O primeiro documento começa como rascunho. Só segue para a AGT depois de o emitir.'
+                        "
                     >
-                        <RegisterIllustration
-                            v-if="!hasDocuments"
-                            kind="receipt"
-                            class="w-36"
-                        />
-                        <FileText
-                            v-else
-                            class="size-5 text-[var(--ui-ink-3)]"
-                            aria-hidden="true"
-                        />
-                        <h2
-                            class="mt-3 text-sm font-semibold text-[var(--ui-ink)]"
-                        >
-                            {{
-                                hasDocuments
-                                    ? 'Nenhum documento com estes filtros'
-                                    : 'Ainda não há documentos'
-                            }}
-                        </h2>
-                        <p
-                            class="mt-1 max-w-xs text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                        >
-                            {{
-                                hasDocuments
-                                    ? 'Experimente outro estado, família ou intervalo de datas.'
-                                    : 'O primeiro documento começa como rascunho. Só segue para a AGT depois de o emitir.'
-                            }}
-                        </p>
                         <AppButton
                             v-if="hasDocuments"
                             variant="outline"
                             size="sm"
-                            class="mt-4"
                             @click="clearFilters"
+                            >Limpar filtros</AppButton
                         >
-                            Limpar filtros
-                        </AppButton>
                         <AppButton
                             v-else-if="permissions.create"
                             variant="gold"
                             size="sm"
                             :href="createInvoice.url()"
-                            class="mt-4"
+                            >Criar factura</AppButton
                         >
-                            Criar factura
-                        </AppButton>
-                    </div>
+                    </EmptyState>
 
                     <template v-else>
                         <InfiniteScroll
@@ -2105,16 +2086,16 @@ async function sendDocument(document: RegisterDocument): Promise<void> {
                                 <template
                                     v-else-if="inspectorTab === 'history'"
                                 >
-                                    <p
+                                    <EmptyState
                                         v-if="selected.history.length === 0"
-                                        class="text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-                                    >
-                                        {{
+                                        size="inline"
+                                        :icon="History"
+                                        :title="
                                             selected.status === 'draft'
-                                                ? 'Um rascunho ainda não tem histórico fiscal: nada foi emitido nem enviado.'
+                                                ? 'Um rascunho ainda não tem histórico fiscal.'
                                                 : 'Sem acontecimentos registados.'
-                                        }}
-                                    </p>
+                                        "
+                                    />
                                     <ol v-else>
                                         <li
                                             v-for="(

@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { Head, router, useForm, useHttp } from '@inertiajs/vue3';
-import { LoaderCircle, Pencil, Plus, TicketPercent, Trash2 } from '@lucide/vue';
+import {
+    Building2,
+    LoaderCircle,
+    Pencil,
+    Plus,
+    TicketPercent,
+    Trash2,
+} from '@lucide/vue';
 import { computed, nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
@@ -15,7 +23,7 @@ import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction, createConfirmScope } from '@/lib/confirm';
 import { formatMinor, minorToInputText, parseAmount } from '@/lib/packages';
-import { buttonGold, currencyLabel, wellSection } from '@/lib/pos-ui';
+import { buttonGold, currencyLabel } from '@/lib/pos-ui';
 import {
     assignment,
     destroy as destroyCoupon,
@@ -331,24 +339,13 @@ async function remove(row: CouponRow): Promise<void> {
                     </template>
                 </PageHeader>
 
-                <div
+                <EmptyState
                     v-if="coupons.length === 0"
-                    :class="[wellSection, 'px-6 py-14 text-center']"
-                >
-                    <TicketPercent
-                        class="mx-auto size-8 text-zinc-400 dark:text-zinc-500"
-                        aria-hidden="true"
-                    />
-                    <p class="mt-4 font-semibold text-[var(--ui-ink)]">
-                        Ainda não há códigos de desconto.
-                    </p>
-                    <p
-                        class="mx-auto mt-1 max-w-sm text-sm/6 text-[var(--ui-ink-3)]"
-                    >
-                        Crie um para uma campanha ou para um cliente em
-                        particular.
-                    </p>
-                </div>
+                    :icon="TicketPercent"
+                    size="page"
+                    title="Ainda não há códigos de desconto."
+                    description="Crie um para uma campanha ou para um cliente em particular."
+                />
 
                 <ul v-else class="grid gap-3" aria-label="Códigos de desconto">
                     <li
@@ -511,13 +508,13 @@ async function remove(row: CouponRow): Promise<void> {
                 >
                     {{ assignmentError || Object.values(change.errors)[0] }}
                 </p>
-                <p
+                <EmptyState
                     v-if="!selected.companies.length"
-                    class="text-[var(--ui-ink-2)]"
-                >
-                    Ainda não há empresas autorizadas. O código por si só não dá
-                    acesso.
-                </p>
+                    size="inline"
+                    :icon="Building2"
+                    title="Ainda não há empresas autorizadas."
+                    description="O código por si só não dá acesso."
+                />
                 <ul v-else class="divide-y divide-[var(--ui-line)]">
                     <li
                         v-for="company in selected.companies"

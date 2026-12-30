@@ -700,12 +700,12 @@ function abbreviate(value: string | null): string {
                                     </p>
                                 </li>
                             </ul>
-                            <p
+                            <EmptyState
                                 v-else
-                                class="mt-4 text-sm text-zinc-500 dark:text-zinc-400"
-                            >
-                                A entrega ainda não iniciou uma comunicação.
-                            </p>
+                                :icon="Send"
+                                size="inline"
+                                title="A entrega ainda não iniciou uma comunicação."
+                            />
                         </section>
 
                         <section

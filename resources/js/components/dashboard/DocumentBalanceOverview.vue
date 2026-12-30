@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { ArrowUpRight } from '@lucide/vue';
+import { Files, ArrowUpRight } from '@lucide/vue';
 import { computed, ref, useId } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 import { chartShare } from '@/lib/chart-axis';
 
 export interface DocumentOverview {
@@ -122,7 +123,12 @@ function reset(): void {
                 <span :id="id + '-' + group.key" hidden>{{ group.note }}</span>
             </li>
         </ul>
-        <p v-if="!summary.total">Ainda não há documentos de venda neste mês.</p>
+        <EmptyState
+            v-if="!summary.total"
+            :icon="Files"
+            size="inline"
+            title="Ainda não há documentos de venda neste mês."
+        />
         <p v-else>
             <template v-if="active">{{ active.note }}</template>
             <template v-else

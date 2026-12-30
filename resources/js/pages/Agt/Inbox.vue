@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import {
+    Inbox,
+    Search,
+    Files,
     CalendarDays,
     FileSpreadsheet,
     ListFilter,
@@ -24,13 +27,13 @@ import {
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import ExpenseReview from '@/components/ExpenseReview.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
 import InboxDecision from '@/components/InboxDecision.vue';
 import InboxDocument from '@/components/InboxDocument.vue';
 import InboxHistory from '@/components/InboxHistory.vue';
-import InboxIllustration from '@/components/InboxIllustration.vue';
 import InboxLookup from '@/components/InboxLookup.vue';
 import PeriodShortcuts from '@/components/PeriodShortcuts.vue';
 import SearchField from '@/components/SearchField.vue';
@@ -858,21 +861,16 @@ onBeforeUnmount(() => {
                         ></template
                     >
                 </section>
-                <div
+                <EmptyState
                     v-if="!listing && connected"
-                    class="mx-auto max-w-md py-5 text-center sm:py-12"
+                    size="page"
+                    :icon="Inbox"
+                    heading="h2"
+                    title="Confira as facturas da empresa"
+                    description="Compare as vendas com os seus registos ou importe facturas recebidas como despesas. A consulta não altera documentos nem confirma compras na AGT."
                 >
-                    <InboxIllustration class="mx-auto mb-4 w-40" />
-                    <h2 class="text-lg font-semibold">
-                        Confira as facturas da empresa
-                    </h2>
-                    <p class="mt-2 text-sm/6 text-[var(--ui-ink-2)]">
-                        Compare as vendas com os seus registos ou importe
-                        facturas recebidas como despesas. A consulta não altera
-                        documentos nem confirma compras na AGT.
-                    </p>
-                    <InboxDecision :company="company" />
-                </div>
+                    <InboxDecision :company="company"
+                /></EmptyState>
                 <template v-if="listing">
                     <div
                         class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
@@ -1215,16 +1213,15 @@ onBeforeUnmount(() => {
                                     issued ? 'Comparação' : 'Despesa'
                                 }}</span>
                             </div>
-                            <p
+                            <EmptyState
                                 v-if="!visible.length"
-                                class="py-9 text-center text-sm text-[var(--ui-ink-2)]"
-                            >
-                                {{
+                                :icon="matches.length ? Search : Files"
+                                :title="
                                     matches.length
                                         ? 'Nenhum resultado para este filtro.'
                                         : 'Sem documentos no período consultado.'
-                                }}
-                            </p>
+                                "
+                            />
                             <InboxDocument
                                 v-for="item in visible"
                                 :key="active + '|' + item.key"

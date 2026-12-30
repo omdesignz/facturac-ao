@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | number">
-import { Check, ChevronsUpDown } from '@lucide/vue';
+import { Search, Check, ChevronsUpDown } from '@lucide/vue';
 import {
     computed,
     nextTick,
@@ -9,6 +9,7 @@ import {
     useId,
     watch,
 } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 import { useFloatingPanel } from '@/lib/floating-panel';
 import type { SelectOption } from '@/types/select';
 
@@ -635,13 +636,13 @@ const triggerClasses = computed(() =>
                     </li>
                 </ul>
 
-                <p
+                <EmptyState
                     v-if="visible.length === 0"
                     role="status"
-                    class="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400"
-                >
-                    Nenhum resultado
-                </p>
+                    :icon="Search"
+                    size="inline"
+                    title="Nenhum resultado"
+                />
             </div>
         </Teleport>
     </div>

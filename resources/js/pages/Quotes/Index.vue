@@ -136,7 +136,6 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
             <EmptyState
                 v-if="quotes.data.length === 0"
-                bare
                 class="flex-1 justify-center"
                 :icon="FileText"
                 :illustration="

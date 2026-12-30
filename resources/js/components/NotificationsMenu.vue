@@ -11,6 +11,7 @@ import {
 } from '@lucide/vue';
 import { computed } from 'vue';
 import type { Component } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 import { relativeTime } from '@/lib/relative-time';
 import { onboarding } from '@/routes';
 import {
@@ -274,16 +275,15 @@ function markEverythingRead(): void {
                         />
                     </button>
 
-                    <p
+                    <EmptyState
                         v-if="
                             (notifications?.recent?.length ?? 0) === 0 &&
                             attentionItems.length === 0
                         "
-                        class="px-6 py-8 text-center text-xs/5 text-zinc-500 dark:text-zinc-400"
-                    >
-                        Ainda não há nada aqui. Avisamos quando a AGT responder,
-                        quando uma factura vencer e quando uma avença gerar.
-                    </p>
+                        :icon="Bell"
+                        title="Ainda não há notificações"
+                        description="Avisamos quando a AGT responder, uma factura vencer ou uma avença gerar um documento."
+                    />
                 </div>
 
                 <Link

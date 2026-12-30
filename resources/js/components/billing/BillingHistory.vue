@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ChevronDown, Files, ReceiptText } from '@lucide/vue';
+import { CreditCard, ChevronDown, Files, ReceiptText } from '@lucide/vue';
+import EmptyState from '@/components/EmptyState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { billingDate, billingTone } from '@/lib/billing';
 import { formatPrice } from '@/lib/packages';
@@ -11,7 +12,12 @@ defineProps<{ charges: SubscriptionCharge[] }>();
 <template>
     <section aria-labelledby="history-heading" class="history">
         <h2 id="history-heading">Histórico de cobranças</h2>
-        <p v-if="!charges.length" class="empty">Sem cobranças até agora.</p>
+        <EmptyState
+            v-if="!charges.length"
+            :icon="CreditCard"
+            size="inline"
+            title="Sem cobranças até agora."
+        />
         <template v-else>
             <div class="columns" aria-hidden="true">
                 <span>Descrição</span><span>Data do pedido</span
@@ -130,10 +136,6 @@ h2 {
     letter-spacing: -0.025em;
     line-height: 1.3;
     margin-block-end: 1rem;
-}
-.empty {
-    padding-block: 0.75rem 1.25rem;
-    border-block-end: 1px solid var(--ui-line);
 }
 .columns,
 summary {

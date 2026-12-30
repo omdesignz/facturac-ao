@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useHttp } from '@inertiajs/vue3';
 import {
+    Search,
     Archive,
     ArrowLeft,
     ArrowRight,
@@ -10,6 +11,7 @@ import {
 } from '@lucide/vue';
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import SearchField from '@/components/SearchField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import { correctionReasons } from '@/lib/agt-inbox';
@@ -234,33 +236,29 @@ onBeforeUnmount(() => {
                 <LoaderCircle class="size-4 motion-safe:animate-spin" />A abrir
                 o histórico…
             </div>
-            <div
+            <EmptyState
                 v-else-if="!page.rows.length"
-                class="mx-auto max-w-sm py-12 text-center"
+                heading="h3"
+                :icon="term || month || direction !== 'BOTH' ? Search : Archive"
+                :title="
+                    term || month || direction !== 'BOTH'
+                        ? 'Sem resultados'
+                        : 'Ainda não há documentos guardados'
+                "
+                :description="
+                    term || month || direction !== 'BOTH'
+                        ? undefined
+                        : 'Consulte um período, abra os detalhes de uma factura e escolha Guardar no histórico.'
+                "
             >
-                <Archive
-                    class="mx-auto mb-4 size-7 text-[var(--ui-ink-3)]"
-                    :stroke-width="1.5"
-                    aria-hidden="true"
-                />
-                <h3 class="font-semibold">
-                    {{
-                        term || month || direction !== 'BOTH'
-                            ? 'Sem resultados'
-                            : 'Ainda não há documentos guardados'
-                    }}
-                </h3>
                 <AppButton
                     v-if="term || month || direction !== 'BOTH'"
-                    class="mt-3"
+                    variant="outline"
+                    size="sm"
                     @click="reset"
                     >Limpar filtros</AppButton
                 >
-                <p v-else class="mt-2 text-sm/6 text-[var(--ui-ink-2)]">
-                    Consulte um período, abra os detalhes de uma factura e
-                    escolha Guardar no histórico.
-                </p>
-            </div>
+            </EmptyState>
             <template v-else>
                 <article
                     v-for="row in page.rows"

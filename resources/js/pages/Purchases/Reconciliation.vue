@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import {
+    Search,
     ArrowDownLeft,
     ArrowUpRight,
     Check,
@@ -12,6 +13,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FormField from '@/components/FormField.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import RegisterFooter from '@/components/RegisterFooter.vue';
@@ -434,66 +436,45 @@ async function reopen(row: Movement) {
                         regista pagamentos nem emite recibos.
                     </p>
                 </section>
-                <div
-                    v-else
-                    class="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center sm:py-24"
+                <EmptyState
+                    v-else-if="!accounts.length"
+                    size="page"
+                    heading="h2"
+                    :icon="FileSpreadsheet"
+                    title="Comece pelo extracto do banco"
+                    description="Importe um ficheiro CSV ou Excel e compare cada movimento com as facturas, despesas e pagamentos da empresa."
+                    ><AppButton @click="statements = true"
+                        >Escolher ficheiro</AppButton
+                    ></EmptyState
                 >
-                    <CircleCheck
-                        v-if="
-                            total &&
-                            pending === 0 &&
-                            filters.status === 'pending'
+                <EmptyState
+                    v-else-if="
+                        total && !pending && filters.status === 'pending'
+                    "
+                    :icon="CircleCheck"
+                    heading="h2"
+                    title="Movimentos conferidos"
+                    ><AppButton @click="filter({ status: 'reviewed' })"
+                        >Ver conferidos</AppButton
+                    ></EmptyState
+                >
+                <EmptyState
+                    v-else
+                    :icon="Search"
+                    heading="h2"
+                    title="Sem movimentos nesta selecção"
+                    ><AppButton
+                        @click="
+                            filter({
+                                account: null,
+                                batch: null,
+                                month: null,
+                                status: 'all',
+                            })
                         "
-                        class="size-7 text-emerald-600"
-                        aria-hidden="true"
-                    />
-                    <FileSpreadsheet
-                        v-else
-                        class="size-7 text-[var(--ui-ink-3)]"
-                        aria-hidden="true"
-                    />
-                    <template v-if="!accounts.length">
-                        <h2 class="text-lg font-semibold">
-                            Comece pelo extracto do banco
-                        </h2>
-                        <p class="text-sm/6 text-[var(--ui-ink-3)]">
-                            Importe um ficheiro CSV ou Excel e compare cada
-                            movimento com as facturas, despesas e pagamentos da
-                            empresa.
-                        </p>
-                        <AppButton class="mt-2" @click="statements = true"
-                            >Escolher ficheiro</AppButton
-                        >
-                    </template>
-                    <template
-                        v-else-if="
-                            total && !pending && filters.status === 'pending'
-                        "
-                    >
-                        <h2 class="text-lg font-semibold">
-                            Movimentos conferidos
-                        </h2>
-                        <AppButton @click="filter({ status: 'reviewed' })"
-                            >Ver conferidos</AppButton
-                        >
-                    </template>
-                    <template v-else>
-                        <h2 class="text-lg font-semibold">
-                            Sem movimentos nesta selecção
-                        </h2>
-                        <AppButton
-                            @click="
-                                filter({
-                                    account: null,
-                                    batch: null,
-                                    month: null,
-                                    status: 'all',
-                                })
-                            "
-                            >Limpar filtros</AppButton
-                        >
-                    </template>
-                </div>
+                        >Limpar filtros</AppButton
+                    ></EmptyState
+                >
             </div>
             <StatementImport
                 :open="statements"

@@ -27,6 +27,7 @@ import {
 } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
 import PeriodShortcuts from '@/components/PeriodShortcuts.vue';
@@ -1543,11 +1544,13 @@ async function run(action: 'preview' | 'download'): Promise<void> {
                                 />
                             </li>
                         </ul>
-                        <p v-else class="hint">
-                            Ainda não há relatórios em segundo plano.
-                        </p>
-                    </div></RecordDialog
-                >
+                        <EmptyState
+                            v-else
+                            size="inline"
+                            :icon="FileSpreadsheet"
+                            title="Ainda não há relatórios em segundo plano."
+                        /></div
+                ></RecordDialog>
             </div>
         </div>
     </AppLayout>

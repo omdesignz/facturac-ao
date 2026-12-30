@@ -24,6 +24,7 @@ import { useEventListener } from '@vueuse/core';
 import { computed, ref, nextTick, onMounted } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
@@ -1512,23 +1513,13 @@ useEventListener('hashchange', showLinkedArea);
                             </div>
                         </div>
                     </div>
-                    <div v-else class="px-6 py-14 text-center">
-                        <DatabaseZap
-                            class="mx-auto size-9 text-zinc-300 dark:text-zinc-600"
-                            aria-hidden="true"
-                        />
-                        <h3
-                            class="mt-4 text-sm font-semibold text-zinc-950 dark:text-white"
-                        >
-                            Nenhuma série sincronizada
-                        </h3>
-                        <p
-                            class="mx-auto mt-1 max-w-md text-sm/6 text-[var(--ui-ink-3)]"
-                        >
-                            Verifique primeiro a ligação. Depois importe da AGT
-                            as séries autorizadas para esta empresa.
-                        </p>
-                    </div>
+                    <EmptyState
+                        v-else
+                        :icon="DatabaseZap"
+                        heading="h3"
+                        title="Nenhuma série sincronizada"
+                        description="Verifique primeiro a ligação. Depois importe da AGT as séries autorizadas para esta empresa."
+                    />
                 </section>
 
                 <section
@@ -1721,25 +1712,14 @@ useEventListener('hashchange', showLinkedArea);
                             </tr>
                         </DataTable>
                     </div>
-                    <div v-else class="px-6 py-14 text-center">
-                        <Landmark
-                            class="mx-auto size-8 text-zinc-300 dark:text-zinc-600"
-                            aria-hidden="true"
-                        />
-                        <h3
-                            class="mt-4 text-sm font-semibold text-zinc-900 dark:text-white"
-                        >
-                            Nenhuma verificação executada
-                        </h3>
-                        <p
-                            class="mx-auto mt-1 max-w-md text-sm/6 text-[var(--ui-ink-3)]"
-                        >
-                            Conclua os requisitos locais. O primeiro teste
-                            criará uma evidência segura desta ligação.
-                        </p>
-                    </div>
+                    <EmptyState
+                        v-else
+                        :icon="Landmark"
+                        heading="h3"
+                        title="Nenhuma verificação executada"
+                        description="Conclua os requisitos locais. O primeiro teste criará uma evidência segura desta ligação."
+                    />
                 </section>
-            </div>
-        </div></AppLayout
-    >
+            </div></div
+    ></AppLayout>
 </template>

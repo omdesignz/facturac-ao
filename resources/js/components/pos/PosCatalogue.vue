@@ -10,6 +10,7 @@ import {
     X,
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import {
     foldSearch,
@@ -17,12 +18,7 @@ import {
     formatQuantity,
     grossUnitPriceMinor,
 } from '@/lib/pos';
-import {
-    buttonOutline,
-    currencyLabel,
-    keyCap,
-    wellSection,
-} from '@/lib/pos-ui';
+import { buttonOutline, currencyLabel, keyCap } from '@/lib/pos-ui';
 import { index as catalogueIndex } from '@/routes/catalogue';
 import type { PosCatalogueItem } from '@/types/pos';
 
@@ -493,28 +489,28 @@ defineExpose({ focusSearch, announce });
             {{ announcement }}
         </p>
 
-        <div
+        <EmptyState
             v-if="items.length === 0"
-            :class="[wellSection, 'px-6 py-14 text-center']"
+            :icon="Package"
+            title="Ainda não há artigos activos."
+            ><Link :href="catalogueIndex.url()" :class="buttonOutline"
+                >Abrir os artigos</Link
+            ></EmptyState
         >
-            <Package
-                class="mx-auto size-8 text-zinc-400 dark:text-zinc-500"
-                aria-hidden="true"
-            />
-            <p class="mt-4 font-semibold text-zinc-900 dark:text-white">
-                Ainda não há artigos activos.
-            </p>
-            <Link :href="catalogueIndex.url()" :class="[buttonOutline, 'mt-6']">
-                Abrir os artigos
-            </Link>
-        </div>
 
-        <p
+        <EmptyState
             v-else-if="shown.length === 0"
-            class="px-1 py-10 text-center text-sm text-zinc-600 dark:text-zinc-400"
+            :icon="Search"
+            title="Nenhum artigo corresponde à procura."
+            ><button
+                v-if="query"
+                type="button"
+                :class="buttonOutline"
+                @click="clearQuery"
+            >
+                Limpar pesquisa
+            </button></EmptyState
         >
-            Nenhum artigo corresponde à procura.
-        </p>
 
         <ul
             v-else

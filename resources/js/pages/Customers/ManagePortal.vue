@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, useHttp } from '@inertiajs/vue3';
 import {
+    MessagesSquare,
     ArrowDownToLine,
     ArrowLeft,
     Check,
@@ -14,6 +15,7 @@ import {
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import FormField from '@/components/FormField.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
@@ -512,16 +514,15 @@ const filterUrl = (all: boolean) =>
                         </div>
                     </article>
                     <RegisterFooter :page="submissions" />
-                    <p
+                    <EmptyState
                         v-if="!submissions.data.length"
-                        class="py-14 text-center text-sm text-[var(--ui-ink-3)]"
-                    >
-                        {{
+                        :icon="MessagesSquare"
+                        :title="
                             all
                                 ? 'Ainda não há respostas.'
                                 : 'Não há pedidos por conferir.'
-                        }}
-                    </p>
+                        "
+                    />
                     <p
                         class="mt-5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                     >

@@ -707,7 +707,6 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
                             />
                             <EmptyState
                                 v-if="form.lines.length === 0"
-                                bare
                                 :icon="ListOrdered"
                                 title="Ainda sem linhas"
                                 description="Adicione o primeiro artigo ou serviço para calcular o total."

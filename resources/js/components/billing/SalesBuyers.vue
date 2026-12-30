@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
+import { Search, Building2 } from '@lucide/vue';
 import { nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DataTable from '@/components/DataTable.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import SearchField from '@/components/SearchField.vue';
 import { formatMinor } from '@/lib/packages';
@@ -179,27 +181,26 @@ const date = new Intl.DateTimeFormat('pt-AO', {
                 </td>
             </tr>
         </DataTable>
-        <div
+        <EmptyState
             v-else-if="companies.search && companies.total === 0"
-            class="mt-4 rounded-xl border border-[var(--ui-hairline)] px-4 py-8 text-center"
             role="status"
-        >
-            <p class="text-sm font-semibold">Nenhuma empresa encontrada</p>
-            <p class="mt-1 text-[0.8125rem] text-[var(--ui-ink-3)]">
-                Procure por outro nome ou ID neste período.
-            </p>
-            <AppButton class="mt-4" size="sm" @click="term = ''"
+            :icon="Search"
+            title="Nenhuma empresa encontrada"
+            description="Procure por outro nome ou ID neste período."
+            ><AppButton size="sm" @click="term = ''"
                 >Limpar pesquisa</AppButton
-            >
-        </div>
-        <p v-else class="mt-4 text-sm text-[var(--ui-ink-2)]">
-            Não há empresas nesta página.
-            <Link
+            ></EmptyState
+        >
+        <EmptyState
+            v-else
+            :icon="Building2"
+            title="Não há empresas nesta página."
+            ><Link
                 :href="pageUrl(1)"
-                class="rounded font-semibold underline focus-ring"
+                class="rounded text-sm font-semibold underline focus-ring"
                 >Voltar à primeira página</Link
-            >
-        </p>
+            ></EmptyState
+        >
         <nav
             v-if="companies.last_page > 1 && companies.data.length"
             class="flex flex-wrap items-center justify-between gap-2"

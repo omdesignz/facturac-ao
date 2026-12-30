@@ -17,7 +17,6 @@ import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import TillIllustration from '@/components/pos/TillIllustration.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { minorToDecimalString, parseMoneyToMinor } from '@/lib/pos';
@@ -90,6 +89,16 @@ const seriesMissing = computed(() =>
         (register) => stateOf(register) === 'no-series',
     ),
 );
+
+const missingOffice = computed(() => {
+    const offices = new Set(
+        visibleRegisters.value
+            .filter((register) => stateOf(register) === 'no-series')
+            .map((register) => register.establishment.public_id),
+    );
+
+    return offices.size === 1 ? [...offices][0] : undefined;
+});
 
 const canSubmit = computed(
     () =>
@@ -387,58 +396,48 @@ function submit(): void {
                         {{ form.processing ? 'A abrir caixa…' : 'Abrir caixa' }}
                     </AppButton>
                 </div>
-                <aside
-                    v-else-if="!seriesMissing"
-                    :class="[wellSection, 'space-y-3 p-6']"
-                >
-                    <Clock3
-                        class="size-6 text-[var(--ui-ink-3)]"
-                        aria-hidden="true"
-                    />
-                    <h2 class="font-semibold">Todas as caixas estão em uso</h2>
-                    <p class="text-[0.84375rem]/6 text-[var(--ui-ink-2)]">
-                        Aguarde o fecho de um turno para abrir uma caixa.
-                    </p>
-                    <AppButton :href="sessionsIndex.url()"
-                        >Ver turnos</AppButton
+                <aside v-else-if="!seriesMissing" class="min-w-0">
+                    <EmptyState
+                        :icon="Clock3"
+                        heading="h2"
+                        title="Todas as caixas estão em uso"
+                        description="Aguarde o fecho de um turno para abrir uma caixa."
+                        ><AppButton :href="sessionsIndex.url()"
+                            >Ver turnos</AppButton
+                        ></EmptyState
                     >
                 </aside>
                 <aside
                     v-if="seriesMissing"
-                    :class="[
-                        wellSection,
-                        'min-w-0 p-5 sm:p-6',
+                    class="min-w-0"
+                    :class="
                         freeRegisters.length
                             ? '@min-[49rem]/till:col-start-1'
-                            : '',
-                    ]"
+                            : ''
+                    "
                 >
-                    <TillIllustration
-                        v-if="!freeRegisters.length"
-                        class="mx-auto mb-4 w-44"
-                    />
-                    <h2
-                        class="flex items-start gap-2.5 text-[1.0625rem] font-semibold tracking-[-0.025em] text-[var(--ui-ink)]"
+                    <EmptyState
+                        :icon="ReceiptText"
+                        heading="h2"
+                        title="Série para o ponto de venda"
                     >
-                        <ReceiptText
-                            v-if="freeRegisters.length"
-                            class="mt-0.5 size-5 shrink-0"
-                            aria-hidden="true"
-                        />Série para o ponto de venda
-                    </h2>
-                    <p class="mt-2 text-[0.84375rem]/6 text-[var(--ui-ink-2)]">
-                        Cada caixa precisa de uma série de factura-recibo (FR)
-                        compatível com este estabelecimento e o ano em curso.
-                    </p>
-                    <p class="mt-2 text-[0.84375rem]/6 text-[var(--ui-ink-2)]">
-                        Se a sua empresa assina no dispositivo, prepare a
-                        factura-recibo no editor. A caixa ainda não aceita esse
-                        método de assinatura.
-                    </p>
-                    <div class="mt-5 flex flex-wrap items-center gap-3">
+                        <template #description
+                            >Cada caixa precisa de uma série de factura-recibo
+                            (FR) compatível com este estabelecimento e o ano em
+                            curso. Se a sua empresa assina no dispositivo,
+                            prepare a factura-recibo no editor. A caixa ainda
+                            não aceita esse método de assinatura.</template
+                        >
                         <AppButton
                             variant="ink"
-                            :href="createInvoice.url({ query: { type: 'FR' } })"
+                            :href="
+                                createInvoice.url({
+                                    query: {
+                                        type: 'FR',
+                                        estabelecimento: missingOffice,
+                                    },
+                                })
+                            "
                             class="max-sm:w-full"
                             ><FilePlus2
                                 class="size-4"
@@ -447,12 +446,16 @@ function submit(): void {
                         >
                         <AppButton
                             v-if="canManageRegisters"
-                            :href="agtConnection.url()"
+                            :href="
+                                agtConnection.url({
+                                    query: { estabelecimento: missingOffice },
+                                })
+                            "
                             variant="quiet"
                             class="max-sm:w-full"
                             >Ver ligação AGT</AppButton
                         >
-                    </div>
+                    </EmptyState>
                 </aside>
             </form>
         </div>

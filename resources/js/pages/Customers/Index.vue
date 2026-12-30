@@ -364,7 +364,6 @@ async function deactivate(customer: Customer): Promise<void> {
 
             <EmptyState
                 v-if="customers.data.length === 0"
-                bare
                 class="flex-1 justify-center"
                 :illustration="
                     filters.search || status !== 'all' ? undefined : 'book'

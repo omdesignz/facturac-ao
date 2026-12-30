@@ -345,7 +345,6 @@ function isInbound(quantity: string): boolean {
 
                     <EmptyState
                         v-if="levels.length === 0"
-                        bare
                         :illustration="
                             search || establishmentFilter || lowOnly
                                 ? undefined
@@ -492,7 +491,6 @@ function isInbound(quantity: string): boolean {
 
                     <EmptyState
                         v-if="movements.length === 0"
-                        bare
                         :icon="ArrowLeftRight"
                         title="Ainda não houve movimentos"
                         description="Cada entrada e saída aparece aqui, incluindo as dos documentos emitidos."

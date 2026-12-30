@@ -25,6 +25,7 @@ import {
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Component } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { statusTone } from '@/lib/document-status';
 import type { StatusTone } from '@/lib/document-status';
@@ -727,20 +728,17 @@ onBeforeUnmount(() => {
                                     <li
                                         v-if="hasOnlyFallback"
                                         role="presentation"
-                                        class="px-3 py-4"
                                     >
-                                        <p
-                                            class="text-sm font-medium text-zinc-950 dark:text-white"
-                                        >
-                                            Nada com «{{ trimmedQuery }}»
-                                        </p>
-                                        <p
-                                            class="mt-1 text-[0.8125rem] text-zinc-500 dark:text-zinc-400"
-                                        >
-                                            Procura-se pelo número do documento,
-                                            pelo nome ou NIF do cliente e pelos
-                                            nomes das páginas.
-                                        </p>
+                                        <EmptyState
+                                            :icon="Search"
+                                            size="inline"
+                                            :title="
+                                                'Nada com «' +
+                                                trimmedQuery +
+                                                '»'
+                                            "
+                                            description="Procure pelo número do documento, nome ou NIF do cliente ou nome da página."
+                                        />
                                     </li>
                                     <li
                                         v-for="(group, index) in resultGroups"

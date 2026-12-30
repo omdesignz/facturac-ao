@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
+    Unplug,
     ArrowRight,
     ArrowUpRight,
     Check,
@@ -13,6 +14,7 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AccountSettingsNav from '@/components/AccountSettingsNav.vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { agentDate } from '@/lib/agents';
@@ -473,12 +475,12 @@ async function disconnect(connection: Connection): Promise<void> {
                     >
                         Ligações da empresa · {{ connections.length }}
                     </h2>
-                    <p
+                    <EmptyState
                         v-if="!connections.length"
-                        class="mt-1 text-[0.8125rem] text-[var(--ui-ink-3)]"
-                    >
-                        Nenhum agente tem acesso a esta empresa.
-                    </p>
+                        size="inline"
+                        :icon="Unplug"
+                        title="Nenhum agente tem acesso a esta empresa."
+                    />
                     <div v-else class="mt-1 divide-y divide-[var(--ui-line)]">
                         <article
                             v-for="connection in connections"

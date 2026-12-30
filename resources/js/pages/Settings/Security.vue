@@ -9,6 +9,7 @@ import {
     usePage,
 } from '@inertiajs/vue3';
 import {
+    Monitor,
     ArrowRight,
     Bell,
     Check,
@@ -27,6 +28,7 @@ import {
 import { computed, ref, watch } from 'vue';
 import AccountSettingsNav from '@/components/AccountSettingsNav.vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import GoogleMark from '@/components/GoogleMark.vue';
@@ -1036,12 +1038,12 @@ watch(
                                     </li>
                                 </ul>
 
-                                <p
+                                <EmptyState
                                     v-if="sessions.length === 0"
-                                    class="px-6 pb-6 text-sm/6 text-zinc-500 dark:text-zinc-400"
-                                >
-                                    Não há registo de sessões para mostrar.
-                                </p>
+                                    size="inline"
+                                    :icon="Monitor"
+                                    title="Não há registo de sessões para mostrar."
+                                />
                             </section>
                         </template>
                         <template v-else

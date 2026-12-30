@@ -11,6 +11,7 @@ import {
 import { computed, nextTick, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import { createConfirmScope } from '@/lib/confirm';
 import {
     cartLineAmounts,
@@ -307,22 +308,12 @@ defineExpose({ revealLine });
             class="@container mt-2 min-h-0 flex-1 divide-y divide-zinc-900/[0.07] overflow-y-auto overscroll-contain px-4 sm:px-5 lg:min-h-48 dark:divide-white/10"
             aria-label="Linhas da venda"
         >
-            <li
-                v-if="lines.length === 0"
-                class="grid h-full min-h-40 place-items-center py-8 text-center"
-            >
-                <div>
-                    <span
-                        class="mx-auto grid size-11 place-items-center rounded-2xl bg-[var(--ui-gold-wash)] text-[var(--ui-gold-ink)]"
-                    >
-                        <ShoppingCart class="size-5" aria-hidden="true" />
-                    </span>
-                    <p
-                        class="mx-auto mt-3 max-w-56 text-sm/6 text-zinc-600 dark:text-zinc-400"
-                    >
-                        Leia um código de barras ou escolha um artigo.
-                    </p>
-                </div>
+            <li v-if="lines.length === 0" class="h-full min-h-40">
+                <EmptyState
+                    :icon="ShoppingCart"
+                    class="h-full"
+                    title="Leia um código de barras ou escolha um artigo."
+                />
             </li>
 
             <li

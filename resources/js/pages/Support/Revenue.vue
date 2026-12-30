@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowUpRight } from '@lucide/vue';
+import { Layers, ArrowUpRight } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PlanSalesTable from '@/components/billing/PlanSalesTable.vue';
 import SalesChange from '@/components/billing/SalesChange.vue';
 import SalesChart from '@/components/billing/SalesChart.vue';
 import SalesFilters from '@/components/billing/SalesFilters.vue';
 import SubscriptionRevenueChart from '@/components/billing/SubscriptionRevenueChart.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatMinor, formatSalesPeriod } from '@/lib/packages';
 import type {
@@ -327,9 +328,12 @@ const portions = computed(() => {
                         :rows="plans"
                         :filters="filters"
                     />
-                    <p v-else class="text-sm text-[var(--ui-ink-2)]">
-                        Ainda não há planos de subscrição.
-                    </p>
+                    <EmptyState
+                        v-else
+                        :icon="Layers"
+                        size="inline"
+                        title="Ainda não há planos de subscrição."
+                    />
                 </section>
             </div>
         </div>

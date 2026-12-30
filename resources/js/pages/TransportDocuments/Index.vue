@@ -297,7 +297,6 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> =
 
             <EmptyState
                 v-if="documents.data.length === 0"
-                bare
                 class="flex-1 justify-center"
                 :illustration="summary.total === 0 ? 'truck' : undefined"
                 :icon="Truck"

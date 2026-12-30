@@ -8,6 +8,8 @@ import {
 } from '@headlessui/vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import {
+    Files,
+    Percent,
     Check,
     CircleAlert,
     PackageOpen,
@@ -36,6 +38,7 @@ import DateInput from '@/components/DateInput.vue';
 import DecimalInput from '@/components/DecimalInput.vue';
 import DeviceApproval from '@/components/DeviceApproval.vue';
 import DraftRecoveryNotice from '@/components/DraftRecoveryNotice.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
 import InvoiceLineCard from '@/components/InvoiceLineCard.vue';
@@ -2782,16 +2785,15 @@ function confirmIssue(): void {
                                 </div>
                             </div>
 
-                            <p
+                            <EmptyState
                                 v-if="form.settlements.length === 0"
-                                class="px-5 py-10 text-center text-sm/6 text-zinc-500 sm:px-6 dark:text-zinc-400"
-                            >
-                                {{
+                                :icon="Files"
+                                :title="
                                     adjustableDocuments.length === 0
                                         ? 'Ainda não há facturas emitidas para liquidar.'
                                         : 'Nenhuma factura escolhida. Adicione a primeira para começar.'
-                                }}
-                            </p>
+                                "
+                            />
 
                             <ul
                                 v-else
@@ -4362,14 +4364,13 @@ function confirmIssue(): void {
                                 </AppButton>
                             </div>
 
-                            <p
+                            <EmptyState
                                 v-if="form.withholdings.length === 0"
-                                class="px-5 py-6 text-sm text-zinc-500 sm:px-6 dark:text-zinc-400"
-                            >
-                                Nada retido. A maioria dos clientes paga o total
-                                da factura; adicione uma retenção só quando o
-                                adquirente a praticar.
-                            </p>
+                                :icon="Percent"
+                                size="inline"
+                                title="Nada retido."
+                                description="Adicione uma retenção só quando o adquirente a praticar."
+                            />
 
                             <ul
                                 v-else
@@ -4754,7 +4755,15 @@ function confirmIssue(): void {
                             </Link>
                             <Link
                                 v-else-if="compatibleSeries.length === 0"
-                                :href="agtConnection.url()"
+                                :href="
+                                    agtConnection.url({
+                                        query: {
+                                            estabelecimento:
+                                                form.establishment_public_id ||
+                                                undefined,
+                                        },
+                                    })
+                                "
                                 class="inline-flex min-h-7 w-fit items-center gap-1.5 rounded text-xs font-semibold text-[var(--ui-gold-ink)] focus-ring hover:underline pointer-coarse:min-h-11"
                             >
                                 <ShieldCheck

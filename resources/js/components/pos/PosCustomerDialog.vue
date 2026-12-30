@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Check, UserRound } from '@lucide/vue';
+import { UserRoundSearch, Check, UserRound } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FormField from '@/components/FormField.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import { foldSearch, isValidNif, normaliseNif } from '@/lib/pos';
@@ -307,13 +308,13 @@ defineExpose({ searchField });
                     </li>
                 </ul>
 
-                <p
+                <EmptyState
                     v-if="query.trim() !== '' && visible.length === 0"
-                    class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"
                     role="status"
-                >
-                    Nenhum cliente guardado corresponde à procura.
-                </p>
+                    :icon="UserRoundSearch"
+                    size="inline"
+                    title="Nenhum cliente guardado corresponde à procura."
+                />
                 <p
                     v-else-if="filtered.length > MAX_ROWS"
                     class="mt-2 text-sm text-zinc-600 dark:text-zinc-400"

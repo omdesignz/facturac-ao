@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useHttp } from '@inertiajs/vue3';
-import { Check, ChevronRight, Plus } from '@lucide/vue';
+import { Search, Check, ChevronRight, Plus } from '@lucide/vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import SearchField from '@/components/SearchField.vue';
 import type { ItemOption } from '@/lib/supply';
 import { options } from '@/routes/supply';
@@ -142,16 +143,16 @@ onBeforeUnmount(cancel);
                 >
                     {{ error }}
                 </p>
-                <p
+                <EmptyState
                     v-else-if="!choices.length"
-                    class="p-3 text-[var(--ui-ink-2)]"
-                >
-                    {{
+                    :icon="Search"
+                    size="inline"
+                    :title="
                         supply
                             ? 'Não há artigos livres do mesmo tipo e unidade.'
                             : 'Nenhum artigo encontrado.'
-                    }}
-                </p>
+                    "
+                />
                 <div v-else class="divide-y divide-[var(--ui-hairline)]">
                     <button
                         v-for="choice in choices"

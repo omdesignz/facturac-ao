@@ -16,6 +16,7 @@ import SalesFilters from '@/components/billing/SalesFilters.vue';
 import CountInput from '@/components/CountInput.vue';
 import DataTable from '@/components/DataTable.vue';
 import DecimalInput from '@/components/DecimalInput.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
@@ -242,22 +243,13 @@ async function remove(pack: PackRow): Promise<void> {
                     :comparison="comparison"
                     :documents="totals.documents_count"
                 />
-                <div
+                <EmptyState
                     v-if="packs.length === 0"
-                    class="rounded-xl surface px-6 py-14 text-center"
-                >
-                    <Files
-                        class="mx-auto size-8 text-[var(--ui-ink-3)]"
-                        aria-hidden="true"
-                    />
-                    <p class="mt-4 font-semibold text-[var(--ui-ink)]">
-                        Ainda não há pacotes de documentos.
-                    </p>
-                    <p class="mt-1 text-sm text-[var(--ui-ink-2)]">
-                        Crie um pacote para disponibilizar a compra de
-                        documentos extra.
-                    </p>
-                </div>
+                    :icon="Files"
+                    size="page"
+                    title="Ainda não há pacotes de documentos."
+                    description="Crie um pacote para disponibilizar a compra de documentos extra."
+                />
                 <DataTable
                     v-else
                     caption="Pacotes de documentos extra"

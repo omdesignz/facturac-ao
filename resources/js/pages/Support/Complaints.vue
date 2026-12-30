@@ -9,6 +9,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -173,18 +174,11 @@ const statusTone: Record<string, 'success' | 'warning' | 'neutral'> = {
                     </p>
                 </div>
 
-                <div
+                <EmptyState
                     v-if="complaints.data.length === 0"
-                    class="flex flex-col items-center gap-2 rounded-2xl surface px-4 py-16 text-center"
-                >
-                    <ClipboardList
-                        class="mb-2 size-12 rounded-2xl bg-[var(--ui-gold-wash)] p-3 text-[var(--ui-gold-ink)]"
-                        aria-hidden="true"
-                    />
-                    <p class="text-sm/6 text-zinc-500 dark:text-zinc-400">
-                        Nenhuma reclamação neste filtro.
-                    </p>
-                </div>
+                    :icon="ClipboardList"
+                    title="Nenhuma reclamação neste filtro."
+                />
 
                 <ul v-else class="space-y-4">
                     <li

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import {
+    ListOrdered,
+    Tags,
     ArrowLeft,
     ChevronRight,
     ContactRound,
@@ -27,6 +29,7 @@ import ChartLegend from '@/components/charts/ChartLegend.vue';
 import ChartTrend from '@/components/charts/ChartTrend.vue';
 import CollectionFollowUpForm from '@/components/CollectionFollowUpForm.vue';
 import DecimalInput from '@/components/DecimalInput.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import FilterTabs from '@/components/FilterTabs.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
@@ -34,7 +37,6 @@ import FormField from '@/components/FormField.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PageStat from '@/components/PageStat.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
-import RegisterIllustration from '@/components/RegisterIllustration.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -621,16 +623,12 @@ useUnsavedChanges(
                             }}
                         </p>
                     </header>
-                    <div
+                    <EmptyState
                         v-if="!documents.total"
-                        class="border-t border-[var(--ui-hairline)] px-5 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
-                    >
-                        <RegisterIllustration
-                            kind="receipt"
-                            class="mx-auto mb-4"
-                        />
-                        Ainda não há documentos emitidos a este cliente.
-                    </div>
+                        size="panel"
+                        illustration="receipt"
+                        title="Ainda não há documentos emitidos a este cliente."
+                    />
                     <div v-else>
                         <div
                             class="profile-docs hidden border-y border-[var(--ui-hairline)] bg-[var(--ui-wash)] px-5 py-3 text-xs font-[550] text-[var(--ui-ink-2)] @min-[55rem]:grid"
@@ -891,12 +889,12 @@ useUnsavedChanges(
                             saldo após cada operação.
                         </p>
                     </header>
-                    <p
+                    <EmptyState
                         v-if="!statement.length"
-                        class="border-t border-[var(--ui-hairline)] p-8 text-center text-sm text-[var(--ui-ink-3)]"
-                    >
-                        Ainda não há movimentos na conta deste cliente.
-                    </p>
+                        size="inline"
+                        :icon="ListOrdered"
+                        title="Ainda não há movimentos na conta deste cliente."
+                    />
                     <template v-else>
                         <div
                             class="profile-statement grid border-y border-[var(--ui-hairline)] bg-[var(--ui-wash)] px-4 py-3 text-xs font-[550] text-[var(--ui-ink-2)] sm:px-5"
@@ -1130,12 +1128,12 @@ useUnsavedChanges(
                         </li>
                     </ul>
 
-                    <p
+                    <EmptyState
                         v-else
-                        class="px-5 py-10 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
-                    >
-                        Ainda não há preços exclusivos para este cliente.
-                    </p>
+                        size="inline"
+                        :icon="Tags"
+                        title="Ainda não há preços exclusivos para este cliente."
+                    />
 
                     <form
                         v-if="canUpdateFollowUp && catalogueOptions.length > 0"

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
 import {
+    ArrowRight,
     CircleCheck,
     CircleDashed,
     CircleX,
     FileSpreadsheet,
     FileClock,
+    Files,
     Package,
+    Send,
     Timer,
     Users,
 } from '@lucide/vue';
@@ -17,6 +20,7 @@ import ChartFrame from '@/components/charts/ChartFrame.vue';
 import ChartLegend from '@/components/charts/ChartLegend.vue';
 import ChartTrend from '@/components/charts/ChartTrend.vue';
 import StatTile from '@/components/charts/StatTile.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { axisAmount } from '@/lib/chart-axis';
@@ -73,6 +77,11 @@ const props = defineProps<{
 const selectedPeriod = ref(props.period.key);
 
 const periodOptions = computed<SelectOption[]>(() => props.periods);
+const canExpandPeriod = computed(
+    () =>
+        selectedPeriod.value !== 'last_12_months' &&
+        props.periods.some((option) => option.value === 'last_12_months'),
+);
 
 function changePeriod(value: string): void {
     selectedPeriod.value = value;
@@ -288,10 +297,31 @@ const submissionHealth = computed(() => [
                             period.comparison_label,
                         ]"
                         :rows="trendRows"
-                        :empty="summary.document_count === 0"
+                        :empty="
+                            summary.document_count === 0 &&
+                            trendLegend.length === 1
+                        "
                         empty-message="Nenhum documento emitido neste período."
                     >
-                        <template #legend>
+                        <template v-if="canExpandPeriod" #empty>
+                            <button
+                                type="button"
+                                class="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] font-medium text-blue-700 underline-offset-4 focus-ring hover:underline dark:text-blue-400"
+                                @click="changePeriod('last_12_months')"
+                            >
+                                Ver os últimos 12 meses
+                                <ArrowRight
+                                    class="size-3.5"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        </template>
+                        <template
+                            v-if="
+                                summary.document_count || trendLegend.length > 1
+                            "
+                            #legend
+                        >
                             <ChartLegend :items="trendLegend" />
                         </template>
 
@@ -390,6 +420,9 @@ const submissionHealth = computed(() => [
                         :columns="['Cliente', 'Documentos', 'Facturado']"
                         :rows="customerRows"
                         :empty="topCustomers.length === 0"
+                        empty-size="inline"
+                        :empty-icon="Users"
+                        empty-message="Sem clientes com facturação neste período."
                     >
                         <ChartBars
                             :bars="topCustomers"
@@ -405,6 +438,9 @@ const submissionHealth = computed(() => [
                         :columns="['Tipo', 'Quantidade', 'Valor']"
                         :rows="mixRows"
                         :empty="typeMix.length === 0"
+                        empty-size="inline"
+                        :empty-icon="Files"
+                        empty-message="Sem documentos para comparar."
                     >
                         <ChartBars
                             :bars="typeMix"
@@ -430,12 +466,12 @@ const submissionHealth = computed(() => [
                     </header>
 
                     <div class="py-5">
-                        <div
+                        <EmptyState
                             v-if="operations.submissions_total === 0"
-                            class="py-6 text-center text-sm/6 text-zinc-500 dark:text-zinc-400"
-                        >
-                            Nenhuma comunicação à AGT neste período.
-                        </div>
+                            size="inline"
+                            :icon="Send"
+                            title="Nenhuma comunicação à AGT neste período."
+                        />
 
                         <ul v-else class="space-y-3">
                             <li

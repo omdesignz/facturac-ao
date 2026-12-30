@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
+    Search,
     Check,
     ChevronDown,
     Percent,
@@ -519,14 +520,13 @@ function toggleDefault(): void {
                                 </button>
                             </div>
                         </div>
-                        <p
+                        <EmptyState
                             v-if="!visible.length"
-                            class="border-t border-[var(--ui-hairline)] px-4 py-12 text-center text-sm text-[var(--ui-ink-3)]"
                             role="status"
-                        >
-                            Nenhum artigo encontrado. Procure por outro nome ou
-                            código.
-                        </p>
+                            :icon="Search"
+                            title="Nenhum artigo encontrado."
+                            description="Procure por outro nome ou código."
+                        />
                         <table
                             ref="pricesTable"
                             v-else

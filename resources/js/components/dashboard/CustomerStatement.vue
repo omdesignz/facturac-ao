@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { ArrowUpRight, ChevronDown, Mail, MailCheck } from '@lucide/vue';
+import {
+    CircleCheck,
+    ArrowUpRight,
+    ChevronDown,
+    Mail,
+    MailCheck,
+} from '@lucide/vue';
 import { ref, useId } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import { displayMoney } from '@/lib/purchases';
 import { show as customerShow } from '@/routes/customers';
@@ -100,12 +107,12 @@ function balance(
                     class="h-10 rounded-lg bg-[var(--ui-head)]"
                 />
             </div>
-            <p
+            <EmptyState
                 v-else-if="!collections?.customer_count"
-                class="px-5 pb-5 text-[0.8125rem] text-[var(--ui-ink-3)]"
-            >
-                Nenhum cliente em dívida neste momento.
-            </p>
+                :icon="CircleCheck"
+                size="inline"
+                title="Nenhum cliente em dívida neste momento."
+            />
             <template v-else>
                 <div
                     class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 pb-3.5 text-[0.8125rem]"

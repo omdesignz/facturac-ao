@@ -15,6 +15,7 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AccountSettingsNav from '@/components/AccountSettingsNav.vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FormField from '@/components/FormField.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -728,7 +729,7 @@ function date(value: string): string {
                                     </li>
                                 </ul>
 
-                                <div
+                                <EmptyState
                                     v-if="
                                         entitled &&
                                         !integration.revoked_at &&
@@ -736,20 +737,17 @@ function date(value: string): string {
                                             (item) => item.active,
                                         )
                                     "
-                                    class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ui-hairline)] bg-[var(--ui-head)] px-5 py-3"
-                                >
-                                    <p class="text-sm text-[var(--ui-ink-2)]">
-                                        Nenhuma chave activa. O sistema ligado
-                                        deixou de ter acesso.
-                                    </p>
-                                    <AppButton
+                                    :icon="KeyRound"
+                                    title="Nenhuma chave activa."
+                                    description="O sistema ligado deixou de ter acesso."
+                                    ><AppButton
                                         variant="ink"
                                         size="sm"
                                         :disabled="busy"
                                         @click="change(integration, 'replace')"
                                         >Criar chave nova</AppButton
-                                    >
-                                </div>
+                                    ></EmptyState
+                                >
                             </article>
 
                             <p class="text-xs/5 text-[var(--ui-ink-3)]">

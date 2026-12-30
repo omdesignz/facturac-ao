@@ -15,7 +15,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
 import { focusFirstInvalid } from '@/lib/focus';
-import { buttonOutline, formatClock, wellSection } from '@/lib/pos-ui';
+import { buttonOutline, formatClock } from '@/lib/pos-ui';
 import { useRecordDialog } from '@/lib/use-record-dialog';
 import { index as establishmentsIndex } from '@/routes/establishments';
 import { show as posShow } from '@/routes/pos';
@@ -160,25 +160,17 @@ function canDelete(register: RegisterRow): boolean {
                     </template>
                 </PageHeader>
 
-                <div
+                <EmptyState
                     v-if="establishments.length === 0"
-                    :class="[wellSection, 'px-6 py-10 text-center']"
-                >
-                    <p class="font-semibold text-zinc-900 dark:text-white">
-                        Falta um estabelecimento activo
-                    </p>
-                    <p
-                        class="mx-auto mt-1 max-w-sm text-sm/6 text-zinc-600 dark:text-zinc-400"
-                    >
-                        Cada caixa pertence a um estabelecimento.
-                    </p>
-                    <Link
+                    :icon="Store"
+                    title="Falta um estabelecimento activo"
+                    description="Cada caixa pertence a um estabelecimento."
+                    ><Link
                         :href="establishmentsIndex.url()"
-                        :class="[buttonOutline, 'mt-5']"
-                    >
-                        Abrir estabelecimentos
-                    </Link>
-                </div>
+                        :class="buttonOutline"
+                        >Abrir estabelecimentos</Link
+                    ></EmptyState
+                >
 
                 <EmptyState
                     v-if="registers.length === 0 && establishments.length > 0"

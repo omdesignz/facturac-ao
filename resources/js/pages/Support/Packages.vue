@@ -16,6 +16,7 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import FormError from '@/components/FormError.vue';
 import FormField from '@/components/FormField.vue';
@@ -40,7 +41,7 @@ import {
     slugFromName,
     splitPastedFeatures,
 } from '@/lib/packages';
-import { buttonGold, currencyLabel, wellSection } from '@/lib/pos-ui';
+import { buttonGold, currencyLabel } from '@/lib/pos-ui';
 import {
     destroy as destroyPackage,
     store as storePackage,
@@ -1096,31 +1097,21 @@ const iconButton =
                     </template>
                 </PageHeader>
 
-                <div
+                <EmptyState
                     v-if="packages.length === 0"
-                    :class="[wellSection, 'px-6 py-14 text-center']"
+                    :icon="Layers"
+                    size="page"
+                    title="Ainda não há pacotes."
+                    description="Crie o primeiro para os clientes terem o que escolher."
                 >
-                    <Layers
-                        class="mx-auto size-8 text-zinc-400 dark:text-zinc-500"
-                        aria-hidden="true"
-                    />
-                    <p class="mt-4 font-semibold text-zinc-900 dark:text-white">
-                        Ainda não há pacotes.
-                    </p>
-                    <p
-                        class="mx-auto mt-1 max-w-sm text-sm/6 text-zinc-600 dark:text-zinc-400"
-                    >
-                        Crie o primeiro para os clientes terem o que escolher.
-                    </p>
                     <button
                         type="button"
-                        :class="[buttonGold, 'mt-6']"
+                        :class="buttonGold"
                         @click="openCreate"
                     >
-                        <Plus class="size-4" aria-hidden="true" />
-                        Novo pacote
-                    </button>
-                </div>
+                        <Plus class="size-4" aria-hidden="true" />Novo pacote
+                    </button></EmptyState
+                >
 
                 <ul
                     v-else

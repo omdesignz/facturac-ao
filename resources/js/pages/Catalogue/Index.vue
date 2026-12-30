@@ -267,7 +267,6 @@ async function deactivate(item: CatalogueItem): Promise<void> {
 
             <EmptyState
                 v-if="items.data.length === 0"
-                bare
                 class="flex-1 justify-center"
                 :illustration="
                     filters.search || filters.type ? undefined : 'box'

@@ -1448,7 +1448,6 @@ function historyUrl(publicId: string): string {
 
                         <EmptyState
                             v-else
-                            bare
                             :icon="FileUp"
                             illustration="book"
                             title="Ainda não há importações"

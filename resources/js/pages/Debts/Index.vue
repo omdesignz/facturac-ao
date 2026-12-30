@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
+    Search,
     ChevronRight,
     ChevronLeft,
     CircleCheck,
@@ -15,6 +16,7 @@ import type { Component } from 'vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import CollectionFollowUpQueue from '@/components/CollectionFollowUpQueue.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import SearchField from '@/components/SearchField.vue';
@@ -735,21 +737,14 @@ function whatsAppLink(entry: {
             </p>
 
             <!-- ------------------------------------------- table + composer -->
-            <div
+            <EmptyState
                 v-if="customers.length === 0"
-                class="flex flex-1 flex-col items-center justify-center gap-2 py-20 text-center"
-            >
-                <CircleCheck
-                    class="size-5 text-[var(--ui-positive)]"
-                    aria-hidden="true"
-                />
-                <p class="text-sm font-semibold text-[var(--ui-ink)]">
-                    Ninguém deve nada de momento
-                </p>
-                <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
-                    Quando um prazo passar, o lembrete aparece aqui, já escrito.
-                </p>
-            </div>
+                class="flex-1"
+                :icon="CircleCheck"
+                size="page"
+                title="Ninguém deve nada de momento"
+                description="Quando um prazo passar, o lembrete aparece aqui, já escrito."
+            />
 
             <div
                 v-else
@@ -1083,13 +1078,18 @@ function whatsAppLink(entry: {
                         </template>
                     </template>
 
-                    <p
+                    <EmptyState
                         v-if="!filteredOverdue.length && !filteredInTerm.length"
-                        class="px-5 py-10 text-center text-sm text-[var(--ui-ink-2)]"
                         role="status"
+                        :icon="Search"
+                        title="Não encontrámos clientes com este nome."
+                        ><AppButton
+                            variant="outline"
+                            size="sm"
+                            @click="search = ''"
+                            >Limpar pesquisa</AppButton
+                        ></EmptyState
                     >
-                        Não encontrámos clientes com este nome.
-                    </p>
                     <p
                         v-if="!term && shares.length > 1"
                         class="px-4 pt-4 text-xs/5 text-[var(--ui-ink-3)] sm:px-6"
@@ -1207,37 +1207,25 @@ function whatsAppLink(entry: {
                     <div
                         class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-3.5"
                     >
-                        <div
+                        <EmptyState
                             v-if="
                                 activeEntry === null &&
                                 !loadingDrafts &&
                                 !failed.length
                             "
-                            class="flex flex-1 flex-col items-center justify-center gap-1.5 py-10 text-center"
-                        >
-                            <Mail
-                                class="size-5 text-[var(--ui-ink-3)]"
-                                aria-hidden="true"
-                            />
-                            <p
-                                class="text-[0.8125rem] font-semibold text-[var(--ui-ink)]"
-                            >
-                                {{
-                                    overdue.length === 0
-                                        ? 'Nada para lembrar'
-                                        : 'Escolha a quem lembrar'
-                                }}
-                            </p>
-                            <p
-                                class="max-w-[16rem] text-xs/5 text-[var(--ui-ink-3)]"
-                            >
-                                {{
-                                    overdue.length === 0
-                                        ? 'Quando um prazo passar, o lembrete aparece aqui, já escrito.'
-                                        : 'Marque um cliente em atraso e o lembrete aparece aqui, já escrito, para rever.'
-                                }}
-                            </p>
-                        </div>
+                            class="flex-1"
+                            :icon="Mail"
+                            :title="
+                                overdue.length === 0
+                                    ? 'Nada para lembrar'
+                                    : 'Escolha a quem lembrar'
+                            "
+                            :description="
+                                overdue.length === 0
+                                    ? 'Quando um prazo passar, o lembrete aparece aqui, já escrito.'
+                                    : 'Marque um cliente em atraso e o lembrete aparece aqui, já escrito, para rever.'
+                            "
+                        />
 
                         <template v-else-if="activeEntry">
                             <div class="flex flex-wrap items-center gap-2">

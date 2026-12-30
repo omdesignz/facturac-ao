@@ -22,6 +22,7 @@ import PeriodSwitch from '@/components/billing/PeriodSwitch.vue';
 import PlanCheckout from '@/components/billing/PlanCheckout.vue';
 import PlanMark from '@/components/billing/PlanMark.vue';
 import DocumentAllowance from '@/components/dashboard/DocumentAllowance.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import FlashBanner from '@/components/FlashBanner.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -1021,14 +1022,13 @@ const displayCoupon = computed(() =>
                             </ul>
                         </article>
                     </div>
-                    <div v-else class="empty">
-                        <PackageOpen aria-hidden="true" class="size-6" />
-                        <h3>Ainda não existem planos publicados</h3>
-                        <p>
-                            Consulte esta página mais tarde para ver os preços e
-                            escolher um plano.
-                        </p>
-                    </div>
+                    <EmptyState
+                        v-else
+                        :icon="PackageOpen"
+                        heading="h3"
+                        title="Ainda não existem planos publicados"
+                        description="Consulte esta página mais tarde para ver os preços e escolher um plano."
+                    />
                 </section>
                 <BillingHistory :charges="charges" />
                 <details class="safety">
@@ -1387,20 +1387,6 @@ h2 {
     .included summary {
         min-block-size: 2.75rem;
     }
-}
-.empty {
-    text-align: center;
-    padding: 3rem 1rem;
-    font-size: 0.875rem;
-    color: var(--ui-ink-2);
-}
-.empty svg {
-    margin: 0 auto 1rem;
-}
-.empty h3 {
-    color: var(--ui-ink);
-    font-weight: 600;
-    margin-block-end: 0.5rem;
 }
 .safety {
     margin-block-start: 0.5rem;

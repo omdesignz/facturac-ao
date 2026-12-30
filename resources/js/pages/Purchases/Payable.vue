@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import {
+    Wallet,
     ArrowLeft,
     ArrowDownToLine,
     FileText,
@@ -13,6 +14,7 @@ import {
 import { computed, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import DateInput from '@/components/DateInput.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
 import FileInput from '@/components/FileInput.vue';
 import FormField from '@/components/FormField.vue';
@@ -506,12 +508,12 @@ function upload() {
                             <h3 class="font-semibold">
                                 Histórico de pagamentos
                             </h3>
-                            <p
+                            <EmptyState
                                 v-if="!payments.length"
-                                class="mt-3 text-sm text-[var(--ui-ink-2)]"
-                            >
-                                Ainda não há pagamentos registados.
-                            </p>
+                                size="inline"
+                                :icon="Wallet"
+                                title="Ainda não há pagamentos registados."
+                            />
                             <article
                                 v-for="entry in payments"
                                 :key="entry.id"

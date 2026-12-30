@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { Table2 } from '@lucide/vue';
+import { ChartNoAxesCombined, Table2 } from '@lucide/vue';
 import { ref } from 'vue';
+import type { Component } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 
 /**
  * The shell every chart sits in: title, legend, and the table view.
@@ -19,6 +21,8 @@ defineProps<{
     flush?: boolean;
     empty?: boolean;
     emptyMessage?: string;
+    emptyIcon?: Component;
+    emptySize?: 'panel' | 'inline';
 }>();
 
 const showTable = ref(false);
@@ -27,7 +31,10 @@ const showTable = ref(false);
 <template>
     <section
         class="viz"
-        :class="{ 'overflow-clip rounded-2xl surface': !flush }"
+        :class="{
+            'overflow-clip rounded-2xl surface': !flush,
+            'flex flex-col': empty,
+        }"
     >
         <header
             class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
@@ -47,7 +54,10 @@ const showTable = ref(false);
                 </p>
             </div>
 
-            <div class="ms-auto flex min-w-0 items-center gap-3">
+            <div
+                v-if="!empty || $slots.legend"
+                class="ms-auto flex min-w-0 items-center gap-3"
+            >
                 <slot name="legend" />
 
                 <button
@@ -69,12 +79,18 @@ const showTable = ref(false);
             </div>
         </header>
 
-        <div
+        <EmptyState
             v-if="empty"
-            class="mx-5 my-5 rounded-lg bg-[var(--ui-wash)] px-5 py-12 text-center text-sm/6 text-[var(--ui-ink-3)]"
+            class="flex-1"
+            :class="emptySize === 'inline' ? 'min-h-24' : 'min-h-44'"
+            :size="emptySize"
+            :icon="emptyIcon ?? ChartNoAxesCombined"
+            :title="emptyMessage ?? 'Sem dados para este período.'"
         >
-            {{ emptyMessage ?? 'Sem dados para este período.' }}
-        </div>
+            <template v-if="$slots.empty" #default
+                ><slot name="empty"
+            /></template>
+        </EmptyState>
 
         <div
             v-else-if="showTable"

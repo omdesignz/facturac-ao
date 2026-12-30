@@ -25,6 +25,7 @@ import type { Component } from 'vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import BrandWordmark from '@/components/BrandWordmark.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import SearchField from '@/components/SearchField.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { buttonClass } from '@/lib/button';
@@ -544,26 +545,19 @@ function openChapter(id: string | null): void {
                             </Link>
                         </li>
                     </ul>
-                    <div
+                    <EmptyState
                         v-else
-                        class="mt-4 rounded-xl bg-[var(--surface-raised)] p-8 shadow-[var(--ui-card-shadow)]"
+                        :icon="Search"
+                        title="Nenhum capítulo fala disso."
+                        description="Tente outra palavra ou pergunte directamente à equipa de apoio."
                     >
-                        <p class="font-semibold">Nenhum capítulo fala disso.</p>
-                        <p
-                            class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"
+                        <AppButton variant="outline" @click="query = ''"
+                            >Limpar a pesquisa</AppButton
                         >
-                            Tente outra palavra, ou pergunte directamente à
-                            equipa de apoio.
-                        </p>
-                        <div class="mt-5 flex flex-wrap gap-2.5">
-                            <AppButton variant="outline" @click="query = ''">
-                                Limpar a pesquisa
-                            </AppButton>
-                            <AppButton variant="ink" :href="helpIndex.url()"
-                                >Falar com o apoio</AppButton
-                            >
-                        </div>
-                    </div>
+                        <AppButton variant="ink" :href="helpIndex.url()"
+                            >Falar com o apoio</AppButton
+                        >
+                    </EmptyState>
                 </section>
 
                 <template v-else>
@@ -922,12 +916,12 @@ function openChapter(id: string | null): void {
                                     }}</span>
                                 </Link>
                             </div>
-                            <p
+                            <EmptyState
                                 v-if="!libraryTopics.length"
-                                class="px-3 text-sm text-zinc-500"
-                            >
-                                Nenhum capítulo com essa palavra.
-                            </p>
+                                :icon="Search"
+                                size="inline"
+                                title="Nenhum capítulo com essa palavra."
+                            />
                         </nav>
                         <div
                             class="mt-6 border-t border-zinc-900/10 px-3 pt-5 dark:border-white/10"

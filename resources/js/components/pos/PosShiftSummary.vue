@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ReceiptText } from '@lucide/vue';
 import { computed } from 'vue';
+import EmptyState from '@/components/EmptyState.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import { formatMinor } from '@/lib/pos';
 import { currencyLabel, formatClock } from '@/lib/pos-ui';
@@ -90,12 +92,12 @@ const linkClass =
                 >
                     Por meio de pagamento
                 </h3>
-                <p
+                <EmptyState
                     v-if="summary.by_method.length === 0"
-                    class="text-sm text-zinc-600 dark:text-zinc-400"
-                >
-                    Ainda não houve vendas neste turno.
-                </p>
+                    :icon="ReceiptText"
+                    size="inline"
+                    title="Ainda não houve vendas neste turno."
+                />
                 <ul
                     v-else
                     class="divide-y divide-zinc-900/[0.07] rounded-lg bg-[var(--ui-wash)] px-4 dark:divide-white/10"

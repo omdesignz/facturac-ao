@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Mail, PackageMinus, ShieldAlert } from '@lucide/vue';
+import { CircleCheck, Mail, PackageMinus, ShieldAlert } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import type { Component } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import EmptyState from '@/components/EmptyState.vue';
 import type { Decision } from '@/lib/today-decisions';
 
 const props = defineProps<{
@@ -80,16 +81,16 @@ const marks: Record<Decision['key'], Component> = {
             >
         </div>
 
-        <p
+        <EmptyState
             v-if="visible.length === 0"
-            class="text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
-        >
-            {{
+            :icon="CircleCheck"
+            size="inline"
+            :title="
                 later.length
                     ? 'As tarefas adiadas voltam amanhã.'
                     : 'Sem tarefas pendentes.'
-            }}
-        </p>
+            "
+        />
 
         <ul v-else role="list">
             <li
