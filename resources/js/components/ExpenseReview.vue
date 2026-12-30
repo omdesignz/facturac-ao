@@ -12,10 +12,13 @@ import {
 import { computed, ref, watch, nextTick } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import EntityAvatar from '@/components/EntityAvatar.vue';
+import InvoiceCapture from '@/components/InvoiceCapture.vue';
 import RecordDialog from '@/components/RecordDialog.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import type { DocumentRow, ReviewedExpense } from '@/lib/agt-inbox';
 import { displayDate } from '@/lib/dates';
+import type { CaptureState } from '@/lib/invoice-lines';
+import { maxCaptureLines } from '@/lib/invoice-lines';
 import {
     displayMoney,
     purchaseReference,
@@ -42,6 +45,66 @@ const emit = defineEmits<{
 const request = useHttp<Record<string, never>, Result>({});
 const chosen = ref<string[]>([]);
 const includeLines = ref(false);
+const captures = ref(new Map<string, CaptureState>());
+const reading = ref<string | null>(null);
+function key(row: DocumentRow) {
+    return row.expense?.state === 'ready' ? row.expense.token : '';
+}
+function setReading(row: DocumentRow, busy: boolean) {
+    if (busy || reading.value === key(row)) {
+        reading.value = busy ? key(row) : null;
+    }
+}
+function setCapture(row: DocumentRow, state: CaptureState) {
+    if (state === null) {
+        captures.value.delete(key(row));
+    } else {
+        captures.value.set(key(row), state);
+    }
+}
+function payload() {
+    return {
+        confirmed: true,
+        items: props.rows.map((row, index) => {
+            const capture = captures.value.get(key(row));
+
+            return {
+                token: key(row),
+                category: chosen.value[index],
+                ...(capture && capture !== 'pending' ? { capture } : {}),
+                ...(canIncludeLines.value &&
+                includeLines.value &&
+                row.itemSuggestions
+                    ? { lines: row.itemSuggestions.token }
+                    : {}),
+            };
+        }),
+    };
+}
+const captureBlock = computed(() => {
+    if (!captures.value.size) {
+        return '';
+    }
+
+    let count = 0;
+
+    for (const row of props.rows) {
+        const capture = captures.value.get(key(row));
+
+        if (capture === 'pending') {
+            return reading.value
+                ? 'Aguarde a leitura antes de importar.'
+                : 'Confirme os artigos ou descarte a leitura antes de importar.';
+        }
+
+        count += capture?.lines.length ?? 0;
+    }
+
+    return count > maxCaptureLines ||
+        new TextEncoder().encode(JSON.stringify(payload())).length > 65536
+        ? 'A selecção é demasiado grande. Importe menos documentos de cada vez (até 100 linhas).'
+        : '';
+});
 const lineCount = computed(() =>
     props.rows.reduce(
         (total, row) => total + (row.itemSuggestions?.count ?? 0),
@@ -162,6 +225,18 @@ const totals = computed(() => totalsByCurrency(props.rows));
 watch(
     () => props.rows,
     (rows, previous) => {
+        const active = new Set(rows.map(key));
+
+        for (const token of captures.value.keys()) {
+            if (!active.has(token)) {
+                captures.value.delete(token);
+            }
+        }
+
+        if (reading.value && !active.has(reading.value)) {
+            reading.value = null;
+        }
+
         const assigned = new Map(
             previous?.map((row, i) => [row, chosen.value[i]]),
         );
@@ -197,6 +272,7 @@ async function confirm() {
     if (
         request.processing ||
         requestFreshResults.value ||
+        captureBlock.value ||
         !snapshot.length ||
         snapshot.some((row) => row.expense?.state !== 'ready')
     ) {
@@ -206,35 +282,22 @@ async function confirm() {
     error.value = '';
 
     try {
-        const result = await request
-            .transform(() => ({
-                confirmed: true,
-                items: snapshot.map((row, index) => ({
-                    token:
-                        row.expense?.state === 'ready' ? row.expense.token : '',
-                    category: chosen.value[index],
-                    ...(saveLines && row.itemSuggestions
-                        ? { lines: row.itemSuggestions.token }
-                        : {}),
-                })),
-            }))
-            .submit(store(), {
-                onError: (errors) => {
-                    requestFreshResults.value = 'items' in errors;
-                    error.value = String(
-                        Object.values(errors)[0] ??
-                            'Reveja os dados da despesa.',
-                    );
-                },
-                onHttpException: ({ status }) => {
-                    error.value =
-                        status === 429
-                            ? 'Aguarde um minuto antes de voltar a tentar.'
-                            : 'Não foi possível confirmar o acesso. Actualize a página e volte a consultar a Caixa AGT.';
+        const result = await request.transform(payload).submit(store(), {
+            onError: (errors) => {
+                requestFreshResults.value = 'items' in errors;
+                error.value = String(
+                    Object.values(errors)[0] ?? 'Reveja os dados da despesa.',
+                );
+            },
+            onHttpException: ({ status }) => {
+                error.value =
+                    status === 429
+                        ? 'Aguarde um minuto antes de voltar a tentar.'
+                        : 'Não foi possível confirmar o acesso. Actualize a página e volte a consultar a Caixa AGT.';
 
-                    return false;
-                },
-            });
+                return false;
+            },
+        });
 
         if (props.rows !== snapshot) {
             return;
@@ -462,6 +525,25 @@ async function confirm() {
                             />
                             Aplicar às despesas por classificar
                         </button>
+                        <InvoiceCapture
+                            v-if="
+                                row.expense?.state === 'ready' &&
+                                !row.itemSuggestions &&
+                                !row.lines?.length &&
+                                row.net != null &&
+                                row.net > 0
+                            "
+                            :key="key(row)"
+                            :row="row"
+                            :net="row.net"
+                            :currency="row.currency"
+                            :disabled="
+                                request.processing ||
+                                (reading !== null && reading !== key(row))
+                            "
+                            @change="setCapture(row, $event)"
+                            @reading="setReading(row, $event)"
+                        />
                     </div>
                 </div>
             </div>
@@ -543,6 +625,13 @@ async function confirm() {
             >
                 {{ error }}
             </p>
+            <p
+                v-if="captureBlock"
+                role="status"
+                class="text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+            >
+                {{ captureBlock }}
+            </p>
             <div
                 class="record-actions flex-wrap max-sm:[&>.btn]:px-3! max-sm:[&>.btn:first-child]:flex-none!"
                 :class="{
@@ -565,7 +654,7 @@ async function confirm() {
                     v-else
                     type="submit"
                     variant="ink"
-                    :disabled="request.processing"
+                    :disabled="request.processing || !!captureBlock"
                 >
                     <LoaderCircle
                         v-if="request.processing"

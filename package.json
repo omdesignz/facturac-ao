@@ -35,6 +35,7 @@
         "@laravel/passkeys": "^0.2.0",
         "@lucide/vue": "^1.28.0",
         "@tailwindcss/vite": "^4.1.11",
+        "@tesseract.js-data/por": "1.0.0",
         "@vitejs/plugin-vue": "^6.0.0",
         "@vueuse/core": "^14.4.0",
         "clsx": "^2.1.1",
@@ -42,8 +43,10 @@
         "echarts": "^6.1.0",
         "jsqr": "1.4.0",
         "laravel-vite-plugin": "^3.1",
+        "pdfjs-dist": "6.5.438",
         "tailwind-merge": "^3.2.0",
         "tailwindcss": "^4.1.1",
+        "tesseract.js": "7.0.0",
         "typescript": "^5.2.2",
         "vite": "^8.0.0",
         "vue": "^3.5.13"

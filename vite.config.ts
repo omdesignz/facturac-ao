@@ -7,6 +7,18 @@ import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+    build: {
+        rollupOptions: {
+            output: {
+                // The OCR worker appends "/por.traineddata.gz" to the language directory.
+                assetFileNames(asset) {
+                    return asset.names.includes('por.traineddata.gz')
+                        ? 'assets/ocr-[hash]/por.traineddata.gz'
+                        : 'assets/[name]-[hash][extname]';
+                },
+            },
+        },
+    },
     plugins: [
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.ts'],

@@ -7902,3 +7902,56 @@ test('saving invoice suggestions is a separate choice and oversize batches never
     );
     assert.doesNotMatch(blocked, /Rever artigos|Guardar linhas/);
 });
+
+test('local lines stay bound to the reviewed row and never enter an unconfirmed request', async () => {
+    const rows = [purchaseRow(1), purchaseRow(2)];
+    let review;
+    await render(
+        'components/ExpenseReview',
+        { rows, categories: receivedInbox.categories },
+        '/agt/inbox',
+        390,
+        (state) => {
+            review = state;
+        },
+    );
+    const capture = {
+        source: 'pdf',
+        confirmed: true,
+        lines: [
+            {
+                name: 'Papel',
+                type: 'product',
+                unit: 'UN',
+                quantity: '2',
+                net_minor: 10000,
+            },
+        ],
+    };
+    review.setCapture(rows[1], 'pending');
+    assert.match(review.captureBlock.value, /Confirme/);
+    assert.equal('capture' in review.payload().items[1], false);
+    review.setCapture(rows[1], capture);
+    assert.deepEqual(review.payload().items[1].capture, capture);
+    assert.equal(review.payload().items[0].capture, undefined);
+    assert.equal(review.captureBlock.value, '');
+    review.setCapture(rows[0], {
+        ...capture,
+        lines: Array(100).fill(capture.lines[0]),
+    });
+    assert.match(review.captureBlock.value, /100 linhas/);
+    review.setCapture(rows[0], null);
+    assert.equal(review.captureBlock.value, '');
+    const html = await render('components/InvoiceCapture', {
+        row: rows[0],
+        net: 10000,
+        disabled: false,
+        currency: 'AOA',
+    });
+    assert.match(html, /capture="environment"/);
+    assert.match(html, /application\/pdf/);
+    assert.doesNotMatch(
+        html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''),
+        /private-test-token/,
+    );
+});

@@ -68,8 +68,57 @@ final readonly class ManageExpenseItems
         }, attempts: 3);
     }
 
+    /**
+     * Called inside the import transaction, after locking the company. A retry
+     * must match the saved positions exactly. It can never amend an expense.
+     *
+     * @param  array<string,mixed>  $capture
+     */
+    public function recordReviewed(LegalEntity $company, User $actor, Expense $expense, array $capture): void
+    {
+        Gate::forUser($actor)->authorize('viewPurchases', $company);
+        if ($expense->legal_entity_id !== $company->id || $expense->workspace_id !== $company->workspace_id
+            || $capture['confirmed'] !== true || $expense->item_suggestions !== null
+            || array_sum(array_column($capture['lines'], 'net_minor')) !== $expense->net_total_minor) {
+            throw ValidationException::withMessages(['capture' => 'Confirme as linhas e faça coincidir a soma com o total sem impostos da AGT.']);
+        }
+
+        $positions = [];
+        foreach ($capture['lines'] as $index => $line) {
+            $quantity = $this->numbers->parseDecimal($line['quantity'], 3);
+            if ($quantity < 1 || $quantity > 100_000_000_000) {
+                throw ValidationException::withMessages(['capture' => 'Confirme a quantidade da linha '.($index + 1).'.']);
+            }
+            $item = $this->resolve($company, [...$line, 'target' => 'new'], reuse: true);
+            $positions[] = [
+                'supply_item_id' => $item->id, 'position' => $index + 1, 'quantity_milli' => $quantity,
+                'pack_milli' => 1000, 'base_milli' => $quantity, 'net_minor' => $line['net_minor'],
+            ];
+        }
+        if (! $expense->wasRecentlyCreated) {
+            $saved = $expense->items()->orderBy('position')->get()
+                ->map(fn (ExpenseItem $item): array => $item->only(array_keys($positions[0])))->all();
+            if ($saved !== $positions) {
+                throw ValidationException::withMessages(['items' => 'Esta despesa já existe com outras linhas. Consulte novamente a Caixa AGT.']);
+            }
+
+            return;
+        }
+
+        foreach ($positions as $position) {
+            $expense->items()->create([
+                ...$position, 'workspace_id' => $company->workspace_id,
+                'legal_entity_id' => $company->id, 'recorded_by' => $actor->id,
+            ]);
+        }
+        $expense->increment('items_revision');
+        activity()->performedOn($expense)->causedBy($actor)->event('expense.lines_reviewed')
+            ->withProperties(['workspace_id' => $company->workspace_id, 'source' => $capture['source'], 'count' => count($positions)])
+            ->log('Artigos conferidos durante a importação');
+    }
+
     /** @param array<string,mixed> $input */
-    private function resolve(LegalEntity $company, array $input): SupplyItem
+    private function resolve(LegalEntity $company, array $input, bool $reuse = false): SupplyItem
     {
         $items = $company->supplyItems()->where('workspace_id', $company->workspace_id);
         if ($input['target'] === 'supply') {
@@ -101,7 +150,7 @@ final readonly class ManageExpenseItems
         }
         $identity = SupplyItem::identity($name, $unit, $type);
         $existing = $items->where('identity', $identity)->first();
-        if ($existing?->purchases()->exists()) {
+        if (! $reuse && $existing?->purchases()->exists()) {
             throw ValidationException::withMessages(['name' => 'Já existe um artigo de compra com este nome e unidade. Seleccione-o na lista.']);
         }
 

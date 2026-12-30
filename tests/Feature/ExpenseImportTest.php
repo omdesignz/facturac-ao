@@ -5,6 +5,7 @@ use App\ExpenseCategory;
 use App\Models\Expense;
 use App\Models\LegalEntity;
 use App\Models\Supplier;
+use App\Models\SupplyItem;
 use App\Models\User;
 use App\WorkspaceRole;
 use Carbon\CarbonImmutable;
@@ -37,6 +38,10 @@ beforeEach(function (): void {
         return app(ImportReceivedInvoices::class)->prepare($this->company, $this->owner, $inbox)['lists']['RECEBIDAS']['rows'][0]['expense'];
     };
     $this->item = fn (array $changes = []): array => ['token' => ($this->preview)($changes)['token'], 'category' => 'bank'];
+    $this->capture = ['confirmed' => true, 'source' => 'photo', 'lines' => [
+        ['name' => 'Papel A4', 'unit' => 'un', 'type' => 'product', 'quantity' => '1.125', 'net_minor' => 3750],
+        ['name' => 'Transporte', 'unit' => 'H', 'type' => 'service', 'quantity' => '1', 'net_minor' => 6250],
+    ]];
     $this->store = fn (array $items) => $this->postJson(route('expenses.store'), ['confirmed' => true, 'items' => $items]);
 });
 
@@ -373,4 +378,48 @@ test('the purchase receipt reflects the latest saved classification and the inbo
         ->and($actual[1]['expense']['recentCategory'])->toBe('services');
     $this->assertDatabaseCount('expenses', 2)->assertDatabaseCount('suppliers', 1);
     Http::assertNothingSent();
+});
+
+test('reviewing a local invoice records exact purchase prices once and never moves stock', function (string $source): void {
+    $payload = [...($this->item)(), 'capture' => [...$this->capture, 'source' => $source]];
+    ($this->store)([$payload])->assertOk()->assertJsonPath('expenses.0.created', true)->assertDontSee('Papel');
+    ($this->store)([$payload])->assertOk()->assertJsonPath('expenses.0.created', false);
+    $expense = Expense::sole();
+    expect($expense->item_suggestions)->toBeNull()->and($expense->items_revision)->toBe(2)
+        ->and($expense->items()->orderBy('position')->pluck('net_minor')->all())->toBe([3750, 6250])
+        ->and($expense->items()->where('position', 1)->sole()->base_milli)->toBe(1125)
+        ->and($expense->items()->where('position', 1)->sole()->supplyItem->unit)->toBe('UN')
+        ->and($expense->supplier->tax_identification_number)->toBe($this->row['supplier']);
+    $payload['capture']['lines'][0]['name'] = 'Outra compra';
+    ($this->store)([$payload])->assertUnprocessable();
+    $payload['token'] = ($this->item)(['number' => 'FT LOJA/4'])['token'];
+    $payload['capture']['lines'][0]['name'] = 'PAPEL  A4';
+    ($this->store)([$payload])->assertOk();
+    expect(SupplyItem::count())->toBe(2);
+    $this->assertDatabaseCount('expense_items', 4)->assertDatabaseCount('stock_movements', 0)
+        ->assertDatabaseCount('expense_attachments', 0)->assertDatabaseCount('fiscal_documents', 0);
+    Http::assertNothingSent();
+})->with(['pdf', 'photo']);
+
+test('invalid local lines roll back the entire selection', function (string $field, mixed $value): void {
+    $capture = $this->capture;
+    data_set($capture, $field, $value);
+    ($this->store)([($this->item)(['number' => 'FT LOJA/4']), [...($this->item)(), 'capture' => $capture]])->assertUnprocessable();
+    $this->assertDatabaseCount('expenses', 0)->assertDatabaseCount('expense_items', 0)
+        ->assertDatabaseCount('supply_items', 0)->assertDatabaseCount('suppliers', 0);
+})->with([
+    ['confirmed', false], ['confirmed', 'true'], ['source', 'agt'], ['file', 'raw-data'], ['lines.0.stock', true],
+    ['lines.0.quantity', '1.1111'], ['lines.0.quantity', '0'], ['lines.0.quantity', '100000000.001'],
+    ['lines.0.name', "ab\0cd"], ['lines.0.unit', '<HTML>'], ['lines.0.type', 'unknown'],
+    ['lines.0.net_minor', 3749], ['lines.0.net_minor', 3751], ['lines.0.net_minor', '3750'], ['lines', []],
+]);
+
+test('the fallback cannot replace available AGT positions or attach a document', function (): void {
+    $item = ($this->item)(['lines' => [['description' => 'Artigo', 'quantity' => '1', 'net' => 10000]]]);
+    ($this->store)([[...$item, 'capture' => $this->capture]])->assertUnprocessable();
+    ($this->store)([[...($this->item)(), 'capture' => $this->capture, 'lines' => 'untrusted']])->assertUnprocessable();
+    $capture = $this->capture;
+    unset($capture['confirmed']);
+    ($this->store)([[...($this->item)(), 'capture' => $capture]])->assertUnprocessable();
+    $this->assertDatabaseCount('expenses', 0)->assertDatabaseCount('supply_items', 0);
 });

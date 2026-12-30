@@ -21,7 +21,7 @@ use JsonException;
 
 final class ImportReceivedInvoices
 {
-    public function __construct(private readonly PurchaseSuggestions $suggestions) {}
+    public function __construct(private readonly PurchaseSuggestions $suggestions, private readonly ManageExpenseItems $items) {}
 
     /** Only approved AGT results enter here. A lookup never creates purchase records.
      *
@@ -101,6 +101,7 @@ final class ImportReceivedInvoices
         $token = Crypt::encryptString(json_encode([
             'scope' => $this->scope($company, $actor),
             'until' => $expires,
+            'canCapture' => empty($row['lines']) && $row['net'] > 0,
             'row' => Arr::only($row, ['supplier', 'supplierName', 'number', 'date', 'type', 'currency', 'gross', 'tax', 'net', 'status', 'acceptance', 'summary']),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
@@ -173,7 +174,7 @@ final class ImportReceivedInvoices
             throw ValidationException::withMessages(['items' => 'A consulta expirou ou deixou de ser válida. Volte a consultar a Caixa AGT.']);
         }
 
-        return $data['row'];
+        return [...$data['row'], 'canCapture' => ($data['canCapture'] ?? false) === true];
     }
 
     /** @param array<string,mixed> $row */
@@ -184,7 +185,7 @@ final class ImportReceivedInvoices
     }
 
     /**
-     * @param  list<array{token:string,category:string,lines?:string}>  $items
+     * @param  list<array{token:string,category:string,lines?:string,capture?:array<string,mixed>}>  $items
      * @return list<array{id:string,created:bool,supplier:array{id:string,name:?string,created:bool,recentCategory:?string}}>
      */
     public function execute(LegalEntity $company, User $actor, #[\SensitiveParameter] array $items): array
@@ -214,6 +215,12 @@ final class ImportReceivedInvoices
                 );
                 if (! $this->matches($expense, $row)) {
                     throw ValidationException::withMessages(['items' => 'Uma despesa com a mesma referência tem dados diferentes. Nada foi alterado. Consulte novamente a Caixa AGT.']);
+                }
+                if (isset($item['capture'])) {
+                    if (! $row['canCapture'] || isset($item['lines'])) {
+                        throw ValidationException::withMessages(['capture' => 'Este documento não admite linhas lidas de um ficheiro.']);
+                    }
+                    $this->items->recordReviewed($locked, $actor, $expense, $item['capture']);
                 }
                 if (isset($item['lines'])) {
                     $this->suggestions->attach($locked, $actor, $expense->public_id, $item['lines']);
