@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\Mobile;
 
-use App\Fiscal\Documents\AgtQrCode;
 use App\Fiscal\Documents\FiscalDocumentPresenter;
 use App\Fiscal\Documents\FiscalDocumentPrints;
 use App\Fiscal\Documents\FiscalDocumentRegister;
@@ -12,6 +11,7 @@ use App\Models\PosSale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 /**
  * The till receipt as data, for the phone to lay out on a thermal printer.
@@ -27,7 +27,6 @@ class MobileReceiptController
         private readonly FiscalDocumentRegister $register,
         private readonly FiscalDocumentPresenter $presenter,
         private readonly FiscalDocumentPrints $prints,
-        private readonly AgtQrCode $qrCode,
     ) {}
 
     public function __invoke(Request $request, string $documentPublicId): JsonResponse
@@ -47,7 +46,7 @@ class MobileReceiptController
         abort_if($document->document_no === null || $selected['workflow_status'] === 'invalid', 404);
 
         $print = $this->presenter->forPrint($document, $this->prints->verified($document));
-        $verificationUrl = $print['authenticity']['verification_url'];
+        $image = $print['authenticity']['qr_data_uri'];
 
         $sale = PosSale::query()
             ->where('fiscal_document_id', $document->id)
@@ -73,7 +72,11 @@ class MobileReceiptController
                 'authenticity' => [
                     'software_validation_number' => $print['authenticity']['software_validation_number'],
                     'digest' => $print['authenticity']['digest'],
-                    'qr_png' => $verificationUrl === null ? null : base64_encode($this->qrCode->png($verificationUrl)),
+                    'qr_png' => $image === null ? null : Str::after($image, 'data:image/png;base64,'),
+                    ...($print['authenticity']['signature_reference'] === null ? [] : [
+                        'signature_reference' => $print['authenticity']['signature_reference'],
+                        'full_digest' => $print['authenticity']['full_digest'],
+                    ]),
                 ],
             ],
             // Only a till sale has money handed over, a till and a cashier.

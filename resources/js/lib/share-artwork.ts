@@ -35,9 +35,8 @@ export const featured = [
     {
         id: 'pagamentos',
         name: 'Pagamentos',
-        alt: 'Meios de pagamento dos planos do facturac. Telemóvel ao balcão e marcas de pagamento da WiPay em Angola.',
-        caption:
-            'Escolha o plano do facturac e consulte na WiPay as opções disponíveis para o seu pagamento em Angola.',
+        alt: 'Telemóvel ao balcão e logótipos dos meios de pagamento dos planos do facturac.',
+        caption: 'Escolha como pagar o seu plano do facturac em Angola.',
         asset: '/brand/studio-pagamentos.webp',
     },
     {
@@ -184,16 +183,13 @@ function text(
     size: number,
     limit: number,
     colour: string,
-    style: 'title' | 'body' | 'serif' = 'title',
+    style: 'title' | 'body' = 'title',
 ) {
     const body = style === 'body';
     ctx.fillStyle = colour;
-    const font =
-        style === 'serif'
-            ? 'Georgia, "Times New Roman", serif'
-            : 'Inter, sans-serif';
+
     function setFont(px: number) {
-        ctx.font = (style === 'title' ? '500 ' : '400 ') + px + 'px ' + font;
+        ctx.font = (body ? '400 ' : '500 ') + px + 'px Inter, sans-serif';
 
         if ('letterSpacing' in ctx) {
             ctx.letterSpacing = -px * (body ? 0.015 : 0.048) + 'px';
@@ -409,7 +405,6 @@ function craft(
             86,
             511,
             green,
-            'serif',
         );
 
         return;
@@ -448,7 +443,6 @@ function craft(
         99,
         w - edge * 2,
         green,
-        'serif',
     );
 }
 
@@ -636,7 +630,12 @@ function methodsGrid(
         throw new Error('Meios de pagamento indisponíveis.');
     }
 
-    const cols = logos.length > 6 ? 4 : Math.min(logos.length, 3);
+    const cols =
+        w / h < 1.5
+            ? Math.min(logos.length, 2)
+            : logos.length > 6
+              ? 4
+              : Math.min(logos.length, 3);
     const rows = Math.ceil(logos.length / cols);
     const column = w / cols,
         row = h / rows;
@@ -644,8 +643,8 @@ function methodsGrid(
         const col = i % cols,
             line = Math.floor(i / cols);
         const ratio = logo.naturalWidth / logo.naturalHeight;
-        const maxW = Math.min(column * 0.81, w * 0.34);
-        const maxH = Math.min(row * 0.71, w * 0.091);
+        const maxW = Math.min(column * 0.81, w * (cols === 2 ? 0.41 : 0.34));
+        const maxH = Math.min(row * 0.71, w * (cols === 2 ? 0.15 : 0.091));
         const scaledWidth = Math.min(maxW, maxH * ratio);
         const offset = (cols - Math.min(cols, logos.length - line * cols)) / 2;
         ctx.drawImage(
@@ -668,63 +667,35 @@ function payments(
 ) {
     const landscape = w === 1200,
         story = h === 1920;
-    const ink = '#153323';
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
 
     if (landscape) {
-        cover(ctx, photo, 642, 0, 558, h, 0.515, 0.5);
-        wordmark(ctx, logo, 60, 55, 241);
-        text(ctx, ['Planos e pacotes'], 62, 179, 25, 389, ink, 'body');
-        text(ctx, ['Pagamentos', 'via WiPay.'], 57, 265, 90, 536, ink, 'serif');
-        methodsGrid(ctx, methods, 40, 406, 563, 178);
+        cover(ctx, photo, 586, 0, w - 586, h, 0.515, 0.5);
+        wordmark(ctx, logo, 153, 85, 280);
+        methodsGrid(ctx, methods, 42, 187, 502, 382);
 
         return;
     }
 
-    const edge = 66,
-        top = story ? 210 : 67;
-    const baseline = story ? 1286 : h === 1350 ? 964 : 739;
-    const end = baseline - 139;
-    wordmark(ctx, logo, edge, top, 270);
-    text(
-        ctx,
-        ['Planos e pacotes'],
-        w - edge - 260,
-        top + 34,
-        32,
-        260,
-        ink,
-        'body',
-    );
+    const edge = 60;
+    const top = story ? 210 : 62;
+    const marksHeight = story ? 319 : h === 1350 ? 276 : 231;
+    const marksTop = h - marksHeight - (story ? 224 : 48);
+    const photoTop = top + (story ? 134 : 106);
+    const photoBottom = marksTop - (story ? 74 : 49);
+    wordmark(ctx, logo, (w - 306) / 2, top, 306);
     cover(
         ctx,
         photo,
         edge,
-        top + 100,
+        photoTop,
         w - edge * 2,
-        end - top - 100,
+        photoBottom - photoTop,
         0.5,
-        0.32,
+        0.4,
     );
-    text(
-        ctx,
-        ['Pagamentos via WiPay.'],
-        edge - 4,
-        baseline,
-        100,
-        w - edge * 2 + 8,
-        ink,
-        'serif',
-    );
-    methodsGrid(
-        ctx,
-        methods,
-        46,
-        baseline + 57,
-        w - 92,
-        story ? 310 : h === 1350 ? 247 : 221,
-    );
+    methodsGrid(ctx, methods, 38, marksTop, w - 76, marksHeight);
 }
 
 function stock(
@@ -874,7 +845,6 @@ function inbox(
             110,
             w - edge * 2,
             ink,
-            'serif',
         );
         screen(ctx, photo, 250, 648, 580, false);
     } else {
@@ -886,7 +856,6 @@ function inbox(
             landscape ? 90 : 80,
             landscape ? 596 : 466,
             ink,
-            'serif',
         );
         const imageWidth = landscape ? 294 : 449;
         screen(
@@ -994,7 +963,6 @@ function documentIndex(
         landscape ? 79 : 90,
         landscape ? 495 : w - left * 2,
         blue,
-        'serif',
     );
     const x = landscape ? 634 : left;
     const start = landscape ? top + 12 : story ? 672 : h === 1350 ? 449 : 330;

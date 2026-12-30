@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\SignInMobileDevice;
+use App\Fiscal\Documents\FiscalDocumentPresenter;
+use App\Fiscal\Documents\FiscalDocumentPrints;
 use App\Models\FiscalDocument;
 use App\Models\PosSale;
 use App\Models\User;
@@ -43,7 +45,11 @@ it('gives the phone a till sale as the web receipt prints it, with the AGT QR', 
     $png = base64_decode((string) $response->json('data.document.authenticity.qr_png'), true);
     $size = getimagesizefromstring((string) $png);
 
-    expect($size[0] ?? null)->toBe(350)->and($size[1] ?? null)->toBe(350);
+    $document = FiscalDocument::where('public_id', $sale->json('data.receipt.public_id'))->sole();
+    $record = app(FiscalDocumentPrints::class)->verified($document);
+    $page = app(FiscalDocumentPresenter::class)->forPrint($document, $record);
+    expect($size[0] ?? null)->toBe(350)->and($size[1] ?? null)->toBe(350)
+        ->and('data:image/png;base64,'.base64_encode($png))->toBe($page['authenticity']['qr_data_uri']);
 });
 
 it('leaves out the till block for a document that was not a till sale', function (): void {

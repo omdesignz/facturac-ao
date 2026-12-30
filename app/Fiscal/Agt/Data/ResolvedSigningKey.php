@@ -8,5 +8,6 @@ final readonly class ResolvedSigningKey
         public string $privateKeyPem,
         public string $fingerprint,
         public int $bits,
+        public ?string $publicKeyPem = null,
     ) {}
 }

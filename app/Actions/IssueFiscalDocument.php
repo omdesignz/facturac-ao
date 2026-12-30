@@ -286,7 +286,7 @@ final readonly class IssueFiscalDocument
             // How the document prints is frozen with it: issuer details, logo
             // and layout as they stand at this moment, and the fingerprint of
             // everything it shows. Every later PDF is drawn from this.
-            $this->prints->record($document, atIssue: true);
+            $this->prints->record($document, atIssue: true, connection: $connection);
 
             $series->forceFill([
                 'status' => $sequence >= $series->last_authorized_number

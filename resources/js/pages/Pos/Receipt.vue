@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import { Printer, X } from '@lucide/vue';
 import { nextTick, onMounted } from 'vue';
+import DocumentSignatureReference from '@/components/DocumentSignatureReference.vue';
 import { formatMinor, formatQuantity } from '@/lib/pos';
 import { buttonInk, buttonOutline } from '@/lib/pos-ui';
 import { printDocument as print } from '@/lib/print';
@@ -82,6 +83,7 @@ const props = defineProps<{
             software_product_id: string | null;
             digest: string | null;
             full_digest: string | null;
+            signature_reference?: string | null;
             qr_svg: string | null;
         };
         support_email: string | null;
@@ -405,8 +407,16 @@ function close(): void {
 
             <hr class="rc-rule" />
 
-            <footer class="text-center text-[11px]/[1.45]">
+            <footer class="break-inside-avoid text-center text-[11px]/[1.45]">
                 <p class="break-words">{{ document.footer_text }}</p>
+                <DocumentSignatureReference
+                    v-if="
+                        document.authenticity.signature_reference &&
+                        document.authenticity.full_digest
+                    "
+                    :reference="document.authenticity.signature_reference"
+                    :digest="document.authenticity.full_digest"
+                />
                 <p v-if="document.support_email" class="mt-1 break-words">
                     {{ document.support_email }}
                 </p>

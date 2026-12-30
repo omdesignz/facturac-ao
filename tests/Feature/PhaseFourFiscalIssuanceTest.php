@@ -814,7 +814,7 @@ test('issuing freezes how the document prints in the same transaction', function
     $record = $company['draft']->fresh()->printRecord;
 
     expect($record)->not->toBeNull()
-        ->and($record->layout_version)->toBe(config('fiscal.print.layout'))
+        ->and($record->layout_version)->toBe(config('fiscal.print.issue_layout'))
         ->and($record->issuer['tax_identification_number'])->toBe($company['draft']->legalEntity->tax_identification_number)
         ->and($record->source_sha256)->toHaveLength(64);
 });

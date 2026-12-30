@@ -4,6 +4,7 @@ import { Check, Printer } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import CopyButton from '@/components/CopyButton.vue';
+import DocumentSignatureReference from '@/components/DocumentSignatureReference.vue';
 import { printDocument } from '@/lib/print';
 import { formatRate } from '@/lib/rate';
 
@@ -38,6 +39,7 @@ const props = defineProps<{
         issued_at: string | null;
         currency_code: string;
         notes: string | null;
+        footer_text: string;
         payment_method_label: string | null;
         company: {
             vat_notice?: string | null;
@@ -73,6 +75,7 @@ const props = defineProps<{
             software_product_id: string | null;
             digest: string | null;
             full_digest: string | null;
+            signature_reference?: string | null;
             qr_svg: string | null;
         };
         support_email: string | null;
@@ -145,17 +148,26 @@ const outstanding = computed(
         </div>
 
         <article
-            class="doc-sheet mx-auto max-w-[210mm] bg-white px-10 py-10 text-zinc-900 shadow-sm ring-1 ring-zinc-900/10 print:ring-0"
+            class="doc-sheet mx-auto max-w-[210mm] bg-white px-5 py-7 text-zinc-900 shadow-sm ring-1 ring-zinc-900/10 sm:p-10 print:ring-0"
         >
-            <header class="doc-keep flex items-start justify-between gap-8">
-                <div>
+            <header
+                class="doc-keep flex flex-col items-start justify-between gap-5 sm:flex-row sm:gap-8 print:flex-row"
+            >
+                <div class="min-w-0 wrap-anywhere">
                     <p class="text-base font-semibold">
                         {{
                             document.company.trade_name ??
                             document.company.legal_name
                         }}
                     </p>
-                    <p class="mt-0.5 text-xs/5 text-zinc-600">
+                    <p
+                        v-if="
+                            document.company.trade_name &&
+                            document.company.trade_name !==
+                                document.company.legal_name
+                        "
+                        class="mt-0.5 text-xs/5 text-zinc-600"
+                    >
                         {{ document.company.legal_name }}
                     </p>
                     <p class="mt-2 numeric text-xs/5 text-zinc-600">
@@ -175,7 +187,9 @@ const outstanding = computed(
                     </p>
                 </div>
 
-                <div class="text-right">
+                <div
+                    class="min-w-0 wrap-anywhere sm:text-right print:text-right"
+                >
                     <p class="eyebrow text-zinc-500">
                         {{ document.document_type_label }}
                     </p>
@@ -240,12 +254,12 @@ const outstanding = computed(
                 </dl>
             </section>
 
-            <!-- On a phone the lines scroll sideways inside the sheet; on paper nothing changes. -->
             <div
+                v-if="document.lines.length"
                 class="mt-8 overflow-x-auto overscroll-x-contain print:overflow-visible"
             >
-                <table class="w-full text-left text-xs">
-                    <thead>
+                <table class="w-full text-left text-xs max-sm:block">
+                    <thead class="max-sm:sr-only">
                         <tr class="border-y border-zinc-300 bg-zinc-50">
                             <th class="py-2 pr-3 font-semibold">Descrição</th>
                             <th class="px-2 py-2 text-right font-semibold">
@@ -265,13 +279,15 @@ const outstanding = computed(
                             </th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody
+                        class="max-sm:block max-sm:border-t max-sm:border-zinc-200"
+                    >
                         <tr
                             v-for="line in document.lines"
                             :key="line.line_number"
-                            class="border-b border-zinc-200 align-top"
+                            class="border-b border-zinc-200 align-top max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:py-4 max-sm:wrap-anywhere"
                         >
-                            <td class="py-2 pr-3">
+                            <td class="sm:py-2 sm:pr-3">
                                 <p class="font-medium">
                                     {{ line.product_description }}
                                 </p>
@@ -305,29 +321,54 @@ const outstanding = computed(
                                 </p>
                             </td>
                             <td
-                                class="px-2 py-2 text-right numeric whitespace-nowrap"
+                                class="numeric sm:p-2 sm:text-right sm:whitespace-nowrap"
                             >
+                                <span
+                                    aria-hidden="true"
+                                    class="mr-1 text-zinc-500 sm:hidden print:hidden"
+                                    >Qtd.</span
+                                >
                                 {{ formatQuantity(line.quantity) }}
                                 {{ line.unit_of_measure }}
                             </td>
                             <td
-                                class="px-2 py-2 text-right numeric whitespace-nowrap"
+                                class="text-right numeric sm:p-2 sm:whitespace-nowrap"
                             >
+                                <span
+                                    aria-hidden="true"
+                                    class="mr-1 text-zinc-500 sm:hidden print:hidden"
+                                    >Preço</span
+                                >
                                 {{ money(line.unit_price_minor) }}
                             </td>
                             <td
-                                class="px-2 py-2 text-right numeric whitespace-nowrap"
+                                class="numeric sm:p-2 sm:text-right sm:whitespace-nowrap"
                             >
+                                <span
+                                    aria-hidden="true"
+                                    class="mr-1 text-zinc-500 sm:hidden print:hidden"
+                                    >Desc.</span
+                                >
                                 {{ formatRate(line.discount_rate) }}%
                             </td>
                             <td
-                                class="px-2 py-2 text-right numeric whitespace-nowrap"
+                                class="text-right numeric sm:p-2 sm:whitespace-nowrap"
                             >
+                                <span
+                                    aria-hidden="true"
+                                    class="mr-1 text-zinc-500 sm:hidden print:hidden"
+                                    >IVA</span
+                                >
                                 {{ formatRate(line.tax_rate) }}%
                             </td>
                             <td
-                                class="py-2 pl-2 text-right numeric font-medium whitespace-nowrap"
+                                class="text-right numeric font-medium max-sm:col-start-2 max-sm:row-start-1 sm:py-2 sm:pl-2 sm:whitespace-nowrap"
                             >
+                                <span
+                                    aria-hidden="true"
+                                    class="mr-1 font-normal text-zinc-500 sm:hidden print:hidden"
+                                    >Total</span
+                                >
                                 {{ money(line.gross_amount_minor) }}
                             </td>
                         </tr>
@@ -335,7 +376,9 @@ const outstanding = computed(
                 </table>
             </div>
 
-            <section class="doc-keep mt-6 flex justify-between gap-8">
+            <section
+                class="doc-keep mt-6 flex flex-col justify-between gap-5 sm:flex-row sm:gap-8 print:flex-row"
+            >
                 <table
                     v-if="document.tax_summary.length > 0"
                     class="text-left text-xs"
@@ -378,7 +421,9 @@ const outstanding = computed(
                     </tbody>
                 </table>
 
-                <dl class="w-64 shrink-0 text-xs">
+                <dl
+                    class="w-full text-xs sm:ml-auto sm:w-64 sm:shrink-0 print:ml-auto print:w-64"
+                >
                     <div class="flex justify-between py-1.5">
                         <dt class="text-zinc-600">Subtotal</dt>
                         <dd class="numeric">
@@ -422,25 +467,47 @@ const outstanding = computed(
             </p>
 
             <footer
-                class="doc-keep mt-10 flex items-end justify-between gap-8 border-t border-zinc-200 pt-6"
+                class="doc-keep mt-10 flex flex-col items-center justify-between gap-4 border-t border-zinc-200 pt-6 sm:flex-row sm:items-end sm:gap-8 print:flex-row print:items-end"
             >
-                <div class="text-[0.625rem]/4 text-zinc-500">
-                    <p
-                        v-if="document.authenticity.software_validation_number"
-                        class="numeric"
+                <div class="min-w-0 text-[0.625rem]/4 text-zinc-600">
+                    <template
+                        v-if="
+                            document.authenticity.signature_reference &&
+                            document.authenticity.full_digest
+                        "
                     >
-                        Processado por programa validado n.º
-                        {{
-                            document.authenticity.software_validation_number
-                        }}/AGT
-                    </p>
-                    <p v-if="document.authenticity.digest" class="mt-1 numeric">
-                        Documento
-                        <span class="font-semibold">{{
-                            document.authenticity.digest
-                        }}</span>
-                        — confirme com o emissor em caso de dúvida.
-                    </p>
+                        <p>{{ document.footer_text }}</p>
+                        <DocumentSignatureReference
+                            :reference="
+                                document.authenticity.signature_reference
+                            "
+                            :digest="document.authenticity.full_digest"
+                        />
+                    </template>
+                    <template v-else>
+                        <p
+                            v-if="
+                                document.authenticity.software_validation_number
+                            "
+                            class="numeric"
+                        >
+                            Processado por programa validado n.º
+                            {{
+                                document.authenticity
+                                    .software_validation_number
+                            }}/AGT
+                        </p>
+                        <p
+                            v-if="document.authenticity.digest"
+                            class="mt-1 numeric"
+                        >
+                            Documento
+                            <span class="font-semibold">{{
+                                document.authenticity.digest
+                            }}</span>
+                            — confirme com o emissor em caso de dúvida.
+                        </p>
+                    </template>
                     <p v-if="document.support_email" class="mt-1">
                         {{ document.support_email }}
                     </p>

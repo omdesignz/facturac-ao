@@ -19,3 +19,9 @@ At issue, use v8 for RG receipts with a positive stored withholding or captive a
 
 ## New prints use v9 and company logo changes preserve previous artwork
 New fiscal documents, including RG with settlement withholding and captive VAT, now use fiscal.print.issue_layout v9. Keep v1–v8 immutable and retain the v7 fallback for older fiscal documents without print records. Use document_print_styles when sending a quote or issuing a guide to freeze v2 and the company logo, including its absence. Before replacing a logo, preserve legacy styles while holding the company lock. Preview only an unnumbered sample and keep the selected logo local until an explicit save.
+
+## Freeze v10 proof on new electronic prints and keep previous layouts intact
+v10 supersedes v9 for new issues. Keep v1 through v9 immutable, including v9 partials used by v10, and retain v7 for historical backfill. During a production issue only, verify the company JWS and both canonical digests. The FE reference identifies the verified JWS in Facturac. Show it separately from the full document SHA-256 and the programme notice. Never use either as the four legacy SAF-T characters or evidence of acceptance by AGT. Reprints use the original frozen record.
+
+## Preserve the complete AGT kiosk link on paper and mobile
+DE 683/25 annex III pp. 19194–19195 lists version 4, while its printed example decodes as version 8. The current AGT partner portal URL exceeds version 4-M byte capacity. Freeze the full encoded URL and QR version at issue, using version 8 on overflow and a larger symbol if necessary. This compatibility choice has no express AGT waiver. Keep level M, UTF-8 bytes, quiet zone, logo and 350 px PNG. Mobile receipts reuse the PDF image. Verify real decodes whenever changing this.

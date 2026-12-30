@@ -16,6 +16,7 @@ const paymentDesign = featured.find((item) => item.id === 'pagamentos');
 function browser(t) {
     const images = [];
     const requested = [];
+    const lettering = [];
     const context = {
         letterSpacing: '',
         measureText: (text) => ({ width: text.length * 52 }),
@@ -29,6 +30,7 @@ function browser(t) {
         },
         fillText(text, x, y) {
             assert.ok(text && Number.isFinite(x) && Number.isFinite(y));
+            lettering.push({ text, font: this.font });
         },
         scale() {},
         save() {},
@@ -72,11 +74,11 @@ function browser(t) {
         delete globalThis.Image;
     });
 
-    return { images, requested };
+    return { images, requested, lettering };
 }
 
 test('the studio draws all four print sizes and thumbnails from the twelve public designs', async (t) => {
-    const { images } = browser(t);
+    const { images, lettering } = browser(t);
     assert.equal(new Set(designs.map((item) => item.id)).size, 12);
     assert.deepEqual(
         formats.map(({ width, height }) => [width, height]),
@@ -92,6 +94,7 @@ test('the studio draws all four print sizes and thumbnails from the twelve publi
     ]);
 
     for (const design of designs) {
+        lettering.length = 0;
         assert.ok(design.alt && design.caption);
         const thumb = paintArtwork(design, formats[0], assets, true);
         assert.deepEqual([thumb.width, thumb.height], [252, 252]);
@@ -110,6 +113,17 @@ test('the studio draws all four print sizes and thumbnails from the twelve publi
                 images.some(({ image }) => image === assets.methods[0]),
                 design === paymentDesign,
             );
+        }
+
+        if (design === paymentDesign) {
+            assert.deepEqual(lettering, []);
+            assert.doesNotMatch(design.alt + design.caption, /wipay/i);
+        } else {
+            assert.ok(lettering.length > 0);
+
+            for (const { font } of lettering) {
+                assert.match(font, /^(400|500) [\d.]+px Inter, sans-serif$/);
+            }
         }
     }
 });

@@ -3,6 +3,7 @@
 namespace App\Fiscal\Documents;
 
 use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Common\Version;
 use BaconQrCode\Encoder\Encoder;
 use BaconQrCode\Encoder\QrCode;
 use RuntimeException;
@@ -13,11 +14,11 @@ use RuntimeException;
  * utilizar nos documentos impressos"): Model 2, error correction M, byte mode,
  * UTF-8, delivered as a 350 × 350 PNG.
  *
- * The specification also names version 4 (33 × 33 modules), but version 4 at
- * correction M holds 62 bytes and the URL it prescribes is over a hundred
- * before the NIF and number are added. The encoder therefore picks the
- * smallest version that holds the URL at M; nothing else about the code is
- * negotiable. The conflict is recorded in docs/phase-0/agt-clarification-request.md.
+ * The table in DE 683/25, annex III p. 19194, says version 4. At level M
+ * even the kiosk path alone exceeds its 62-byte maximum. The printed example
+ * on p. 19195 decodes as version 8. Prefer that geometry on overflow, retaining
+ * level M and the entire current Partner Portal URL. This is a compatibility
+ * choice, not a change to AGT's specification. Old layouts retain automatic sizing.
  *
  * Drawn here rather than by a library renderer so the result is exact: every
  * module a whole number of pixels, the code centred in a white square with at
@@ -27,6 +28,12 @@ use RuntimeException;
 class AgtQrCode
 {
     public const int IMAGE_PIXELS = 350;
+
+    private const string KIOSK = 'https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe';
+
+    private const int TABLE_VERSION = 4;
+
+    private const int EXAMPLE_VERSION = 8;
 
     /** ISO/IEC 18004 asks for four light modules on every side. */
     public const int QUIET_ZONE_MODULES = 4;
@@ -52,20 +59,43 @@ class AgtQrCode
     {
         $baseUrl = rtrim((string) config('agt.qr.verification_url'), '?&');
 
+        return $this->link($baseUrl, $taxIdentificationNumber, $documentNumber);
+    }
+
+    /** @return array{verification_url:string,qr_version:string} */
+    public function forIssue(string $nif, string $number): array
+    {
+        $url = $this->link(self::KIOSK, $nif, $number);
+        $version = $this->printVersion($url);
+        $this->modulePixels(Version::getVersionForNumber($version)->getDimensionForVersion());
+
+        return ['verification_url' => $url, 'qr_version' => (string) $version];
+    }
+
+    public function printVersion(string $url): int
+    {
+        $required = $this->encode($url)->getVersion()->getVersionNumber();
+
+        return $required <= self::TABLE_VERSION ? self::TABLE_VERSION : max(self::EXAMPLE_VERSION, $required);
+    }
+
+    private function link(string $baseUrl, string $taxIdentificationNumber, string $documentNumber): string
+    {
         return $baseUrl
             .'?emissor='.$this->queryValue($taxIdentificationNumber)
             .'&document='.$this->queryValue($documentNumber);
     }
 
-    public function encode(string $url): QrCode
+    public function encode(string $url, ?int $version = null): QrCode
     {
-        return Encoder::encode($url, ErrorCorrectionLevel::M(), 'UTF-8');
+        return Encoder::encode($url, ErrorCorrectionLevel::M(), 'UTF-8',
+            $version === null ? null : Version::getVersionForNumber($version));
     }
 
     /** The 350 × 350 PNG the specification asks for. */
-    public function png(string $url): string
+    public function png(string $url, ?int $version = null): string
     {
-        $qr = $this->encode($url);
+        $qr = $this->encode($url, $version);
         $modules = $this->modules($qr);
         $count = count($modules);
         $modulePixels = $this->modulePixels($count);
@@ -136,19 +166,20 @@ class AgtQrCode
         return $png;
     }
 
-    public function pngDataUri(string $url): string
+    public function pngDataUri(string $url, ?int $version = null): string
     {
-        return 'data:image/png;base64,'.base64_encode($this->png($url));
+        return 'data:image/png;base64,'.base64_encode($this->png($url, $version));
     }
 
     /**
      * The same code as vector markup for the web print view, where it is
-     * inlined into the page. One path on a square viewBox, quiet zone
-     * included, with crisp edges so a browser never anti-aliases a module.
+     * inlined into the page. WebKit rounds every black module outwards with
+     * crispEdges at 30 mm, closing white gaps. Use natural rasterisation for
+     * new symbols and leave historical markup unchanged.
      */
-    public function svg(string $url): string
+    public function svg(string $url, ?int $version = null): string
     {
-        $qr = $this->encode($url);
+        $qr = $this->encode($url, $version);
         $modules = $this->modules($qr);
         $side = count($modules) + self::QUIET_ZONE_MODULES * 2;
         $this->modulePixels(count($modules));
@@ -169,7 +200,7 @@ class AgtQrCode
 
         return sprintf(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %1$d %1$d" width="%1$d" height="%1$d" '
-            .'preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" role="img" aria-label="QR de verificação AGT">'
+            .'preserveAspectRatio="xMidYMid meet" shape-rendering="%10$s" role="img" aria-label="QR de verificação AGT">'
             .'<rect width="%1$d" height="%1$d" fill="#fff"/><path fill="#000" d="%2$s"/>'
             .'<svg x="%3$d" y="%4$d" width="%5$d" height="%6$d" viewBox="0 0 %5$d %6$d">'
             .'<rect width="%5$d" height="%6$d" fill="#fff"/>'
@@ -184,6 +215,7 @@ class AgtQrCode
             self::LOGO_CROP_TOP,
             self::LOGO_CROP_HEIGHT,
             base64_encode($this->logo()),
+            $version === null ? 'crispEdges' : 'auto',
         );
     }
 

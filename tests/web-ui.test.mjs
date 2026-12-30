@@ -105,6 +105,77 @@ async function render(
     return response.body;
 }
 
+test('A4 and till printouts distinguish the electronic reference, full hash and AGT software notice', async () => {
+    const reference = 'FE-1234-5678-90AB-CDEF';
+    const digest = '0123456789abcdef'.repeat(4);
+    const document = {
+        document_no: 'RG TESTE/1',
+        document_type: 'RG',
+        document_type_label: 'Recibo',
+        document_date: '2027-01-01',
+        currency_code: 'AOA',
+        company: {
+            legal_name: 'Empresa',
+            tax_identification_number: '5000000001',
+        },
+        customer: { name: 'Cliente', country_code: 'AO' },
+        lines: [],
+        tax_summary: [],
+        totals: {
+            gross_minor: 100,
+            net_minor: 100,
+            tax_minor: 0,
+            settled_minor: 100,
+        },
+        agt_accepted: false,
+        footer_text:
+            'Emitido por programa validado n.º 123/AGT/2026 / facturac.ao',
+        authenticity: {
+            software_validation_number: '123/AGT/2026',
+            digest: '01234567',
+            full_digest: digest,
+            signature_reference: reference,
+            qr_svg: '<svg aria-label="QR de verificação AGT"></svg>',
+        },
+    };
+    const sale = {
+        payment_method_label: 'Numerário',
+        tendered_minor: 100,
+        change_minor: 0,
+    };
+
+    for (const [view, other] of [
+        ['pages/Documents/Print', { shareUrl: null }],
+        ['pages/Pos/Receipt', { sale }],
+    ]) {
+        const markup = await render(view, { document, ...other });
+        const html = markup.match(/<article\b[\s\S]*?<\/article>/)?.[0];
+        assert.ok(html);
+        assert.ok(html.includes(document.footer_text));
+        assert.match(html, /Assinatura electrónica · Referência Facturac/);
+        assert.equal(html.split(reference).length, 2);
+        assert.equal(html.split(digest).length, 2);
+        assert.match(html, /SHA-256 do documento/);
+        assert.match(html, /QR de verificação AGT/);
+        assert.doesNotMatch(
+            html,
+            /Processado por programa|Aceite pela AGT|2026\/AGT/,
+        );
+
+        const legacy = structuredClone(document);
+        delete legacy.authenticity.signature_reference;
+        const previous = (
+            await render(view, { document: legacy, ...other })
+        ).match(/<article\b[\s\S]*?<\/article>/)?.[0];
+        assert.ok(previous);
+        assert.doesNotMatch(
+            previous,
+            /Referência Facturac|SHA-256 do documento/,
+        );
+        assert.ok(!previous.includes(digest));
+    }
+});
+
 test('field feedback replaces the popup on the first invalid control and keeps its hint', async () => {
     let field;
     await render(

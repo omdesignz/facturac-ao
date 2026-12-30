@@ -2,6 +2,7 @@
 
 namespace App\Fiscal\Documents;
 
+use App\AgtEnvironment;
 use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalTaxType;
@@ -52,6 +53,24 @@ class FiscalDocumentPresenter
             'withholdings',
         ]);
 
+        $reference = null;
+        $version = null;
+        if ($print?->layout_version === 'v10') {
+            $issuer = $print->issuer;
+            $reference = $issuer['signature_reference'] ?? null;
+            if ($print->fiscal_document_id !== $document->id
+                || $print->workspace_id !== $document->workspace_id
+                || $print->legal_entity_id !== $document->legal_entity_id
+                || ! isset($issuer['verification_url'], $issuer['qr_version'])
+                || ($document->environment === AgtEnvironment::Production->value && blank($reference))) {
+                throw new PrintRecordMismatch('Missing or inconsistent electronic print evidence.');
+            }
+            $url = $issuer['verification_url'];
+            $version = (int) $issuer['qr_version'];
+        } else {
+            $url = $this->agtVerificationUrl($document);
+        }
+
         return [
             'public_id' => $document->public_id,
             'document_no' => $document->document_no,
@@ -64,7 +83,6 @@ class FiscalDocumentPresenter
             'due_date' => $document->due_date?->toIso8601String(),
             'goods_available_at' => $document->goods_available_at?->toIso8601String(),
             'goods_available_location' => $document->goods_available_location,
-            // A payload checksum or JWS is not a substitute for the SAF-T signature.
             'footer_text' => app(FiscalPrintFooter::class)->text(
                 $document->document_type, $document->software_validation_number,
                 availableAt: $document->goods_available_at,
@@ -87,7 +105,7 @@ class FiscalDocumentPresenter
             'adjustment_reason' => $document->adjustment_reason,
 
             'company' => $print instanceof FiscalDocumentPrint
-                ? array_diff_key($print->issuer, ['support_email' => true])
+                ? array_diff_key($print->issuer, array_flip(['support_email', 'verification_url', 'qr_version', 'signature_reference']))
                 : [
                     'legal_name' => $document->legalEntity->legal_name,
                     'trade_name' => $document->legalEntity->trade_name,
@@ -124,7 +142,7 @@ class FiscalDocumentPresenter
                         2,
                     ),
                     'tax_exemption_code' => $line->taxes->first()->tax_exemption_code ?? null,
-                    'tax_reason' => SupportedTaxTreatment::fromExemption($line->taxes->first()?->tax_exemption_code ?? '')?->reason(),
+                    'tax_reason' => SupportedTaxTreatment::fromExemption($line->taxes->first()->tax_exemption_code ?? '')?->reason(),
                     /*
                      * The AGT sheet gives excise, VAT and stamp duty a column
                      * each rather than one "tax" figure, because a line can
@@ -134,7 +152,7 @@ class FiscalDocumentPresenter
                     'operation_type' => $line->operation_type->value,
                 ])->all()),
 
-            'tax_summary' => $this->taxSummary($document, $print?->layout_version === 'v9'),
+            'tax_summary' => $this->taxSummary($document, in_array($print?->layout_version, ['v9', 'v10'], true)),
             'taxes_by_type' => $this->documentTaxesByType($document),
             /*
              * Withholding retained at source by the buyer. The AGT sheet keeps
@@ -168,11 +186,12 @@ class FiscalDocumentPresenter
                 'software_product_id' => $document->software_product_id,
                 'digest' => $this->shortDigest($document),
                 'full_digest' => $document->document_payload_sha256,
-                'verification_url' => $this->agtVerificationUrl($document),
-                'qr_svg' => $this->qrCode($document),
+                'signature_reference' => $reference,
+                'verification_url' => $url,
+                'qr_svg' => $url === null ? null : $this->agtQrCode->svg($url, $version),
                 // The PDF embeds the PNG the specification names; the web
                 // page inlines the vector twin above.
-                'qr_data_uri' => $this->qrDataUri($document),
+                'qr_data_uri' => $url === null ? null : $this->agtQrCode->pngDataUri($url, $version),
             ],
 
             'support_email' => $print instanceof FiscalDocumentPrint
@@ -331,28 +350,12 @@ class FiscalDocumentPresenter
         );
     }
 
-    /**
-     * The four characters printed on the document.
-     *
-     * A reader compares these against the record rather than a 64-character
-     * hash they would never actually check.
-     */
+    /** Historical short document checksum, distinct from the taxpayer signature reference. */
     private function shortDigest(FiscalDocument $document): ?string
     {
         $digest = $document->document_payload_sha256;
 
         return $digest === null ? null : strtoupper(substr($digest, 0, 8));
-    }
-
-    /**
-     * The QR a phone can read to verify the document with AGT, as markup for
-     * the web view. Only a numbered document has anything to verify.
-     */
-    private function qrCode(FiscalDocument $document): ?string
-    {
-        $url = $this->agtVerificationUrl($document);
-
-        return $url === null ? null : $this->agtQrCode->svg($url);
     }
 
     private function agtVerificationUrl(FiscalDocument $document): ?string
@@ -365,14 +368,6 @@ class FiscalDocumentPresenter
             (string) $document->legalEntity->tax_identification_number,
             $document->document_no,
         );
-    }
-
-    /** The same QR as the 350 × 350 PNG the AGT specifies, for the PDF. */
-    private function qrDataUri(FiscalDocument $document): ?string
-    {
-        $url = $this->agtVerificationUrl($document);
-
-        return $url === null ? null : $this->agtQrCode->pngDataUri($url);
     }
 
     /**
@@ -392,13 +387,15 @@ class FiscalDocumentPresenter
                 }
 
                 $rows[$key] ??= [
-                    ...($byType ? ['type' => $tax->tax_type->value] : []),
                     'rate' => $this->decimal($tax->tax_rate_basis_points, 2),
                     'base_minor' => 0,
                     'tax_minor' => 0,
                     'exemption_code' => $tax->tax_exemption_code,
                 ];
 
+                if ($byType) {
+                    $rows[$key]['type'] = $tax->tax_type->value;
+                }
                 $rows[$key]['base_minor'] += $line->net_amount_minor;
                 $rows[$key]['tax_minor'] += $tax->tax_contribution_minor;
             }

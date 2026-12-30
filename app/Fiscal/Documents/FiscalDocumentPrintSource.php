@@ -66,8 +66,15 @@ class FiscalDocumentPrintSource
         $row = (array) DB::table('fiscal_documents')->where('id', $document->id)->first();
 
         $columns = self::DOCUMENT_COLUMNS;
-        if (in_array($layoutVersion, ['v4', 'v5', 'v6', 'v7', 'v8', 'v9'], true)) {
+        if (in_array($layoutVersion, ['v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10'], true)) {
             $columns = [...$columns, 'goods_available_at', 'goods_available_location'];
+        }
+        if ($layoutVersion === 'v10') {
+            $columns = [
+                ...$columns, 'workspace_id', 'legal_entity_id', 'establishment_id', 'environment',
+                'fiscal_series_id', 'issue_sequence', 'agt_connection_id', 'payload_schema_version',
+                'taxpayer_key_fingerprint', 'signable_payload_sha256', 'document_jws', 'system_entry_at',
+            ];
         }
 
         $source = [
@@ -85,8 +92,8 @@ class FiscalDocumentPrintSource
                 ->map(fn (object $child): array => $this->normalise(
                     array_diff_key((array) $child, [
                         'created_at' => true, 'updated_at' => true,
-                        'reference_line_number' => true,
-                        ...(! in_array($layoutVersion, ['v6', 'v7', 'v8', 'v9'], true) && $table === 'fiscal_document_lines'
+                        ...($layoutVersion !== 'v10' ? ['reference_line_number' => true] : []),
+                        ...(! in_array($layoutVersion, ['v6', 'v7', 'v8', 'v9', 'v10'], true) && $table === 'fiscal_document_lines'
                             ? ['origin_transport_line_id' => true, 'order_references' => true] : []),
                     ]),
                 ))

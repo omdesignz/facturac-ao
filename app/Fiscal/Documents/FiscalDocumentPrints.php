@@ -2,7 +2,11 @@
 
 namespace App\Fiscal\Documents;
 
+use App\AgtEnvironment;
+use App\Exceptions\FiscalFinalizationBlocked;
+use App\Fiscal\Agt\Signing\DocumentSignatureReference;
 use App\Fiscal\SupportedTaxTreatment;
+use App\Models\AgtConnection;
 use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentPrint;
 use App\Models\LegalEntity;
@@ -30,13 +34,15 @@ class FiscalDocumentPrints
         private FiscalDocumentPdf $renderer,
         private FiscalDocumentPrintSource $source,
         private DocumentPrintStyles $styles,
+        private AgtQrCode $qr,
+        private DocumentSignatureReference $signatures,
     ) {}
 
     /**
      * Freeze how the document prints. Called inside the issuing transaction;
      * safe to call again, and from documents issued before records existed.
      */
-    public function record(FiscalDocument $document, bool $atIssue = false): FiscalDocumentPrint
+    public function record(FiscalDocument $document, bool $atIssue = false, ?AgtConnection $connection = null): FiscalDocumentPrint
     {
         if ($document->document_no === null) {
             throw new LogicException('A draft has no number and nothing to print.');
@@ -59,8 +65,17 @@ class FiscalDocumentPrints
             $path = $style['logo_path'];
         }
         $issuer = $this->issuer($document);
-        if (in_array($layout, ['v7', 'v8', 'v9'], true) && $document->legalEntity->tax_regime !== null) {
+        if (in_array($layout, ['v7', 'v8', 'v9', 'v10'], true) && $document->legalEntity->tax_regime !== null) {
             $issuer['vat_notice'] = SupportedTaxTreatment::forCompany($document->legalEntity)->reason();
+        }
+        if ($layout === 'v10') {
+            $issuer += $this->qr->forIssue((string) $issuer['tax_identification_number'], $document->document_no);
+            if ($document->environment === AgtEnvironment::Production->value) {
+                if (! $atIssue || $connection === null) {
+                    throw FiscalFinalizationBlocked::because('A referência electrónica exige a ligação verificada no momento da emissão.');
+                }
+                $issuer['signature_reference'] = $this->signatures->verified($document, $connection);
+            }
         }
         [$logoPath, $logoSha256] = $this->logo($path);
 

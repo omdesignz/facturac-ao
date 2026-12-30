@@ -3,6 +3,7 @@
 use App\Fiscal\Documents\AgtQrCode;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Common\Mode;
+use BaconQrCode\Exception\WriterException;
 
 function agtQrUrl(): string
 {
@@ -17,7 +18,7 @@ test('the verification link follows the AGT format, with spaces as %20', functio
     );
 });
 
-test('the code is a byte-mode QR at correction M, in the smallest version that holds the link', function () {
+test('older layouts keep the smallest byte-mode QR at correction M that holds the link', function () {
     $qr = app(AgtQrCode::class)->encode(agtQrUrl());
     $version = $qr->getVersion()->getVersionNumber();
     $bytes = strlen(agtQrUrl());
@@ -31,6 +32,36 @@ test('the code is a byte-mode QR at correction M, in the smallest version that h
         ->and($qr->getMode())->toBe(Mode::BYTE())
         ->and($qr->getMatrix()->getWidth())->toBe($qr->getMatrix()->getHeight())
         ->and($capacityBelow)->toBeLessThan($bytes);
+});
+
+test('new prints preserve the complete AGT link when the version 4 table cannot fit it', function (): void {
+    config(['agt.qr.verification_url' => 'https://other.example.test']);
+    $qr = app(AgtQrCode::class);
+    $issued = $qr->forIssue('5000000001', 'FT FT27TEST/1');
+    $url = 'https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=5000000001&document=FT%20FT27TEST%2F1';
+    expect($issued)->toBe(['verification_url' => $url, 'qr_version' => '8'])
+        ->and($qr->printVersion('https://example.test/short'))->toBe(4)
+        ->and(fn () => $qr->encode($url, 4))->toThrow(WriterException::class);
+
+    $symbol = $qr->encode($url, (int) $issued['qr_version']);
+    expect($symbol->getMode())->toBe(Mode::BYTE())
+        ->and($symbol->getErrorCorrectionLevel()->getBits())->toBe(ErrorCorrectionLevel::M()->getBits())
+        ->and($symbol->getMatrix()->getWidth())->toBe(49)
+        ->and($qr->svg($url, 8))->toContain('viewBox="0 0 57 57"', 'shape-rendering="auto"')
+        ->and(getimagesizefromstring($qr->png($url, 8)))->toMatchArray([350, 350]);
+});
+
+test('a long authorised number and alphanumeric NIF keep their full values even beyond version eight', function (): void {
+    $qr = app(AgtQrCode::class);
+    $number = 'GF '.str_repeat('Z', 32).'/999999999999';
+    $issued = $qr->forIssue('000000000LA000', $number);
+    $url = $issued['verification_url'];
+    $version = (int) $issued['qr_version'];
+    parse_str(parse_url($url, PHP_URL_QUERY), $identifiers);
+    expect($identifiers)->toBe(['emissor' => '000000000LA000', 'document' => $number])
+        ->and($version)->toBeGreaterThan(8)
+        ->and($qr->encode($url)->getVersion()->getVersionNumber())->toBe($version)
+        ->and($qr->png($url, $version))->toStartWith("\x89PNG");
 });
 
 test('the official logo is centred and the PNG preserves every module outside it', function (string $number) {

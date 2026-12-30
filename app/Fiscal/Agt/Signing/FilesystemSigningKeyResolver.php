@@ -46,6 +46,7 @@ final class FilesystemSigningKeyResolver implements SigningKeyResolver
             privateKeyPem: $privateKeyPem,
             fingerprint: hash('sha256', $publicKeyPem),
             bits: $bits,
+            publicKeyPem: $publicKeyPem,
         );
     }
 

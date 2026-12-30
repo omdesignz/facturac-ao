@@ -35,6 +35,7 @@ const FROZEN_LAYOUTS = [
     'v7' => 'ee4f98f3c4e754a3fbd614f6135c5aa9e7b563c35349c09d60172872a65505f0',
     'v8' => '19c4f07327d07ea78640a843a84d6f2425e55d7f68f8c03dc77508c583b55f0f',
     'v9' => 'd13a037278ba9d0d05fb782a4f1e795646bcb7cd6008a017d095e6418f69690f',
+    'v10' => '3f60c58ceb5573cf8a892408f9616d55c55231b89cd9c605d072831b6e0f97de',
     'v3' => '9bbc27d2710db39bf2fce4bff2f0ea6ebfadcbbdba4e37bcd3d311ca36f014f4',
 ];
 
@@ -813,12 +814,45 @@ test('AGT adjustment line metadata does not invalidate existing print layouts', 
     expect($prints->verified($document)->source_sha256)->toBe($hash);
 })->with(['v1', 'v2', 'v3', 'v4', 'v5', 'v6']);
 
+test('a previous v9 print retains its original layout and has no invented electronic reference', function (): void {
+    $document = documentWithLines(pdfFixture(), 1);
+    config(['fiscal.print.issue_layout' => 'v9', 'fiscal.print.cache_seconds' => 0]);
+    $prints = app(FiscalDocumentPrints::class);
+    $original = $prints->record($document, atIssue: true);
+    $presenter = app(FiscalDocumentPresenter::class);
+    $before = $presenter->forPrint($document, $original)['authenticity'];
+    config(['fiscal.print.issue_layout' => 'v10']);
+    $existing = $prints->verified($document->fresh());
+    expect($existing->layout_version)->toBe('v9')
+        ->and($existing->source_sha256)->toBe($original->source_sha256)
+        ->and($existing->issuer)->not->toHaveKeys(['verification_url', 'qr_version', 'signature_reference'])
+        ->and($presenter->forPrint($document->fresh(), $existing)['authenticity'])->toBe($before)
+        ->and($before['signature_reference'])->toBeNull()
+        ->and($prints->pdf($document))->toStartWith('%PDF-');
+});
+
+test('a v10 reprint verifies the frozen link even when there is a cached PDF', function (): void {
+    $document = documentWithLines(pdfFixture(), 1);
+    $prints = app(FiscalDocumentPrints::class);
+    $record = $prints->record($document, atIssue: true);
+    $prints->pdf($document);
+    config(['agt.qr.verification_url' => 'https://wrong.example.test']);
+    $page = app(FiscalDocumentPresenter::class)->forPrint($document, $prints->verified($document));
+    expect($page['authenticity']['verification_url'])->toBe($record->issuer['verification_url'])
+        ->toStartWith('https://quiosqueagt.minfin.gov.ao/')
+        ->and($page['authenticity']['signature_reference'])->toBeNull();
+    DB::table('fiscal_document_prints')->where('id', $record->id)->update([
+        'issuer' => json_encode([...$record->issuer, 'verification_url' => 'https://wrong.example.test'], JSON_THROW_ON_ERROR),
+    ]);
+    expect(fn () => $prints->pdf($document->fresh()))->toThrow(PrintRecordMismatch::class);
+});
+
 test('all seven current print forms preserve the AGT verification image and print the amount in words', function (FiscalDocumentType $type) {
     $fixture = pdfFixture();
     $document = documentWithLines($fixture, 3, $type);
     $prints = app(FiscalDocumentPrints::class);
     $record = $prints->record($document, atIssue: true);
-    expect($record->layout_version)->toBe('v9');
+    expect($record->layout_version)->toBe('v10');
     $pdf = $prints->pdf($document);
     $drawn = drawnImageSizes($pdf);
     expect(pageCount($pdf))->toBe(1)
@@ -829,7 +863,7 @@ test('all seven current print forms preserve the AGT verification image and prin
 
     $format = app(PrintFormat::class);
     $presenter = app(FiscalDocumentPresenter::class);
-    $html = view('documents.pdf.v9.'.($type === FiscalDocumentType::Receipt ? 'receipt' : 'invoice'), [
+    $html = view('documents.pdf.v10.'.($type === FiscalDocumentType::Receipt ? 'receipt' : 'invoice'), [
         'document' => $presenter->forPrint($document, $record), 'settlements' => $presenter->settlements($document), 'logo' => null,
         'money' => $format->money(...), 'number' => $format->decimal(...), 'percent' => $format->percent(...),
     ])->render();

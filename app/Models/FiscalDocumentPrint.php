@@ -31,7 +31,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *     address_line: string|null,
  *     municipality: string|null,
  *     province_code: string|null,
- *     support_email: string|null
+ *     support_email: string|null,
+ *     vat_notice?: string|null,
+ *     signature_reference?: string,
+ *     verification_url?: string,
+ *     qr_version?: string
  * } $issuer
  * @property string|null $logo_path
  * @property string|null $logo_sha256

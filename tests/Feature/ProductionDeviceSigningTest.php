@@ -11,6 +11,9 @@ use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
 use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
 use App\Fiscal\Agt\Support\CanonicalJson;
+use App\Fiscal\Documents\FiscalDocumentPresenter;
+use App\Fiscal\Documents\FiscalDocumentPrints;
+use App\Fiscal\Documents\PrintRecordMismatch;
 use App\Fiscal\Documents\V2_0\FiscalDocumentPayloadBuilder;
 use App\Fiscal\Pos\PosSeriesResolver;
 use App\FiscalDocumentType;
@@ -58,6 +61,7 @@ beforeEach(function (): void {
     $this->travelTo(Carbon::parse('2026-12-28 19:00:00', 'Africa/Luanda'));
     config(['app.debug' => false, 'inertia.ssr.enabled' => false, 'agt.environments.production.enabled' => false]);
     Http::preventStrayRequests();
+    config(['agt.pause_device_issuance' => false]);
     $this->manager = User::factory()->withWorkspace('Empresa')->create([
         'two_factor_secret' => Fortify::currentEncrypter()->encrypt('device-test'), 'two_factor_confirmed_at' => now(),
     ]);
@@ -572,6 +576,11 @@ test('a stale, altered, expired or unapproved production intent cannot allocate 
     $context = ['company' => $this->company->public_id, 'series' => $series->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision];
     $approval = deviceIntent('issue', $context);
     match ($change) {
+        'invalidated before print' => FiscalDocument::saved(static function (FiscalDocument $document): void {
+            if ($document->document_no !== null) {
+                $document->signable_payload_sha256 = hash('sha256', 'inconsistent');
+            }
+        }),
         'different company key' => $approval['signature'] = deviceTestSign('wrong', 'other'),
         'wrong proof' => $approval['proof'] = $approval['signature'],
         'edited' => $draft->update(['notes' => 'edição']),
@@ -587,10 +596,11 @@ test('a stale, altered, expired or unapproved production intent cannot allocate 
     };
     $this->postJson(route('agt.device.approve', 'issue'), $approval)->assertUnprocessable();
     expect(AgtSubmission::count())->toBe(0)->and($draft->fresh()->isMutable())->toBeTrue()
+        ->and($draft->printRecord()->exists())->toBeFalse()
         ->and($series->fresh()->next_number)->toBe($change === 'race' ? 2 : 1);
     Queue::assertNothingPushed();
     Http::assertSentCount(1);
-})->with(['different company key', 'wrong proof', 'edited', 'changed line', 'expired', 'paused', 'broad production', 'race', 'revision', 'not confirmed', 'closed', 'other session']);
+})->with(['different company key', 'wrong proof', 'edited', 'changed line', 'invalidated before print', 'expired', 'paused', 'broad production', 'race', 'revision', 'not confirmed', 'closed', 'other session']);
 
 /** @return array{Passkey,OpenSSLAsymmetricKey} */
 function invoicePasskey(User $actor): array
@@ -760,13 +770,13 @@ test('additional FT series require a fresh passkey bound to the exact approved r
     $future = enableTestFt();
     [$credential, $authenticator] = invoicePasskey($this->manager);
     $this->travelTo(Carbon::parse('2026-12-29 10:00:00', 'Africa/Luanda'));
-    $this->flushSession();
+    session()->invalidate();
     $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time() - 7200]);
     $this->withCookie(config('session.cookie'), session()->getId());
     $begin = route('agt.device.challenge', 'series');
     $end = route('agt.device.approve', 'series');
     $scope = ['company' => $this->company->public_id, 'year' => 2026];
-    $this->postJson($begin, $scope)->assertJsonValidationErrors('password');
+    $this->postJson($begin, $scope)->assertUnprocessable()->assertJsonValidationErrors('password');
     $scope['passkey_id'] = $credential->credential_id;
     $review = $this->postJson($begin, $scope)->assertOk()->assertJsonPath('year', 2026)
         ->assertJsonPath('passkey.fingerprint', $future->agtConnection->taxpayer_key_fingerprint)->json();
@@ -1051,12 +1061,36 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         $wire = json_decode($submission->request_body, true, flags: JSON_THROW_ON_ERROR)['documents'][0];
         expect($wire['documentType'])->toBe($code)->and($wire['documentNo'])->toBe($code.' '.$series->series_code.'/1')
             ->and($series->fresh()->next_number)->toBe(2);
-        $issuer = $draft->printRecord()->sole()->issuer;
+        $document = $draft->fresh();
+        $prints = app(FiscalDocumentPrints::class);
+        $print = $prints->verified($document);
+        $issuer = $print->issuer;
         expect($issuer['establishment'])->toBe($site->name)->and($issuer['address_line'])->toBe($site->address_line);
         [$header,$body,$signature] = explode('.', $wire['jwsDocumentSignature']);
         expect(openssl_verify($header.'.'.$body, base64_decode(strtr($signature, '-_', '+/')), openssl_pkey_get_details(deviceTestKey('company'))['key'], OPENSSL_ALGO_SHA256))->toBe(1);
         $signed = json_decode(base64_decode(strtr($body, '-_', '+/')), true);
         expect($signed['documentType'])->toBe($code)->and($signed['documentNo'])->toBe($wire['documentNo'])->and($signed['documentTotals'])->toBe($wire['documentTotals']);
+        $reference = 'FE-'.implode('-', str_split(strtoupper(substr(hash('sha256', $wire['jwsDocumentSignature']), 0, 16)), 4));
+        $canonical = app(CanonicalJson::class);
+        $documentBody = app(FiscalDocumentPayloadBuilder::class)->document($document);
+        expect($submission->request_body)->toContain($canonical->encode([...$documentBody, 'jwsDocumentSignature' => $wire['jwsDocumentSignature']]));
+        $url = 'https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=5000000001&document='.rawurlencode($wire['documentNo']);
+        $presenter = app(FiscalDocumentPresenter::class);
+        $page = $presenter->forPrint($document, $print);
+        expect($print->layout_version)->toBe('v10')
+            ->and($issuer['signature_reference'])->toBe($reference)
+            ->and($issuer['qr_version'])->toBe('8')
+            ->and($page['authenticity'])->toMatchArray([
+                'signature_reference' => $reference,
+                'full_digest' => hash('sha256', $canonical->encode($documentBody)),
+                'verification_url' => $url,
+            ])
+            ->and($page['authenticity']['qr_svg'])->toContain('viewBox="0 0 57 57"')
+            ->and($page['footer_text'])->toStartWith($code === 'RG' ? 'Emitido por programa validado' : 'Processado por programa validado')
+            ->and($page['company'])->not->toHaveKeys(['verification_url', 'signature_reference', 'qr_version'])
+            ->and(json_encode($page, JSON_THROW_ON_ERROR))->not->toContain($wire['jwsDocumentSignature'], 'BEGIN PUBLIC KEY', 'BEGIN PRIVATE KEY');
+        $pdf = $prints->pdf($document);
+        expect($pdf)->toStartWith('%PDF-')->not->toContain($wire['jwsDocumentSignature']);
         if ($code === 'GF') {
             expect($wire['lines'][0]['operationDate'])->toBe('2027-01-01');
         }
@@ -1073,10 +1107,14 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         expect($submission->fresh()->status)->toBe(AgtSubmissionStatus::Received);
         $status = deviceIntent('status', ['company' => $this->company->public_id, 'submission' => $submission->public_id]);
         $this->postJson(route('agt.device.approve', 'status'), $status)->assertOk()->assertJson(['status' => 'valid']);
+        $copy = $draft->fresh();
+        expect($presenter->forPrint($copy, $prints->verified($copy))['authenticity'])->toBe($page['authenticity']);
         $original ??= $draft->fresh();
     }
     Http::assertSentCount($requestCount + 14);
     expect(AgtSubmission::count())->toBe(7)->and(count(array_unique($numbers)))->toBe(7);
+    DB::table('fiscal_documents')->where('id', $original->id)->update(['document_jws' => $copy->getRawOriginal('document_jws')]);
+    expect(fn () => $prints->pdf($original->fresh()))->toThrow(PrintRecordMismatch::class);
     if ($branch) {
         expect($hq->refresh()->next_number)->toBe(1);
         Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/solicitarSerie') && $request['establishmentNumber'] !== '10');
