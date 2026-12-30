@@ -18,6 +18,7 @@ interface Company {
     name: string;
     trade_name: string | null;
     workspace: string;
+    registrant: { name: string; email: string } | null;
     nif: string | null;
     status: keyof typeof tones;
     registered_at: string | null;
@@ -132,6 +133,7 @@ const date = new Intl.DateTimeFormat('pt-AO', {
                 >
                     <template #head>
                         <th scope="col">Empresa</th>
+                        <th scope="col" class="max-sm:hidden">Registada por</th>
                         <th scope="col" class="max-md:hidden">NIF</th>
                         <th scope="col" class="max-md:hidden">Registo</th>
                         <th scope="col" class="max-sm:hidden">
@@ -142,7 +144,7 @@ const date = new Intl.DateTimeFormat('pt-AO', {
                         v-for="company in companies.data"
                         :key="company.public_id"
                     >
-                        <td class="[overflow-wrap:anywhere]">
+                        <td class="[overflow-wrap:anywhere] max-sm:block">
                             <p class="font-semibold text-[var(--ui-ink)]">
                                 {{ company.name }}
                             </p>
@@ -188,6 +190,26 @@ const date = new Intl.DateTimeFormat('pt-AO', {
                                 "
                                 :tone="tones[company.status]"
                             />
+                        </td>
+                        <td
+                            class="[overflow-wrap:anywhere] max-sm:block max-sm:pt-0!"
+                        >
+                            <p
+                                class="mb-1 text-xs text-[var(--ui-ink-3)] sm:hidden"
+                            >
+                                Registada por
+                            </p>
+                            <template v-if="company.registrant">
+                                <p class="font-medium text-[var(--ui-ink)]">
+                                    {{ company.registrant.name }}
+                                </p>
+                                <p class="mt-1 text-xs text-[var(--ui-ink-2)]">
+                                    {{ company.registrant.email }}
+                                </p>
+                            </template>
+                            <span v-else class="text-[var(--ui-ink-3)]"
+                                >Indisponível</span
+                            >
                         </td>
                         <td class="numeric max-md:hidden">
                             {{ company.nif ?? '—' }}

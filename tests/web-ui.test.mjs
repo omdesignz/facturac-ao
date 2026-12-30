@@ -1709,12 +1709,24 @@ test('the company directory shows registration details, filters, pagination and 
             name: 'Kianda Comércio',
             trade_name: 'Loja Kianda',
             workspace: 'Kianda',
+            registrant: { name: 'Rita Campos', email: 'rita@example.test' },
             nif: '5000000099',
             status: 'configured',
             registered_at: '2026-12-28T15:00:00Z',
         },
+        {
+            public_id: 'company_2',
+            name: 'Kianda Sul',
+            workspace: 'Kianda Sul',
+            registrant: null,
+            status: 'configured',
+        },
     ]);
     assert.match(html, /action="\/support\/empresas"/);
+    assert.match(html, /Registada por/);
+    assert.match(html, /Rita Campos/);
+    assert.match(html, /rita@example\.test/);
+    assert.match(html, /Indisponível/);
     assert.match(html, /Kianda Comércio/);
     assert.match(html, /Loja Kianda/);
     assert.match(html, /5000000099/);

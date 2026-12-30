@@ -51,6 +51,28 @@ test('the private directory includes unfinished registrations and every fiscal p
             ->missing('companies.data.2.created_by_user_id'));
 });
 
+test('staff see only the original registrant name and email even before a fiscal profile is completed', function (): void {
+    $registrant = User::factory()->create();
+    $workspace = Workspace::factory()->for($registrant, 'creator')->create();
+    $contact = ['name' => $registrant->name, 'email' => $registrant->email];
+
+    $this->actingAs($this->staff)->get($this->directory)
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('companies.data.0.status', 'pending')
+            ->where('companies.data.0.registrant', $contact));
+
+    LegalEntity::factory()->configured()->for($workspace)->create();
+    $withoutCreator = Workspace::factory()->create(['created_by_user_id' => null]);
+
+    $this->get($this->directory)->assertInertia(fn (Assert $page) => $page
+        ->where('companies.total', 2)
+        ->where('companies.data.0.public_id', $withoutCreator->public_id)
+        ->where('companies.data.0.registrant', null)
+        ->where('companies.data.1.status', 'configured')
+        ->where('companies.data.1.registrant', $contact)
+        ->missing('companies.data.1.created_by_user_id'));
+});
+
 test('staff can combine company searches with profile status and find unfinished registrations', function (): void {
     $workspace = Workspace::factory()->create(['name' => 'Oficina']);
     $company = LegalEntity::factory()->configured()->for($workspace)->create([

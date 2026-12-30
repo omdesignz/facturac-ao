@@ -20,9 +20,11 @@ class SupportCompanyController extends Controller
 
         // A registration has a workspace before the first fiscal profile is saved.
         $companies = Workspace::query()
+            ->with('creator:id,name,email')
             ->leftJoin('legal_entities', 'legal_entities.workspace_id', '=', 'workspaces.id')
             ->select([
                 'workspaces.public_id', 'workspaces.name', 'workspaces.created_at',
+                'workspaces.created_by_user_id',
                 'legal_entities.public_id as company_id', 'legal_entities.legal_name',
                 'legal_entities.trade_name', 'legal_entities.tax_identification_number',
                 'legal_entities.status',
@@ -47,6 +49,7 @@ class SupportCompanyController extends Controller
                 'name' => $row->getAttribute('legal_name') ?? $row->name,
                 'trade_name' => $row->getAttribute('trade_name'),
                 'workspace' => $row->name,
+                'registrant' => $row->creator?->only(['name', 'email']),
                 'nif' => $row->getAttribute('tax_identification_number'),
                 'status' => $row->getAttribute('status') ?? 'pending',
                 'registered_at' => $row->created_at?->toIso8601String(),
