@@ -149,9 +149,12 @@ const skip =
     /^(?:SUB\s*TOTAL|TOTAL|PAGAR|A PAGAR|LIQUIDO|DESCONTO|ISENTO|RETENCAO|RESUMO|IVA|IEC|IMPOSTO|TAXA DE IVA|VALOR (?:A PAGAR|LIQUIDO|DO IVA|TOTAL|TRIBUTAVEL)|BASE (?:TRIBUTAVEL|DE INCIDENCIA)|INCIDENCIA|TROCO|NIF|DOCUMENTO|DATA|PAGAMENTO|FACTURA|FATURA|PAGINA|ORIGINAL|DUPLICADO|MOEDA|IBAN|BANCO|CLIENTE|EMISSOR|CONTACTO|TELEFONE|MORADA|REFERENCIA|PROCESSADO|ATCUD|OBSERVACOES|FT|FR|GF|TV|FG)\b/;
 
 /** Only propose printed positions. Never manufacture a balancing line from the invoice total. */
-export function extractLines(text: string): ReviewLine[] {
+export function extractLines(text: string, expectedNet?: number): ReviewLine[] {
     const rows: ReviewLine[] = [];
+    const alternatives: Map<number, number> = new Map();
     let table = false;
+    let hasType = false;
+    let hasVat = false;
     let hasCode = false;
     let hasPrice = false;
     let valueBeforeTaxes = false;
@@ -176,6 +179,8 @@ export function extractLines(text: string): ReviewLine[] {
             )
         ) {
             table = true;
+            hasType = /\bTIPO\b/.test(upper);
+            hasVat = /\bIVA\b/.test(upper);
             hasCode = /\b(?:COD|CODIGO|REF|SKU|REFERENCIA)\b/.test(upper);
             hasPrice = /\b(?:P[. ]?UNIT|PRECO|UNITARIO|PRICE)\b/.test(upper);
             valueBeforeTaxes =
@@ -279,6 +284,13 @@ export function extractLines(text: string): ReviewLine[] {
                 ? cells.slice(afterUnit ? 2 : 1, prices[0].i)
                 : cells.slice(0, qty.i - Number(beforeUnit));
 
+        const operation =
+            hasType &&
+            description.length > 1 &&
+            /^(SE|SS|STP|SR|SIF|SHS|ST|SG|TB|AS|QT|RD)$/i.test(description[0])
+                ? description.shift()?.toUpperCase()
+                : undefined;
+
         if (hasCode && description.length > 1) {
             description.shift();
         }
@@ -294,11 +306,21 @@ export function extractLines(text: string): ReviewLine[] {
             continue;
         }
 
+        // Percentages are not numeric columns. A printed discount rate must not
+        // move the net column over to the first tax amount.
+        const firstValue = Number(hasPrice);
+        const discountRate = cells
+            .slice(
+                hasPrice ? prices[0].i + 1 : qty.i + 1,
+                prices[firstValue]?.i,
+            )
+            .some((value) => value.endsWith('%') || /^[-–—]$/.test(value));
+        const offset =
+            firstValue +
+            Number(discount && !discountRate && prices.length > firstValue + 2);
         const netCell =
-            valueBeforeTaxes && prices.length > (hasPrice ? 2 : 1)
-                ? prices[
-                      Number(hasPrice) + Number(discount && prices.length > 3)
-                  ]
+            valueBeforeTaxes && offset < prices.length - 1
+                ? prices[offset]
                 : last;
         const amount = minorUnits(netCell.token);
 
@@ -306,15 +328,44 @@ export function extractLines(text: string): ReviewLine[] {
             continue;
         }
 
+        if (
+            expectedNet &&
+            hasPrice &&
+            hasVat &&
+            !discount &&
+            !valueBeforeTaxes &&
+            prices.length === 2
+        ) {
+            const rates = cells
+                .slice(prices[0].i + 1, last.i)
+                .filter((value) => value.endsWith('%'));
+
+            if (rates.length === 1) {
+                const alternate = exactSubtotal(
+                    qty.token,
+                    prices[0].token,
+                    rates[0].slice(0, -1),
+                    amount,
+                );
+
+                if (alternate) {
+                    alternatives.set(rows.length, alternate);
+                }
+            }
+        }
+
         rows.push({
             name,
             unit: unit.replace(/\.$/, '').toUpperCase(),
             quantity: decimal(qty.token, 3)!.replace('.', ','),
-            net:
-                Math.trunc(amount / 100) +
-                ',' +
-                String(amount % 100).padStart(2, '0'),
-            type: servicePattern.test(folded(name)) ? 'service' : 'product',
+            net: formatMinor(amount),
+            type: operation
+                ? operation === 'TB'
+                    ? 'product'
+                    : 'service'
+                : servicePattern.test(folded(name))
+                  ? 'service'
+                  : 'product',
         });
 
         if (rows.length > maxCaptureLines) {
@@ -322,5 +373,62 @@ export function extractLines(text: string): ReviewLine[] {
         }
     }
 
+    if (expectedNet && alternatives.size) {
+        const sum = rows.reduce(
+            (total, row, index) =>
+                total +
+                BigInt(alternatives.get(index) ?? minorUnits(row.net) ?? 0),
+            0n,
+        );
+
+        if (sum === BigInt(expectedNet)) {
+            for (const [index, amount] of alternatives) {
+                rows[index].net = formatMinor(amount);
+            }
+        }
+    }
+
     return rows;
+}
+
+function formatMinor(amount: number): string {
+    const minor = BigInt(amount);
+
+    return String(minor / 100n) + ',' + String(minor % 100n).padStart(2, '0');
+}
+
+/** Use printed quantity times price only when the printed VAT rate and total
+ * agree exactly, without guessing a rate, allocating a difference or rounding. */
+function exactSubtotal(
+    quantity: string,
+    price: string,
+    percentage: string,
+    total: number,
+): number | null {
+    const unit = minorUnits(price);
+    const count = decimal(quantity, 3);
+    const rate = decimal(percentage, 3);
+
+    if (!unit || !count || !rate) {
+        return null;
+    }
+
+    const milli = (value: string) => {
+        const [whole, fraction = ''] = value.split('.');
+
+        return BigInt(whole + fraction.padEnd(3, '0'));
+    };
+    const scaled = milli(count) * BigInt(unit);
+    const net = scaled / 1000n;
+
+    if (
+        scaled % 1000n ||
+        net <= 0n ||
+        net >= BigInt(total) ||
+        net * (100000n + milli(rate)) !== BigInt(total) * 100000n
+    ) {
+        return null;
+    }
+
+    return Number(net);
 }

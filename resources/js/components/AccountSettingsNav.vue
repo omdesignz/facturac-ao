@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { CreditCard, Plug, ShieldCheck, UserCog } from '@lucide/vue';
+import { Cable, CreditCard, Plug, ShieldCheck, UserCog } from '@lucide/vue';
 import { computed } from 'vue';
+import { index as agents } from '@/routes/agents';
 import { show as billing } from '@/routes/billing';
 import { index as integrations } from '@/routes/integrations/settings';
 import { account, security } from '@/routes/settings';
 import type { CurrentWorkspace } from '@/types';
 
 const page = usePage();
+const selected = computed(() =>
+    page.component === 'Settings/AgentTask'
+        ? 'Settings/Agents'
+        : page.component,
+);
 const links = computed(() =>
     [
         {
@@ -26,10 +32,17 @@ const links = computed(() =>
         },
         {
             label: 'Integrações e API',
-            compact: 'Integrações',
+            compact: 'API',
             href: integrations.url(),
             component: 'Settings/Integrations',
             icon: Plug,
+        },
+        {
+            label: 'Agentes de IA',
+            compact: 'Agentes',
+            href: agents.url(),
+            component: 'Settings/Agents',
+            icon: Cable,
         },
         {
             label: 'Plano e cobrança',
@@ -40,11 +53,14 @@ const links = computed(() =>
         },
     ].filter(
         (link) =>
-            link.component !== 'Settings/Integrations' ||
-            ['owner', 'administrator'].includes(
-                (page.props.currentWorkspace as CurrentWorkspace | null)
-                    ?.role ?? '',
-            ),
+            !['Settings/Integrations', 'Settings/Agents'].includes(
+                link.component,
+            ) ||
+            (!page.props.impersonation &&
+                ['owner', 'administrator'].includes(
+                    (page.props.currentWorkspace as CurrentWorkspace | null)
+                        ?.role ?? '',
+                )),
     ),
 );
 </script>
@@ -58,12 +74,10 @@ const links = computed(() =>
             v-for="link in links"
             :key="link.href"
             :href="link.href"
-            :aria-current="
-                page.component === link.component ? 'page' : undefined
-            "
+            :aria-current="selected === link.component ? 'page' : undefined"
             :class="[
-                'inline-flex min-h-9 items-center gap-2 rounded-lg px-1.5 text-[0.78125rem] font-medium focus-ring min-[365px]:px-2.5 min-[365px]:text-[0.8125rem] sm:px-3 sm:text-sm pointer-coarse:min-h-11',
-                page.component === link.component
+                'inline-flex min-h-9 items-center gap-2 rounded-lg px-1 text-[0.75rem] font-medium focus-ring min-[365px]:px-1.5 min-[365px]:text-[0.8125rem] sm:px-2 sm:text-sm xl:px-3 pointer-coarse:min-h-11',
+                selected === link.component
                     ? 'bg-[var(--surface-raised)] text-[var(--ui-ink)] shadow-[var(--ui-control-shadow)]'
                     : 'text-[var(--ui-ink-2)] hover:bg-[var(--ui-wash)]',
             ]"
@@ -73,8 +87,8 @@ const links = computed(() =>
                 class="hidden size-4 sm:block"
                 aria-hidden="true"
             />
-            <span class="max-sm:hidden">{{ link.label }}</span
-            ><span class="sm:hidden">{{ link.compact }}</span>
+            <span class="max-xl:hidden">{{ link.label }}</span
+            ><span class="xl:hidden">{{ link.compact }}</span>
         </Link>
     </nav>
 </template>

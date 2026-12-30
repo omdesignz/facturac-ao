@@ -15,11 +15,13 @@
         "laravel/ai": "^0.11.2",
         "laravel/fortify": "^1.37",
         "laravel/framework": "^13.17",
+        "laravel/mcp": "^1.4",
         "laravel/sanctum": "^4.3",
         "laravel/socialite": "^5.29",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
         "league/flysystem-aws-s3-v3": "^3.0",
+        "league/oauth2-server": "^9.5",
         "maatwebsite/excel": "^3.1.69",
         "resend/resend-php": "^1.18",
         "spatie/laravel-activitylog": "^5.0"

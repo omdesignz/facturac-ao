@@ -39,6 +39,8 @@ const titles: Record<string, string> = {
     'Customers/ManagePortal': 'Portal do Cliente',
     'Notifications/Index': 'Notificações',
     'Settings/Integrations': 'Integrações e API',
+    'Settings/Agents': 'Agentes de IA',
+    'Settings/AgentTask': 'Rever proposta',
     'Pos/Registers/Index': 'Caixas',
     'Pos/Sessions/Index': 'Turnos',
     'Pos/Sessions/Show': 'Detalhes do turno',

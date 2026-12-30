@@ -7955,3 +7955,175 @@ test('local lines stay bound to the reviewed row and never enter an unconfirmed 
         /private-test-token/,
     );
 });
+
+test('agents are opt-in, only managers see the link and only available permissions supply examples', async () => {
+    const nav = await render('components/AccountSettingsNav', {
+        currentWorkspace: { ...shared.currentWorkspace, role: 'operator' },
+    });
+    assert.doesNotMatch(nav, /settings\/agents/);
+    const profile = {
+        company: { name: 'Oficina', nif: '5000000018' },
+        server: 'https://demo.test/mcp',
+        enabled: true,
+        options: [
+            {
+                value: 'outstanding_invoices',
+                label: 'Por receber',
+                mode: 'read',
+            },
+        ],
+        pending: [],
+        connections: [],
+        activity: [],
+    };
+    const screen = await render(
+        'pages/Settings/Agents',
+        profile,
+        '/settings/agents',
+        390,
+    );
+    assert.match(screen, /href="\/settings\/agents"/);
+    assert.match(screen, /https:\/\/demo.test\/mcp/);
+    assert.match(screen, /Quais são as facturas em atraso/);
+    assert.doesNotMatch(screen, /Quanto facturámos/);
+    assert.match(screen, /Nenhum agente tem acesso/);
+    assert.match(screen, /https:\/\/chatgpt.com\/plugins/);
+    const suspended = await render(
+        'pages/Settings/Agents',
+        {
+            ...profile,
+            enabled: false,
+            connections: [
+                {
+                    id: 'connection',
+                    application: 'Claude',
+                    mine: true,
+                    active: false,
+                    abilities: [
+                        {
+                            value: 'outstanding_invoices',
+                            label: 'Por receber',
+                            removes: ['outstanding_invoices'],
+                        },
+                    ],
+                    expires: '2027-01-02T09:00:00Z',
+                    used: null,
+                },
+            ],
+        },
+        '/settings/agents',
+        320,
+    );
+    assert.match(suspended, /Suspensa/);
+    assert.match(suspended, /Revogar acesso/);
+    assert.doesNotMatch(suspended, /https:\/\/demo.test\/mcp/);
+});
+
+test('authorization starts empty and separates quote dependencies, direct drafts and callback trust', async () => {
+    let consent;
+    const permissions = [
+        'find_customers',
+        'find_catalogue_items',
+        'prepare_quote',
+        'create_quote_draft',
+    ].map((value, index) => ({
+        value,
+        label: value,
+        detail: 'informação',
+        mode: ['read', 'read', 'review', 'draft'][index],
+    }));
+    const screen = await render(
+        'pages/Settings/AgentConsent',
+        {
+            challenge: 'x'.repeat(48),
+            application: 'agent.test',
+            destination: 'https://agent.test/callback',
+            recognised: false,
+            company: { name: 'Oficina', nif: '5000000018' },
+            options: permissions,
+        },
+        '/oauth/authorize',
+        390,
+        (state) => {
+            consent = state;
+        },
+    );
+    assert.match(screen, /Recusar/);
+    assert.match(screen, /não verificou esta aplicação/);
+    assert.match(screen, /Nenhuma permissão seleccionada/);
+    assert.equal(consent.ready.value, false);
+    consent.form.abilities = ['prepare_quote'];
+    assert.equal(consent.needsQuoteAccess.value, true);
+    consent.addQuoteAccess();
+    assert.equal(consent.ready.value, false);
+    consent.form.trust_callback = true;
+    assert.equal(consent.ready.value, true);
+    consent.form.abilities.push('create_quote_draft');
+    assert.equal(consent.ready.value, false);
+    consent.form.allow_drafts = true;
+    assert.equal(consent.ready.value, true);
+    consent.form.abilities = ['find_catalogue_items', 'create_quote_draft'];
+    assert.equal(consent.ready.value, false);
+});
+
+test('a human reviews a quote or customer on a separate screen before either decision', async () => {
+    const task = {
+        id: 'T',
+        application: 'Claude',
+        expires: '2027-01-02T09:00:00Z',
+        ability: 'prepare_quote',
+        review: {
+            customer_name: 'Livraria',
+            customer_tax_identification_number: '5000000094',
+            currency_code: 'AOA',
+            days: 15,
+            lines: [
+                {
+                    description: 'Papel A4',
+                    quantity: '2.00',
+                    unit_of_measure: 'UN',
+                    tax_percentage: '14.00',
+                    discount_percentage: '0.00',
+                    gross_minor: 11400,
+                },
+            ],
+            net_total_minor: 10000,
+            tax_total_minor: 1400,
+            gross_total_minor: 11400,
+        },
+    };
+    const url = '/settings/agents/tasks/T';
+    const quote = await render('pages/Settings/AgentTask', { task }, url, 375);
+
+    for (const text of [
+        'Papel A4',
+        '114 Kz',
+        '14 Kz',
+        'Livraria',
+        'Guardar rascunho',
+        'Recusar',
+    ]) {
+        assert.ok(quote.includes(text));
+    }
+
+    const customer = await render(
+        'pages/Settings/AgentTask',
+        {
+            task: {
+                ...task,
+                ability: 'prepare_customer',
+                review: {
+                    name: '<script>Cliente</script>',
+                    tax_identification_number: '5000000094',
+                    country_code: 'AO',
+                },
+            },
+        },
+        url,
+        1400,
+    );
+    assert.match(customer, /Criar cliente/);
+    assert.match(customer, /5000000094/);
+    assert.match(customer, /&lt;script&gt;Cliente/);
+    assert.doesNotMatch(customer, /<dd[^>]*>\s*<script>Cliente/);
+});

@@ -159,6 +159,7 @@ async function select(event: Event) {
         const result = await readInvoice(
             file,
             props.row,
+            props.net,
             controller.signal,
             (label) => {
                 if (reading === controller) {
@@ -205,9 +206,9 @@ async function select(event: Event) {
         class="mt-4 min-w-0 rounded-xl border border-[var(--ui-line)] p-3.5 text-[0.8125rem]/5 sm:p-4"
         :aria-labelledby="uid"
     >
-        <div class="flex items-start gap-2.5">
+        <div class="flex items-center gap-2.5">
             <ScanLine
-                class="mt-0.5 size-[1.125rem] shrink-0 text-blue-600 dark:text-blue-400"
+                class="size-[1.125rem] shrink-0 text-blue-600 dark:text-blue-400"
                 aria-hidden="true"
             />
             <div class="min-w-0 flex-1">
@@ -216,35 +217,31 @@ async function select(event: Event) {
                         details ? 'Conferir artigos' : 'Ler artigos da factura'
                     }}
                 </h3>
-                <p
-                    v-if="!details && !progress"
-                    class="mt-1 text-[var(--ui-ink-2)]"
-                >
-                    A AGT não enviou as linhas. Pode usar um PDF ou uma
-                    fotografia. O ficheiro fica neste dispositivo.
-                </p>
-                <p v-if="details" class="mt-0.5 text-[var(--ui-ink-3)]">
-                    {{ details.source === 'pdf' ? 'PDF' : 'Fotografia' }} ·
-                    {{
-                        found === 1
-                            ? '1 linha detectada'
-                            : found + ' linhas detectadas'
-                    }}{{ details.ocr ? ' por OCR' : '' }}
-                </p>
             </div>
             <AppButton
                 v-if="error || details || progress"
                 variant="quiet"
                 size="xs"
-                class="-me-1.5"
+                class="max-[365px]:w-11"
+                :aria-label="progress ? 'Cancelar leitura' : 'Descartar'"
                 :disabled="disabled && !progress"
                 @click="discard"
             >
-                <X class="size-3.5" aria-hidden="true" />{{
-                    progress ? 'Cancelar' : 'Descartar'
-                }}
+                <X class="size-3.5" aria-hidden="true" /><span
+                    class="max-[365px]:sr-only"
+                    >{{ progress ? 'Cancelar' : 'Descartar' }}</span
+                >
             </AppButton>
         </div>
+        <p v-if="!details && !progress" class="mt-1.5 text-[var(--ui-ink-2)]">
+            A AGT não enviou as linhas. Pode usar um PDF ou uma fotografia. O
+            ficheiro fica neste dispositivo.
+        </p>
+        <p v-if="details" class="mt-0.5 text-xs/5 text-[var(--ui-ink-3)]">
+            {{ details.source === 'pdf' ? 'PDF' : 'Fotografia' }} ·
+            {{ found === 1 ? '1 linha detectada' : found + ' linhas detectadas'
+            }}{{ details.ocr ? ' por OCR' : '' }}
+        </p>
         <div
             v-if="progress"
             class="mt-3 flex items-center gap-2 text-[var(--ui-ink-2)]"
@@ -538,7 +535,7 @@ async function select(event: Event) {
                 <input
                     v-model="confirmed"
                     type="checkbox"
-                    class="form-checkbox mt-0.5 shrink-0 dark:checked:border-blue-500! dark:checked:bg-blue-500!"
+                    class="form-checkbox mt-0.5 shrink-0 self-start! checked:border-blue-600! checked:bg-blue-600! dark:checked:border-blue-500! dark:checked:bg-blue-500!"
                     :disabled="!valid || disabled"
                 />
                 <span

@@ -136,3 +136,43 @@ test('identity warnings distinguish the supplier from the customer', () => {
     assert.equal(identityCheck('Cliente NIF 5000000001', target), 'unverified');
     assert.equal(identityCheck('GF LOJA/3', target), 'mismatch');
 });
+
+test('operation, item code, rate discount and the three printed taxes remain separate in the fiscal table', () => {
+    const lines = extractLines(
+        [
+            'Tipo Código Descrição Qtd. Preço unit. Desc. Valor Impostos Total',
+            'IEC IVA I. Selo',
+            'TB PAP-1 Papel A4 2 UN 50,00 10% 90,00 0,00 12,60 0,00 102,60',
+            'SIF FIN-1 Operação bancária 1 UN 10,00 0,00 % 10,00 0,00 1,40 0,00 11,40',
+            'SG ART-3 Apoio remoto 1 UN 2 500,00 0,00 2 500,00 0,00 350,00 0,00 2 850,00',
+        ].join('\n'),
+    );
+    assert.deepEqual(
+        lines.map(({ name, net, type }) => [name, net, type]),
+        [
+            ['Papel A4', '90,00', 'product'],
+            ['Operação bancária', '10,00', 'service'],
+            ['Apoio remoto', '2500,00', 'service'],
+        ],
+    );
+});
+
+test('gross columns are replaced by unit subtotals only when all printed amounts and the AGT net agree', () => {
+    const table =
+        'Descrição Qtd. Preço unit. IVA Total\nPapel A4 2 UN 50,00 14% 114,00\nTransporte 1,5 H 80,00 5% 126,00';
+    assert.deepEqual(
+        extractLines(table, 22000).map((line) => line.net),
+        ['100,00', '120,00'],
+    );
+
+    for (const text of [
+        table.replace('5%', '14%'),
+        table.replace('5%', '—'),
+        table.replace('126,00', '126,01'),
+    ]) {
+        assert.equal(extractLines(text, 22000)[0].net, '114,00');
+    }
+
+    assert.equal(extractLines(table, 24000)[0].net, '114,00');
+    assert.equal(extractLines(table)[0].net, '114,00');
+});

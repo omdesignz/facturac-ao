@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AgentConsentController;
+use App\Http\Controllers\AgentSettingsController;
 use App\Http\Controllers\AgtConnectionCheckController;
 use App\Http\Controllers\AgtConnectionController;
 use App\Http\Controllers\AgtInboxController;
@@ -276,6 +278,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::post('/ajuda/reclamacoes', [HelpController::class, 'store'])
         ->middleware('throttle:5,1')
         ->name('help.complaints.store');
+
+    Route::middleware(['workspace', 'mfa', 'cache.headers:private;no_store', 'throttle:40,1,agent-settings'])->name('agents.')->group(function (): void {
+        Route::get('/settings/agents', [AgentSettingsController::class, 'index'])->name('index');
+        Route::delete('/settings/agents/{connection}/permissions/{ability}', [AgentSettingsController::class, 'removePermission'])->whereUlid('connection')->name('removePermission');
+        Route::delete('/settings/agents/{connection}', [AgentSettingsController::class, 'destroy'])->whereUlid('connection')->name('destroy');
+        Route::middleware('password.confirm:password.confirm,300')->group(function (): void {
+            Route::get('/oauth/authorize', [AgentConsentController::class, 'show'])->name('consent');
+            Route::post('/oauth/authorize', [AgentConsentController::class, 'decide'])->name('decide');
+            Route::get('/settings/agents/tasks/{task}', [AgentSettingsController::class, 'show'])->whereUlid('task')->name('tasks.show');
+            Route::post('/settings/agents/tasks/{task}', [AgentSettingsController::class, 'decide'])->whereUlid('task')->name('tasks.decide');
+        });
+    });
 
     Route::middleware(['workspace', 'mfa', 'cache.headers:private;no_store', 'throttle:20,1'])->prefix('settings/integrations')->name('integrations.settings.')->group(function (): void {
         Route::get('/', [IntegrationSettingsController::class, 'index'])->name('index');

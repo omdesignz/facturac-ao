@@ -58,6 +58,8 @@ Schedule::command('agt:monitor-vat')
 
 Schedule::command('reports:prune-exports')->hourly()->withoutOverlapping();
 
+Schedule::command('agents:prune')->hourly()->withoutOverlapping()->onOneServer();
+
 Schedule::command('sanctum:prune-expired --hours=24')
     ->daily()
     ->withoutOverlapping();

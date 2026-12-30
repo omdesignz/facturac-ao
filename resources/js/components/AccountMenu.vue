@@ -2,6 +2,7 @@
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    Cable,
     ChevronDown,
     LifeBuoy,
     LogOut,
@@ -14,6 +15,7 @@ import {
 import { computed } from 'vue';
 import { useAppearance } from '@/lib/appearance';
 import { logout } from '@/routes';
+import { index as agents } from '@/routes/agents';
 import { index as helpIndex } from '@/routes/help';
 import { account as accountSettings, security } from '@/routes/settings';
 
@@ -50,11 +52,15 @@ const appearanceOptions = [
     { label: 'Sistema', value: 'system' as const, icon: Monitor },
 ];
 
-const links = [
+const links = computed(() => [
     { label: 'Conta e segurança', href: security.url(), icon: ShieldCheck },
     { label: 'A sua conta', href: accountSettings.url(), icon: UserCog },
+    ...(!page.props.impersonation &&
+    ['owner', 'administrator'].includes(currentWorkspace.value?.role ?? '')
+        ? [{ label: 'Agentes de IA', href: agents.url(), icon: Cable }]
+        : []),
     { label: 'Ajuda e reclamações', href: helpIndex.url(), icon: LifeBuoy },
-];
+]);
 </script>
 
 <template>
@@ -130,7 +136,7 @@ const links = [
         >
             <MenuItems
                 :class="[
-                    'absolute z-50 w-64 menu-panel p-1.5',
+                    'absolute z-50 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto menu-panel p-1.5',
                     props.placement === 'sidebar'
                         ? 'start-0 bottom-full mb-1.5 origin-bottom-left'
                         : props.placement === 'rail'

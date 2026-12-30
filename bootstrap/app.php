@@ -32,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function (): void {
+            Route::group([], base_path('routes/agents.php'));
             Route::prefix('api/integrations/commands/v1')->group(base_path('routes/integration-commands.php'));
             Route::prefix('api/integrations/v1')->group(base_path('routes/integrations.php'));
             Route::prefix('api/integrations/v2')->group(base_path('routes/integrations-v2.php'));
@@ -74,13 +75,18 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['basic_auth_password', 'portal_token', 'portal_code']);
+        $exceptions->dontFlash(['basic_auth_password', 'portal_token', 'portal_code', 'client_secret', 'code_verifier', 'refresh_token', 'access_token']);
         $exceptions->render(function (AiExecutionDisabled $exception, Request $request): null {
             $request->attributes->set('assistant_provider_disabled', true);
 
             return null;
         });
         $exceptions->report(function (Throwable $exception): ?bool {
+            if (request()->is('mcp', 'oauth/*')) {
+                Log::error('Agent request failed', ['request_id' => Context::get('request_id')]);
+
+                return false;
+            }
             if (AssistantBoundary::matches(request()) || ExternalCommandBoundary::matches(request()) || ReadOperationAudit::isExternalPath(request()) || ReadOperationAudit::isMasterPath(request())) {
                 Log::error('External read processing failed', ['request_id' => Context::get('request_id')]);
 
@@ -91,6 +97,6 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*', 'webhooks/*') || $request->expectsJson(),
+            fn (Request $request) => $request->is('api/*', 'webhooks/*', 'oauth/token', 'oauth/register', 'mcp') || $request->expectsJson(),
         );
     })->create();

@@ -1,10 +1,12 @@
 # Project Rules Index
 
-Before planning or editing, find the row whose globs match the file's path and read that rule file.
+Before planning or editing, check every row for a glob matching the file's path and read every matching rule file. A file may match multiple rows.
 
 | Applies to | Rule file |
 | --- | --- |
+| app/Actions/ImportReceivedInvoices.php | .ai/rules/actions-importreceivedinvoices-php.md |
 | app/Actions/SaveCompanyProfile.php, app/Actions/UpdateCollectionFollowUp.php, app/Actions/PrepareRepeatInvoice.php, app/Actions/ImportReceivedInvoices.php, app/Actions/ManageExpenseItems.php | .ai/rules/actions.md |
+| app/Fiscal/Agents/** | .ai/rules/agents.md |
 | app/Fiscal/Agt/** | .ai/rules/agt.md |
 | app/Analytics/Transaction* | .ai/rules/analytics.md |
 | app/Billing/** | .ai/rules/billing.md |

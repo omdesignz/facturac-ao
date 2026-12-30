@@ -160,6 +160,7 @@ async function photograph(
 export async function readInvoice(
     file: File,
     target: InvoiceIdentity,
+    expectedNet: number,
     signal: AbortSignal,
     report: (label: string) => void,
 ): Promise<InvoiceReading> {
@@ -340,7 +341,7 @@ export async function readInvoice(
 
         signal.throwIfAborted();
         const text = pages.join('\n');
-        const lines = extractLines(text);
+        const lines = extractLines(text, expectedNet);
 
         if (lines.length > maxCaptureLines) {
             throw new InvoiceReadError(

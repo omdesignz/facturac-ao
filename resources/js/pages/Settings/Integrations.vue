@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Head, router, useHttp } from '@inertiajs/vue3';
+import { Head, Link, router, useHttp } from '@inertiajs/vue3';
 import {
+    ArrowRight,
     BookOpen,
     Check,
     Copy,
@@ -19,6 +20,7 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confirmAction } from '@/lib/confirm';
+import { index as agents } from '@/routes/agents';
 import { contract } from '@/routes/integrations';
 import {
     destroy,
@@ -363,6 +365,13 @@ function date(value: string): string {
                         acesso pertence a uma empresa e a um ambiente, e só faz
                         o que lhe permitir.
                     </p>
+                    <Link
+                        :href="agents.url()"
+                        class="mt-3 inline-flex items-center gap-1.5 rounded text-[0.8125rem] font-medium text-blue-700 focus-ring hover:underline dark:text-blue-400"
+                    >
+                        Ligar o ChatGPT, o Claude ou outro agente
+                        <ArrowRight class="size-3.5" aria-hidden="true" />
+                    </Link>
                 </header>
 
                 <div

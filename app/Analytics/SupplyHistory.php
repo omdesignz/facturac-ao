@@ -159,7 +159,7 @@ final readonly class SupplyHistory
             ->groupBy('i.public_id', 'i.catalogue_item_id')->get()->keyBy('catalogue_item_id');
     }
 
-    private function purchases(LegalEntity $company): Builder
+    public function purchases(LegalEntity $company): Builder
     {
         return DB::table('expense_items as l')->join('expenses as e', 'l.expense_id', '=', 'e.id')
             ->join('suppliers as s', 'e.supplier_id', '=', 's.id')
@@ -168,7 +168,7 @@ final readonly class SupplyHistory
             ->where('s.workspace_id', $company->workspace_id)->where('s.legal_entity_id', $company->id);
     }
 
-    private function levels(LegalEntity $company, ?string $place = null): Builder
+    public function levels(LegalEntity $company, ?string $place = null): Builder
     {
         return DB::table('stock_levels as b')->join('catalogue_items as c', 'b.catalogue_item_id', '=', 'c.id')
             ->join('establishments as p', 'b.establishment_id', '=', 'p.id')
