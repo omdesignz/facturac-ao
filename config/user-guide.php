@@ -1,7 +1,7 @@
 <?php
 
 // Refresh the cached PDF and illustrations without resetting readers’ progress.
-$assetRevision = '20261231-1';
+$assetRevision = '20261231-2';
 
 return [
     'asset_revision' => $assetRevision,

@@ -255,6 +255,21 @@ test('every illustration in the onboarding PDF has a browser-compatible zoom lin
     }
 });
 
+test('the illustrated quick start provides a reading order and text alternatives for every image', function (): void {
+    $pdf = file_get_contents(public_path('guia-primeiros-passos.pdf'));
+    $images = preg_match_all('~/Subtype\s*/Image\b~', $pdf);
+    preg_match_all('~/S\s*/Figure\b(.*?)endobj~s', $pdf, $figures);
+
+    expect(str_contains($pdf, '/StructTreeRoot'))->toBeTrue()
+        ->and(str_contains($pdf, '/Marked true'))->toBeTrue()
+        ->and(preg_match_all('~/S\s*/Sect\b~', $pdf))->toBe(36)
+        ->and($figures[1])->toHaveCount($images);
+
+    foreach ($figures[1] as $figure) {
+        expect($figure)->toMatch('~/Alt\s*(?:\([^\r\n)]+|<[a-fA-F0-9]+)~');
+    }
+});
+
 test('reading progress is separated between user accounts', function () {
     $first = User::factory()->create();
     $second = User::factory()->create();
