@@ -47,7 +47,7 @@ test('WiPay uses the documented OAuth scopes and handles genuine checkout redire
     $result = $client->createPayment(wiPayContractRequest());
     $client->createPayment(wiPayContractRequest());
 
-    expect($result->providerId)->toBe($id)->and($result->checkoutUrl)->toBe($location);
+    expect($result->checkoutId)->toBe($id)->and($result->checkoutUrl)->toBe($location);
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.wipay.ao/v1/hosts/payments'
         && $request->hasHeader('Authorization', 'Bearer test-payment-token')
         && $request['amount'] === '123.45' && $request['currency'] === 'aoa'
@@ -109,7 +109,7 @@ test('a documented rate limit is a definite rejection with a bounded retry delay
 });
 
 test('only the genuine HTTPS hosted gateway can receive a checkout redirect', function (string $url) {
-    expect(fn () => app(WiPayClient::class)->checkoutId($url))->toThrow(PaymentGatewayException::class);
+    expect(fn () => WiPayClient::checkoutId($url))->toThrow(PaymentGatewayException::class);
 })->with([
     'wrong host' => 'https://evil.example/?id=f3c6ff4c-3f05-4ce6-a253-28b871d682ab&nonce='.str_repeat('a', 64),
     'userinfo' => 'https://attacker@hosted.wipay.ao/?id=f3c6ff4c-3f05-4ce6-a253-28b871d682ab&nonce='.str_repeat('a', 64),

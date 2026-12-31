@@ -11,7 +11,7 @@ use JsonException;
 final readonly class PaymentCallbackData
 {
     public function __construct(
-        public string $providerId,
+        public string $transactionId,
         public string $merchantReference,
         public int $amountMinor,
         public string $currencyCode,
@@ -76,6 +76,6 @@ final readonly class PaymentCallbackData
 
     public function eventKey(): string
     {
-        return hash('sha256', $this->providerId.'|'.$this->status.'|'.$this->reason);
+        return hash('sha256', $this->transactionId.'|'.$this->status.'|'.$this->reason);
     }
 }

@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class HostedPaymentResumeController extends Controller
 {
-    public function __invoke(Request $request, Payment $payment, WiPayClient $client, CreateHostedPayment $create, WiPayConfiguration $configuration): Response
+    public function __invoke(Request $request, Payment $payment, CreateHostedPayment $create, WiPayConfiguration $configuration): Response
     {
         $workspace = $request->attributes->get('currentWorkspace');
         abort_unless($workspace instanceof Workspace && $payment->workspace_id === $workspace->id, 404);
@@ -42,11 +42,11 @@ class HostedPaymentResumeController extends Controller
         }
 
         try {
-            $client->checkoutId($payment->checkout_url);
+            return Inertia::location(WiPayClient::verifiedCheckoutUrl(
+                $payment->checkout_url, $payment->provider_checkout_id ?? $payment->provider_payment_id,
+            ));
         } catch (PaymentGatewayException $exception) {
             return back()->with('error', $exception->getMessage());
         }
-
-        return Inertia::location($payment->checkout_url);
     }
 }

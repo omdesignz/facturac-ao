@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property string $provider
  * @property PaymentEnvironment $environment
  * @property string $client_fingerprint
+ * @property string|null $provider_checkout_id
  * @property string|null $provider_payment_id
  * @property string $payable_type
  * @property int $payable_id
@@ -41,7 +42,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property-read Model $payable
  */
 #[Fillable(['workspace_id', 'provider', 'environment', 'client_fingerprint', 'payable_type', 'payable_id', 'amount_minor', 'currency_code', 'customer_identifier', 'status'])]
-#[Hidden(['customer_identifier', 'signature_token', 'checkout_url', 'client_fingerprint'])]
+#[Hidden(['customer_identifier', 'signature_token', 'checkout_url', 'provider_checkout_id', 'client_fingerprint'])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */

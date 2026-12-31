@@ -11,7 +11,7 @@ use Illuminate\Testing\TestResponse;
 
 function configureHostedBilling(): void
 {
-    config()->set(['billing.wipay.environment' => 'sandbox',
+    config()->set(['inertia.ssr.enabled' => false, 'billing.wipay.environment' => 'sandbox',
         'billing.wipay.client_id' => 'wp_hosted_test', 'billing.wipay.client_secret' => 'WPS_hosted_test',
         'billing.wipay.production_enabled' => false, 'billing.wipay.review_after_minutes' => 1440,
         'billing.wipay.callback_url' => 'https://merchant.example/webhooks/wipay']);
@@ -39,7 +39,7 @@ function fakeHostedProvider(?callable $paymentResponse = null): void
 function hostedCallback(Payment $payment, array $overrides = []): string
 {
     return json_encode(array_replace([
-        'id' => $payment->provider_payment_id ?? 'f3c6ff4c-3f05-4ce6-a253-28b871d682ab',
+        'id' => sprintf('a1c6ff4c-3f05-4ce6-a253-%012d', $payment->id),
         'amount' => intdiv($payment->amount_minor, 100).'.'.str_pad((string) ($payment->amount_minor % 100), 2, '0'),
         'currency' => 'aoa', 'status' => 'accepted', 'status_reason' => '2000',
         'status_datetime' => now()->toIso8601String(), 'customer' => '900000000',

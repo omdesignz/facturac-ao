@@ -25,6 +25,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Fortify;
 
@@ -141,10 +142,12 @@ test('checkout reuses a durable attempt and produces an Inertia external redirec
     Http::assertSentCount(3);
     $payment = Payment::query()->sole();
     expect($payment->status)->toBe(PaymentStatus::Pending)
+        ->and($payment->provider_checkout_id)->toBe('f3c6ff4c-3f05-4ce6-a253-28b871d682ab')
+        ->and($payment->provider_payment_id)->toBeNull()
         ->and($payment->getRawOriginal('signature_token'))->not->toContain('hosted-signature-token')
         ->and($payment->getRawOriginal('customer_identifier'))->not->toContain('900000000')
         ->and($payment->getRawOriginal('checkout_url'))->not->toContain('nonce=')
-        ->and($payment->toArray())->not->toHaveKeys(['checkout_url', 'signature_token', 'customer_identifier']);
+        ->and($payment->toArray())->not->toHaveKeys(['provider_checkout_id', 'checkout_url', 'signature_token', 'customer_identifier']);
     expect(WorkspaceSubscription::query()->count())->toBe(0);
 });
 
@@ -167,6 +170,53 @@ test('a signed callback activates once and reordered duplicate bodies cannot ext
         ->and(SubscriptionCharge::query()->sole()->active_checkout_key)->toBeNull()
         ->and(PaymentEvent::query()->where('event_type', 'callback-accepted')->count())->toBe(1);
     Notification::assertSentToTimes($company['user'], SubscriptionActivated::class, 1);
+});
+
+test('checkout migration preserves previously recorded payment rows and adds a scoped unique index', function (): void {
+    $migration = require database_path('migrations/2026_12_31_161711_add_provider_checkout_id_to_payments_table.php');
+    $migration->down();
+    expect(Schema::hasColumn('payments', 'provider_checkout_id'))->toBeFalse();
+    $payment = Payment::factory()->create([
+        'provider_payment_id' => 'f3c6ff4c-3f05-4ce6-a253-28b871d682ab',
+        'checkout_url' => 'https://hosted.wipay.ao/?id=f3c6ff4c-3f05-4ce6-a253-28b871d682ab&nonce='.str_repeat('a', 64),
+    ]);
+    $before = $payment->refresh()->getRawOriginal();
+    $migration->up();
+    expect($payment->refresh()->getRawOriginal())->toBe([...$before, 'provider_checkout_id' => null])
+        ->and(Schema::hasIndex('payments', ['provider', 'environment', 'client_fingerprint', 'provider_checkout_id'], 'unique'))->toBeTrue()
+        ->and(Schema::hasIndex('payments', ['provider', 'environment', 'client_fingerprint', 'provider_payment_id'], 'unique'))->toBeTrue();
+    Http::assertNothingSent();
+});
+
+test('one hosted checkout cannot be issued to two companies', function (bool $legacy): void {
+    fakeHostedProvider();
+    $payment = startHostedTestPayment(hostedBillingCompany());
+    if ($legacy) {
+        $payment->forceFill(['provider_payment_id' => $payment->provider_checkout_id, 'provider_checkout_id' => null])->save();
+    }
+
+    $other = hostedBillingCompany();
+    expect(fn () => startHostedTestPayment($other))->toThrow(PaymentGatewayException::class);
+    $duplicate = Payment::query()->where('workspace_id', $other['workspace']->id)->sole();
+    expect($duplicate->status)->toBe(PaymentStatus::Review)
+        ->and($duplicate->checkout_url)->toBeNull()->and($duplicate->provider_payment_id)->toBeNull()
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Pending);
+    Queue::assertNothingPushed();
+})->with(['legacy' => true, 'separate ids' => false]);
+
+test('neither checkout entry point redirects to a different saved session', function (): void {
+    fakeHostedProvider();
+    $company = hostedBillingCompany();
+    $payment = startHostedTestPayment($company);
+    $payment->forceFill(['checkout_url' => 'https://pay.wiza.ao/?id=fe3575f1-d4ec-46c9-bbb5-29922f87dd07&nonce='.str_repeat('b', 64)])->save();
+    $this->actingAs($company['user'])->withSession(['auth.password_confirmed_at' => time()])
+        ->from(route('billing.show'))->post(route('billing.payments.resume', $payment))
+        ->assertRedirect(route('billing.show'))->assertSessionHas('error');
+    $this->from(route('billing.show'))->post(route('billing.checkout'), [
+        'plan_public_id' => $company['plan']->public_id, 'customer_phone' => '900000000',
+    ])->assertRedirect(route('billing.show'))->assertSessionHas('error');
+    Http::assertSentCount(3);
+    expect(Payment::sole()->status)->toBe(PaymentStatus::Pending);
 });
 
 test('a rejected callback releases checkout without granting a subscription', function () {
@@ -192,17 +242,125 @@ test('unsigned and altered bodies cannot change payment state', function () {
     Queue::assertNothingPushed();
 });
 
-test('amount or provider identity mismatches require review and cannot grant access', function (array $override) {
+test('an unrelated reference or an unstarted request cannot bind a transaction', function (): void {
+    fakeHostedProvider(fn () => Http::response('', 429, ['Retry-After' => '10']));
+    expect(fn () => startHostedTestPayment(hostedBillingCompany()))->toThrow(PaymentGatewayException::class);
+    $payment = Payment::sole();
+    sendHostedCallback(hostedCallback($payment, ['reference_id' => 'unknown-order']))->assertNotFound();
+    sendHostedCallback(hostedCallback($payment))->assertUnprocessable();
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Created)
+        ->and($payment->provider_payment_id)->toBeNull()->and($payment->provider_checkout_id)->toBeNull();
+    Queue::assertNothingPushed();
+    Http::assertSentCount(3);
+});
+
+test('a different amount or a transaction already bound to another payment requires review', function (array $override) {
     fakeHostedProvider();
     $company = hostedBillingCompany();
     $payment = startHostedTestPayment($company);
-    sendHostedCallback(hostedCallback($payment, $override))->assertUnprocessable();
-    expect($payment->fresh()->status)->toBe(PaymentStatus::Review)->and(WorkspaceSubscription::query()->count())->toBe(0);
+    if (isset($override['id'])) {
+        Payment::factory()->create([
+            'client_fingerprint' => $payment->client_fingerprint, 'environment' => $payment->environment,
+            'provider_payment_id' => $override['id'], 'status' => PaymentStatus::Paid, 'finalized_at' => now(),
+        ]);
+    }
+    $body = hostedCallback($payment, $override);
+    sendHostedCallback($body)->assertUnprocessable();
+    sendHostedCallback($body)->assertUnprocessable();
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Review)->and(WorkspaceSubscription::query()->count())->toBe(0)
+        ->and($payment->provider_payment_id)->toBeNull()
+        ->and($payment->events()->where('event_type', 'callback-mismatch')->count())->toBe(1)
+        ->and($payment->events()->where('event_type', 'callback-accepted')->exists())->toBeFalse();
     Queue::assertNothingPushed();
 })->with([
     'amount' => [['amount' => '24999.99']],
-    'provider id' => [['id' => 'a3c6ff4c-3f05-4ce6-a253-28b871d682ab']],
+    'transaction id used by another workspace' => [['id' => 'a3c6ff4c-3f05-4ce6-a253-28b871d682ab']],
 ]);
+
+test('a pending legacy checkout can renew once with its own signed transaction even after a delay', function (bool $late): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 12:43:00', 'Africa/Luanda'));
+    config()->set(['billing.wipay.environment' => 'production', 'billing.wipay.production_enabled' => true]);
+    fakeHostedProvider();
+    $company = hostedBillingCompany();
+    $company['plan']->update(['interval' => SubscriptionInterval::Monthly, 'amount_minor' => 1_750_000]);
+    $endsAt = CarbonImmutable::parse('2027-03-28 12:00:00', 'Africa/Luanda');
+    $subscription = WorkspaceSubscription::factory()->create([
+        'workspace_id' => $company['workspace']->id, 'subscription_plan_id' => $company['plan']->id,
+        'status' => WorkspaceSubscriptionStatus::Active, 'current_period_started_at' => now()->subDays(3), 'current_period_ends_at' => $endsAt,
+    ]);
+    $payment = startHostedTestPayment($company);
+    $checkoutId = 'f3c6ff4c-3f05-4ce6-a253-28b871d682ab';
+    $transactionId = '477b959a-81bc-47b2-afcf-7fb28586eeca';
+    $payment->forceFill(['provider_payment_id' => $checkoutId, 'provider_checkout_id' => null])->save();
+    $encryptedUrl = $payment->getRawOriginal('checkout_url');
+    $this->actingAs($company['user'])->get(route('billing.show'))->assertInertia(fn (Assert $page) => $page
+        ->where('activePayment.provider_id', null)->missing('activePayment.provider_checkout_id'));
+    $this->withSession(['auth.password_confirmed_at' => time()])->post(route('billing.payments.resume', $payment))
+        ->assertRedirect($payment->checkout_url);
+    auth()->logout();
+    $this->flushSession();
+
+    if ($late) {
+        $this->travel(2)->days();
+        $this->artisan('payments:recover')->assertSuccessful();
+        expect($payment->refresh()->failure_code)->toBe('callback_missing');
+    }
+
+    $body = hostedCallback($payment, ['id' => $transactionId]);
+    sendHostedCallback($body, 'invalid')->assertUnauthorized();
+    expect($payment->refresh()->provider_payment_id)->toBe($checkoutId)
+        ->and($payment->provider_checkout_id)->toBeNull()->and($subscription->refresh()->current_period_ends_at)->toEqual($endsAt);
+    sendHostedCallback($body)->assertAccepted();
+    app(FulfillHostedPayment::class)->execute($payment);
+    sendHostedCallback($body)->assertAccepted();
+    app(FulfillHostedPayment::class)->execute($payment);
+
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Paid)
+        ->and($payment->provider_checkout_id)->toBe($checkoutId)
+        ->and($payment->provider_payment_id)->toBe($transactionId)
+        ->and($payment->getRawOriginal('checkout_url'))->toBe($encryptedUrl)
+        ->and($payment->events()->where('event_type', 'callback-accepted')->count())->toBe(1)
+        ->and($payment->events()->where('event_type', 'subscription-activated')->count())->toBe(1)
+        ->and($subscription->refresh()->current_period_ends_at)->toEqual($endsAt->addMonth())
+        ->and($payment->payable->amount_minor)->toBe(1_750_000);
+    $this->actingAs($company['user'])->get(route('billing.show'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('charges.0.payment.provider_id', $transactionId)->missing('charges.0.payment.provider_checkout_id'));
+    Http::assertSentCount(3);
+})->with(['pending' => false, 'past the review threshold' => true]);
+
+test('a signed transaction cannot replace a previously established identity', function (string $status, bool $legacy): void {
+    fakeHostedProvider();
+    $payment = startHostedTestPayment(hostedBillingCompany());
+    $checkoutId = $payment->provider_checkout_id;
+    $transactionId = '477b959a-81bc-47b2-afcf-7fb28586eeca';
+    $firstId = $legacy ? $checkoutId : $transactionId;
+    sendHostedCallback(hostedCallback($payment, [
+        'id' => $firstId, 'status' => $status, 'status_reason' => $status === 'accepted' ? '2000' : '3002',
+    ]))->assertAccepted();
+    $payment->refresh();
+    $finalized = $payment->finalized_at;
+    if ($legacy) {
+        $payment->forceFill(['provider_checkout_id' => null])->save();
+    }
+
+    sendHostedCallback(hostedCallback($payment, ['id' => $legacy ? $transactionId : $checkoutId]))->assertUnprocessable();
+    expect($payment->refresh()->provider_payment_id)->toBe($firstId)
+        ->and($payment->status)->toBe($status === 'accepted' ? PaymentStatus::Paid : PaymentStatus::Rejected)
+        ->and($payment->finalized_at)->toEqual($finalized)
+        ->and($payment->events()->where('event_type', 'callback-mismatch')->count())->toBe(1);
+    Queue::assertPushed(FulfillPayment::class, 1);
+})->with(['accepted', 'rejected'])->with(['previously finalised' => true, 'separate ids' => false]);
+
+test('an unrelated stored id cannot be reclassified as a legacy checkout', function (): void {
+    fakeHostedProvider();
+    $payment = startHostedTestPayment(hostedBillingCompany());
+    $unrelatedId = '67d6a863-914f-42bd-a59d-1e7a5a55bd05';
+    $payment->forceFill(['provider_payment_id' => $unrelatedId, 'provider_checkout_id' => null])->save();
+    sendHostedCallback(hostedCallback($payment))->assertUnprocessable();
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Review)
+        ->and($payment->provider_payment_id)->toBe($unrelatedId)->and($payment->provider_checkout_id)->toBeNull();
+    Queue::assertNothingPushed();
+});
 
 test('a timeout retains the original attempt even after its local deadline', function () {
     fakeHostedProvider(Http::failedConnection());
@@ -230,7 +388,10 @@ test('a callback racing the creation response is durably accepted without a stat
     });
     $company = hostedBillingCompany();
     $payment = startHostedTestPayment($company);
-    expect($payment->status)->toBe(PaymentStatus::Paid)->and($payment->provider_payment_id)->not->toBeNull();
+    expect($payment->status)->toBe(PaymentStatus::Paid)
+        ->and($payment->provider_checkout_id)->toBe('f3c6ff4c-3f05-4ce6-a253-28b871d682ab')
+        ->and($payment->provider_payment_id)->toBe(json_decode(hostedCallback($payment))->id)
+        ->and($payment->events()->where('event_type', 'checkout-created')->count())->toBe(1);
     app(FulfillHostedPayment::class)->execute($payment);
     expect(WorkspaceSubscription::query()->count())->toBe(1);
 });

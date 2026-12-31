@@ -7,7 +7,7 @@ use SensitiveParameter;
 final readonly class HostedPaymentData
 {
     public function __construct(
-        public string $providerId,
+        public string $checkoutId,
         #[SensitiveParameter] public string $checkoutUrl,
         public string $payloadSha256,
     ) {}

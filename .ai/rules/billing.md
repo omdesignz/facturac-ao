@@ -55,3 +55,6 @@ Use the existing server configuration until a verified staff member with explici
 
 ## WiPay checks without credential storage
 Use the dedicated POST verification route for a one-off WiPay check. Never stage credentials, save results, cache a token or initiate checkout on that path. Submitting the form with Enter must only test. Saving requires an explicit, separate confirmation.
+
+## Keep WiPay checkout and transaction IDs separate
+Store the hosted redirect UUID in provider_checkout_id. Bind provider_payment_id only to a signed transaction matching the original reference, merchant, amount and currency. For an unfinished older payment, move its placeholder only when the encrypted redirect and checkout-created event prove it. Never rebind a final transaction or infer payment from a browser return.

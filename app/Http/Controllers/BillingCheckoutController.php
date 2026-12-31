@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\StartWiPaySubscriptionCheckout;
 use App\Billing\Exceptions\PaymentGatewayException;
+use App\Billing\WiPay\WiPayClient;
 use App\Exceptions\BillingActionRefused;
 use App\Http\Requests\StartSubscriptionCheckoutRequest;
 use App\Models\SubscriptionPlan;
@@ -36,7 +37,9 @@ class BillingCheckoutController extends Controller
                 : $startHostedCheckout->execute($workspace, $plan, $user, $customer, $request->validated('coupon_code'));
 
             if ($payment->status === PaymentStatus::Pending && $payment->checkout_url !== null) {
-                return Inertia::location($payment->checkout_url);
+                return Inertia::location(WiPayClient::verifiedCheckoutUrl(
+                    $payment->checkout_url, $payment->provider_checkout_id ?? $payment->provider_payment_id,
+                ));
             }
 
             return redirect()->route('billing.show')->with('status', 'O estado do pagamento está a ser confirmado.');

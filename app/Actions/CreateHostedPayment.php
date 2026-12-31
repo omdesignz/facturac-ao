@@ -73,11 +73,16 @@ final readonly class CreateHostedPayment
             return DB::transaction(function () use ($payment, $result): Payment {
                 $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
 
-                if ($locked->provider_payment_id !== null && $locked->provider_payment_id !== $result->providerId) {
-                    throw new PaymentGatewayException('wipay_provider_id_conflict', outcomeUnknown: true);
+                $usedByLegacyCheckout = Payment::query()->whereKeyNot($locked->id)
+                    ->where('provider', $locked->provider)->where('environment', $locked->environment)
+                    ->where('client_fingerprint', $locked->client_fingerprint)
+                    ->whereNull('provider_checkout_id')->whereNotNull('checkout_url')
+                    ->where('provider_payment_id', $result->checkoutId)->exists();
+                if ($usedByLegacyCheckout || ($locked->provider_checkout_id !== null && $locked->provider_checkout_id !== $result->checkoutId)) {
+                    throw new PaymentGatewayException('wipay_checkout_id_conflict', outcomeUnknown: true);
                 }
 
-                $locked->forceFill(['provider_payment_id' => $result->providerId, 'checkout_url' => $result->checkoutUrl,
+                $locked->forceFill(['provider_checkout_id' => $result->checkoutId, 'checkout_url' => $result->checkoutUrl,
                     'status' => $locked->status === PaymentStatus::Creating ? PaymentStatus::Pending : $locked->status])->save();
                 $locked->events()->firstOrCreate(['event_key' => hash('sha256', 'checkout-created')], [
                     'event_type' => 'checkout-created', 'payload_sha256' => $result->payloadSha256,

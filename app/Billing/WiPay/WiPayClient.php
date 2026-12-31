@@ -70,12 +70,21 @@ final readonly class WiPayClient implements HostedPaymentGateway
         }
 
         $location = $response->header('Location');
-        $providerId = $this->checkoutId($location);
+        $checkoutId = self::checkoutId($location);
 
-        return new HostedPaymentData($providerId, $location, hash('sha256', $response->body().'|'.$location));
+        return new HostedPaymentData($checkoutId, $location, hash('sha256', $response->body().'|'.$location));
     }
 
-    public function checkoutId(string $url): string
+    public static function verifiedCheckoutUrl(#[\SensitiveParameter] string $url, ?string $expectedId): string
+    {
+        if (self::checkoutId($url) !== $expectedId) {
+            throw new PaymentGatewayException('wipay_checkout_id_conflict', outcomeUnknown: true);
+        }
+
+        return $url;
+    }
+
+    public static function checkoutId(#[\SensitiveParameter] string $url): string
     {
         $parts = parse_url($url);
         $query = [];

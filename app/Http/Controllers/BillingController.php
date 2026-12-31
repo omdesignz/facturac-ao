@@ -175,7 +175,7 @@ class BillingController extends Controller
         return [
             'public_id' => $payment->public_id,
             'extra_documents' => $charge instanceof SubscriptionCharge && $charge->workspace_id === $payment->workspace_id ? $charge->extra_documents : null,
-            'provider_id' => $payment->provider_payment_id,
+            'provider_id' => $payment->finalized_at !== null ? $payment->provider_payment_id : null,
             'amount_minor' => $payment->amount_minor,
             'currency_code' => $payment->currency_code,
             'status' => $payment->status->value,
