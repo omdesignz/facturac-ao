@@ -4,6 +4,7 @@ return [
     'wipay' => [
         'environment' => env('WIPAY_ENVIRONMENT', 'sandbox'),
         'production_enabled' => (bool) env('WIPAY_PRODUCTION_ENABLED', false),
+        'manual_reconciliation_enabled' => (bool) env('WIPAY_MANUAL_RECONCILIATION_ENABLED', true),
         'client_id' => env('WIPAY_CLIENT_ID', ''),
         'client_secret' => env('WIPAY_CLIENT_SECRET', ''),
         'callback_url' => env('WIPAY_CALLBACK_URL'),

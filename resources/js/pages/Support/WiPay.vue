@@ -5,6 +5,7 @@ import {
     CircleCheck,
     CirclePause,
     CreditCard,
+    ListChecks,
     LoaderCircle,
     LockKeyhole,
     ShieldCheck,
@@ -18,6 +19,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { billingDate } from '@/lib/billing';
 import { confirmAction } from '@/lib/confirm';
 import { edit, update, verify } from '@/routes/support/wipay';
+import { index as reconciliations } from '@/routes/support/wipay/reconciliations';
 
 interface Gateway {
     revision: number;
@@ -267,7 +269,14 @@ async function change(action: Change) {
                     eyebrow="Plataforma"
                     title="Pagamentos WiPay"
                     description="Gira a conta que recebe os pagamentos de todas as empresas na Facturac."
-                />
+                >
+                    <template #actions>
+                        <AppButton :href="reconciliations.url()">
+                            <ListChecks class="size-4" aria-hidden="true" />
+                            Reconciliar pagamentos
+                        </AppButton>
+                    </template>
+                </PageHeader>
                 <div
                     class="max-w-3xl space-y-6 text-[0.84375rem]/5 text-[var(--ui-ink-2)]"
                 >

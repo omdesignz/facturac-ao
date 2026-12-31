@@ -105,11 +105,11 @@ final class FulfillHostedPayment
                 ->where('is_active', true)->whereIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Administrator->value])
                 ->get()->pluck('user')->filter();
             Notification::send($managers, new SubscriptionActivated($subscription->public_id, $charge->plan->name,
-                $endsAt->toIso8601String(), $locked->public_id, 'WiPay'));
+                $endsAt->toIso8601String(), $locked->public_id, $locked->reconciliation ? 'é-Kwanza' : 'WiPay'));
         }, 5);
     }
 
-    /** The signed WiPay confirmation fixes the month even if the worker runs after midnight. */
+    /** The verified payment time fixes the month even if fulfilment runs after midnight. */
     private function creditDocuments(Payment $payment, SubscriptionCharge $charge, CarbonImmutable $confirmedAt): void
     {
         $endsAt = $confirmedAt->startOfMonth()->addMonth();

@@ -40,9 +40,13 @@ class SubscriptionActivated extends Notification implements ShouldQueue
             ->subject('Assinatura '.(string) config('app.name').' activada')
             ->greeting('Pagamento confirmado')
             ->line("A assinatura do plano {$this->planName} está activa.")
-            ->line('A confirmação foi recebida através de '.$this->paymentMethod.' e registada no histórico de cobrança.')
+            ->line($this->paymentMethod === 'é-Kwanza'
+                ? 'A equipa Facturac verificou o pagamento WiPay no é-Kwanza e registou-o no histórico de cobrança.'
+                : 'A confirmação foi recebida através de '.$this->paymentMethod.' e registada no histórico de cobrança.')
             ->action('Ver plano e cobrança', route('billing.show'))
-            ->line('Não responda com comprovativos: o estado é confirmado directamente pelo provedor.');
+            ->line($this->paymentMethod === 'é-Kwanza'
+                ? 'O pagamento já foi aplicado. Não precisa de pagar novamente.'
+                : 'Não responda com comprovativos: o estado é confirmado directamente pelo provedor.');
     }
 
     /**

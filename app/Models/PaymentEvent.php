@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\PaymentEventFactory;
 use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,16 +17,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $event_type
  * @property string $event_key
  * @property string $payload_sha256
+ * @property string|null $ekwanza_order
+ * @property string|null $reconciled_transaction_id
  * @property array<string, mixed>|null $safe_context
  * @property CarbonImmutable $occurred_at
  */
-#[Fillable(['payment_id', 'event_type', 'event_key', 'payload_sha256', 'safe_context', 'occurred_at'])]
+#[Fillable(['payment_id', 'event_type', 'event_key', 'payload_sha256', 'safe_context', 'occurred_at', 'ekwanza_order', 'reconciled_transaction_id'])]
+#[Hidden(['ekwanza_order', 'reconciled_transaction_id'])]
 class PaymentEvent extends Model
 {
     /** @use HasFactory<PaymentEventFactory> */
     use HasFactory;
 
     public const UPDATED_AT = null;
+
+    public const string RECONCILED = 'ekwanza-reconciled';
 
     protected static function booted(): void
     {

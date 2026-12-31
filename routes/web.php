@@ -105,6 +105,7 @@ use App\Http\Controllers\TransportDocumentController;
 use App\Http\Controllers\TransportDocumentIssueController;
 use App\Http\Controllers\TransportDocumentPrintController;
 use App\Http\Controllers\UserGuideController;
+use App\Http\Controllers\WiPayReconciliationController;
 use App\Http\Controllers\WiPaySettingController;
 use App\Http\Controllers\WorkSessionPreferenceController;
 use App\Http\Controllers\WorkspaceSetupController;
@@ -241,6 +242,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::middleware(['can:manage-wipay', 'mfa', 'password.confirm:password.confirm,300', 'cache.headers:private;no_store'])->group(function (): void {
             Route::get('/wipay', [WiPaySettingController::class, 'edit'])->name('support.wipay.edit');
+            Route::get('/wipay/reconciliacoes', [WiPayReconciliationController::class, 'index'])
+                ->name('support.wipay.reconciliations.index');
+            Route::post('/wipay/reconciliacoes/{payment}', [WiPayReconciliationController::class, 'store'])
+                ->whereUlid('payment')->middleware('throttle:10,1,wipay-reconcile')
+                ->name('support.wipay.reconciliations.store');
             Route::post('/wipay/verify', [WiPaySettingController::class, 'verify'])
                 ->middleware('throttle:5,1,wipay-verify')->name('support.wipay.verify');
             Route::put('/wipay', [WiPaySettingController::class, 'update'])

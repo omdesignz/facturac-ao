@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Billing\Exceptions\PaymentGatewayException;
+use App\Billing\WiPay\WiPayClient;
 use App\PaymentEnvironment;
 use App\PaymentStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\PaymentFactory;
 use DomainException;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -14,6 +17,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
@@ -40,6 +44,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property CarbonImmutable|null $finalized_at
  * @property CarbonImmutable|null $fulfilled_at
  * @property-read Model $payable
+ * @property-read PaymentEvent|null $reconciliation
  */
 #[Fillable(['workspace_id', 'provider', 'environment', 'client_fingerprint', 'payable_type', 'payable_id', 'amount_minor', 'currency_code', 'customer_identifier', 'status'])]
 #[Hidden(['customer_identifier', 'signature_token', 'checkout_url', 'provider_checkout_id', 'client_fingerprint'])]
@@ -86,6 +91,26 @@ class Payment extends Model
     public function events(): HasMany
     {
         return $this->hasMany(PaymentEvent::class);
+    }
+
+    /** @return HasOne<PaymentEvent, $this> */
+    public function reconciliation(): HasOne
+    {
+        return $this->hasOne(PaymentEvent::class)->where('event_type', PaymentEvent::RECONCILED);
+    }
+
+    /** Prove the hosted session, including older checkouts that stored its UUID in the transaction column. */
+    public function recordedCheckoutId(): ?string
+    {
+        try {
+            $url = $this->checkout_url;
+            $id = $this->provider_checkout_id ?? $this->provider_payment_id;
+
+            return $id !== null && $url !== null && WiPayClient::checkoutId($url) === $id
+                && $this->events()->where('event_type', 'checkout-created')->exists() ? $id : null;
+        } catch (DecryptException|PaymentGatewayException) {
+            return null;
+        }
     }
 
     /** @return array<string, string> */

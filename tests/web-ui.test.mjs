@@ -1602,6 +1602,7 @@ test('only designated staff see WiPay, with separate read-only, verification and
         /Client Secret|Testar sem guardar|Verificar e guardar|Activar pagamentos reais/,
     );
     const form = await view(true);
+    assert.match(form, /href="\/support\/wipay\/reconciliacoes"/);
     const merchantForm =
         form.match(
             /<form[^>]*aria-labelledby="merchant-credentials"[^>]*>[\s\S]*?<\/form>/,
@@ -9128,4 +9129,75 @@ test('a human reviews a quote or customer on a separate screen before either dec
     assert.match(customer, /5000000094/);
     assert.match(customer, /&lt;script&gt;Cliente/);
     assert.doesNotMatch(customer, /<dd[^>]*>\s*<script>Cliente/);
+});
+
+test('staff WiPay review separates manual credits, signed confirmations and conflicts', async () => {
+    const auth = {
+        ...shared.auth,
+        user: {
+            ...shared.auth.user,
+            is_support_staff: true,
+            can_manage_wipay: true,
+        },
+    };
+    const payment = {
+        reference: '01jjdmbm9d4t47x9cpvzc1dj9v',
+        company: 'Empresa do Sul',
+        description: 'Negócio · Mensal',
+        isPack: false,
+        phoneEnding: '1204',
+        amountMinor: 1750000,
+        requestedAt: '2026-12-30T23:59:28+01:00',
+        reconciliation: null,
+    };
+    const audit = {
+        order: '8927150',
+        transactionId: '498bf6df-8791-4636-9021-0efea896eac9',
+        reviewedAt: '2026-12-31T12:15:00+01:00',
+        processedAt: '2026-12-31T00:00:00+01:00',
+        reviewer: 'Gestor de teste',
+        confirmed: false,
+        conflict: false,
+    };
+    const page = async (rows, extra = {}) => {
+        const html = await render(
+            'pages/Support/WiPayReconciliations',
+            {
+                auth,
+                view: 'pending',
+                counts: { pending: 1, history: 3, conflicts: 1 },
+                search: '',
+                canReconcile: true,
+                payments: { data: rows, current_page: 1, last_page: 1 },
+                ...extra,
+            },
+            '/support/wipay/reconciliacoes',
+            390,
+        );
+        return html.split('</script>').pop();
+    };
+    const pending = await page([payment]);
+    assert.match(pending, /Rever pagamento/);
+    assert.match(pending, /•••• 1204/);
+    assert.match(pending, /17.500.Kz/);
+    assert.doesNotMatch(pending, /Guardar credenciais|Confirmar reconciliação/);
+    assert.doesNotMatch(
+        await page([payment], { canReconcile: false }),
+        /Rever pagamento/,
+    );
+    assert.match(await page([]), /Sem pagamentos por reconciliar/);
+    for (const [changes, text] of [
+        [{}, /Aplicado manualmente/],
+        [{ confirmed: true }, /Confirmado pela WiPay/],
+        [{ conflict: true, confirmed: true }, /Divergência WiPay/],
+    ]) {
+        const html = await page(
+            [{ ...payment, reconciliation: { ...audit, ...changes } }],
+            { view: 'history' },
+        );
+        assert.match(html, text);
+        assert.match(html, /Ordem 8927150/);
+        assert.match(html, /Gestor de teste/);
+        assert.doesNotMatch(html, /Rever pagamento|•••• 1204/);
+    }
 });

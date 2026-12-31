@@ -58,3 +58,6 @@ Use the dedicated POST verification route for a one-off WiPay check. Never stage
 
 ## Keep WiPay checkout and transaction IDs separate
 Store the hosted redirect UUID in provider_checkout_id. Bind provider_payment_id only to a signed transaction matching the original reference, merchant, amount and currency. For an unfinished older payment, move its placeholder only when the encrypted redirect and checkout-created event prove it. Never rebind a final transaction or infer payment from a browser return.
+
+## One purchase across manual review and delayed WiPay callbacks
+A processed é-Kwanza credit and a later signed WiPay callback represent one purchase. Reserve each order and transaction once on the immutable manual event, keeping provider_payment_id for signed evidence. Serialise both paths under the merchant lock and preserve the original credit time, pack month and fulfilment. Flag discrepancies for staff without granting or reversing access again.

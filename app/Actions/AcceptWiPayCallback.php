@@ -4,12 +4,12 @@ namespace App\Actions;
 
 use App\Billing\Contracts\WiPayTokenStore;
 use App\Billing\Data\PaymentCallbackData;
-use App\Billing\Exceptions\PaymentGatewayException;
-use App\Billing\WiPay\WiPayClient;
 use App\Billing\WiPay\WiPaySignatureVerifier;
 use App\Models\Payment;
+use App\Models\PaymentEvent;
+use App\Models\WiPaySetting;
+use App\PaymentEnvironment;
 use App\PaymentStatus;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -36,13 +36,31 @@ final readonly class AcceptWiPayCallback
         $occurredAt = $data->occurredAt->setTimezone((string) config('app.timezone'));
 
         [$updated, $mismatched] = DB::transaction(function () use ($payment, $data, $occurredAt): array {
+            // Manual claims take the exclusive merchant lock before checking both ID registries.
+            if ($payment->environment === PaymentEnvironment::Production) {
+                WiPaySetting::query()->sharedLock()->findOrFail(WiPaySetting::PLATFORM, ['id']);
+            }
             $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
             abort_if($locked->request_started_at === null || $locked->status === PaymentStatus::Created, 422, 'Pedido de pagamento não iniciado.');
 
             $legacyCheckout = $this->hasLegacyCheckoutId($locked);
+            $manual = $locked->environment === PaymentEnvironment::Production ? $locked->reconciliation : null;
+            if ($locked->environment === PaymentEnvironment::Production && $manual === null) {
+                $claim = PaymentEvent::query()->where('reconciled_transaction_id', $data->transactionId)
+                    ->where('event_type', PaymentEvent::RECONCILED)->first(['payment_id']);
+                if ($claim !== null) {
+                    // This signed transaction refers to another checkout. Flag the manual credit for review without disclosing either company's details.
+                    $credited = Payment::query()->whereKey($claim->payment_id)->where('provider', 'wipay')
+                        ->where('environment', PaymentEnvironment::Production)->lockForUpdate()->firstOrFail();
+                    $this->recordMismatch($credited, $data, true);
+
+                    return [$this->recordMismatch($locked, $data), true];
+                }
+            }
             if ($locked->amount_minor !== $data->amountMinor || $locked->currency_code !== $data->currencyCode
+                || ($manual !== null && $manual->reconciled_transaction_id !== $data->transactionId)
                 || (! $legacyCheckout && $locked->provider_payment_id !== null && $locked->provider_payment_id !== $data->transactionId)) {
-                return [$this->recordMismatch($locked, $data), true];
+                return [$this->recordMismatch($locked, $data, $manual !== null), true];
             }
 
             if ($locked->events()->where('event_key', $data->eventKey())->exists()) {
@@ -55,6 +73,13 @@ final readonly class AcceptWiPayCallback
             if ($conflict) {
                 $locked->forceFill(['failure_code' => 'callback_conflict',
                     'status' => $locked->status === PaymentStatus::Paid ? PaymentStatus::Paid : PaymentStatus::Review])->save();
+            } elseif ($manual !== null) {
+                // Only attach the signed identity. Staff already fulfilled the charge at the verified time.
+                try {
+                    $locked->forceFill(['provider_payment_id' => $data->transactionId])->saveOrFail();
+                } catch (UniqueConstraintViolationException) {
+                    return [$this->recordMismatch($locked->refresh(), $data, true), true];
+                }
             } else {
                 if ($legacyCheckout) {
                     $locked->provider_checkout_id = $locked->provider_payment_id;
@@ -96,24 +121,19 @@ final readonly class AcceptWiPayCallback
             return false;
         }
 
-        try {
-            $url = $payment->checkout_url;
-
-            return $url !== null && WiPayClient::checkoutId($url) === $payment->provider_payment_id
-                && $payment->events()->where('event_type', 'checkout-created')->exists();
-        } catch (DecryptException|PaymentGatewayException) {
-            return false;
-        }
+        return $payment->recordedCheckoutId() !== null;
     }
 
-    private function recordMismatch(Payment $payment, PaymentCallbackData $data): Payment
+    private function recordMismatch(Payment $payment, PaymentCallbackData $data, bool $manuallyReconciled = false): Payment
     {
         $payment->events()->firstOrCreate(['event_key' => hash('sha256', 'mismatch:'.$data->payloadSha256)], [
             'event_type' => 'callback-mismatch', 'payload_sha256' => $data->payloadSha256,
             'safe_context' => ['reason' => 'identity_or_amount_mismatch'], 'occurred_at' => now(),
         ]);
 
-        if ($payment->finalized_at === null && ! in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Rejected], true)) {
+        if ($manuallyReconciled) {
+            $payment->forceFill(['failure_code' => 'callback_conflict'])->save();
+        } elseif ($payment->finalized_at === null && ! in_array($payment->status, [PaymentStatus::Paid, PaymentStatus::Rejected], true)) {
             $payment->forceFill(['status' => PaymentStatus::Review, 'failure_code' => 'callback_mismatch'])->save();
         }
 
