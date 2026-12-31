@@ -11,8 +11,10 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import CheckoutPassword from '@/components/billing/CheckoutPassword.vue';
 import FormField from '@/components/FormField.vue';
 import { paymentPhone } from '@/lib/billing';
+import { useCheckoutIdentity } from '@/lib/checkout-identity';
 import { formatMinor, packUnitPrice } from '@/lib/packages';
 import type { DocumentPack } from '@/lib/packages';
 import { plural } from '@/lib/plural';
@@ -26,6 +28,7 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
+const { required, verified, finish, options, review } = useCheckoutIdentity();
 const phone = ref<HTMLInputElement | null>(null);
 const form = useForm({
     workspace_public_id: page.props.currentWorkspace?.public_id ?? '',
@@ -52,7 +55,7 @@ const phoneError = computed(
 );
 
 function selectOffer(pack: DocumentPack): void {
-    if (form.processing) {
+    if (form.processing || required.value) {
         return;
     }
 
@@ -63,6 +66,7 @@ function selectOffer(pack: DocumentPack): void {
 
 function checkout(): void {
     if (
+        required.value ||
         form.processing ||
         changed.value ||
         !props.canManage ||
@@ -85,7 +89,7 @@ function checkout(): void {
     }
 
     form.customer_phone = number;
-    form.post(buyDocuments.url(), { preserveScroll: 'errors' });
+    form.post(buyDocuments.url(), { ...options, preserveScroll: 'errors' });
 }
 </script>
 
@@ -132,7 +136,7 @@ function checkout(): void {
         </header>
         <fieldset
             v-if="packs.length > 1"
-            :disabled="form.processing"
+            :disabled="form.processing || required"
             class="mt-5 grid min-w-0 gap-3 @min-[29rem]/offer:grid-cols-[repeat(auto-fit,minmax(13.5rem,1fr))]"
         >
             <legend class="sr-only">Pacote de documentos</legend>
@@ -218,6 +222,11 @@ function checkout(): void {
             <p v-else-if="!gatewayAvailable">
                 A compra de documentos está temporariamente indisponível.
             </p>
+            <CheckoutPassword
+                v-else-if="required"
+                class="max-w-sm"
+                @finish="finish"
+            />
             <div
                 v-else-if="changed"
                 class="flex flex-wrap items-center justify-between gap-3"
@@ -232,68 +241,73 @@ function checkout(): void {
                     {{ formatMinor(selected.amount_minor) }} Kz</AppButton
                 >
             </div>
-            <form
-                v-else
-                class="flex flex-col gap-4 @min-[32rem]/offer:flex-row @min-[32rem]/offer:items-start"
-                novalidate
-                @submit.prevent="checkout"
-            >
-                <FormField
-                    for="pack-phone"
-                    label="Telemóvel do pagador"
-                    class="min-w-0 @min-[32rem]/offer:w-64"
-                    :error="phoneError"
-                    error-id="pack-phone-error"
+            <div v-else ref="review" tabindex="-1">
+                <p v-if="verified" class="mb-3" role="status">
+                    Identidade confirmada. Reveja o pacote e o telemóvel antes
+                    de continuar.
+                </p>
+                <form
+                    class="flex flex-col gap-4 @min-[32rem]/offer:flex-row @min-[32rem]/offer:items-start"
+                    novalidate
+                    @submit.prevent="checkout"
                 >
-                    <div class="field-adorned">
-                        <Phone
-                            class="field-adornment-start size-4"
+                    <FormField
+                        for="pack-phone"
+                        label="Telemóvel do pagador"
+                        class="min-w-0 @min-[32rem]/offer:w-64"
+                        :error="phoneError"
+                        error-id="pack-phone-error"
+                    >
+                        <div class="field-adorned">
+                            <Phone
+                                class="field-adornment-start size-4"
+                                aria-hidden="true"
+                            />
+                            <input
+                                id="pack-phone"
+                                ref="phone"
+                                v-model="form.customer_phone"
+                                type="tel"
+                                inputmode="numeric"
+                                autocomplete="tel-national"
+                                maxlength="18"
+                                required
+                                class="form-input numeric"
+                                placeholder="9xx xxx xxx"
+                                :disabled="form.processing"
+                                :aria-invalid="!!phoneError"
+                                :aria-describedby="
+                                    phoneError ? 'pack-phone-error' : undefined
+                                "
+                                @input="form.clearErrors('customer_phone')"
+                            />
+                        </div>
+                    </FormField>
+                    <AppButton
+                        type="submit"
+                        variant="ink"
+                        size="lg"
+                        :disabled="form.processing"
+                        class="@min-[32rem]/offer:mt-7"
+                    >
+                        <LoaderCircle
+                            v-if="form.processing"
+                            class="size-4 animate-spin"
                             aria-hidden="true"
                         />
-                        <input
-                            id="pack-phone"
-                            ref="phone"
-                            v-model="form.customer_phone"
-                            type="tel"
-                            inputmode="numeric"
-                            autocomplete="tel-national"
-                            maxlength="18"
-                            required
-                            class="form-input numeric"
-                            placeholder="9xx xxx xxx"
-                            :disabled="form.processing"
-                            :aria-invalid="!!phoneError"
-                            :aria-describedby="
-                                phoneError ? 'pack-phone-error' : undefined
-                            "
-                            @input="form.clearErrors('customer_phone')"
-                        />
-                    </div>
-                </FormField>
-                <AppButton
-                    type="submit"
-                    variant="ink"
-                    size="lg"
-                    :disabled="form.processing"
-                    class="@min-[32rem]/offer:mt-7"
-                >
-                    <LoaderCircle
-                        v-if="form.processing"
-                        class="size-4 animate-spin"
-                        aria-hidden="true"
-                    />
-                    <CreditCard v-else class="size-4" aria-hidden="true" />
-                    {{
-                        form.processing
-                            ? 'A preparar…'
-                            : packs.length === 1
-                              ? 'Pagar na WiPay'
-                              : 'Pagar ' +
-                                formatMinor(selected.amount_minor) +
-                                ' Kz'
-                    }}
-                </AppButton>
-            </form>
+                        <CreditCard v-else class="size-4" aria-hidden="true" />
+                        {{
+                            form.processing
+                                ? 'A preparar…'
+                                : packs.length === 1
+                                  ? 'Pagar na WiPay'
+                                  : 'Pagar ' +
+                                    formatMinor(selected.amount_minor) +
+                                    ' Kz'
+                        }}
+                    </AppButton>
+                </form>
+            </div>
         </div>
     </section>
 </template>

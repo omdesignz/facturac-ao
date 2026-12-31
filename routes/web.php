@@ -108,6 +108,7 @@ use App\Http\Controllers\UserGuideController;
 use App\Http\Controllers\WiPaySettingController;
 use App\Http\Controllers\WorkSessionPreferenceController;
 use App\Http\Controllers\WorkspaceSetupController;
+use App\Http\Middleware\KeepBillingCheckoutOpen;
 use App\Http\Middleware\ProtectCustomerPortal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -398,19 +399,19 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->middleware('cache.headers:private;no_store')
             ->name('billing.show');
         Route::post('/settings/billing/checkout', BillingCheckoutController::class)
-            ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
+            ->middleware(['mfa', KeepBillingCheckoutOpen::class, 'password.confirm', 'throttle:6,1'])
             ->name('billing.checkout');
         Route::post('/settings/billing/documents', BillingCheckoutController::class)
-            ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
+            ->middleware(['mfa', KeepBillingCheckoutOpen::class, 'password.confirm', 'throttle:6,1'])
             ->name('billing.documents');
         Route::post('/settings/billing/coupon', BillingCouponPreviewController::class)
             ->middleware('throttle:10,1')
             ->name('billing.coupon.preview');
         Route::post('/settings/billing/coupon/redeem', BillingCouponRedemptionController::class)
-            ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
+            ->middleware(['mfa', KeepBillingCheckoutOpen::class, 'password.confirm', 'throttle:6,1'])
             ->name('billing.coupon.redeem');
         Route::post('/settings/billing/payments/{payment}/resume', HostedPaymentResumeController::class)
-            ->middleware(['mfa', 'password.confirm', 'throttle:6,1'])
+            ->middleware(['mfa', KeepBillingCheckoutOpen::class, 'password.confirm', 'throttle:6,1'])
             ->name('billing.payments.resume');
 
         Route::get('/customers', [CustomerController::class, 'index'])

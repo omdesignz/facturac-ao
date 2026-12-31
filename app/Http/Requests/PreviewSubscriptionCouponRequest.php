@@ -27,6 +27,11 @@ class PreviewSubscriptionCouponRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'workspace_public_id' => [
+                Rule::requiredIf($this->header('X-Billing-Confirmation') === 'inline'),
+                'string',
+                Rule::in([$this->attributes->get('currentWorkspace')->public_id]),
+            ],
             'plan_public_id' => [
                 'required',
                 'string',
@@ -40,6 +45,7 @@ class PreviewSubscriptionCouponRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'workspace_public_id.in' => 'A empresa activa mudou. Actualize a página antes de utilizar o código.',
             'coupon_code.required' => 'Escreva o código de desconto.',
             'coupon_code.regex' => 'Este código não existe ou já não está disponível.',
             'coupon_code.max' => 'Este código não existe ou já não está disponível.',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm, usePage, usePoll } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/vue3';
 import {
     ArrowRight,
     Check,
@@ -9,6 +9,7 @@ import {
     LoaderCircle,
     LockKeyhole,
     PackageOpen,
+    RefreshCw,
     ShieldCheck,
     TicketPercent,
     TriangleAlert,
@@ -17,6 +18,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import AccountSettingsNav from '@/components/AccountSettingsNav.vue';
 import AppButton from '@/components/AppButton.vue';
 import BillingHistory from '@/components/billing/BillingHistory.vue';
+import CheckoutPassword from '@/components/billing/CheckoutPassword.vue';
 import DocumentPackCheckout from '@/components/billing/DocumentPackCheckout.vue';
 import PeriodSwitch from '@/components/billing/PeriodSwitch.vue';
 import PlanCheckout from '@/components/billing/PlanCheckout.vue';
@@ -35,6 +37,7 @@ import {
     planHighlights,
 } from '@/lib/billing';
 import { buttonClass } from '@/lib/button';
+import { useCheckoutIdentity } from '@/lib/checkout-identity';
 import {
     formatMinor,
     formatMinorWhole,
@@ -83,6 +86,29 @@ const canOfferPacks = computed(
 const selectedPlan = ref<SubscriptionPlan | null>(null);
 
 const resumeForm = useForm({});
+const { required, verified, finish, options, review } = useCheckoutIdentity();
+const checkingPayment = ref(false);
+const paymentMessage = ref('');
+const lastPaymentId = ref(props.activePayment?.public_id);
+const paymentResult = computed(() => {
+    if (props.activePayment || !lastPaymentId.value) {
+        return null;
+    }
+
+    const charge = props.charges.find(
+        (item) => item.payment?.public_id === lastPaymentId.value,
+    );
+
+    if (charge?.payment?.status === 'paid' && charge.status === 'paid') {
+        return 'paid';
+    }
+
+    if (charge?.payment?.status === 'rejected' && charge.status === 'failed') {
+        return 'rejected';
+    }
+
+    return null;
+});
 const access = computed(() => page.props.subscriptionAccess);
 const isTrial = computed(() => access.value?.status === 'trial');
 const hasCurrentPlan = computed(
@@ -275,17 +301,16 @@ function chooseCardPlan(
     }
 }
 
+const paymentProps = [
+    'activePayment',
+    'subscription',
+    'subscriptionAccess',
+    'documentPacks',
+    'charges',
+];
 const { start: startPaymentPolling, stop: stopPaymentPolling } = usePoll(
     5000,
-    {
-        only: [
-            'activePayment',
-            'subscription',
-            'subscriptionAccess',
-            'documentPacks',
-            'charges',
-        ],
-    },
+    { only: paymentProps },
     { autoStart: false },
 );
 watch(
@@ -305,8 +330,67 @@ watch(
     { immediate: true },
 );
 
+watch(
+    () => props.activePayment?.public_id,
+    (id) => {
+        if (id) {
+            lastPaymentId.value = id;
+        }
+
+        required.value = false;
+        verified.value = false;
+        paymentMessage.value = '';
+    },
+);
+
+function toggleResume(event: Event): void {
+    if (
+        event.currentTarget instanceof HTMLDetailsElement &&
+        !event.currentTarget.open
+    ) {
+        required.value = false;
+        verified.value = false;
+    }
+}
+
+function checkPayment(): void {
+    if (
+        !props.activePayment ||
+        checkingPayment.value ||
+        resumeForm.processing
+    ) {
+        return;
+    }
+
+    checkingPayment.value = true;
+    paymentMessage.value = '';
+    const failed = () => {
+        paymentMessage.value =
+            'Não foi possível consultar o estado. Volte a verificar dentro de alguns instantes.';
+    };
+
+    router.reload({
+        only: paymentProps,
+        onSuccess: () => {
+            const time = new Intl.DateTimeFormat('pt-AO', {
+                timeZone: 'Africa/Luanda',
+                timeStyle: 'medium',
+            }).format(new Date());
+            paymentMessage.value = `Estado no Facturac consultado às ${time} (Luanda).`;
+        },
+        onError: failed,
+        onNetworkError: failed,
+        onHttpException: failed,
+        onFinish: () => {
+            checkingPayment.value = false;
+        },
+    });
+}
+
 function resumePayment(): void {
     if (
+        required.value ||
+        checkingPayment.value ||
         props.activePayment === null ||
         !props.activePayment.can_resume ||
         !mfaEnabled.value ||
@@ -316,7 +400,7 @@ function resumePayment(): void {
         return;
     }
 
-    resumeForm.post(resume.url(props.activePayment.public_id));
+    resumeForm.post(resume.url(props.activePayment.public_id), options);
 }
 
 function isCurrentPlan(plan: SubscriptionPlan): boolean {
@@ -401,12 +485,15 @@ const displayCoupon = computed(() =>
 
                 <section
                     v-if="activePayment"
+                    :key="activePayment.public_id"
                     class="live-payment"
                     aria-labelledby="payment-title"
-                    aria-live="polite"
                 >
                     <div class="grow">
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div
+                            class="flex flex-wrap items-center gap-2"
+                            aria-live="polite"
+                        >
                             <h2 id="payment-title">
                                 {{
                                     activePayment.extra_documents
@@ -437,62 +524,171 @@ const displayCoupon = computed(() =>
                             }}.
                         </p>
                         <p v-else-if="activePayment.status === 'rejected'">
-                            O operador recusou o pagamento. Aguarde a
-                            actualização do estado antes de iniciar outro
-                            pedido.
+                            O operador comunicou uma recusa. Se houve débito,
+                            não volte a pagar. Contacte o apoio com a referência
+                            abaixo.
                         </p>
                         <p v-else-if="activePayment.status === 'created'">
                             O pagamento ainda não foi iniciado. Pode tentar
                             novamente com o mesmo identificador.
                         </p>
                         <p v-else>
-                            Aguardamos a confirmação da WiPay. Voltar da página
-                            de pagamento não confirma o pagamento.
+                            Aguardamos a confirmação da WiPay. O estado é
+                            actualizado automaticamente.
+                        </p>
+                        <p
+                            v-if="activePayment.status === 'pending'"
+                            class="debit-advice"
+                        >
+                            <strong
+                                >Já confirmou no banco ou houve débito?</strong
+                            >
+                            Não volte a pagar, mesmo que a WiPay mostre
+                            «Rejeitado». Se a dúvida persistir, indique ao apoio
+                            a referência abaixo.
                         </p>
                         <p class="payment-id">
-                            ID
-                            <span class="font-mono">{{
+                            Referência
+                            <span class="font-mono wrap-anywhere select-all">{{
                                 activePayment.public_id
                             }}</span>
                         </p>
-                        <p v-if="activePayment.retry_after_at">
+                        <p
+                            v-if="
+                                activePayment.status === 'created' &&
+                                activePayment.retry_after_at
+                            "
+                        >
                             Tente novamente após
                             {{
                                 billingDate(activePayment.retry_after_at, true)
                             }}.
                         </p>
                     </div>
-                    <div class="flex flex-wrap items-center gap-4">
-                        <strong class="text-xl tabular-nums">{{
-                            formatPrice(
-                                activePayment.amount_minor,
-                                currencyLabel(activePayment.currency_code),
-                            )
-                        }}</strong>
-                        <AppButton
+                    <div
+                        ref="review"
+                        tabindex="-1"
+                        class="grid min-w-0 gap-2 sm:justify-items-end"
+                    >
+                        <div class="flex flex-wrap items-center gap-3">
+                            <strong class="text-xl tabular-nums">{{
+                                formatPrice(
+                                    activePayment.amount_minor,
+                                    currencyLabel(activePayment.currency_code),
+                                )
+                            }}</strong>
+                            <AppButton
+                                variant="outline"
+                                :disabled="
+                                    checkingPayment || resumeForm.processing
+                                "
+                                @click="checkPayment"
+                            >
+                                <RefreshCw
+                                    class="size-4"
+                                    :class="{
+                                        'motion-safe:animate-spin':
+                                            checkingPayment,
+                                    }"
+                                    aria-hidden="true"
+                                />
+                                {{
+                                    checkingPayment
+                                        ? 'A verificar…'
+                                        : 'Verificar estado'
+                                }}
+                            </AppButton>
+                        </div>
+                        <span class="text-xs" role="status">{{
+                            paymentMessage
+                        }}</span>
+                        <details
                             v-if="activePayment.can_resume && canManage"
-                            variant="ink"
-                            :disabled="resumeForm.processing || !mfaEnabled"
-                            @click="resumePayment"
+                            class="resume-payment"
+                            :open="activePayment.status === 'created'"
+                            @toggle="toggleResume"
                         >
-                            <LoaderCircle
-                                v-if="resumeForm.processing"
-                                class="size-4 animate-spin"
-                                aria-hidden="true"
+                            <summary class="focus-ring">
+                                Ainda não pagou?
+                            </summary>
+                            <CheckoutPassword
+                                v-if="required"
+                                class="mt-3 max-w-xs text-start"
+                                @finish="finish"
                             />
-                            {{
-                                activePayment.status === 'created'
-                                    ? 'Tentar novamente'
-                                    : 'Continuar na WiPay'
-                            }}
-                            <ArrowRight
-                                v-if="!resumeForm.processing"
-                                class="size-4"
-                                aria-hidden="true"
-                            />
-                        </AppButton>
+                            <div v-else class="mt-2 grid max-w-xs gap-2">
+                                <span v-if="verified" role="status"
+                                    >Identidade confirmada. Reveja o pedido
+                                    antes de continuar.</span
+                                >
+                                <span
+                                    >Continue apenas se ainda não autorizou o
+                                    pagamento e não houve débito.</span
+                                >
+                                <AppButton
+                                    variant="outline"
+                                    :disabled="
+                                        resumeForm.processing ||
+                                        checkingPayment ||
+                                        !mfaEnabled
+                                    "
+                                    @click="resumePayment"
+                                >
+                                    <LoaderCircle
+                                        v-if="resumeForm.processing"
+                                        class="size-4 animate-spin"
+                                        aria-hidden="true"
+                                    />
+                                    {{
+                                        activePayment.status === 'created'
+                                            ? 'Tentar novamente'
+                                            : 'Continuar na WiPay'
+                                    }}
+                                    <ArrowRight
+                                        v-if="!resumeForm.processing"
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                </AppButton>
+                            </div>
+                        </details>
                     </div>
                 </section>
+                <div
+                    v-else-if="paymentResult"
+                    role="status"
+                    class="notice"
+                    :class="{ warning: paymentResult === 'rejected' }"
+                >
+                    <Check
+                        v-if="paymentResult === 'paid'"
+                        class="notice-icon"
+                        aria-hidden="true"
+                    />
+                    <CircleAlert
+                        v-else
+                        class="notice-icon"
+                        aria-hidden="true"
+                    />
+                    <div class="min-w-0">
+                        <strong>{{
+                            paymentResult === 'paid'
+                                ? 'Pagamento confirmado'
+                                : 'Pagamento recusado pela WiPay'
+                        }}</strong>
+                        <p v-if="paymentResult === 'paid'">
+                            Consulte os detalhes no histórico de cobranças.
+                        </p>
+                        <p v-else>
+                            Se houve débito, não volte a pagar. Contacte o apoio
+                            com esta referência.
+                        </p>
+                        <span
+                            class="font-mono text-xs wrap-anywhere select-all"
+                            >{{ lastPaymentId }}</span
+                        >
+                    </div>
+                </div>
 
                 <section
                     aria-labelledby="subscription-heading"
@@ -610,6 +806,7 @@ const displayCoupon = computed(() =>
                 </section>
                 <DocumentPackCheckout
                     v-if="canOfferPacks"
+                    :key="page.props.currentWorkspace?.public_id"
                     :packs="documentPacks"
                     :can-manage="canManage"
                     :gateway-available="gateway.available"
@@ -1041,17 +1238,22 @@ const displayCoupon = computed(() =>
                         />
                     </summary>
                     <p>
-                        Clicar duas vezes ou repetir o pedido não cria uma
-                        segunda cobrança. Só confirmamos o pagamento se o valor
-                        e a moeda corresponderem à compra. Pode consultar os
-                        pedidos e as confirmações no histórico.
+                        O Facturac verifica a confirmação assinada da WiPay, o
+                        valor, a moeda e a referência. Se já autorizou o
+                        pagamento, consulte o estado e o histórico antes de
+                        qualquer novo pedido.
                     </p>
                 </details>
             </div>
         </div>
         <PlanCheckout
             v-if="selectedPlan && canStartCheckout"
-            :key="selectedPlan.public_id"
+            :key="
+                [
+                    page.props.currentWorkspace?.public_id,
+                    selectedPlan.public_id,
+                ].join('-')
+            "
             :plan="selectedPlan"
             :level="selectedLevel"
             :gateway="gateway"
@@ -1171,6 +1373,22 @@ h2 {
 }
 .live-payment > div:first-child {
     flex-basis: 22rem;
+    min-inline-size: 0;
+}
+.resume-payment {
+    max-inline-size: 100%;
+}
+.resume-payment summary {
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.resume-payment:not([open]) summary {
+    text-align: end;
+}
+.live-payment .debit-advice {
+    margin-block-start: 0.75rem;
+    max-inline-size: 64ch;
 }
 .live-payment h2,
 .live-payment strong,

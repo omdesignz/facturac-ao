@@ -12,9 +12,11 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
+import CheckoutPassword from '@/components/billing/CheckoutPassword.vue';
 import PlanMark from '@/components/billing/PlanMark.vue';
 import FormField from '@/components/FormField.vue';
 import { daysLabel, paymentPhone, canPayOnline } from '@/lib/billing';
+import { useCheckoutIdentity } from '@/lib/checkout-identity';
 import { formatPrice, monthlyDocumentLabel } from '@/lib/packages';
 import { currencyLabel } from '@/lib/pos-ui';
 import { checkout } from '@/routes/billing';
@@ -38,16 +40,26 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [] }>();
 const page = usePage();
+const { required, verified, finish, options, review } = useCheckoutIdentity();
 const canPay = computed(() => canPayOnline(props.gateway, props.plan));
 const checkoutForm = useForm({
+    workspace_public_id: page.props.currentWorkspace?.public_id ?? '',
     plan_public_id: props.plan.public_id,
     customer_phone: '',
     coupon_code: '',
 });
 const couponRequest = useHttp<
-    { plan_public_id: string; coupon_code: string },
+    {
+        workspace_public_id: string;
+        plan_public_id: string;
+        coupon_code: string;
+    },
     CouponQuote
->(previewCoupon(), { plan_public_id: props.plan.public_id, coupon_code: '' });
+>(previewCoupon(), {
+    workspace_public_id: checkoutForm.workspace_public_id,
+    plan_public_id: props.plan.public_id,
+    coupon_code: '',
+});
 const phone = ref<HTMLInputElement | null>(null);
 const code = ref<HTMLInputElement | null>(null);
 const appliedMessage = ref<HTMLElement | null>(null);
@@ -58,6 +70,8 @@ const couponError = computed(
 );
 const planError = computed(
     () =>
+        couponRequest.errors.workspace_public_id ??
+        checkoutForm.errors.workspace_public_id ??
         couponRequest.errors.plan_public_id ??
         checkoutForm.errors.plan_public_id,
 );
@@ -184,7 +198,7 @@ async function applyCode(assigned?: string): Promise<void> {
 }
 
 function submit(): void {
-    if (processing.value || blocked.value) {
+    if (processing.value || blocked.value || required.value) {
         return;
     }
 
@@ -216,6 +230,7 @@ function submit(): void {
 
     checkoutForm.coupon_code = applied.value?.code ?? '';
     checkoutForm.post(freeDays.value ? redeemCoupon.url() : checkout.url(), {
+        ...options,
         preserveScroll: true,
         onSuccess: () => emit('close'),
         onError: (errors) => {
@@ -297,8 +312,31 @@ onBeforeUnmount(() => couponRequest.cancel());
                             }}
                         </p>
                     </section>
-                    <form novalidate @submit.prevent="submit">
+                    <CheckoutPassword v-if="required" @finish="finish">
+                        <DialogTitle as="h2"
+                            >Confirme a sua identidade</DialogTitle
+                        >
+                    </CheckoutPassword>
+                    <form
+                        v-else
+                        ref="review"
+                        tabindex="-1"
+                        novalidate
+                        @submit.prevent="submit"
+                    >
                         <DialogTitle as="h2">{{ title }}</DialogTitle>
+                        <p
+                            v-if="verified"
+                            class="hint intro flex items-start gap-2"
+                            role="status"
+                        >
+                            <CheckCircle2
+                                class="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+                                aria-hidden="true"
+                            />
+                            Identidade confirmada. Reveja os dados antes de
+                            continuar.
+                        </p>
                         <p
                             v-if="!canPay && !freeDays && !blocked"
                             class="hint intro"

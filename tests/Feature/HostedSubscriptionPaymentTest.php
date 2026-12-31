@@ -48,6 +48,86 @@ function hostedBillingCompany(): array
     return compact('user', 'workspace', 'plan');
 }
 
+test('inline checkout keeps the review in the browser until an explicit submission after password confirmation', function (): void {
+    fakeHostedProvider();
+    $company = hostedBillingCompany();
+    $headers = ['X-Inertia' => 'true', 'X-Billing-Confirmation' => 'inline'];
+    $checkout = [
+        'plan_public_id' => $company['plan']->public_id,
+        'workspace_public_id' => $company['workspace']->public_id,
+        'customer_phone' => '900000000',
+    ];
+
+    $this->actingAs($company['user'])->from(route('billing.show'))
+        ->withSession(['auth.password_confirmed_at' => now()->subDay()->timestamp, 'url.intended' => '/previous'])
+        ->post(route('billing.checkout'), $checkout, $headers)
+        ->assertStatus(423)->assertExactJson(['code' => 'confirm_password'])
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertSessionHas('url.intended', '/previous')
+        ->assertSessionMissing('_old_input');
+
+    $this->postJson(route('password.confirm.store'), ['password' => 'invalid'])->assertUnprocessable();
+    $this->post(route('billing.checkout'), $checkout, $headers)->assertStatus(423);
+    $this->postJson(route('password.confirm.store'), ['password' => 'password'])->assertCreated();
+    Http::assertNothingSent();
+    expect(Payment::query()->count())->toBe(0)->and(SubscriptionCharge::query()->count())->toBe(0);
+
+    $this->post(route('billing.checkout'), $checkout, $headers)
+        ->assertStatus(409)->assertHeader('X-Inertia-Location');
+    expect(Payment::query()->sole()->status)->toBe(PaymentStatus::Pending)
+        ->and(SubscriptionCharge::query()->count())->toBe(1);
+    Http::assertSentCount(3);
+});
+
+test('inline checkout prompts for packs and free days while older forms still get the normal confirmation page', function (): void {
+    $company = hostedBillingCompany();
+    $this->actingAs($company['user']);
+    foreach (['billing.documents', 'billing.coupon.redeem'] as $name) {
+        $this->post(route($name), [], ['X-Inertia' => 'true', 'X-Billing-Confirmation' => 'inline'])
+            ->assertStatus(423)->assertSessionMissing('url.intended');
+    }
+
+    $this->post(route('billing.checkout'), [], ['X-Inertia' => 'true'])->assertRedirect(route('password.confirm'));
+    $this->post(route('billing.checkout'), [], ['X-Billing-Confirmation' => 'inline'])->assertRedirect(route('password.confirm'));
+    Http::assertNothingSent();
+    expect(Payment::query()->count())->toBe(0)->and(SubscriptionCharge::query()->count())->toBe(0);
+});
+
+test('inline checkout refuses a different company after confirmation', function (string $name): void {
+    $company = hostedBillingCompany();
+    $other = hostedBillingCompany();
+    $this->actingAs($company['user'])->withSession(['auth.password_confirmed_at' => time()])
+        ->from(route('billing.show'))
+        ->post(route($name), [
+            'workspace_public_id' => $other['workspace']->public_id,
+            'plan_public_id' => $company['plan']->public_id,
+            'customer_phone' => '900000000',
+            'coupon_code' => 'ACESSO',
+        ], ['X-Inertia' => 'true', 'X-Billing-Confirmation' => 'inline'])
+        ->assertSessionHasErrors('workspace_public_id');
+    Http::assertNothingSent();
+    expect(Payment::query()->count())->toBe(0)->and(SubscriptionCharge::query()->count())->toBe(0);
+})->with(['billing.checkout', 'billing.coupon.redeem']);
+
+test('billing status reads and password confirmation leave an outstanding checkout unchanged', function (): void {
+    fakeHostedProvider();
+    $company = hostedBillingCompany();
+    $payment = startHostedTestPayment($company);
+    $headers = ['X-Inertia' => 'true', 'X-Billing-Confirmation' => 'inline'];
+    $this->actingAs($company['user'])->post(route('billing.payments.resume', $payment), [], $headers)
+        ->assertStatus(423);
+    $this->get(route('billing.show'))->assertInertia(fn (Assert $page) => $page
+        ->where('activePayment.status', 'pending')->where('activePayment.public_id', $payment->public_id)
+        ->missing('activePayment.checkout_url')->missing('activePayment.customer_identifier'));
+    $this->postJson(route('password.confirm.store'), ['password' => 'password'])->assertCreated();
+    $this->post(route('billing.payments.resume', $payment), [], $headers)
+        ->assertStatus(409)->assertHeader('X-Inertia-Location');
+    Http::assertSentCount(3);
+    expect(Payment::query()->sole()->status)->toBe(PaymentStatus::Pending)
+        ->and(SubscriptionCharge::query()->count())->toBe(1)
+        ->and(PaymentEvent::query()->count())->toBe(1);
+});
+
 test('checkout reuses a durable attempt and produces an Inertia external redirect', function () {
     fakeHostedProvider();
     $company = hostedBillingCompany();

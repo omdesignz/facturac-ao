@@ -119,6 +119,13 @@ defineProps<{ charges: SubscriptionCharge[] }>();
                         <dd class="font-mono">{{ charge.public_id }}</dd>
                     </div>
                 </dl>
+                <p
+                    v-if="charge.payment?.status === 'rejected'"
+                    class="pb-4 text-sm"
+                >
+                    Se houve débito, não volte a pagar. Contacte o apoio com a
+                    referência do pagamento WiPay.
+                </p>
             </details>
         </template>
     </section>

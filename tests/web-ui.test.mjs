@@ -2993,6 +2993,22 @@ test('the buyer sees a reviewed offer and a changed pack cannot be submitted at 
     state.checkout();
     assert.match(state.form.errors.customer_phone, /9 algarismos/);
     assert.equal(state.form.processing, false);
+    const submissions = [];
+    state.form.post = (url, options) => submissions.push({ url, options });
+    state.form.customer_phone = '900 000 000';
+    state.checkout();
+    assert.equal(submissions[0].url, '/settings/billing/documents');
+    submissions[0].options.onHttpException({
+        status: 423,
+        data: { code: 'confirm_password' },
+    });
+    state.selectOffer(packs[0]);
+    state.checkout();
+    state.finish(true);
+    assert.equal(submissions.length, 1);
+    assert.equal(state.form.customer_phone, '900000000');
+    assert.equal(state.form.pack_public_id, 'pack2');
+    assert.equal(state.form.pack_revision, 6);
 });
 
 test('billing shows the purchased allowance separately from the price of a renewal', async () => {
@@ -3105,6 +3121,17 @@ test('billing shows the purchased allowance separately from the price of a renew
     });
     assert.match(pending, /50 documentos extra/);
     assert.match(pending, /Continuar na WiPay/);
+    assert.match(pending, /Verificar estado/);
+    assert.match(pending, /Já confirmou no banco ou houve débito/);
+    assert.match(pending, /Não volte a pagar/);
+    assert.match(
+        pending,
+        /<details[^>]*class="resume-payment"[^>]*>[\s\S]*Ainda não pagou/,
+    );
+    assert.doesNotMatch(
+        pending,
+        /<details[^>]*class="resume-payment"[^>]*open/,
+    );
     assert.doesNotMatch(pending, /id="pack-phone"/);
     const legacy = await billing(null, null);
     assert.match(legacy, /Emissão ilimitada/);
@@ -5654,6 +5681,238 @@ test('billing separates trial, expired and active terms from prices for a new pu
     const protectedScreen = await show({ auth: shared.auth });
     assert.match(protectedScreen, /Configurar segurança/);
     assert.doesNotMatch(protectedScreen, /class="quick-renew/);
+});
+
+test('billing only reads payment status and only announces a matching settled charge', async (t) => {
+    const { router } = await server.ssrLoadModule('@inertiajs/vue3');
+    const reloads = [];
+    t.mock.method(router, 'reload', (options) => reloads.push(options));
+    const payment = {
+        public_id: 'payment_demo',
+        amount_minor: 1750000,
+        currency_code: 'AOA',
+        status: 'pending',
+        status_label: 'A aguardar confirmação',
+        can_resume: true,
+    };
+    const props = {
+        plans: [],
+        packages: [],
+        subscription: null,
+        charges: [],
+        activePayment: payment,
+        documentPacks: [],
+        gateway: { available: true, environment: 'production' },
+        canManage: true,
+        auth: {
+            ...shared.auth,
+            user: { ...shared.auth.user, two_factor_enabled: true },
+        },
+    };
+    let state;
+    await render(
+        'pages/Billing/Show',
+        props,
+        '/settings/billing',
+        375,
+        (controls) => {
+            state = controls;
+        },
+    );
+    const resumes = [];
+    state.resumeForm.post = (...args) => resumes.push(args);
+    state.checkPayment();
+    state.checkPayment();
+    state.resumePayment();
+    assert.equal(reloads.length, 1);
+    assert.ok(reloads[0].only.includes('activePayment'));
+    assert.ok(reloads[0].only.includes('charges'));
+    assert.equal(resumes.length, 0);
+    reloads[0].onSuccess();
+    reloads[0].onFinish();
+    assert.match(state.paymentMessage.value, /consultado.*Luanda/);
+    assert.equal(state.checkingPayment.value, false);
+    state.checkPayment();
+    reloads[1].onNetworkError();
+    reloads[1].onFinish();
+    assert.match(state.paymentMessage.value, /Não foi possível consultar/);
+    assert.equal(resumes.length, 0);
+    state.resumePayment();
+    resumes[0][1].onHttpException({
+        status: 423,
+        data: { code: 'confirm_password' },
+    });
+    state.finish(true);
+    assert.equal(resumes.length, 1);
+
+    const settled = async (id, status, paymentStatus) =>
+        render(
+            'pages/Billing/Show',
+            {
+                ...props,
+                activePayment: null,
+                charges: [
+                    {
+                        ...payment,
+                        public_id: 'charge_demo',
+                        created_at: '2026-12-31T12:00:00Z',
+                        plan_name: 'Avançado',
+                        status,
+                        payment: { ...payment, status: paymentStatus },
+                    },
+                ],
+            },
+            '/settings/billing',
+            375,
+            (controls) => {
+                controls.lastPaymentId.value = id;
+            },
+        );
+    assert.match(
+        await settled('payment_demo', 'paid', 'paid'),
+        /Pagamento confirmado/,
+    );
+    assert.doesNotMatch(
+        await settled('payment_other', 'paid', 'paid'),
+        /Pagamento confirmado/,
+    );
+    assert.doesNotMatch(
+        await settled('payment_demo', 'pending', 'paid'),
+        /Pagamento confirmado/,
+    );
+    const rejected = await settled('payment_demo', 'failed', 'rejected');
+    assert.match(rejected, /Pagamento recusado pela WiPay/);
+    assert.match(rejected, /Se houve débito, não volte a pagar/);
+});
+
+test('checkout identity sends only the password to Fortify and requires a successful confirmation', async (t) => {
+    const { http } = await server.ssrLoadModule('@inertiajs/vue3');
+    const calls = [];
+    const results = [];
+    let response;
+    let state;
+    const html = await render(
+        'components/billing/CheckoutPassword',
+        { onFinish: (confirmed) => results.push(confirmed) },
+        '/settings/billing',
+        360,
+        (controls) => {
+            state = controls;
+        },
+    );
+    assert.match(html, /autocomplete="current-password"/);
+    assert.doesNotMatch(html, /customer_phone|Continuar na WiPay|coupon_code/);
+    const input = { value: '' };
+    state.form.value = {
+        reset: () => {
+            input.value = '';
+        },
+        querySelector: () => ({ focus() {} }),
+    };
+    t.mock.method(globalThis, 'FormData', function () {
+        return { get: (name) => (name === 'password' ? input.value : null) };
+    });
+    t.mock.method(http.getClient(), 'request', async (request) => {
+        calls.push(request.url);
+        assert.equal(input.value, '');
+        assert.equal(request.method, 'post');
+        assert.deepEqual(JSON.parse(request.data), { password: 'fictional' });
+
+        return { ...response, headers: {} };
+    });
+
+    response = {
+        status: 422,
+        data: JSON.stringify({ errors: { password: ['Inválida'] } }),
+    };
+    input.value = 'fictional';
+    await state.confirm();
+    assert.equal(state.request.errors.password, 'Inválida');
+    response = { status: 429, data: '{}' };
+    input.value = 'fictional';
+    await state.confirm();
+    assert.match(state.request.errors.password, /Demasiadas tentativas/);
+    assert.deepEqual(results, []);
+    response = { status: 201, data: '""' };
+    input.value = 'fictional';
+    await Promise.all([state.confirm(), state.confirm()]);
+    assert.deepEqual(results, [true]);
+    assert.deepEqual(calls, Array(3).fill('/user/confirm-password'));
+    assert.equal(state.request.data().password, '');
+});
+
+test('checkout keeps the company, plan period, quote and phone on password challenge without auto-submission', async () => {
+    let state;
+    const plan = {
+        name: 'Avançado',
+        public_id: 'advanced-annual',
+        interval_label: 'Anual',
+        amount_minor: 9000000,
+        currency_code: 'AOA',
+        monthly_document_limit: null,
+    };
+    await render(
+        'components/billing/PlanCheckout',
+        {
+            currentWorkspace: {
+                ...shared.currentWorkspace,
+                public_id: 'company-a',
+            },
+            plan,
+            level: 2,
+            assignedCoupons: [],
+            activePlan: plan,
+            gateway: { available: true, maximum_amount_minor: 10000000 },
+        },
+        '/settings/billing',
+        390,
+        (controls) => {
+            state = controls;
+        },
+    );
+    const submissions = [];
+    state.checkoutForm.post = (url, options) => {
+        submissions.push({ url, options, data: state.checkoutForm.data() });
+    };
+    state.applied.value = {
+        code: 'OFERTA',
+        free_days: 0,
+        amount_minor: 8100000,
+        discount_minor: 900000,
+        list_amount_minor: 9000000,
+    };
+    state.checkoutForm.customer_phone = '+244 900 000 000';
+    state.submit();
+    const { options } = submissions[0];
+    assert.equal(options.headers['X-Billing-Confirmation'], 'inline');
+    assert.equal(
+        options.onHttpException({ status: 423, data: { code: 'other' } }),
+        undefined,
+    );
+    assert.equal(state.required.value, false);
+    const challenge = { status: 423, data: { code: 'confirm_password' } };
+    assert.equal(options.onHttpException(challenge), false);
+    assert.equal(state.required.value, true);
+    state.submit();
+    state.finish(false);
+    assert.equal(state.verified.value, false);
+    assert.equal(submissions.length, 1);
+    state.submit();
+    submissions[1].options.onHttpException(challenge);
+    state.finish(true);
+    assert.equal(state.verified.value, true);
+    assert.equal(state.required.value, false);
+    assert.equal(submissions.length, 2);
+    assert.equal(state.amount.value, 8100000);
+    state.submit();
+    assert.equal(submissions.length, 3);
+    assert.deepEqual(submissions[2].data, {
+        workspace_public_id: 'company-a',
+        plan_public_id: 'advanced-annual',
+        customer_phone: '900000000',
+        coupon_code: 'OFERTA',
+    });
+    assert.deepEqual(submissions[0].data, submissions[2].data);
 });
 
 test('plan confirmation never pays on an unchecked code, invalid phone or a free period', async () => {

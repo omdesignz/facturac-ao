@@ -35,6 +35,11 @@ class StartSubscriptionCheckoutRequest extends FormRequest
         }
 
         return [
+            'workspace_public_id' => [
+                Rule::requiredIf($this->header('X-Billing-Confirmation') === 'inline'),
+                'string',
+                Rule::in([$this->attributes->get('currentWorkspace')->public_id]),
+            ],
             'plan_public_id' => [
                 'required',
                 'string',
