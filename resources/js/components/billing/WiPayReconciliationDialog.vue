@@ -20,6 +20,8 @@ export interface ReviewPayment {
     company: string;
     description: string;
     isPack: boolean;
+    isEstablishment: boolean;
+    needsReview: boolean;
     amountMinor: number;
     requestedAt: string;
     phoneEnding: string | null;
@@ -104,14 +106,18 @@ async function review() {
     const processed = billingDate(form.processed_at + ':00+01:00', true);
     const effect = item.isPack
         ? 'O pacote só é válido até ao fim do mês do pagamento, mesmo que esse mês já tenha terminado.'
-        : 'A compra será aplicada imediatamente.';
+        : item.isEstablishment
+          ? 'O estabelecimento fica activo até ao fim do período já contratado. A data de renovação mantém-se.'
+          : 'A compra será aplicada imediatamente.';
 
     if (
         !form.confirmed ||
         !(await confirmation.confirmAction({
             title: item.isPack
                 ? 'Creditar os documentos?'
-                : 'Aplicar o pagamento ao plano?',
+                : item.isEstablishment
+                  ? 'Activar este estabelecimento?'
+                  : 'Aplicar o pagamento ao plano?',
             message:
                 item.company +
                 ' · ' +

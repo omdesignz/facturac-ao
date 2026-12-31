@@ -45,6 +45,8 @@ const canPay = computed(() => canPayOnline(props.gateway, props.plan));
 const checkoutForm = useForm({
     workspace_public_id: page.props.currentWorkspace?.public_id ?? '',
     plan_public_id: props.plan.public_id,
+    price_revision: props.plan.price_revision,
+    reviewed_amount_minor: props.plan.amount_minor,
     customer_phone: '',
     coupon_code: '',
 });
@@ -171,6 +173,15 @@ async function applyCode(assigned?: string): Promise<void> {
     try {
         const quote = await couponRequest.submit();
 
+        if (quote && quote.list_amount_minor !== props.plan.amount_minor) {
+            couponRequest.setError(
+                'plan_public_id',
+                'O preço ou o número de locais mudou. Feche e actualize a página antes de pagar.',
+            );
+
+            return;
+        }
+
         if (quote) {
             applied.value = quote;
 
@@ -229,6 +240,7 @@ function submit(): void {
     }
 
     checkoutForm.coupon_code = applied.value?.code ?? '';
+    checkoutForm.reviewed_amount_minor = amount.value;
     checkoutForm.post(freeDays.value ? redeemCoupon.url() : checkout.url(), {
         ...options,
         preserveScroll: true,
@@ -274,6 +286,18 @@ onBeforeUnmount(() => couponRequest.cancel());
                                         freeDays
                                             ? daysLabel(freeDays)
                                             : plan.interval_label
+                                    }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>Estabelecimentos</dt>
+                                <dd>
+                                    {{
+                                        freeDays
+                                            ? '1 incluído'
+                                            : plan.establishment_count +
+                                              ' × ' +
+                                              money(plan.unit_amount_minor)
                                     }}
                                 </dd>
                             </div>

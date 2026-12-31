@@ -3,7 +3,6 @@
 use App\Actions\IssueFiscalDocument;
 use App\Actions\SaveFiscalDocumentDraft;
 use App\AgtConnectionStatus;
-use App\Fiscal\Agt\Contracts\JwsSigner;
 use App\Models\AgtConnection;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
@@ -59,21 +58,13 @@ function billingIssueProfile(array $f, string $type = 'FT', string $date = '2024
 function billingPrepareIssuance(array $f, string $type, string $date = '2024-02-10'): FiscalSeries
 {
     config(['agt.environments.production.enabled' => true]);
-    app()->instance(JwsSigner::class, new class implements JwsSigner
-    {
-        public function sign(array $payload, string $keyReference): string
-        {
-            return 'billing.synthetic.signature';
-        }
-
-        public function fingerprint(string $keyReference): string
-        {
-            return hash('sha256', $keyReference);
-        }
-    });
-    $connection = AgtConnection::firstOrCreate(['workspace_id' => $f['entity']->workspace_id, 'legal_entity_id' => $f['entity']->id, 'environment' => 'production'],
+    $connection = AgtConnection::firstOrNew(['workspace_id' => $f['entity']->workspace_id, 'legal_entity_id' => $f['entity']->id, 'environment' => 'production'],
         AgtConnection::factory()->raw(['workspace_id' => $f['entity']->workspace_id, 'legal_entity_id' => $f['entity']->id, 'environment' => 'production', 'status' => AgtConnectionStatus::Verified, 'software_key_reference' => 'software/billing', 'taxpayer_key_reference' => 'taxpayer/billing',
-            'software_key_fingerprint' => hash('sha256', 'software/billing'), 'taxpayer_key_fingerprint' => hash('sha256', 'taxpayer/billing')]));
+            'verified_at' => now()]));
+    if (! $connection->exists) {
+        configureTestDocumentSigning($connection);
+        $connection->save();
+    }
 
     return FiscalSeries::firstOrCreate(['workspace_id' => $f['entity']->workspace_id, 'legal_entity_id' => $f['entity']->id, 'environment' => 'production', 'series_code' => $type.'BILL'.substr($date, 0, 4)],
         FiscalSeries::factory()->raw(['workspace_id' => $f['entity']->workspace_id, 'legal_entity_id' => $f['entity']->id, 'environment' => 'production', 'series_code' => $type.'BILL'.substr($date, 0, 4), 'establishment_id' => $f['establishment']->id, 'agt_connection_id' => $connection->id,

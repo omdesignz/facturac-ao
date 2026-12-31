@@ -11,8 +11,11 @@ use App\WorkspaceRole;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
+require_once __DIR__.'/../HostedBillingFixtures.php';
+
 beforeEach(function () {
     $this->user = User::factory()->withWorkspace()->create();
+    prepaidSites($this->user->current_workspace_id, 2);
     $this->entity = LegalEntity::factory()->configured()->create(['workspace_id' => $this->user->current_workspace_id]);
     $this->scope = ['workspace_id' => $this->entity->workspace_id, 'legal_entity_id' => $this->entity->id];
     $this->office = Establishment::factory()->headOffice()->create($this->scope + ['code' => 'SEDE']);
@@ -65,4 +68,24 @@ test('another workspace and a read-only membership can never write or recover an
     $this->postJson($this->url, $this->fields)->assertForbidden();
     $this->getJson(route('mobile.v1.company.establishments.recover', $this->fields['client_key']))->assertForbidden();
     $this->withHeader('X-Company', 'elsewhere')->getJson($this->url)->assertConflict();
+});
+test('mobile shows the site restriction and manager shortcut without returning the team or accepting permissions through profile edits', function (): void {
+    $this->office->forceFill(['representatives_restricted' => true])->save();
+    $url = $this->url.'/'.$this->office->public_id;
+    $this->getJson($this->url)->assertOk()->assertJsonPath('data.0.can_manage_representatives', true)
+        ->assertJsonPath('data.0.representatives_restricted', true)->assertJsonMissingPath('data.0.representatives');
+    $row = $this->getJson($url)->assertOk()->assertJsonPath('data.can_manage_representatives', true)
+        ->assertJsonMissingPath('data.members')->json('data');
+    $fields = [...$this->fields, 'expected_version' => $row['version'], 'is_head_office' => true,
+        'representatives_restricted' => false, 'representatives' => [], 'representatives_version' => 999];
+    unset($fields['client_key']);
+    $this->putJson($url, $fields)->assertOk()->assertJsonPath('data.representatives_restricted', true);
+    expect($this->office->refresh()->representatives_restricted)->toBeTrue()
+        ->and($this->office->representatives_version)->toBe(0);
+    $member = $this->user->workspaceMemberships()->sole();
+    $member->update(['role' => WorkspaceRole::Administrator]);
+    $this->getJson($url)->assertOk()->assertJsonPath('data.can_manage_representatives', true);
+    $member->update(['role' => WorkspaceRole::Accountant]);
+    $this->getJson($url)->assertOk()->assertJsonPath('data.can_manage_representatives', false)
+        ->assertJsonMissingPath('data.representatives');
 });

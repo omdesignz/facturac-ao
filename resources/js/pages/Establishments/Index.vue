@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
+    ArrowRight,
     Boxes,
     Building2,
     FileClock,
     LoaderCircle,
     Files,
     Plus,
+    UsersRound,
 } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
@@ -25,11 +27,14 @@ import { useSeriesRefresh } from '@/lib/production-series';
 import type { ProductionSeries } from '@/lib/production-series';
 import { useRecordDialog } from '@/lib/use-record-dialog';
 import { show as agtConnection } from '@/routes/agt/connection';
+import { show as billing } from '@/routes/billing';
 import {
     destroy as destroyEstablishment,
     store as storeEstablishment,
     update as updateEstablishment,
 } from '@/routes/establishments';
+import { index as representatives } from '@/routes/representatives';
+import type { SiteBilling } from '@/types/billing';
 import type { SelectOption } from '@/types/select';
 
 interface EstablishmentRow {
@@ -45,6 +50,8 @@ interface EstablishmentRow {
     province_label: string;
     is_head_office: boolean;
     is_active: boolean;
+    representatives_restricted?: boolean;
+    representative_required?: boolean;
     series_count: number;
     series?: ProductionSeries[];
     document_count: number;
@@ -56,13 +63,19 @@ const props = defineProps<{
     establishments: EstablishmentRow[];
     provinces: { value: string; label: string }[];
     canManage: boolean;
+    canBill: boolean;
+    siteBilling: SiteBilling;
     canManageAgt?: boolean;
+    canManageRepresentatives?: boolean;
     companyId?: string;
     editOffice?: string | null;
 }>();
 
-useSeriesRefresh(props.companyId ?? '', ['establishments']);
+useSeriesRefresh(props.companyId ?? '', ['establishments', 'siteBilling']);
 const editing = ref<EstablishmentRow | null>(null);
+const needsPlace = computed(
+    () => !editing.value?.is_active && !props.siteBilling.can_activate,
+);
 
 const freshRecord = () => ({
     code: '',
@@ -72,9 +85,15 @@ const freshRecord = () => ({
     municipality: '',
     province_code: '',
     is_head_office: false,
-    is_active: true,
+    is_active: props.siteBilling.can_activate,
 });
 const form = useForm(freshRecord());
+const activating = computed(
+    () =>
+        editing.value?.is_active === false &&
+        form.is_active &&
+        props.siteBilling.can_activate,
+);
 const { dialogOpen, confirmation, openRecord, closeDialog, markSave } =
     useRecordDialog(form, freshRecord);
 
@@ -109,7 +128,7 @@ function openCreate(): void {
     openRecord();
 }
 
-function openEdit(establishment: EstablishmentRow): void {
+function openEdit(establishment: EstablishmentRow, activate = false): void {
     editing.value = establishment;
     openRecord({
         code: establishment.code,
@@ -119,7 +138,9 @@ function openEdit(establishment: EstablishmentRow): void {
         municipality: establishment.municipality,
         province_code: establishment.province_code,
         is_head_office: establishment.is_head_office,
-        is_active: establishment.is_active,
+        is_active:
+            establishment.is_active ||
+            (activate && props.siteBilling.can_activate),
     });
 }
 
@@ -165,9 +186,13 @@ async function remove(establishment: EstablishmentRow): Promise<void> {
         title: establishment.can_delete
             ? `Remover ${establishment.name}?`
             : `Desactivar ${establishment.name}?`,
-        message: establishment.can_delete
-            ? 'Nada aponta ainda para este estabelecimento, por isso desaparece por completo.'
-            : 'Já emitiu ou guarda inventário, por isso fica registado — deixa apenas de aparecer ao emitir.',
+        message:
+            (establishment.can_delete
+                ? 'Nada aponta ainda para este estabelecimento, por isso desaparece por completo.'
+                : 'O estabelecimento deixa de aparecer ao emitir. O histórico e as séries mantêm-se.') +
+            (establishment.is_active
+                ? ' A próxima renovação inclui apenas os locais activos. O período já pago não é reembolsado.'
+                : ''),
         confirmLabel: establishment.can_delete
             ? 'Remover estabelecimento'
             : 'Desactivar estabelecimento',
@@ -222,7 +247,7 @@ const withoutSeries = computed(() =>
                 <FlashBanner />
 
                 <header
-                    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+                    class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between"
                 >
                     <div>
                         <p class="text-[0.8125rem] text-[var(--ui-ink-3)]">
@@ -236,19 +261,62 @@ const withoutSeries = computed(() =>
                         <p
                             class="mt-1.5 max-w-2xl text-[0.8125rem]/5 text-[var(--ui-ink-3)]"
                         >
-                            Consulte os locais de emissão e as séries associadas
-                            a cada estabelecimento.
+                            {{
+                                plural(
+                                    siteBilling.active,
+                                    'estabelecimento activo',
+                                    'estabelecimentos activos',
+                                )
+                            }}.
+                            <template v-if="siteBilling.pending">
+                                Aguarde a confirmação do pagamento para alterar
+                                os locais activos.
+                            </template>
+                            <template
+                                v-else-if="
+                                    siteBilling.can_activate &&
+                                    siteBilling.active
+                                "
+                            >
+                                Pode activar mais
+                                {{
+                                    plural(
+                                        siteBilling.covered -
+                                            siteBilling.active,
+                                        'local',
+                                        'locais',
+                                    )
+                                }}
+                                sem pagar de novo.
+                            </template>
+                            <template v-else>
+                                O primeiro está incluído. Cada local adicional
+                                custa o mesmo que o plano, com valor
+                                proporcional até à renovação.
+                            </template>
+                            <Link
+                                v-if="canBill"
+                                :href="billing.url()"
+                                class="rounded font-medium text-[var(--ui-ink)] underline underline-offset-4 focus-ring"
+                            >
+                                Plano e cobrança
+                            </Link>
                         </p>
                     </div>
 
-                    <AppButton
-                        variant="gold"
-                        v-if="canManage"
-                        @click="openCreate"
-                    >
-                        <Plus class="size-4" aria-hidden="true" />
-                        Novo estabelecimento
-                    </AppButton>
+                    <div v-if="canManage" class="flex shrink-0 flex-wrap gap-2">
+                        <AppButton
+                            v-if="canManageRepresentatives"
+                            :href="representatives.url()"
+                        >
+                            <UsersRound class="size-4" aria-hidden="true" />
+                            Representantes
+                        </AppButton>
+                        <AppButton variant="gold" @click="openCreate">
+                            <Plus class="size-4" aria-hidden="true" />
+                            Novo estabelecimento
+                        </AppButton>
+                    </div>
                 </header>
 
                 <div
@@ -326,11 +394,37 @@ const withoutSeries = computed(() =>
                                 >
                                     {{ address(establishment) }}
                                 </p>
+                                <Link
+                                    v-if="
+                                        canManageRepresentatives &&
+                                        establishment.representatives_restricted
+                                    "
+                                    :href="
+                                        representatives.url({
+                                            query: {
+                                                estabelecimento:
+                                                    establishment.public_id,
+                                            },
+                                        })
+                                    "
+                                    class="mt-1 inline-flex items-center gap-1.5 rounded text-[0.8125rem]/5 font-medium text-[var(--ui-ink-2)] focus-ring hover:underline"
+                                >
+                                    <UsersRound
+                                        class="size-3.5"
+                                        aria-hidden="true"
+                                    />
+                                    {{
+                                        establishment.representative_required
+                                            ? 'Aprovação reservada a outros representantes'
+                                            : 'Representantes seleccionados'
+                                    }}
+                                </Link>
                             </div>
                             <RecordActions
                                 v-if="canManage"
                                 :name="establishment.name"
                                 :active="
+                                    !siteBilling.pending &&
                                     !establishment.is_head_office &&
                                     (establishment.can_delete ||
                                         establishment.is_active)
@@ -400,6 +494,55 @@ const withoutSeries = computed(() =>
                                 em stock</span
                             >
                             <Link
+                                v-if="
+                                    !establishment.is_active &&
+                                    canBill &&
+                                    !siteBilling.can_activate &&
+                                    !siteBilling.pending &&
+                                    !establishment.pending_series
+                                "
+                                :href="
+                                    siteBilling.can_purchase
+                                        ? billing.url({
+                                              query: {
+                                                  estabelecimento:
+                                                      establishment.public_id,
+                                              },
+                                          })
+                                        : billing.url()
+                                "
+                                class="group ms-auto inline-flex min-h-10 items-center gap-1.5 rounded font-semibold text-blue-700 focus-ring hover:underline dark:text-blue-400"
+                                :aria-label="
+                                    (siteBilling.can_purchase
+                                        ? 'Ver preço e activar '
+                                        : 'Escolher plano para activar ') +
+                                    establishment.name
+                                "
+                            >
+                                {{
+                                    siteBilling.can_purchase
+                                        ? 'Ver preço e activar'
+                                        : 'Escolher plano'
+                                }}
+                                <ArrowRight
+                                    class="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+                                    aria-hidden="true"
+                                />
+                            </Link>
+                            <button
+                                v-else-if="
+                                    !establishment.is_active &&
+                                    canManage &&
+                                    siteBilling.can_activate &&
+                                    !establishment.pending_series
+                                "
+                                type="button"
+                                class="ms-auto inline-flex min-h-10 items-center rounded font-semibold text-blue-700 focus-ring hover:underline dark:text-blue-400"
+                                @click="openEdit(establishment, true)"
+                            >
+                                Activar sem custo adicional
+                            </button>
+                            <Link
                                 v-if="canManageAgt && establishment.is_active"
                                 :href="
                                     agtConnection.url({
@@ -467,9 +610,15 @@ const withoutSeries = computed(() =>
             :title="
                 editing === null
                     ? 'Novo estabelecimento'
-                    : `Editar ${editing.name}`
+                    : activating
+                      ? `Activar ${editing.name}`
+                      : `Editar ${editing.name}`
             "
-            description="O código aparece nos documentos emitidos daqui e não pode repetir-se dentro da empresa."
+            :description="
+                activating
+                    ? 'Este local já cabe no plano. Não há pagamento agora. Na próxima renovação, cada local activo conta pelo preço do plano.'
+                    : 'O código aparece nos documentos emitidos daqui e não pode repetir-se dentro da empresa.'
+            "
             @close="closeDialog"
         >
             <form class="space-y-5" @submit.prevent="submit">
@@ -607,24 +756,64 @@ const withoutSeries = computed(() =>
                     ></FormField>
                 </div>
 
-                <label
-                    class="flex w-fit items-center gap-3 text-sm text-zinc-700 dark:text-zinc-300"
-                >
-                    <input
-                        v-model="form.is_head_office"
-                        type="checkbox"
-                        :disabled="editing?.is_head_office"
-                        class="form-checkbox"
-                    />
-                    É a sede da empresa
-                </label>
-
                 <ToggleSwitch
                     v-model="form.is_active"
-                    :disabled="editing?.is_head_office"
+                    :disabled="
+                        editing?.is_head_office ||
+                        needsPlace ||
+                        siteBilling.pending ||
+                        editing?.pending_series ||
+                        form.is_head_office
+                    "
                 >
                     <template #label>Disponível ao emitir documentos</template>
+                    <template v-if="siteBilling.pending" #description>
+                        Há um pagamento em curso. Aguarde a confirmação para
+                        alterar os locais activos.
+                    </template>
+                    <template v-else-if="needsPlace" #description>
+                        Guarde este local inactivo, sem custos.
+                        {{
+                            !canBill
+                                ? 'Peça a um administrador para o activar.'
+                                : siteBilling.can_purchase
+                                  ? 'Depois, seleccione «Ver preço e activar» para rever o valor proporcional até à renovação.'
+                                  : 'Para o activar, escolha primeiro um plano. O período experimental inclui um local.'
+                        }}
+                    </template>
+                    <template
+                        v-else-if="editing?.is_active && !form.is_active"
+                        #description
+                    >
+                        Este local sai da próxima renovação. Os períodos já
+                        pagos mantêm-se, sem reembolso.
+                    </template>
+                    <template
+                        v-else-if="
+                            !editing?.is_active &&
+                            form.is_active &&
+                            siteBilling.active
+                        "
+                        #description
+                    >
+                        Usa um lugar já pago. Na renovação, cada local activo
+                        conta pelo preço do plano.
+                    </template>
                 </ToggleSwitch>
+                <ToggleSwitch
+                    v-if="form.is_active"
+                    v-model="form.is_head_office"
+                    :disabled="editing?.is_head_office"
+                >
+                    <template #label>É a sede da empresa</template>
+                </ToggleSwitch>
+                <p
+                    v-if="form.errors.is_active || form.errors.is_head_office"
+                    class="text-sm text-[var(--ui-critical)]"
+                    role="alert"
+                >
+                    {{ form.errors.is_active ?? form.errors.is_head_office }}
+                </p>
 
                 <p
                     v-if="editing?.is_head_office"
@@ -654,8 +843,12 @@ const withoutSeries = computed(() =>
                         />
                         {{
                             editing === null
-                                ? 'Criar estabelecimento'
-                                : 'Guardar alterações'
+                                ? form.is_active
+                                    ? 'Criar estabelecimento'
+                                    : 'Guardar sem activar'
+                                : activating
+                                  ? 'Activar local'
+                                  : 'Guardar alterações'
                         }}
                     </AppButton>
                 </div>

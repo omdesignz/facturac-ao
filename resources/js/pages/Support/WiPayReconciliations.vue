@@ -72,7 +72,7 @@ const empty = {
     ],
     conflicts: [
         'Sem divergências',
-        'Verá aqui as respostas da WiPay que não coincidem com os créditos verificados.',
+        'Aqui aparecem divergências de pagamento e activações de estabelecimentos por resolver.',
     ],
 };
 const selected = ref<Payment | null>(null);
@@ -224,10 +224,10 @@ function applied() {
                     v-if="view === 'conflicts' && counts.conflicts"
                     class="max-w-3xl text-sm text-[var(--ui-critical)]"
                 >
-                    A resposta da WiPay não coincide com o registo manual.
-                    Reveja a referência, o ID da transacção, a ordem e o valor
-                    nos dois portais. A compra mantém-se aplicada e não deve ser
-                    repetida.
+                    Compare a referência, a transacção, a ordem e o valor nos
+                    dois portais. Não repita uma compra já aplicada. Verifique
+                    com o apoio os pagamentos de estabelecimentos cujo período
+                    terminou ou mudou.
                 </p>
                 <section :aria-busy="refreshing" aria-label="Pagamentos WiPay">
                     <EmptyState
@@ -359,8 +359,19 @@ function applied() {
                                         label="Aplicado manualmente"
                                     />
                                 </template>
+                                <StatusBadge
+                                    v-else-if="view === 'conflicts'"
+                                    tone="danger"
+                                    :label="
+                                        item.needsReview
+                                            ? 'Pago · activação por resolver'
+                                            : 'Período terminado · verificar pagamento'
+                                    "
+                                />
                                 <AppButton
-                                    v-else-if="canReconcile"
+                                    v-else-if="
+                                        canReconcile && view === 'pending'
+                                    "
                                     size="sm"
                                     :disabled="
                                         refreshing ||

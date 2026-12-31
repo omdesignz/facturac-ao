@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceMembership;
+use App\WorkspaceRole;
 
 class WorkspacePolicy
 {
@@ -38,6 +39,23 @@ class WorkspacePolicy
     public function update(User $user, Workspace $workspace): bool
     {
         return $this->activeMembership($user, $workspace)?->role->canManageWorkspace() === true;
+    }
+
+    public function manageRepresentatives(User $user, Workspace $workspace): bool
+    {
+        return $this->mayManageTeam($user, $workspace) && $this->update($user, $workspace);
+    }
+
+    public function manageAdministrators(User $user, Workspace $workspace): bool
+    {
+        return $this->mayManageTeam($user, $workspace) && $this->activeMembership($user, $workspace)?->role === WorkspaceRole::Owner;
+    }
+
+    private function mayManageTeam(User $user, Workspace $workspace): bool
+    {
+        return $user->current_workspace_id === $workspace->id && $user->hasVerifiedEmail()
+            && $user->hasEnabledTwoFactorAuthentication()
+            && ! session()->has((string) config('impersonation.session.impersonator'));
     }
 
     /**

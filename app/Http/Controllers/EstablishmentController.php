@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Billing\EstablishmentBilling;
 use App\Exceptions\BillingActionRefused;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\SeriesOffices;
@@ -32,6 +34,8 @@ use Inertia\Response;
  */
 class EstablishmentController extends Controller
 {
+    public function __construct(private readonly EstablishmentBilling $billing) {}
+
     public function index(Request $request): Response|RedirectResponse
     {
         $legalEntity = $this->legalEntity($request);
@@ -57,13 +61,19 @@ class EstablishmentController extends Controller
             ->where('legal_entity_id', $legalEntity->id)->whereNull('activated_at')->pluck('establishment_id');
         $canManageAgt = Gate::allows('manageAgtConnection', $legalEntity) && ! $request->session()->has((string) config('impersonation.session.impersonator'));
         $authorisedNumbers = SeriesOffices::authorisedNumbers($legalEntity);
+        $blocked = $canManageAgt ? EstablishmentRepresentatives::blocked($request->user(), $legalEntity) : [];
         $today = now('Africa/Luanda');
         $series = ! $request->session()->has((string) config('impersonation.session.impersonator'))
             ? ProductionSeries::forCompany($legalEntity, ProductionSetup::connection($legalEntity))
                 ->map(fn (FiscalSeries $row): array => ProductionSeries::summary($row, $today))->groupBy('establishment')
             : collect();
 
+        $canManageWorkspace = $request->user()?->can('update', $request->attributes->get('currentWorkspace')) === true
+            && ! $request->session()->has((string) config('impersonation.session.impersonator'));
+
         return Inertia::render('Establishments/Index', [
+            'siteBilling' => $this->billing->overview($legalEntity->workspace_id),
+            'canBill' => $canManageWorkspace,
             'establishments' => array_values($establishments
                 ->map(fn (Establishment $establishment): array => [
                     'public_id' => $establishment->public_id,
@@ -80,6 +90,8 @@ class EstablishmentController extends Controller
                         ?? $establishment->province_code,
                     'is_head_office' => $establishment->is_head_office,
                     'is_active' => $establishment->is_active,
+                    'representatives_restricted' => $establishment->representatives_restricted,
+                    'representative_required' => isset($blocked[$establishment->public_id]),
                     'series_count' => $establishment->fiscal_series_count,
                     'series' => $series->get($establishment->public_id, []),
                     'document_count' => $establishment->fiscal_documents_count,
@@ -93,6 +105,7 @@ class EstablishmentController extends Controller
             'provinces' => Province::options(),
             'canManage' => Gate::allows('create', Customer::class),
             'canManageAgt' => $canManageAgt,
+            'canManageRepresentatives' => $canManageWorkspace,
             'companyId' => $legalEntity->public_id,
             'editOffice' => $canManageAgt && is_string($request->query('editar')) ? $establishments->firstWhere('public_id', $request->query('editar'))?->public_id : null,
         ]);
@@ -108,7 +121,8 @@ class EstablishmentController extends Controller
 
         return back()->with(
             'success',
-            "Estabelecimento “{$establishment->name}” criado. Abra uma série da AGT para começar a emitir daqui.",
+            $establishment->is_active ? "Estabelecimento “{$establishment->name}” criado. Abra uma série da AGT para começar a emitir daqui."
+                : "Estabelecimento “{$establishment->name}” guardado como inactivo. Não foi feita qualquer cobrança.",
         );
     }
 
@@ -134,6 +148,7 @@ class EstablishmentController extends Controller
     {
         try {
             return DB::transaction(function () use ($entity, $request, $original): Establishment {
+                EstablishmentBilling::lock($entity->workspace_id);
                 $entity->refreshForUpdate();
                 if ($original) {
                     $office = $entity->establishments()->lockForUpdate()->findOrFail($original->id);
@@ -147,6 +162,10 @@ class EstablishmentController extends Controller
                     abort_if($request->session()->has((string) config('impersonation.session.impersonator')), 403);
                     $office->agt_number = $request->validated('agt_number');
                 }
+                if ($request->boolean('is_head_office') && ! $office->is_active) {
+                    throw ValidationException::withMessages(['is_head_office' => 'Active o estabelecimento antes de o designar como sede.']);
+                }
+                $this->billing->guard($office);
                 $office->save();
                 if ((bool) $request->validated('is_head_office') && ! $office->is_head_office) {
                     $office->makeHeadOffice();
@@ -173,6 +192,7 @@ class EstablishmentController extends Controller
         Gate::authorize('create', Customer::class);
 
         return DB::transaction(function () use ($legalEntity, $establishment): RedirectResponse {
+            EstablishmentBilling::lock($legalEntity->workspace_id);
             $legalEntity->refreshForUpdate();
             $office = $legalEntity->establishments()->lockForUpdate()->findOrFail($establishment->id);
 
@@ -189,6 +209,7 @@ class EstablishmentController extends Controller
             );
         }
 
+        $this->billing->guard($establishment, remove: true);
         if ($establishment->isReferenced()) {
             $establishment->forceFill(['is_active' => false])->save();
 

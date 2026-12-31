@@ -7,6 +7,7 @@ use App\AgtConnectionStatus;
 use App\AgtEnvironment;
 use App\AgtOperation;
 use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\ProductionSeriesAuthorization;
 use App\Fiscal\Agt\SeriesOffices;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
@@ -56,8 +57,12 @@ final readonly class ActivateProductionSigning
             $office = $entity->establishments()->where('workspace_id', $tenant->id)->where('is_active', true)
                 ->where('code', 'SEDE')->when($lock, fn ($q) => $q->lockForUpdate())->sole();
             $number = 'SEDE';
+            if ($office->representatives_restricted) {
+                throw new DomainException('Peça a série com um representante do estabelecimento.');
+            }
         } else {
             [$office, $number] = SeriesOffices::resolve($entity, $establishment, $lock, $existing);
+            EstablishmentRepresentatives::authorize($actor, $entity, $office);
         }
         if ($existing) {
             if (! $actor || ! $year
@@ -103,18 +108,22 @@ final readonly class ActivateProductionSigning
         return $this->persist($entity, $office, $binding, $challenge, $packet, $receipt, null);
     }
 
-    /** @param array<string,string> $data */
-    public function activateRequest(User $actor, LegalEntity $company, string $uuid, #[\SensitiveParameter] array $data, DeviceProducer $producer): FiscalSeries
+    /**
+     * @param  array<string,string>  $data
+     * @param  array{authority:string,version:int}  $access
+     */
+    public function activateRequest(User $actor, LegalEntity $company, string $uuid, #[\SensitiveParameter] array $data, array $access): FiscalSeries
     {
         $workspace = $company->workspace->public_id;
         $type = FiscalDocumentType::from($data['document_type'] ?? 'FT');
         [$entity,$office,$key,,$number] = $this->target($workspace, false, $actor, (int) $data['year'], $type, $data['establishment'] ?? null);
+        EstablishmentRepresentatives::assertCurrent($actor, $entity, $office, $access);
         $record = DB::table('agt_device_series_requests')->where('workspace_id', $entity->workspace_id)
             ->where('legal_entity_id', $entity->id)->where('submission_uuid', $uuid)->whereNull('activated_at')->whereNotNull('response')->sole();
         if ($record->establishment_id !== null ? $record->establishment_id !== $office->id : ! $office->is_head_office || $office->code !== $number) {
             throw new DomainException;
         }
-        $profile = $producer->profile() ?? throw new DomainException;
+        $profile = $this->producer->profile() ?? throw new DomainException;
         $packet = ['request' => Crypt::decryptString($record->request), 'response' => Crypt::decryptString($record->response),
             'taxpayer_public' => $key, 'software_public' => $profile['software_public'],
             'username' => $profile['username'], 'password' => $profile['password'], 'listing_signature' => $data['listing_signature'], 'proof' => $data['proof']];
@@ -126,13 +135,14 @@ final readonly class ActivateProductionSigning
         $binding = hash('sha256', implode(':', ['facturac.ao/agt/production/v1', $workspace, $entity->tax_identification_number,
             hash('sha256', $packet['request']), hash('sha256', $packet['response']), hash('sha256', $packet['taxpayer_public']), hash('sha256', $packet['software_public'])]));
 
-        return $this->persist($entity, $office, $binding, $data['nonce'], $packet, $receipt, $actor, $number);
+        return $this->persist($entity, $office, $binding, $data['nonce'], $packet, $receipt, $actor, $number, $access);
     }
 
     /** @param array<string,string> $packet
      * @param  array{type:FiscalDocumentType,series:string, year:int, first:int, last:int, uuid:string, software:array<string,mixed>}  $receipt
+     * @param  array{authority:string,version:int}|null  $access
      */
-    private function persist(LegalEntity $entity, Establishment $office, string $binding, string $challenge, #[\SensitiveParameter] array $packet, array $receipt, ?User $actor, string $number = 'SEDE'): FiscalSeries
+    private function persist(LegalEntity $entity, Establishment $office, string $binding, string $challenge, #[\SensitiveParameter] array $packet, array $receipt, ?User $actor, string $number = 'SEDE', ?array $access = null): FiscalSeries
     {
         $workspace = $entity->workspace->public_id;
         $nif = $entity->tax_identification_number;
@@ -154,8 +164,11 @@ final readonly class ActivateProductionSigning
         $started = now();
         $confirmation = $this->authorization->confirm($connection, $receipt, $packet['listing_signature']);
 
-        return DB::transaction(function () use ($workspace, $entity, $office, $connection, $receipt, $confirmation, $started, $binding, $actor, $number): FiscalSeries {
+        return DB::transaction(function () use ($workspace, $entity, $office, $connection, $receipt, $confirmation, $started, $binding, $actor, $number, $access): FiscalSeries {
             [$current, $selected,$verifiedKey,$existing,$currentNumber] = $this->target($workspace, true, $actor, $receipt['year'], $receipt['type'], $office->public_id);
+            if ($actor !== null) {
+                EstablishmentRepresentatives::assertCurrent($actor, $current, $selected, $access ?? throw new DomainException);
+            }
             if ($current->agt_taxpayer_public_key !== $entity->agt_taxpayer_public_key || $currentNumber !== $number || ! $current->is($entity) || ! $selected->is($office) || $entity->tax_identification_number !== $current->tax_identification_number) {
                 throw new DomainException('A identidade da empresa mudou durante a verificação.');
             }

@@ -15,6 +15,7 @@ use Spatie\Activitylog\Models\Activity;
 require_once __DIR__.'/../TaxpayerLookupFixtures.php';
 
 beforeEach(function (): void {
+    config()->set('inertia.ssr.enabled', false);
     fakeActiveTaxpayer();
 });
 
@@ -72,6 +73,16 @@ test('an owner persists a normalized company and head office atomically', functi
         ->where('subject_id', $legalEntity->id)
         ->where('properties->workspace_id', $workspace->id)
         ->exists())->toBeTrue();
+});
+
+test('repeating company setup cannot add a second free location when a legacy record has no designated head office', function (): void {
+    $user = User::factory()->withWorkspace()->create();
+    $this->actingAs($user)->put(route('onboarding.update'), validCompanyProfile())->assertSessionHasNoErrors();
+    $entity = $user->currentWorkspace->legalEntities()->sole();
+    $entity->establishments()->sole()->update(['is_head_office' => false]);
+    $this->put(route('onboarding.update'), validCompanyProfile(['establishment_code' => 'OUTRA']))
+        ->assertSessionHasErrors('is_active');
+    expect($entity->establishments()->sole()->code)->toBe('SEDE-01');
 });
 
 test('an owner can clear the CAE without losing the configured profile', function () {

@@ -135,7 +135,7 @@ const action = computed(() => {
         case 'permission':
             return {
                 title: 'Aprovação do representante',
-                detail: 'O proprietário ou administrador da empresa pode gerir a ligação e aprovar a emissão.',
+                detail: 'A série e a emissão exigem a aprovação de um representante autorizado para o estabelecimento.',
             };
         case 'draft':
             if (props.progress.production_ready) {

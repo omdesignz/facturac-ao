@@ -8,6 +8,7 @@ use App\Actions\RequestDeviceSeries;
 use App\Exceptions\BillingActionRefused;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\Exceptions\SigningKeyUnavailable;
 use App\Fiscal\Agt\InboxHistory;
 use App\Fiscal\Agt\InvoiceDetail;
@@ -72,6 +73,7 @@ class DeviceApprovalController extends Controller
             } elseif ($purpose === 'issue') {
                 $document = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();
                 abort_unless($actor->can('issue', $document), 403);
+                EstablishmentRepresentatives::authorize($actor, $company, $document->establishment);
                 $lookup->checkIssuer($company->workspace_id, $company->tax_identification_number, $company->tax_regime?->value, true);
                 if ($approved) {
                     $issue->execute($document, $actor, $data['series'], (int) $data['revision'], $data);
@@ -89,6 +91,7 @@ class DeviceApprovalController extends Controller
                 }
             } elseif ($purpose === 'simulation') {
                 $series = $company->fiscalSeries()->whereIn('document_type', FiscalDocumentType::issuable())->where('workspace_id', $company->workspace_id)->where('environment', 'production')->where('public_id', $data['series'])->firstOrFail();
+                EstablishmentRepresentatives::authorize($actor, $company, $series->establishment);
                 if (isset($data['draft'])) {
                     $draft = $company->fiscalDocuments()->where('workspace_id', $company->workspace_id)->where('public_id', $data['draft'])->firstOrFail();
                     abort_unless($actor->can('issue', $draft), 403);

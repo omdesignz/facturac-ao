@@ -15,10 +15,12 @@ import { dashboard, register } from '@/routes';
 import { store as loginStore } from '@/routes/login';
 import { request as passwordRequest } from '@/routes/password';
 import { redirect as googleRedirect } from '@/routes/social/google';
+import { invitation as reviewInvitation } from '@/routes/team';
 
-defineProps<{
+const props = defineProps<{
     canResetPassword: boolean;
     googleEnabled: boolean;
+    invitation?: string | null;
 }>();
 
 /**
@@ -50,11 +52,16 @@ const { verify: verifyPasskey, isSupported: passkeySupported } =
             openingAccount.value = true;
             passkeyNotice.value = null;
             Passkeys.cancel();
-            router.visit(response.redirect ?? dashboard.url(), {
-                onFinish: () => {
-                    openingAccount.value = false;
+            router.visit(
+                props.invitation
+                    ? reviewInvitation.url(props.invitation)
+                    : (response.redirect ?? dashboard.url()),
+                {
+                    onFinish: () => {
+                        openingAccount.value = false;
+                    },
                 },
-            });
+            );
         },
         onError: (error) => {
             // The background request aborts whenever it is superseded or the
@@ -97,7 +104,14 @@ const flash = computed(
 </script>
 
 <template>
-    <AuthLayout title="Entre na sua conta">
+    <AuthLayout
+        title="Entre na sua conta"
+        :description="
+            invitation
+                ? 'Entre com o email que recebeu o convite. Se ainda não tem conta, abra uma com esse endereço.'
+                : undefined
+        "
+    >
         <Head title="Entrar" />
 
         <div

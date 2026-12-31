@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Billing\SubscriptionAccess;
 use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\Signing\DeviceChallenge;
 use App\Fiscal\Agt\Signing\DeviceSignature;
 use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
@@ -54,6 +55,7 @@ final readonly class RequestDeviceSeries
 
         return ['purpose' => 'series', 'document_type' => $type->value, 'document_label' => $type->label(), 'migration' => $migration, 'company' => $company->legal_name, 'nif' => $company->tax_identification_number,
             'establishment' => $office->public_id, 'office_name' => $office->name, 'office' => $number,
+            'representatives_version' => $office->representatives_version,
             'year' => $year, 'scope' => $scope, 'fingerprint' => hash('sha256', $key),
             'resume' => $previous?->submission_uuid, 'signing_input' => $this->signer->signingInput($fields),
             'listing_input' => $this->signer->signingInput(['taxRegistrationNumber' => $company->tax_identification_number])];
@@ -69,13 +71,14 @@ final readonly class RequestDeviceSeries
         if (! hash_equals($review['fingerprint'], hash('sha256', $key))) {
             throw new DomainException;
         }
+        $access = ['authority' => EstablishmentRepresentatives::authority($actor, $company), 'version' => $review['representatives_version']];
         $this->challenge->consume($review, $company, $actor, $key, $data);
         $fields = ['documentType' => $type->value, 'establishmentNumber' => $review['office'], 'seriesContingencyIndicator' => 'N',
             'seriesYear' => $year, 'taxRegistrationNumber' => $review['nif']];
         $signature = $this->device->complete($fields, $key, $data['signature']);
         $listing = $this->device->complete(['taxRegistrationNumber' => $review['nif']], $key, $data['listing_signature']);
         if ($review['resume'] !== null) {
-            return $this->activation->activateRequest($actor, $company, $review['resume'], $data, $this->producer);
+            return $this->activation->activateRequest($actor, $company, $review['resume'], $data, $access);
         }
         $profile = $this->producer->profile() ?? throw new DomainException;
         $rows = $this->producer->listing($company, $review['office'], $year, $listing);
@@ -99,8 +102,9 @@ final readonly class RequestDeviceSeries
             'submissionTimeStamp' => now('UTC')->format('Y-m-d\TH:i:s\Z'), 'submissionUUID' => $uuid]);
 
         // Commit the unique intent before the external call. A lost response must never trigger another request.
-        DB::transaction(function () use ($company, $actor, $uuid, $review, $body, $type): void {
+        DB::transaction(function () use ($company, $actor, $uuid, $review, $body, $type, $access): void {
             [$entity,$office,$currentKey,,$number] = $this->activation->target($company->workspace->public_id, true, $actor, $review['year'], $type, $review['establishment']);
+            EstablishmentRepresentatives::assertCurrent($actor, $entity, $office, $access);
             $this->guardPendingRequests($entity, $type, $review['year'], $review['scope'], true);
             if (! hash_equals($review['fingerprint'], hash('sha256', $currentKey))) {
                 throw new DomainException;
@@ -121,7 +125,7 @@ final readonly class RequestDeviceSeries
         }
         DB::table('agt_device_series_requests')->where('submission_uuid', $uuid)->update(['response' => Crypt::encryptString($response->body()), 'updated_at' => now()]);
 
-        return $this->activation->activateRequest($actor, $company, $uuid, $data, $this->producer);
+        return $this->activation->activateRequest($actor, $company, $uuid, $data, $access);
     }
 
     /** A later agency number must never turn a pending legacy request into a second authorisation. */

@@ -6,7 +6,8 @@ import { dashboard } from '@/routes';
 import { update } from '@/routes/company-setup';
 
 defineProps<{
-    section?: 'profile' | 'series' | null;
+    section?: 'profile' | 'series' | 'representatives' | null;
+    establishment?: string | null;
     company: { public_id: string; name: string };
 }>();
 </script>
@@ -25,6 +26,12 @@ defineProps<{
                 type="hidden"
                 name="section"
                 :value="section"
+            />
+            <input
+                v-if="section === 'representatives' && establishment"
+                type="hidden"
+                name="estabelecimento"
+                :value="establishment"
             />
             <AppButton
                 type="submit"

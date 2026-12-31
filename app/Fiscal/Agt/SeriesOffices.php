@@ -105,8 +105,11 @@ final class SeriesOffices
         return [$office, $number];
     }
 
-    /** @return list<array{id:string,name:string,code:string,number:?string}> */
-    public static function options(LegalEntity $company, ?AgtConnection $connection = null): array
+    /**
+     * @param  array<string,int>  $blocked
+     * @return list<array{id:string,name:string,code:string,number:?string,representative_required:bool}>
+     */
+    public static function options(LegalEntity $company, ?AgtConnection $connection = null, array $blocked = []): array
     {
         $offices = $company->relationLoaded('establishments') ? $company->establishments : self::offices($company);
 
@@ -114,6 +117,7 @@ final class SeriesOffices
             && $office->legal_entity_id === $company->id)->map(fn (Establishment $office): array => [
                 'id' => $office->public_id, 'name' => $office->name, 'code' => $office->code,
                 'number' => self::number($office, $offices->count() > 1, $connection),
+                'representative_required' => isset($blocked[$office->public_id]),
             ])->all());
     }
 }

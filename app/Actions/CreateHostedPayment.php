@@ -8,6 +8,7 @@ use App\Billing\Exceptions\PaymentGatewayException;
 use App\Billing\WiPay\WiPayConfiguration;
 use App\Jobs\FulfillPayment;
 use App\Models\Payment;
+use App\Models\SubscriptionCharge;
 use App\Models\WiPaySetting;
 use App\PaymentStatus;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,10 @@ final readonly class CreateHostedPayment
             WiPaySetting::assertCurrent($this->configuration);
             $locked = Payment::query()->whereKey($payment->id)->where('workspace_id', $payment->workspace_id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== PaymentStatus::Created || $locked->request_started_at !== null) {
+            $charge = $locked->payable;
+            if ($locked->status !== PaymentStatus::Created || $locked->request_started_at !== null
+                || ($charge instanceof SubscriptionCharge && $charge->establishment_public_id !== null
+                    && ($charge->active_checkout_key === null || ! $charge->period_ends_at->isFuture()))) {
                 return false;
             }
 

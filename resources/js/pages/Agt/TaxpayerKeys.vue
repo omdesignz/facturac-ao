@@ -63,7 +63,11 @@ const unsupported = ref(false);
 const year = ref(props.seriesYears[0]);
 const site = ref(
     props.initialOffice ??
-        props.seriesOffices?.find((office) => office.number)?.id ??
+        props.seriesOffices?.find(
+            (office) => office.number && !office.representative_required,
+        )?.id ??
+        props.seriesOffices?.find((office) => !office.representative_required)
+            ?.id ??
         props.seriesOffices?.[0]?.id ??
         '',
 );
@@ -408,68 +412,79 @@ async function verify(): Promise<void> {
                                     v-model="site"
                                     :offices="seriesOffices"
                                 />
-                                <SeriesFields
-                                    v-if="
-                                        !seriesOffices || selectedSite?.number
-                                    "
-                                    v-model:document-type="documentType"
-                                    v-model:year="year"
-                                    :types="seriesTypes"
-                                    :years="seriesYears"
-                                />
                                 <p
-                                    v-if="documentType !== 'FT'"
-                                    class="text-sm/6"
+                                    v-if="selectedSite?.representative_required"
+                                    class="text-sm/6 text-[var(--ui-ink-2)]"
                                 >
-                                    Este pedido cria uma série para
-                                    {{ documentType }}. Cada emissão exige uma
-                                    nova aprovação do representante.
+                                    Só um representante seleccionado para este
+                                    estabelecimento pode pedir uma série.
                                 </p>
-                                <p
-                                    v-if="seriesYears.length > 1"
-                                    class="text-sm text-[var(--ui-ink-2)]"
-                                >
-                                    {{
-                                        year === seriesYears[0]
-                                            ? 'Escolheu o ano actual. Esta série só pode ser usada até 31 de Dezembro.'
-                                            : 'Pode preparar a série agora e emitir a partir de 1 de Janeiro de ' +
-                                              year +
-                                              '.'
-                                    }}
-                                </p>
-                                <div
-                                    v-if="setupKey"
-                                    class="flex flex-wrap items-center justify-between gap-2 text-sm"
-                                >
-                                    <span
-                                        >A chave fica disponível nesta página
-                                        por 3 minutos.</span
-                                    ><AppButton size="sm" @click="forget"
-                                        >Terminar utilização
-                                        temporária</AppButton
+                                <template v-else>
+                                    <SeriesFields
+                                        v-if="
+                                            !seriesOffices ||
+                                            selectedSite?.number
+                                        "
+                                        v-model:document-type="documentType"
+                                        v-model:year="year"
+                                        :types="seriesTypes"
+                                        :years="seriesYears"
+                                    />
+                                    <p
+                                        v-if="documentType !== 'FT'"
+                                        class="text-sm/6"
                                     >
-                                </div>
-                                <DeviceApproval
-                                    v-if="
-                                        !seriesOffices || selectedSite?.number
-                                    "
-                                    :key="site + documentType + year"
-                                    purpose="series"
-                                    :expected-office="
-                                        selectedSite?.number ?? undefined
-                                    "
-                                    :context="{
-                                        company: company.public_id,
-                                        ...(site
-                                            ? { establishment: site }
-                                            : {}),
-                                        document_type: documentType,
-                                        year,
-                                    }"
-                                    :device-key="setupKey"
-                                    @complete="forget"
-                                    @forget="forget"
-                                />
+                                        Este pedido cria uma série para
+                                        {{ documentType }}. Cada emissão exige
+                                        uma nova aprovação do representante.
+                                    </p>
+                                    <p
+                                        v-if="seriesYears.length > 1"
+                                        class="text-sm text-[var(--ui-ink-2)]"
+                                    >
+                                        {{
+                                            year === seriesYears[0]
+                                                ? 'Escolheu o ano actual. Esta série só pode ser usada até 31 de Dezembro.'
+                                                : 'Pode preparar a série agora e emitir a partir de 1 de Janeiro de ' +
+                                                  year +
+                                                  '.'
+                                        }}
+                                    </p>
+                                    <div
+                                        v-if="setupKey"
+                                        class="flex flex-wrap items-center justify-between gap-2 text-sm"
+                                    >
+                                        <span
+                                            >A chave fica disponível nesta
+                                            página por 3 minutos.</span
+                                        ><AppButton size="sm" @click="forget"
+                                            >Terminar utilização
+                                            temporária</AppButton
+                                        >
+                                    </div>
+                                    <DeviceApproval
+                                        v-if="
+                                            !seriesOffices ||
+                                            selectedSite?.number
+                                        "
+                                        :key="site + documentType + year"
+                                        purpose="series"
+                                        :expected-office="
+                                            selectedSite?.number ?? undefined
+                                        "
+                                        :context="{
+                                            company: company.public_id,
+                                            ...(site
+                                                ? { establishment: site }
+                                                : {}),
+                                            document_type: documentType,
+                                            year,
+                                        }"
+                                        :device-key="setupKey"
+                                        @complete="forget"
+                                        @forget="forget"
+                                    />
+                                </template>
                             </div>
                             <div class="flex flex-wrap gap-3">
                                 <AppButton

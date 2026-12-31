@@ -3,6 +3,11 @@
 use App\Actions\AcceptWiPayCallback;
 use App\Actions\FulfillHostedPayment;
 use App\Actions\ReconcileWiPayPayment;
+use App\Actions\StartWiPaySubscriptionCheckout;
+use App\Billing\EstablishmentProration;
+use App\Billing\SubscriptionAccess;
+use App\Models\Establishment;
+use App\Models\LegalEntity;
 use App\Models\PaymentEvent;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
@@ -41,23 +46,35 @@ afterEach(function (): void {
     app()->instance('env', 'testing');
 });
 
-test('PostgreSQL serialises manual and signed decisions on the same live checkout', function (bool $twoReviewers): void {
+test('PostgreSQL serialises manual and signed decisions on the same live checkout', function (bool $twoReviewers, bool $isActivation): void {
     $reviewers = User::factory()->supportStaff()->count(2)->create([
         'can_manage_wipay' => true, 'two_factor_secret' => Fortify::currentEncrypter()->encrypt('fixture-only'),
         'two_factor_confirmed_at' => now(),
     ]);
     $owner = User::factory()->withWorkspace()->create();
     $workspace = $owner->currentWorkspace;
-    $plan = SubscriptionPlan::factory()->create(['interval' => SubscriptionInterval::Monthly, 'amount_minor' => 1_750_000]);
+    $plan = SubscriptionPlan::factory()->create(['interval' => SubscriptionInterval::Monthly, 'amount_minor' => 1_750_000,
+        'limits' => ['monthly_document_limit' => 100]]);
     $subscription = WorkspaceSubscription::factory()->create([
         'workspace_id' => $workspace->id, 'subscription_plan_id' => $plan->id,
         'status' => WorkspaceSubscriptionStatus::Active, 'current_period_ends_at' => now()->addDays(21)->startOfDay(),
     ]);
-    $payment = startHostedTestPayment(['workspace' => $workspace, 'plan' => $plan, 'user' => $owner]);
-    $expectedEnd = $subscription->current_period_ends_at->addMonthNoOverflow();
+    if ($isActivation) {
+        $company = LegalEntity::factory()->configured()->create(['workspace_id' => $workspace->id]);
+        Establishment::factory()->headOffice()->create(['legal_entity_id' => $company->id]);
+        $site = Establishment::factory()->create(['legal_entity_id' => $company->id, 'is_active' => false]);
+        $offer = app(EstablishmentProration::class)->offer($site);
+        $payment = app(StartWiPaySubscriptionCheckout::class)->activateEstablishment(
+            $workspace, $owner, '900000000', $site->public_id, $offer['revision'],
+        );
+        $expectedEnd = $subscription->current_period_ends_at;
+    } else {
+        $payment = startHostedTestPayment(['workspace' => $workspace, 'plan' => $plan, 'user' => $owner]);
+        $expectedEnd = $subscription->current_period_ends_at->addMonthNoOverflow();
+    }
     $evidence = [
         'reference' => $payment->public_id, 'transaction_id' => (string) Str::uuid(), 'order' => (string) random_int(10_000_000, 99_999_999),
-        'amount_minor' => 1_750_000, 'processed_at' => $payment->request_started_at->startOfMinute(), 'confirmed' => true,
+        'amount_minor' => $payment->amount_minor, 'processed_at' => $payment->request_started_at->startOfMinute(), 'confirmed' => true,
     ];
     $body = hostedCallback($payment, ['id' => $evidence['transaction_id']]);
     $signature = hash_hmac('sha256', $body, 'hosted-signature-token');
@@ -129,7 +146,13 @@ test('PostgreSQL serialises manual and signed decisions on the same live checkou
         ->and($payment->provider_payment_id)->toBe($evidence['transaction_id'])
         ->and($payment->fulfilled_at)->not->toBeNull()
         ->and($subscription->refresh()->current_period_ends_at)->toEqual($expectedEnd)
-        ->and($payment->events()->where('event_type', 'subscription-activated')->count())->toBe(1)
+        ->and($payment->events()->where('event_type', 'subscription-activated')->count())->toBe($isActivation ? 0 : 1)
+        ->and($payment->events()->where('event_type', 'establishment-activated')->count())->toBe($isActivation ? 1 : 0)
         ->and($payment->events()->where('event_type', 'callback-accepted')->count())->toBe(1)
         ->and($payment->events()->where('event_type', PaymentEvent::RECONCILED)->count())->toBeLessThanOrEqual(1);
-})->with(['two staff approvals' => true, 'approval and signed callback' => false]);
+    if ($isActivation) {
+        expect($site->refresh()->is_active)->toBeTrue()
+            ->and(app(SubscriptionAccess::class)->status($workspace->id)['document_usage']['limit'])->toBe(200);
+    }
+})->with(['two staff approvals' => true, 'approval and signed callback' => false])
+    ->with(['plan renewal' => false, 'site activation' => true]);

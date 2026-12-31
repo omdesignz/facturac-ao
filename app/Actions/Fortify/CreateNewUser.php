@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Actions\CreateWorkspaceForUser;
 use App\Models\User;
+use App\Models\WorkspaceInvitation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -28,10 +29,12 @@ class CreateNewUser implements CreatesNewUsers
     public function create(array $input): User
     {
         $input['email'] = Str::lower(trim($input['email']));
+        $invited = isset($input['invitation']);
 
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
-            'workspace_name' => ['required', 'string', 'min:2', 'max:120'],
+            'workspace_name' => $invited ? ['missing'] : ['required', 'string', 'min:2', 'max:120'],
+            'invitation' => ['sometimes', 'required', 'string', 'ulid'],
             'email' => [
                 'required',
                 'string',
@@ -42,13 +45,21 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
         ])->validate();
 
-        return DB::transaction(function () use ($input): User {
+        return DB::transaction(function () use ($input, $invited): User {
+            if ($invited && (WorkspaceInvitation::intended() !== $input['invitation']
+                || ! WorkspaceInvitation::query()->where('public_id', $input['invitation'])->lockForUpdate()
+                    ->first()?->forRecipient($input['email']))) {
+                throw ValidationException::withMessages(['email' => 'Confira o email e abra um convite válido para continuar.']);
+            }
             $user = User::query()->create([
                 'name' => trim($input['name']),
                 'email' => $input['email'],
                 'password' => Hash::make($input['password']),
             ]);
 
+            if ($invited) {
+                return $user->refresh();
+            }
             $this->createWorkspaceForUser->execute($user, $input['workspace_name']);
 
             return $user;

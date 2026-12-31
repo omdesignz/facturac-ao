@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\AgtEnvironment;
+use App\Billing\EstablishmentProration;
 use App\Billing\SubscriptionAccess;
 use App\Models\Payment;
 use App\Models\SubscriptionCharge;
@@ -23,7 +24,10 @@ use Illuminate\Support\Facades\Notification;
 
 final class FulfillHostedPayment
 {
-    public function __construct(private readonly SubscriptionAccess $access) {}
+    public function __construct(
+        private readonly SubscriptionAccess $access,
+        private readonly EstablishmentProration $proration,
+    ) {}
 
     public function execute(Payment $payment): void
     {
@@ -64,6 +68,11 @@ final class FulfillHostedPayment
             }
 
             $subscription = WorkspaceSubscription::query()->where('workspace_id', $locked->workspace_id)->lockForUpdate()->first();
+            if ($charge->establishment_public_id !== null) {
+                $this->creditEstablishment($locked, $charge, $subscription);
+
+                return;
+            }
             if ($charge->extra_documents !== null) {
                 if ($subscription === null || $charge->workspace_subscription_id !== $subscription->id || $locked->paid_at === null) {
                     throw new DomainException('Não foi possível associar os documentos extra ao pagamento confirmado.');
@@ -107,6 +116,27 @@ final class FulfillHostedPayment
             Notification::send($managers, new SubscriptionActivated($subscription->public_id, $charge->plan->name,
                 $endsAt->toIso8601String(), $locked->public_id, $locked->reconciliation ? 'é-Kwanza' : 'WiPay'));
         }, 5);
+    }
+
+    private function creditEstablishment(Payment $payment, SubscriptionCharge $charge, ?WorkspaceSubscription $subscription): void
+    {
+        $applied = $payment->paid_at !== null && $payment->paid_at < $charge->period_ends_at
+            && $charge->extra_documents === null && $this->proration->activate($subscription, $charge);
+        $charge->forceFill([
+            'status' => $applied ? SubscriptionChargeStatus::Paid : SubscriptionChargeStatus::Review,
+            'paid_at' => $payment->paid_at, 'active_checkout_key' => null,
+            'failure_code' => $applied ? null : 'establishment_review',
+        ])->save();
+        $payment->forceFill($applied ? ['fulfilled_at' => now()] : [
+            'status' => PaymentStatus::Review, 'failure_code' => 'establishment_review',
+        ])->save();
+        $event = $applied ? 'establishment-activated' : 'establishment-review';
+        $payment->events()->create([
+            'event_type' => $event, 'event_key' => hash('sha256', $event),
+            'payload_sha256' => hash('sha256', 'fulfil:'.$payment->public_id),
+            'safe_context' => ['establishment' => $charge->establishment_public_id, 'period_ends_at' => $charge->period_ends_at->toIso8601String()],
+            'occurred_at' => now(),
+        ]);
     }
 
     /** The verified payment time fixes the month even if fulfilment runs after midnight. */

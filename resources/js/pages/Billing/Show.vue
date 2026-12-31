@@ -20,6 +20,7 @@ import AppButton from '@/components/AppButton.vue';
 import BillingHistory from '@/components/billing/BillingHistory.vue';
 import CheckoutPassword from '@/components/billing/CheckoutPassword.vue';
 import DocumentPackCheckout from '@/components/billing/DocumentPackCheckout.vue';
+import EstablishmentCheckout from '@/components/billing/EstablishmentCheckout.vue';
 import PeriodSwitch from '@/components/billing/PeriodSwitch.vue';
 import PlanCheckout from '@/components/billing/PlanCheckout.vue';
 import PlanMark from '@/components/billing/PlanMark.vue';
@@ -50,9 +51,12 @@ import type { DocumentPack } from '@/lib/packages';
 import { plural } from '@/lib/plural';
 import { currencyLabel } from '@/lib/pos-ui';
 import { resume } from '@/routes/billing/payments';
+import { index as establishments } from '@/routes/establishments';
 import { security } from '@/routes/settings';
 import type {
     AssignedCoupon,
+    SiteActivation,
+    SiteBilling,
     SubscriptionPlan,
     PackagePlan,
     BillingPackage,
@@ -64,6 +68,9 @@ import type {
 
 const props = defineProps<{
     plans: SubscriptionPlan[];
+    siteBilling: SiteBilling;
+    siteActivation: SiteActivation | null;
+    siteNotice: string | null;
     packages: BillingPackage[];
     subscription: Subscription | null;
     activePayment: HostedPayment | null;
@@ -303,6 +310,11 @@ function chooseCardPlan(
 
 const paymentProps = [
     'activePayment',
+    'siteBilling',
+    'siteActivation',
+    'siteNotice',
+    'plans',
+    'packages',
     'subscription',
     'subscriptionAccess',
     'documentPacks',
@@ -483,6 +495,22 @@ const displayCoupon = computed(() =>
                     </p>
                 </div>
 
+                <EstablishmentCheckout
+                    v-if="siteActivation && canManage && !activePayment"
+                    :key="siteActivation.establishment_public_id"
+                    :offer="siteActivation"
+                    :gateway-available="gateway.available"
+                />
+                <div v-if="siteNotice" class="notice" role="status">
+                    <p>
+                        {{ siteNotice }}
+                        <Link
+                            :href="establishments.url()"
+                            class="rounded font-semibold underline underline-offset-2 focus-ring"
+                            >Ver estabelecimentos</Link
+                        >
+                    </p>
+                </div>
                 <section
                     v-if="activePayment"
                     :key="activePayment.public_id"
@@ -496,13 +524,16 @@ const displayCoupon = computed(() =>
                         >
                             <h2 id="payment-title">
                                 {{
-                                    activePayment.extra_documents
-                                        ? plural(
-                                              activePayment.extra_documents,
-                                              'documento extra',
-                                              'documentos extra',
-                                          )
-                                        : 'Pagamento WiPay'
+                                    activePayment.establishment_name
+                                        ? 'Activação de ' +
+                                          activePayment.establishment_name
+                                        : activePayment.extra_documents
+                                          ? plural(
+                                                activePayment.extra_documents,
+                                                'documento extra',
+                                                'documentos extra',
+                                            )
+                                          : 'Pagamento WiPay'
                                 }}
                             </h2>
                             <StatusBadge
@@ -518,9 +549,11 @@ const displayCoupon = computed(() =>
                         <p v-else-if="activePayment.status === 'paid'">
                             Pagamento confirmado. Estamos a actualizar
                             {{
-                                activePayment.extra_documents
-                                    ? 'o limite de documentos'
-                                    : 'a assinatura'
+                                activePayment.establishment_name
+                                    ? 'o estabelecimento'
+                                    : activePayment.extra_documents
+                                      ? 'o limite de documentos'
+                                      : 'a assinatura'
                             }}.
                         </p>
                         <p v-else-if="activePayment.status === 'rejected'">
@@ -691,6 +724,7 @@ const displayCoupon = computed(() =>
                 </div>
 
                 <section
+                    v-if="!siteActivation"
                     aria-labelledby="subscription-heading"
                     class="membership"
                 >
@@ -805,7 +839,7 @@ const displayCoupon = computed(() =>
                     </p>
                 </section>
                 <DocumentPackCheckout
-                    v-if="canOfferPacks"
+                    v-if="!siteActivation && canOfferPacks"
                     :key="page.props.currentWorkspace?.public_id"
                     :packs="documentPacks"
                     :can-manage="canManage"
@@ -813,7 +847,9 @@ const displayCoupon = computed(() =>
                 />
                 <div
                     v-if="
-                        !activePayment && (displayCoupon || !gateway.available)
+                        !siteActivation &&
+                        !activePayment &&
+                        (displayCoupon || !gateway.available)
                     "
                     class="notice"
                     id="payment-options"
@@ -888,7 +924,11 @@ const displayCoupon = computed(() =>
                     </button>
                 </div>
 
-                <section class="offers" aria-labelledby="plans-heading">
+                <section
+                    v-if="!siteActivation"
+                    class="offers"
+                    aria-labelledby="plans-heading"
+                >
                     <header class="plans-top">
                         <div>
                             <h2 id="plans-heading">
@@ -901,8 +941,27 @@ const displayCoupon = computed(() =>
                                 }}
                             </h2>
                             <p class="supporting">
-                                Preços por período. O limite de emissão é
-                                mensal.
+                                <template v-if="siteBilling.active > 1">
+                                    Total para
+                                    {{
+                                        plural(
+                                            siteBilling.active,
+                                            'estabelecimento activo',
+                                            'estabelecimentos activos',
+                                        )
+                                    }}. A empresa partilha o limite mensal.
+                                </template>
+                                <template v-else>
+                                    Preço por estabelecimento activo. O período
+                                    experimental e os dias grátis incluem um
+                                    local.
+                                </template>
+                                <Link
+                                    :href="establishments.url()"
+                                    class="rounded font-medium text-[var(--ui-ink)] underline underline-offset-4 focus-ring"
+                                >
+                                    Ver locais
+                                </Link>
                             </p>
                         </div>
                         <PeriodSwitch
@@ -996,6 +1055,24 @@ const displayCoupon = computed(() =>
                                             <span class="term">{{
                                                 card.plan.period_label
                                             }}</span>
+                                        </p>
+                                        <p
+                                            v-if="
+                                                card.plan.establishment_count >
+                                                1
+                                            "
+                                            class="supporting tabular-nums"
+                                        >
+                                            {{ card.plan.establishment_count }}
+                                            ×
+                                            {{
+                                                formatPrice(
+                                                    card.plan.unit_amount_minor,
+                                                    currencyLabel(
+                                                        card.plan.currency_code,
+                                                    ),
+                                                )
+                                            }}
                                         </p>
                                         <div
                                             v-if="card.plan.months > 1"
@@ -1177,6 +1254,18 @@ const displayCoupon = computed(() =>
                                         plan.interval_label
                                     }}</span>
                                 </p>
+                                <p
+                                    v-if="plan.establishment_count > 1"
+                                    class="supporting tabular-nums"
+                                >
+                                    {{ plan.establishment_count }} ×
+                                    {{
+                                        formatPrice(
+                                            plan.unit_amount_minor,
+                                            currencyLabel(plan.currency_code),
+                                        )
+                                    }}
+                                </p>
                             </div>
                             <p class="limit">
                                 {{
@@ -1227,7 +1316,7 @@ const displayCoupon = computed(() =>
                         description="Consulte esta página mais tarde para ver os preços e escolher um plano."
                     />
                 </section>
-                <BillingHistory :charges="charges" />
+                <BillingHistory v-if="!siteActivation" :charges="charges" />
                 <details class="safety">
                     <summary class="focus-ring">
                         <ShieldCheck class="size-4" aria-hidden="true" />

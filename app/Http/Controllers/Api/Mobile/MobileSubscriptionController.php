@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Mobile;
 
 use App\AgtEnvironment;
+use App\Billing\EstablishmentBilling;
 use App\Billing\SubscriptionAccess;
 use App\Http\Requests\MobileListRequest;
 use App\Models\SubscriptionCharge;
@@ -25,12 +26,13 @@ final class MobileSubscriptionController
         return $workspace;
     }
 
-    public function show(Request $request, SubscriptionAccess $access): JsonResponse
+    public function show(Request $request, SubscriptionAccess $access, EstablishmentBilling $billing): JsonResponse
     {
         $workspace = $this->company($request);
         $status = $access->status($workspace->id);
         $subscription = $status['plan_name'] === null ? null : $workspace->subscriptions()->with('plan')->first();
         $plan = $subscription?->plan;
+        $sites = $billing->overview($workspace->id);
         $asOf = now('Africa/Luanda')->toImmutable();
         $start = $asOf->startOfMonth()->toDateString();
         $end = $asOf->toDateString();
@@ -44,6 +46,7 @@ final class MobileSubscriptionController
         ];
 
         return response()->json(['data' => [
+            'site_billing' => $sites,
             'workspace_public_id' => $workspace->public_id,
             'company_name' => $workspace->name,
             'access_status' => $status['status'],
@@ -58,7 +61,9 @@ final class MobileSubscriptionController
             'plan' => $plan === null ? null : [
                 'name' => $plan->name,
                 'summary' => $plan->summary,
-                'amount_minor' => $plan->amount_minor,
+                'amount_minor' => $plan->amount_minor * max(1, $sites['active']),
+                'unit_amount_minor' => $plan->amount_minor,
+                'establishment_count' => max(1, $sites['active']),
                 'currency_code' => $plan->currency_code,
                 'period_label' => $plan->interval->periodLabel(),
             ],
@@ -90,7 +95,7 @@ final class MobileSubscriptionController
             'public_id' => $charge->public_id, 'plan_name' => $charge->description(),
             'extra_documents' => $charge->extra_documents,
             'amount_minor' => $charge->amount_minor, 'currency_code' => $charge->currency_code,
-            'status' => $charge->status->value, 'status_label' => $charge->status->label(),
+            'status' => $charge->status->value, 'status_label' => $charge->displayStatus(),
             'created_at' => $charge->created_at?->toIso8601String(), 'paid_at' => $charge->paid_at?->toIso8601String(),
             'period_starts_at' => $charge->period_starts_at->toIso8601String(),
             'period_ends_at' => $charge->period_ends_at->toIso8601String(),

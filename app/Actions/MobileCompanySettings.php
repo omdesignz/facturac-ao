@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Billing\EstablishmentBilling;
 use App\LegalEntityStatus;
 use App\Models\Customer;
 use App\Models\Establishment;
@@ -16,7 +17,7 @@ final readonly class MobileCompanySettings
 {
     public const array BANK_FIELDS = ['bank_name', 'bank_account_holder', 'bank_account_number', 'bank_iban'];
 
-    public function __construct(private MobileRevision $revision, private MobileHomeContext $home) {}
+    public function __construct(private MobileRevision $revision, private MobileHomeContext $home, private EstablishmentBilling $billing) {}
 
     /** @return array<string, string|null> */
     private function profile(?LegalEntity $entity, ?Establishment $office): array
@@ -58,6 +59,7 @@ final readonly class MobileCompanySettings
             'workspace_public_id' => $workspace->public_id,
             'workspace_name' => $workspace->name,
             'company_public_id' => $entity?->public_id,
+            'site_billing' => $this->billing->overview($workspace->id),
             'profile' => $profile,
             'nif_lookup_status' => $entity?->nif_lookup_status?->value,
             'bank' => $bank,

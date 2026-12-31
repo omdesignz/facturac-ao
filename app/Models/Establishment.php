@@ -5,10 +5,12 @@ namespace App\Models;
 use App\Fiscal\Agt\SeriesOffices;
 use Database\Factories\EstablishmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -29,6 +31,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $timezone
  * @property bool $is_head_office
  * @property bool $is_active
+ * @property bool $representatives_restricted
+ * @property int $representatives_version
+ * @property-read Collection<int,WorkspaceMembership> $representatives
  * @property-read LegalEntity $legalEntity
  * @property-read bool|null $fiscal_series_exists
  * @property-read bool|null $fiscal_documents_exists
@@ -53,6 +58,11 @@ class Establishment extends Model
 {
     /** @use HasFactory<EstablishmentFactory> */
     use HasFactory, HasUlids, LogsActivity;
+
+    protected $attributes = [
+        'representatives_restricted' => false,
+        'representatives_version' => 0,
+    ];
 
     protected static function booted(): void
     {
@@ -98,6 +108,12 @@ class Establishment extends Model
     public function legalEntity(): BelongsTo
     {
         return $this->belongsTo(LegalEntity::class);
+    }
+
+    /** @return BelongsToMany<WorkspaceMembership,$this> */
+    public function representatives(): BelongsToMany
+    {
+        return $this->belongsToMany(WorkspaceMembership::class, 'establishment_representatives');
     }
 
     /** @return HasMany<FiscalSeries, $this> */
@@ -202,6 +218,8 @@ class Establishment extends Model
         return [
             'is_head_office' => 'boolean',
             'is_active' => 'boolean',
+            'representatives_restricted' => 'boolean',
+            'representatives_version' => 'integer',
         ];
     }
 }

@@ -12,6 +12,7 @@ use Laravel\Fortify\Fortify;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
+    config()->set('inertia.ssr.enabled', false);
     Http::preventStrayRequests();
 });
 
@@ -120,4 +121,31 @@ test('mobile series link keeps the selected workspace and requires an explicit s
     expect($user->fresh()->current_workspace_id)->not->toBe($other->id);
     $this->put(route('company-setup.update', $other), ['section' => 'series'])->assertRedirect($url);
     $this->get($url)->assertRedirect(route('agt.connection.show'));
+});
+test('a representative handoff preserves the exact branch through an explicit company change', function (): void {
+    $actor = User::factory()->withWorkspace()->create(['two_factor_secret' => 'example', 'two_factor_confirmed_at' => now()]);
+    $original = $actor->current_workspace_id;
+    $target = User::factory()->withWorkspace()->create()->currentWorkspace;
+    $membership = WorkspaceMembership::factory()->for($actor)->for($target)->create(['role' => WorkspaceRole::Administrator]);
+    $entity = LegalEntity::factory()->configured()->for($target)->create();
+    $site = Establishment::factory()->for($target)->for($entity)->create();
+    $selection = ['section' => 'representatives', 'estabelecimento' => $site->public_id];
+    $url = route('company-setup.show', ['workspace' => $target, ...$selection]);
+    $update = route('company-setup.update', $target);
+    $this->actingAs($actor)->withSession(['auth.password_confirmed_at' => time()])
+        ->get($url)->assertInertia(fn (Assert $p) => $p->where('section', 'representatives')
+        ->where('establishment', $site->public_id)->missing('members'));
+    foreach ([null, ['incorrect'], '../out', Establishment::factory()->create()->public_id] as $wrong) {
+        $this->put($update, [...$selection, 'estabelecimento' => $wrong])->assertNotFound();
+    }
+    expect($actor->refresh()->current_workspace_id)->toBe($original);
+    $this->put($update, $selection)->assertRedirect($url);
+    expect($actor->refresh()->current_workspace_id)->toBe($target->id);
+    $this->get($url)->assertRedirect(route('representatives.index', ['estabelecimento' => $site->public_id]));
+    $membership->update(['role' => WorkspaceRole::Accountant]);
+    $this->get($url)->assertForbidden();
+    $this->put($update, $selection)->assertForbidden();
+    $membership->update(['is_active' => false]);
+    $this->get($url)->assertForbidden();
+    Http::assertNothingSent();
 });

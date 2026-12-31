@@ -4,7 +4,7 @@ namespace App\Billing;
 
 /**
  * @phpstan-type Figures array{sales_count: int, revenue_minor: int}
- * @phpstan-type Sources array{subscriptions: Figures, document_packs: Figures}
+ * @phpstan-type Sources array{subscriptions: Figures, document_packs: Figures, establishments: Figures}
  *
  * @phpstan-import-type Plan from SubscriptionPlanSales
  * @phpstan-import-type Breakdown from SubscriptionPlanSales
@@ -63,7 +63,8 @@ final readonly class PlatformRevenue extends BillingSales
     /** @return Sources */
     private function bySource(): array
     {
-        $source = "CASE WHEN extra_documents IS NULL THEN 'subscriptions' ELSE 'document_packs' END";
+        $source = "CASE WHEN extra_documents IS NOT NULL THEN 'document_packs'
+            WHEN establishment_public_id IS NOT NULL THEN 'establishments' ELSE 'subscriptions' END";
         $rows = $this->confirmedCharges()
             ->selectRaw("{$source} AS source, COUNT(*) AS sales_count, SUM(amount_minor) AS revenue_minor")
             ->groupByRaw($source)->get()->keyBy('source');
@@ -76,6 +77,10 @@ final readonly class PlatformRevenue extends BillingSales
             'document_packs' => [
                 'sales_count' => (int) ($rows['document_packs']->sales_count ?? 0),
                 'revenue_minor' => (int) ($rows['document_packs']->revenue_minor ?? 0),
+            ],
+            'establishments' => [
+                'sales_count' => (int) ($rows['establishments']->sales_count ?? 0),
+                'revenue_minor' => (int) ($rows['establishments']->revenue_minor ?? 0),
             ],
         ];
     }

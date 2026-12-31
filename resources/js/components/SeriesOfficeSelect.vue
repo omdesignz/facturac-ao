@@ -10,6 +10,7 @@ export interface SeriesOffice {
     name: string;
     code: string;
     number: string | null;
+    representative_required?: boolean;
 }
 
 const props = defineProps<{
@@ -29,7 +30,8 @@ const options = computed(() =>
             office.code +
             (office.number
                 ? ' · AGT ' + office.number
-                : ' · Falta o número da AGT'),
+                : ' · Falta o número da AGT') +
+            (office.representative_required ? ' · Apenas consulta' : ''),
     })),
 );
 </script>

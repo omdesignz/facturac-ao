@@ -7,6 +7,7 @@ use App\AgtEnvironment;
 use App\Fiscal\Agt\AgtConnectionReadiness;
 use App\Fiscal\Agt\CompanySetupProgress;
 use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\PreparedTaxpayerAssociation;
 use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Agt\ProductionSetup;
@@ -51,8 +52,10 @@ class AgtConnectionController extends Controller
             ? $connection : null;
         $today = now('Africa/Luanda');
         $currentYear = $today->year;
-        $offices = $production ? SeriesOffices::options($legalEntity, $production) : [];
-        $selectedId = $request->query('estabelecimento', $setup['ready_establishment'] ?? ($offices[0]['id'] ?? null));
+        $blocked = $production ? EstablishmentRepresentatives::blocked($user, $legalEntity) : [];
+        $offices = $production ? SeriesOffices::options($legalEntity, $production, $blocked) : [];
+        $firstAllowed = collect($offices)->first(fn (array $row): bool => ! isset($blocked[$row['id']]));
+        $selectedId = $request->query('estabelecimento', $setup['ready_establishment'] ?? $firstAllowed['id'] ?? $offices[0]['id'] ?? null);
         $selected = $production ? $legalEntity->establishments->first(
             fn (Establishment $office): bool => $office->is_active && $office->public_id === $selectedId && $office->workspace_id === $workspace->id
         ) : null;
@@ -63,7 +66,7 @@ class AgtConnectionController extends Controller
         $invoices = $authorizations->where('document_type', FiscalDocumentType::Invoice);
         $deviceSeries = $available->firstWhere('document_type', FiscalDocumentType::Invoice) ?? $available->first()
             ?? $invoices->first() ?? $authorizations->first();
-        $enabled = $production && $selected && $agency !== null && in_array($setup['next_step'], ['series', 'draft'], true) && DeviceProducer::enabled();
+        $enabled = $production && $selected && ! isset($blocked[$selectedId]) && $agency !== null && in_array($setup['next_step'], ['series', 'draft'], true) && DeviceProducer::enabled();
         $eligibleYears = $enabled ? array_values(array_diff($seriesYearWindow->allowedYears(now()), $invoices->pluck('series_year')->all())) : [];
         $choices = [];
         if ($enabled) {
@@ -86,7 +89,7 @@ class AgtConnectionController extends Controller
                 'currentYear' => $currentYear, 'years' => $eligibleYears, 'choices' => $choices,
                 'otherSeries' => $authorizations->reject(fn (FiscalSeries $item): bool => $item === $deviceSeries)->map(fn (FiscalSeries $item): array => ['code' => $item->series_code, 'type' => $item->document_type->value, 'year' => $item->series_year,
                     'available' => $available->contains($item), 'availability' => ProductionSeries::status($item, $today)])->values(),
-                'live' => $setup['production_ready'] && $available->isNotEmpty()] : null,
+                'live' => ! isset($blocked[$selectedId]) && $setup['production_ready'] && $available->isNotEmpty()] : null,
             'productionSigning' => $production && $deviceSeries ? [
                 'availability' => ProductionSeries::status($deviceSeries, $today),
                 'type' => $deviceSeries->document_type->value, 'series' => $deviceSeries->series_code, 'year' => $deviceSeries->series_year,

@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { CreditCard, ChevronDown, Files, ReceiptText } from '@lucide/vue';
+import {
+    Building2,
+    CreditCard,
+    ChevronDown,
+    Files,
+    ReceiptText,
+} from '@lucide/vue';
 import EmptyState from '@/components/EmptyState.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { billingDate, billingTone } from '@/lib/billing';
@@ -27,7 +33,13 @@ defineProps<{ charges: SubscriptionCharge[] }>();
                 <summary class="focus-ring">
                     <span class="subject">
                         <component
-                            :is="charge.extra_documents ? Files : ReceiptText"
+                            :is="
+                                charge.is_establishment
+                                    ? Building2
+                                    : charge.extra_documents
+                                      ? Files
+                                      : ReceiptText
+                            "
                             class="size-4 shrink-0"
                             aria-hidden="true"
                         />
@@ -63,6 +75,33 @@ defineProps<{ charges: SubscriptionCharge[] }>();
                     <ChevronDown class="indicator size-4" aria-hidden="true" />
                 </summary>
                 <dl>
+                    <div
+                        v-if="
+                            charge.is_establishment &&
+                            charge.payment?.establishment_name
+                        "
+                    >
+                        <dt>Estabelecimento</dt>
+                        <dd>{{ charge.payment.establishment_name }}</dd>
+                    </div>
+                    <div
+                        v-else-if="
+                            charge.establishment_count &&
+                            charge.unit_amount_minor &&
+                            charge.amount_minor > 0
+                        "
+                    >
+                        <dt>Preço antes de descontos</dt>
+                        <dd>
+                            {{ charge.establishment_count }} ×
+                            {{
+                                formatPrice(
+                                    charge.unit_amount_minor,
+                                    currencyLabel(charge.currency_code),
+                                )
+                            }}
+                        </dd>
+                    </div>
                     <div v-if="charge.coupon">
                         <dt>
                             {{

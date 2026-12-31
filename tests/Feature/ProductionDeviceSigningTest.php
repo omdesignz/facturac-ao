@@ -1,8 +1,10 @@
 <?php
 
 use App\Actions\IssueFiscalDocument;
+use App\Actions\ManageWorkspaceAdministrators;
 use App\Actions\SaveFiscalDocumentDraft;
 use App\Actions\SignInMobileDevice;
+use App\Actions\UpdateEstablishmentRepresentatives;
 use App\AgtEnvironment;
 use App\AgtSubmissionStatus;
 use App\CompanyNifStatus;
@@ -34,6 +36,7 @@ use App\Models\PosRegister;
 use App\Models\PosSale;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceSubscription;
 use App\WorkspaceRole;
 use Illuminate\Http\Client\Request;
@@ -43,6 +46,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -537,6 +541,16 @@ test('another company proves its own key and explicitly obtains exactly one chos
         $scope['establishment'] = $shop->public_id;
     }
     $this->postJson(route('agt.device.challenge', 'simulation'), ['company' => $company->public_id, 'series' => $original->public_id])->assertNotFound();
+    if ($outcome === 'restricted') {
+        $signer = posMember(['legalEntity' => $company], WorkspaceRole::Administrator);
+        app(UpdateEstablishmentRepresentatives::class)->execute($manager->currentWorkspace, $manager, $head, true,
+            [$signer->workspaceMemberships()->sole()->teamReference()], 0);
+        $this->get(route('agt.taxpayer-keys.show'))->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->where('seriesOffices.0.representative_required', true));
+        $this->postJson(route('agt.device.challenge', 'series'), $scope)->assertForbidden();
+        $this->postJson(route('agt.device.challenge', 'series'), [...$scope, 'establishment' => $head->public_id])->assertForbidden();
+        $this->actingAs($signer);
+    }
     if ($outcome === 'success') {
         [$credential] = invoicePasskey($manager);
         $this->postJson(route('agt.device.challenge', 'series'), [...$scope, 'passkey_id' => $credential->credential_id])
@@ -544,7 +558,7 @@ test('another company proves its own key and explicitly obtains exactly one chos
     }
     $intent = deviceIntent('series', $scope, 'second');
     Http::assertSentCount(2);
-    if (! in_array($outcome, ['success', 'entrepreneur', 'nonFT', 'branch'], true)) {
+    if (! in_array($outcome, ['success', 'entrepreneur', 'nonFT', 'branch', 'restricted'], true)) {
         $this->postJson(route('agt.device.approve', 'series'), $intent)->assertUnprocessable();
         expect($company->fiscalSeries()->count())->toBe(0);
         if ($outcome === 'uncertain') {
@@ -577,7 +591,7 @@ test('another company proves its own key and explicitly obtains exactly one chos
     Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/solicitarSerie') && $r['taxRegistrationNumber'] === $taxpayer
         && $r['seriesYear'] === 2027 && $r['documentType'] === $type && ! isset($r['documents']));
     Queue::assertNothingPushed();
-})->with(['success', 'recheck', 'uncertain', 'entrepreneur', 'nonFT', 'branch']);
+})->with(['success', 'recheck', 'uncertain', 'entrepreneur', 'nonFT', 'branch', 'restricted']);
 
 test('a stale, altered, expired or unapproved production intent cannot allocate or enqueue', function (string $change): void {
     Queue::fake();
@@ -642,7 +656,7 @@ function invoicePasskey(User $actor): array
 }
 
 /** @return array<string,string|null> */
-function invoiceAssertion(OpenSSLAsymmetricKey $key, string $message, string $mode): array
+function invoiceAssertion(OpenSSLAsymmetricKey $key, string $message, string $mode, ?User $actor = null): array
 {
     $encode = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     $client = json_encode(['type' => 'webauthn.get', 'challenge' => $encode(hash('sha256', $mode === 'unrelated' ? 'different' : $message, true)),
@@ -650,7 +664,7 @@ function invoiceAssertion(OpenSSLAsymmetricKey $key, string $message, string $mo
     $data = hash('sha256', Passkeys::relyingPartyId(), true).chr($mode === 'presence only' ? 1 : 5).pack('N', 1);
     openssl_sign($data.hash('sha256', $client, true), $signature, $key, OPENSSL_ALGO_SHA256);
 
-    return ['clientDataJSON' => $encode($client), 'authenticatorData' => $encode($data), 'signature' => $encode($signature), 'userHandle' => $mode === 'valid' ? $encode(test()->manager->getPasskeyUserHandle()) : null];
+    return ['clientDataJSON' => $encode($client), 'authenticatorData' => $encode($data), 'signature' => $encode($signature), 'userHandle' => $mode === 'valid' ? $encode(($actor ?? test()->manager)->getPasskeyUserHandle()) : null];
 }
 
 test('saved device approval requires both a valid signed FT and a fresh verified account passkey for this exact review', function (string $mode): void {
@@ -945,6 +959,42 @@ test('AGT issuer status and regime conflicts stop device approval before a numbe
     Queue::assertNothingPushed();
 })->with([['G', 'GNAD'], ['F', 'GNAD'], ['A', 'SIMP']]);
 
+test('changing a membership during the AGT lookup blocks a stale series request or activation', function (int $changeAt): void {
+    $calls = 0;
+    $admin = posMember(['legalEntity' => $this->company], WorkspaceRole::Administrator);
+    $membership = $admin->workspaceMemberships()->sole();
+    Http::fake([
+        $this->endpoint => function () use (&$calls, $changeAt, $membership) {
+            if (++$calls === $changeAt) {
+                $membership->increment('access_version');
+            }
+            if ($calls < 3) {
+                return Http::response($this->listing);
+            }
+            $rows = [$this->row, [...$this->row, 'documentType' => 'FR', 'seriesCode' => 'FR27NEW']];
+
+            return Http::response(['resultCode' => '1', 'seriesResultCount' => count($rows), 'seriesInfo' => $rows]);
+        },
+        '*/solicitarSerie' => Http::response(['resultCode' => '1', 'seriesFEResult' => [
+            'seriesCode' => 'FR27NEW', 'firstDocumentNo' => 'FR FR27NEW/1', 'lastDocumentNo' => '100', 'authorizedQuantity' => 100,
+        ]]),
+    ]);
+    $first = enableTestFt();
+    $this->actingAs($admin);
+    $context = ['company' => $this->company->public_id, 'year' => 2027, 'document_type' => 'FR',
+        'establishment' => $first->establishment->public_id];
+    $this->postJson(route('agt.device.approve', 'series'), deviceIntent('series', $context))
+        ->assertUnprocessable()->assertJsonValidationErrors('approval');
+    expect(FiscalSeries::count())->toBe(1)->and(FiscalDocument::count())->toBe(0)
+        ->and(DB::table('agt_device_series_requests')->whereNull('activated_at')->count())->toBe($changeAt === 2 ? 0 : 1);
+    Http::assertSentCount($changeAt === 2 ? 2 : 4);
+    if ($changeAt === 3) {
+        $this->postJson(route('agt.device.approve', 'series'), deviceIntent('series', $context))->assertOk();
+        expect(FiscalSeries::count())->toBe(2)->and(DB::table('agt_device_series_requests')->count())->toBe(1);
+        Http::assertSentCount(5);
+    }
+})->with(['before the request' => 2, 'before local activation' => 3]);
+
 test('a pending request without an office cannot be repeated under a new agency number', function (): void {
     fakeDeviceSeries(['FT']);
     $ft = enableTestFt();
@@ -1031,7 +1081,7 @@ function fakeDeviceSeries(array $types, array $responses = [], bool $branch = fa
     }, ...$responses]);
 }
 
-test('all seven saved drafts rehearse without side effects then sign, submit and verify against simulated AGT', function (bool $branch): void {
+test('all seven saved drafts rehearse without side effects then sign, submit and verify against simulated AGT', function (bool $branch, bool $restricted): void {
     Queue::fake();
     $types = ['FT', 'FR', 'TV', 'GF', 'RG', 'NC', 'ND'];
     $numbers = [];
@@ -1057,7 +1107,19 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         $selection = ['estabelecimento' => $site->public_id];
         $hq->forceFill(['status' => FiscalSeriesStatus::Closed])->save();
     }
-    [$passkey,$authenticator] = invoicePasskey($this->manager);
+    $signer = $this->manager;
+    if ($restricted) {
+        $signer = posMember(['legalEntity' => $this->company], WorkspaceRole::Administrator);
+        app(UpdateEstablishmentRepresentatives::class)->execute($this->tenant, $this->manager, $site, true,
+            [$signer->workspaceMemberships()->sole()->teamReference()], 0);
+        foreach ($types as $code) {
+            $this->postJson(route('agt.device.challenge', 'series'), ['company' => $this->company->public_id,
+                'year' => 2027, 'document_type' => $code, 'establishment' => $site->public_id])->assertForbidden();
+        }
+        Http::assertSentCount(1);
+        $this->actingAs($signer);
+    }
+    [$passkey,$authenticator] = invoicePasskey($signer);
     foreach (array_slice($types, $branch ? 0 : 1) as $code) {
         $this->postJson(route('agt.device.approve', 'series'), deviceIntent('series', ['company' => $this->company->public_id,
             'year' => 2027, 'document_type' => $code, 'establishment' => $site->public_id]))->assertOk();
@@ -1066,7 +1128,7 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
     $requestCount = $branch ? 22 : 19;
     $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
     $this->flushSession();
-    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->actingAs($signer)->withSession(['auth.password_confirmed_at' => time()]);
     $this->withCookie(config('session.cookie'), session()->getId());
     $ft->forceFill(['status' => FiscalSeriesStatus::Closed])->save();
     $this->get(route('agt.connection.show'))->assertInertia(fn (Assert $p) => $p->where('setupProgress.ready_type', 'FR')->has('setupProgress.ready_types', 6)->where('productionSigning.type', 'FR')->where('deviceApproval.live', true));
@@ -1103,6 +1165,14 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         $context = ['company' => $this->company->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision, 'series' => $series->public_id];
         $begin = route('agt.device.challenge', 'issue');
         $end = route('agt.device.approve', 'issue');
+        if ($restricted) {
+            $this->actingAs($this->manager)->get(route('invoices.edit', $draft))->assertOk()
+                ->assertInertia(fn (Assert $p) => $p->has('eligibleSeries', 0));
+            $this->postJson($begin, $context)->assertForbidden();
+            $this->postJson(route('agt.device.challenge', 'simulation'), $context)->assertForbidden();
+            expect($draft->fresh()->document_no)->toBeNull()->and($series->fresh()->next_number)->toBe(1);
+            $this->actingAs($signer);
+        }
         if ($code !== 'FT') {
             $this->postJson($begin, [...$context, 'series' => $ft->public_id])->assertUnprocessable();
         }
@@ -1120,8 +1190,16 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         if ($code === 'FR') {
             $context['passkey_id'] = $passkey->credential_id;
             $review = $this->postJson($begin, $context)->assertOk()->assertJsonPath('document_type', 'FR')->assertJsonPath('payment.date', '2027-01-01')->json();
+            if ($restricted) {
+                $this->postJson($end, [...$context, 'nonce' => $review['nonce'], 'confirmed' => true,
+                    'proof' => deviceTestSign($review['proof_input']), 'signature' => deviceTestSign($review['signing_input']),
+                    'assertion' => invoiceAssertion($authenticator, $review['proof_input'], 'valid', $this->manager)])
+                    ->assertUnprocessable()->assertJsonValidationErrors('passkey_id');
+                expect($draft->fresh()->document_no)->toBeNull()->and($series->fresh()->next_number)->toBe(1);
+                $review = $this->postJson($begin, $context)->assertOk()->json();
+            }
             $approval = [...$context, 'nonce' => $review['nonce'], 'confirmed' => true, 'proof' => deviceTestSign($review['proof_input']),
-                'signature' => deviceTestSign($review['signing_input']), 'assertion' => invoiceAssertion($authenticator, $review['proof_input'], 'valid')];
+                'signature' => deviceTestSign($review['signing_input']), 'assertion' => invoiceAssertion($authenticator, $review['proof_input'], 'valid', $signer)];
         } else {
             $approval = deviceIntent('issue', $context);
         }
@@ -1188,7 +1266,7 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         expect($hq->refresh()->next_number)->toBe(1);
         Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/solicitarSerie') && $request['establishmentNumber'] !== '10');
     }
-})->with(['head office' => [false], 'registered branch' => [true]]);
+})->with(['head office' => [false, false], 'registered branch' => [true, false], 'selected branch administrator' => [true, true]]);
 
 /** @return array<string,mixed> */
 function inboxEntry(string $supplier): array
@@ -2112,6 +2190,96 @@ describe('representative checkout', function (): void {
         ];
     });
 
+    test('an unselected owner still sees the branch but cannot request its series, simulate or start a checkout', function (): void {
+        $colleague = posMember(['legalEntity' => $this->company], WorkspaceRole::Administrator);
+        $this->withSession(['auth.password_confirmed_at' => now()->timestamp])->put(route('representatives.update', $this->shop), [
+            'mode' => 'selected', 'members' => [$colleague->workspaceMemberships()->sole()->teamReference()], 'version' => 0,
+        ])->assertSessionHas('success');
+        $this->get(route('invoices.create'))->assertInertia(fn (Assert $p) => $p
+            ->has('eligibleSeries', 1)->where('eligibleSeries.0.public_id', $this->hq->public_id)
+            ->has('representativeSeries', 3)->where('representativeSeries.0.establishment', $this->shop->public_id));
+        $this->get(route('agt.connection.show', ['estabelecimento' => $this->shop->public_id]))
+            ->assertInertia(fn (Assert $p) => $p->has('companySeries', 4)->where('deviceApproval.live', false)
+                ->where('deviceApproval.offices.1.representative_required', true)->where('deviceApproval.choices', [])
+                ->where('setupProgress.next_step', 'permission'));
+        $series = ['company' => $this->company->public_id, 'year' => 2027, 'document_type' => 'NC', 'establishment' => $this->shop->public_id];
+        $context = ['company' => $this->company->public_id, 'series' => $this->grants['FT']->public_id];
+        $this->postJson(route('agt.device.challenge', 'series'), $series)->assertForbidden();
+        $this->postJson(route('agt.device.challenge', 'simulation'), $context)->assertForbidden();
+        $this->get(route('pos.show'))->assertInertia(fn (Assert $p) => $p->where('session.series_available', false)
+            ->where('registers.0.has_series', false)->has('registers.0.series_codes', 2));
+        $this->postJson(route('pos.sales.approval', $this->shift), $this->order)->assertForbidden();
+        ($this->phone)();
+        $this->getJson(route('mobile.v1.invoices.setup'))->assertJsonPath('data.can_request_approval', true)
+            ->assertJsonPath('data.approval_series.0.approval_allowed', true)
+            ->assertJsonPath('data.approval_series.1.approval_allowed', false);
+        $this->getJson(route('mobile.v1.company.production-series'))->assertJsonCount(4, 'data.series')
+            ->assertJsonPath('data.series.0.approval_allowed', true)->assertJsonPath('data.series.1.approval_allowed', false);
+        $this->getJson(route('mobile.v1.till.show'))->assertJsonPath('data.registers.0.representative_required', true)
+            ->assertJsonPath('data.session.approval_series', null);
+        $this->postJson(route('mobile.v1.till.sales.approval', $this->shift), $this->order)->assertForbidden();
+        $this->postJson(route('mobile.v1.invoices.approval'), $this->invoice)->assertForbidden();
+        ($this->web)();
+        $this->actingAs($colleague)->postJson(route('agt.device.challenge', 'series'), $series)->assertOk()
+            ->assertJsonPath('establishment', $this->shop->public_id);
+        $this->postJson(route('agt.device.approve', 'simulation'), deviceIntent('simulation', $context))->assertOk()->assertJsonPath('issued', false);
+        expect(FiscalDocument::count())->toBe(0)->and(AgtSubmission::count())->toBe(0)
+            ->and(FiscalSeries::where('next_number', '!=', 1)->count())->toBe(0);
+        Http::assertSentCount(10);
+    });
+
+    test('a change of representatives invalidates pending series, draft, mobile and till approvals even after reverting', function (): void {
+        $admin = posMember(['legalEntity' => $this->company], WorkspaceRole::Administrator);
+        $draft = deviceDraft('2027-01-03', $this->shop);
+        $invoice = ['company' => $this->company->public_id, 'series' => $this->grants['FT']->public_id, 'draft' => $draft->public_id, 'revision' => $draft->revision];
+        $ticket = $this->postJson(route('pos.sales.approval', $this->shift), $this->order)->assertOk()->json('data');
+        $intent = deviceIntent('issue', $invoice);
+        $order = deviceIntent('issue', array_intersect_key($ticket, array_flip(['company', 'series', 'checkout'])));
+        $request = deviceIntent('series', ['company' => $this->company->public_id, 'year' => 2027,
+            'document_type' => 'NC', 'establishment' => $this->shop->public_id]);
+        ($this->phone)();
+        $phone = $this->postJson(route('mobile.v1.invoices.approval'), $this->invoice)->assertOk()->json('data');
+        ($this->web)();
+        $change = app(UpdateEstablishmentRepresentatives::class);
+        $change->execute($this->tenant, $admin, $this->shop, true, [$admin->workspaceMemberships()->sole()->teamReference()], 0);
+        expect($this->shop->refresh()->representatives_restricted)->toBeTrue();
+        $this->get($phone['approval_path'])->assertForbidden();
+        $this->postJson(route('agt.device.challenge', 'issue'), $invoice)->assertForbidden();
+        $this->postJson(route('agt.device.approve', 'issue'), $order)->assertForbidden();
+        $this->postJson(route('agt.device.approve', 'issue'), $intent)->assertForbidden();
+        $this->postJson(route('agt.device.approve', 'series'), $request)->assertForbidden();
+        $change->execute($this->tenant, $admin, $this->shop, false, [], 1);
+        $this->getJson($phone['approval_path'])->assertUnprocessable();
+        $this->postJson(route('agt.device.approve', 'issue'), $intent)->assertUnprocessable();
+        $this->postJson(route('agt.device.approve', 'issue'), $order)->assertUnprocessable();
+        $this->postJson(route('agt.device.approve', 'series'), $request)->assertUnprocessable();
+        expect(FiscalDocument::sole()->document_no)->toBeNull()->and(PosSale::count())->toBe(0)
+            ->and(FiscalSeries::count())->toBe(4)->and(FiscalSeries::where('next_number', '!=', 1)->count())->toBe(0)
+            ->and(AgtSubmission::count())->toBe(0);
+        Queue::assertNothingPushed();
+        Http::assertSentCount(10);
+    });
+
+    test('an invitation accepted after revocation cannot revive a previous company-wide approval', function (): void {
+        Notification::fake();
+        $admin = posMember(['legalEntity' => $this->company], WorkspaceRole::Administrator);
+        $administrators = app(ManageWorkspaceAdministrators::class);
+        $this->actingAs($admin);
+        $context = ['company' => $this->company->public_id, 'year' => 2027, 'document_type' => 'NC',
+            'establishment' => $this->shop->public_id];
+        $old = deviceIntent('series', $context);
+        $this->actingAs($this->manager);
+        $administrators->revoke($this->tenant, $this->manager, $admin->workspaceMemberships()->sole()->teamReference(), request());
+        $administrators->invite($this->tenant, $this->manager, strtolower($admin->email));
+        $this->actingAs($admin->refresh());
+        $administrators->accept(WorkspaceInvitation::query()->sole(), $admin);
+        $this->postJson(route('agt.device.approve', 'series'), $old)->assertUnprocessable()->assertJsonValidationErrors('approval');
+        $this->postJson(route('agt.device.challenge', 'series'), $context)->assertOk();
+        expect($this->shop->refresh()->representatives_version)->toBe(0)
+            ->and(FiscalSeries::count())->toBe(4)->and(FiscalDocument::count())->toBe(0);
+        Http::assertSentCount(10);
+    });
+
     test('a billing colleague can locate authorised series without gaining approval rights', function (): void {
         $this->manager->workspaceMemberships()->where('workspace_id', $this->tenant->id)->update(['role' => 'billing']);
         $this->get(route('invoices.create'))->assertOk()
@@ -2300,9 +2468,9 @@ describe('representative checkout', function (): void {
         $proof = deviceIntent('issue', $context);
         expect(FiscalDocument::count())->toBe(0)->and(MobileInvoice::count())->toBe(0);
         $this->travel(30)->seconds();
-        $this->postJson(route('agt.device.approve', 'issue'), $proof)->assertOk()->assertJsonPath('number','FT FT27NEW/1');
+        $this->postJson(route('agt.device.approve', 'issue'), $proof)->assertOk()->assertJsonPath('number', 'FT FT27NEW/1');
         ($this->phone)();
-        $this->getJson(route('mobile.v1.invoices.recover',$this->invoice['client_key']))->assertOk()->assertJsonPath('data.document_no','FT FT27NEW/1');
+        $this->getJson(route('mobile.v1.invoices.recover', $this->invoice['client_key']))->assertOk()->assertJsonPath('data.document_no', 'FT FT27NEW/1');
         expect(MobileInvoice::count())->toBe(1)->and(FiscalDocument::count())->toBe(1)
             ->and(FiscalDocument::sole()->establishment_id)->toBe($this->shop->id)->and($this->hq->fresh()->next_number)->toBe(1);
         Http::assertSentCount(10);

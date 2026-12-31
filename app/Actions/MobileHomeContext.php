@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Billing\SubscriptionAccess;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Documents\FiscalDocumentRegister;
@@ -78,7 +79,9 @@ final readonly class MobileHomeContext
         $today = now('Africa/Luanda');
         $available = $invoicing ? ProductionSeries::available($legalEntity, $today)
             ->filter(fn (FiscalSeries $series): bool => $series->document_type === FiscalDocumentType::Invoice) : collect();
-        $canApprove = $available->isNotEmpty() && ProductionSeries::canApprove($user, $legalEntity);
+        $blocked = $available->isNotEmpty() ? EstablishmentRepresentatives::blocked($user, $legalEntity) : [];
+        $manager = $available->isNotEmpty() && ProductionSeries::canApprove($user, $legalEntity);
+        $canApprove = $manager && $available->contains(fn (FiscalSeries $series): bool => ! isset($blocked[$series->establishment->public_id]));
         $limit = $canApprove ? $this->subscription->issuanceLimitReason('production', $access['document_usage']) : null;
         $reason = match (true) {
             ! $canCreate => 'A sua função nesta empresa não permite criar facturas.',
@@ -93,6 +96,9 @@ final readonly class MobileHomeContext
         return ['can_create' => $invoicing, 'can_issue' => $reason === null, 'reason' => $reason,
             ...($includeSeries ? ['company_public_id' => $legalEntity->public_id,
                 'can_request_approval' => $canApprove && $limit === null && IssuingVerification::satisfiedBy($user, $legalEntity->workspace_id),
-                'approval_series' => $available->map(fn (FiscalSeries $row): array => ProductionSeries::summary($row, $today))->values()->all()] : [])];
+                'approval_series' => $available->map(fn (FiscalSeries $row): array => [
+                    ...ProductionSeries::summary($row, $today),
+                    'approval_allowed' => $manager && ! isset($blocked[$row->establishment->public_id]),
+                ])->values()->all()] : [])];
     }
 }

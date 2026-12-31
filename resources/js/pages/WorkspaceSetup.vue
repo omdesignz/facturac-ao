@@ -1,23 +1,64 @@
 <script setup lang="ts">
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
-import { Building2, LoaderCircle } from '@lucide/vue';
+import { ArrowRight, Building2, LoaderCircle } from '@lucide/vue';
+import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { logout } from '@/routes';
+import { invitation as review } from '@/routes/team';
 import { store as workspaceStore } from '@/routes/workspace';
 
 const page = usePage();
+const props = defineProps<{ invitations: { id: string; company: string }[] }>();
+const creating = ref(!props.invitations?.length);
 </script>
 
 <template>
     <AuthLayout
-        title="Como chama o seu negócio?"
-        :description="`Olá, ${page.props.auth.user?.name ?? ''}. Este nome identifica a sua conta na aplicação.`"
+        :title="
+            creating ? 'Como chama o seu negócio?' : 'Convites de administração'
+        "
+        :description="
+            creating
+                ? `Olá, ${page.props.auth.user?.name ?? ''}. Este nome identifica a sua conta na aplicação.`
+                : 'Reveja o convite para entrar numa empresa. Não precisa de criar outro espaço.'
+        "
     >
-        <Head title="Criar espaço de trabalho" />
+        <Head
+            :title="
+                creating
+                    ? 'Criar espaço de trabalho'
+                    : 'Convites de administração'
+            "
+        />
+
+        <div v-if="invitations?.length" class="mb-6 space-y-3">
+            <Link
+                v-for="invite in invitations"
+                :key="invite.id"
+                :href="review.url(invite.id)"
+                class="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-line)] p-4 text-sm focus-ring hover:bg-[var(--ui-wash)]"
+            >
+                <span class="min-w-0">
+                    <strong class="block font-semibold wrap-anywhere">{{
+                        invite.company
+                    }}</strong>
+                    <span class="text-[var(--ui-ink-2)]">Rever convite</span>
+                </span>
+                <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
+            </Link>
+            <AppButton
+                v-if="!creating"
+                variant="quiet"
+                class="w-full"
+                @click="creating = true"
+                >Criar a minha própria empresa</AppButton
+            >
+        </div>
 
         <div
+            v-if="creating"
             class="mb-6 flex gap-3 rounded-xl bg-brand-50 p-4 text-sm/6 text-brand-900 ring-1 ring-brand-200 dark:bg-brand-400/10 dark:text-brand-200 dark:ring-brand-400/20"
         >
             <Building2 class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
@@ -28,6 +69,7 @@ const page = usePage();
         </div>
 
         <Form
+            v-if="creating"
             v-bind="workspaceStore.form()"
             class="space-y-5"
             #default="{ errors, processing }"

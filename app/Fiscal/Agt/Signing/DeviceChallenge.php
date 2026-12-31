@@ -2,6 +2,7 @@
 
 namespace App\Fiscal\Agt\Signing;
 
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Models\LegalEntity;
 use App\Models\User;
@@ -80,6 +81,9 @@ final readonly class DeviceChallenge
     /** @param array<string,mixed> $review */
     private function message(array $review, string $nonce, LegalEntity $company, User $actor): string
     {
+        if (in_array($review['purpose'], ['series', 'issue', 'simulation'], true)) {
+            $review['authority'] = EstablishmentRepresentatives::authority($actor, $company);
+        }
         $scope = $this->json->encode([$review, $company->workspace_id, $company->id, $actor->id, session()->getId()]);
 
         return 'facturac.ao/agt/'.$review['purpose'].'/v1:'.$nonce.':'.hash('sha256', $scope);

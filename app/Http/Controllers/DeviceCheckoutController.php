@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\Signing\DeviceCheckout;
@@ -31,13 +32,18 @@ final class DeviceCheckoutController extends Controller
         abort_unless($actor instanceof User && $actor->current_workspace_id === $company->workspace_id, 403);
         $today = now('Africa/Luanda');
         $connection = ProductionSetup::connection($company);
+        $blocked = EstablishmentRepresentatives::blocked($actor, $company);
+        $manager = ProductionSetup::verified($connection) && ProductionSeries::canApprove($actor, $company)
+            && $actor->can('create', FiscalDocument::class);
+        $series = ProductionSeries::forCompany($company, $connection)
+            ->map(fn (FiscalSeries $row): array => [
+                ...ProductionSeries::summary($row, $today), 'approval_allowed' => $manager && ! isset($blocked[$row->establishment->public_id]),
+            ])->values();
 
         return response()->json(['data' => [
             'company' => $company->public_id, 'year' => $today->year,
-            'approval_allowed' => ProductionSetup::verified($connection) && ProductionSeries::canApprove($actor, $company)
-                && $actor->can('create', FiscalDocument::class),
-            'series' => ProductionSeries::forCompany($company, $connection)
-                ->map(fn (FiscalSeries $series): array => ProductionSeries::summary($series, $today))->values()->all(),
+            'approval_allowed' => $series->contains(fn (array $row): bool => $row['approval_allowed']),
+            'series' => $series->all(),
         ]])->header('Cache-Control', 'private, no-store');
     }
 

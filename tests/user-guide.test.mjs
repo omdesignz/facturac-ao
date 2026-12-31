@@ -127,6 +127,12 @@ test('the guide button opens the relevant chapter or the full guide on a general
 
     assert.equal(chapterForScreen('Invoices/Create'), 'documentos');
     assert.equal(chapterForScreen('Billing/Show'), 'planos');
+    assert.equal(chapterForScreen('Establishments/Index'), 'estabelecimentos');
+    assert.equal(
+        chapterForScreen('Establishments/Representatives'),
+        'representantes',
+    );
+    assert.equal(chapterForScreen('Auth/Invitation'), 'representantes');
     assert.equal(chapterForScreen('Dashboard'), undefined);
     assert.equal(chapterForScreen('Support/Index'), undefined);
 });

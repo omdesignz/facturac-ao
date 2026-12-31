@@ -61,7 +61,12 @@ final class PlatformRevenueWorkbook extends BillingSalesWorkbook
 
         $row = 6;
         $total = $report['total'];
-        foreach (['subscriptions' => 'Subscrições', 'document_packs' => 'Documentos extra', 'total' => 'Total'] as $source => $label) {
+        $sources = ['subscriptions' => 'Subscrições', 'document_packs' => 'Documentos extra'];
+        if ($report['sources']['establishments']['sales_count'] > 0
+            || ($comparison['sources']['establishments']->previous_sales_count ?? 0) > 0) {
+            $sources['establishments'] = 'Activação de locais';
+        }
+        foreach ([...$sources, 'total' => 'Total'] as $source => $label) {
             $figures = $source === 'total' ? $total : $report['sources'][$source];
             $values = [
                 $label, $figures['sales_count'], $figures['revenue_minor'] / 100,

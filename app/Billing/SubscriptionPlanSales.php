@@ -171,7 +171,8 @@ final readonly class SubscriptionPlanSales extends BillingSales
 
     private function subscriptions(): Builder
     {
-        return $this->confirmedCharges()->whereNull('subscription_charges.extra_documents');
+        return $this->confirmedCharges()->whereNull('subscription_charges.extra_documents')
+            ->whereNull('subscription_charges.establishment_public_id');
     }
 
     /** @return Breakdown */

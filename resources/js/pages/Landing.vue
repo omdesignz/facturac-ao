@@ -183,12 +183,12 @@ const showComparison = computed(
 /** What holds for every package, said once above the cards. */
 const pricingTerms: { term: string; value: string }[] = [
     {
-        term: 'Período de pagamento',
-        value: 'O preço por mês facilita a comparação. Paga o total do período escolhido.',
+        term: 'Preço por estabelecimento',
+        value: 'O plano inclui um local. Cada local adicional custa o mesmo, com valor proporcional até à renovação conjunta.',
     },
     {
         term: 'Emissão mensal por empresa',
-        value: 'Só contam os documentos fiscais emitidos em produção. Testes, rascunhos e guias de transporte ficam de fora.',
+        value: 'Os limites dos locais pagos somam-se. Só contam os documentos fiscais emitidos em produção, excepto guias de transporte.',
     },
     {
         term: 'Arquivo sempre disponível',
@@ -734,7 +734,11 @@ const questions = [
                                 >Comece grátis.</template
                             >
                             <template v-if="packages.length || plans.length">
-                                Escolha um pacote à medida da empresa.
+                                Preços por estabelecimento activo.
+                                <template v-if="trialDays > 0"
+                                    >O período experimental inclui um
+                                    local.</template
+                                >
                             </template>
                         </p>
                     </div>
@@ -959,7 +963,8 @@ const questions = [
                                             scope="row"
                                             class="py-3 pe-4 text-[0.95rem] font-normal"
                                         >
-                                            Documentos fiscais por mês
+                                            Documentos fiscais por mês e por
+                                            local
                                         </th>
                                         <td
                                             v-for="offer in packages"

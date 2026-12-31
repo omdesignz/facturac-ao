@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__.'/../PosFixtures.php';
+require_once __DIR__.'/../HostedBillingFixtures.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-30 15:00:00', 'Africa/Luanda'));
@@ -43,13 +44,14 @@ beforeEach(function (): void {
 });
 
 /** @return array<string, mixed> */
-function documentAlertCompany(?int $limit, int $issued = 0, bool $production = true): array
+function documentAlertCompany(?int $limit, int $issued = 0, bool $production = true, int $paidSites = 1): array
 {
     $company = posCompany();
     $entity = $company['legalEntity'];
     if ($production) {
         $connection = $company['connection']->replicate();
         $connection->environment = AgtEnvironment::Production;
+        configureTestDocumentSigning($connection);
         $connection->save();
         posSeries($entity, $company['establishment'], $connection, ['series_code' => 'FR01']);
     }
@@ -57,7 +59,11 @@ function documentAlertCompany(?int $limit, int $issued = 0, bool $production = t
     $plan = SubscriptionPlan::factory()->create(['limits' => [
         'entitlement_version' => 1, 'feature_invoicing' => true, 'feature_pos' => true, 'monthly_document_limit' => $limit,
     ]]);
-    WorkspaceSubscription::factory()->create(['workspace_id' => $entity->workspace_id, 'subscription_plan_id' => $plan->id]);
+    if ($paidSites > 1) {
+        prepaidSites($entity->workspace_id, $paidSites, $plan);
+    } else {
+        WorkspaceSubscription::factory()->create(['workspace_id' => $entity->workspace_id, 'subscription_plan_id' => $plan->id]);
+    }
     FiscalDocument::factory()->count($issued)->issued()
         ->sequence(fn (Sequence $sequence): array => ['document_no' => 'FT ALERT/'.($sequence->index + 1)])
         ->create([
@@ -73,6 +79,20 @@ function documentAlertCompany(?int $limit, int $issued = 0, bool $production = t
 
     return $company;
 }
+
+test('the 90 and 100 percent alerts use the pooled allowance across paid establishments', function (): void {
+    Notification::fake();
+    $company = documentAlertCompany(5, 7, paidSites: 2);
+    $company['issue']('eight');
+    Notification::assertNothingSent();
+    $company['issue']('nine');
+    $company['issue']('ten');
+    $alerts = Notification::sent($company['owner'], MonthlyDocumentLimitReached::class);
+    expect($alerts->pluck('threshold')->all())->toBe([90, 100])
+        ->and($alerts->pluck('used')->all())->toBe([9, 10])
+        ->and($alerts->pluck('limit')->all())->toBe([10, 10]);
+    expect(fn () => $company['issue']('eleven'))->toThrow(FiscalFinalizationBlocked::class);
+});
 
 test('only active company managers receive email and push at 90 and 100 percent, once each', function (): void {
     Notification::fake();

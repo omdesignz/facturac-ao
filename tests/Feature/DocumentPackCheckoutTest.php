@@ -6,10 +6,6 @@ use App\Actions\StartWiPaySubscriptionCheckout;
 use App\AgtEnvironment;
 use App\Billing\SubscriptionAccess;
 use App\Exceptions\FiscalFinalizationBlocked;
-use App\Fiscal\Agt\Contracts\JwsSigner;
-use App\Fiscal\Agt\Contracts\SigningKeyResolver;
-use App\Fiscal\Agt\Data\ResolvedSigningKey;
-use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
 use App\Models\DocumentPack;
 use App\Models\FiscalDocument;
 use App\Models\Payment;
@@ -105,16 +101,7 @@ test('one hosted payment credits exactly 50 production documents without renewin
     expect(fn () => startHostedTestPayment($company))->toThrow(DomainException::class);
     $connection = $company['connection']->replicate();
     $connection->environment = AgtEnvironment::Production;
-    $resolver = $this->mock(SigningKeyResolver::class);
-    foreach (['software', 'taxpayer'] as $role) {
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        $public = openssl_pkey_get_details($key)['key'];
-        expect(openssl_pkey_export($key, $private))->toBeTrue();
-        $connection->{$role.'_key_fingerprint'} = hash('sha256', $public);
-        $resolver->shouldReceive('resolve')->with($connection->{$role.'_key_reference'})
-            ->andReturn(new ResolvedSigningKey($private, hash('sha256', $public), 2048, $public));
-    }
-    app()->instance(JwsSigner::class, app(OpenSslJwsSigner::class));
+    configureTestDocumentSigning($connection);
     $connection->save();
     posSeries($company['legalEntity'], $company['establishment'], $connection, ['series_code' => 'FR01']);
     $session = posOpenSession($company);

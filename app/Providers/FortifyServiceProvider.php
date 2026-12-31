@@ -9,6 +9,7 @@ use App\Actions\Fortify\ResolveAndroidPasskeyAssociation;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Models\User;
+use App\Models\WorkspaceInvitation;
 use App\Notifications\WelcomeToFacturac;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -48,7 +49,7 @@ class FortifyServiceProvider extends ServiceProvider
         VerifyEmail::toMailUsing(fn (User $notifiable, string $url): MailMessage => (new MailMessage)
             ->subject('Confirme o seu email — facturac.ao')
             ->greeting('Confirme o seu email')
-            ->line('Falta só confirmar este endereço para abrir a conta e começar a configurar a sua empresa.')
+            ->line('Confirme este endereço para continuar a configurar a sua conta.')
             ->action('Confirmar o meu email', $url)
             ->line('Esta ligação é válida durante '.config('auth.verification.expire', 60).' minutos.')
             ->line('Se não criou esta conta, pode ignorar este email.'));
@@ -78,10 +79,12 @@ class FortifyServiceProvider extends ServiceProvider
 
         Fortify::loginView(fn () => Inertia::render('Auth/Login', [
             'canResetPassword' => true,
-            'googleEnabled' => $this->googleIsConfigured(),
+            'invitation' => WorkspaceInvitation::intended(),
+            'googleEnabled' => WorkspaceInvitation::intended() === null && $this->googleIsConfigured(),
         ]));
         Fortify::registerView(fn () => Inertia::render('Auth/Register', [
-            'googleEnabled' => $this->googleIsConfigured(),
+            'invitation' => WorkspaceInvitation::intended(),
+            'googleEnabled' => WorkspaceInvitation::intended() === null && $this->googleIsConfigured(),
         ]));
         Fortify::requestPasswordResetLinkView(fn () => Inertia::render('Auth/ForgotPassword'));
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('Auth/ResetPassword', [

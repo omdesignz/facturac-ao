@@ -97,6 +97,10 @@ function selectSite(id: string) {
 }
 const choices = computed(() => props.deviceApproval?.choices ?? []);
 const signingStatus = computed(() => {
+    if (site.value?.representative_required) {
+        return 'Apenas consulta';
+    }
+
     if (props.deviceApproval?.live) {
         return 'Emissão com aprovação';
     }
@@ -216,7 +220,18 @@ function formatDate(value: string | null): string {
                             :tone="deviceApproval?.live ? 'success' : 'neutral'"
                         />
                     </div>
-                    <p class="mt-2 text-sm/6 text-zinc-600 dark:text-zinc-400">
+                    <p
+                        v-if="site?.representative_required"
+                        class="mt-2 text-sm/6 text-[var(--ui-ink-2)]"
+                    >
+                        Pode consultar as séries e preparar rascunhos. Peça a um
+                        representante deste estabelecimento que aprove os
+                        documentos ou peça uma nova série.
+                    </p>
+                    <p
+                        v-else
+                        class="mt-2 text-sm/6 text-zinc-600 dark:text-zinc-400"
+                    >
                         Cada assinatura requer aprovação do representante no
                         dispositivo. A chave privada fica consigo.
                     </p>
@@ -376,7 +391,10 @@ function formatDate(value: string | null): string {
                                 </Link>
                             </li>
                         </ul>
-                        <p class="mt-3 text-sm/6 text-[var(--ui-ink-2)]">
+                        <p
+                            v-if="!site?.representative_required"
+                            class="mt-3 text-sm/6 text-[var(--ui-ink-2)]"
+                        >
                             A numeração é independente por estabelecimento, tipo
                             e ano. Para testar sem emitir, guarde o rascunho,
                             seleccione a série do ano actual e escolha Simular
@@ -384,7 +402,12 @@ function formatDate(value: string | null): string {
                         </p>
                     </template>
                     <div
-                        v-if="choice && year && !switching"
+                        v-if="
+                            !site?.representative_required &&
+                            choice &&
+                            year &&
+                            !switching
+                        "
                         class="mt-5 space-y-4 rounded-xl border border-[var(--ui-line)] p-4 sm:p-5"
                     >
                         <h3
@@ -450,6 +473,7 @@ function formatDate(value: string | null): string {
                     <div
                         v-if="
                             deviceApproval.series &&
+                            !site?.representative_required &&
                             productionSigning &&
                             !switching &&
                             (productionSigning.type ?? 'FT') === 'FT' &&

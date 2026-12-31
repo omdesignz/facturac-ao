@@ -2,9 +2,13 @@
 
 use App\AgtSubmissionStatus;
 use App\Fiscal\Agt\Contracts\AgtGateway;
+use App\Fiscal\Agt\Contracts\JwsSigner;
+use App\Fiscal\Agt\Contracts\SigningKeyResolver;
 use App\Fiscal\Agt\Data\AgtDocumentStatusResult;
 use App\Fiscal\Agt\Data\AgtInvoiceStatusResult;
 use App\Fiscal\Agt\Data\AgtRegistrationResult;
+use App\Fiscal\Agt\Data\ResolvedSigningKey;
+use App\Fiscal\Agt\Signing\OpenSslJwsSigner;
 use App\Jobs\PollAgtSubmissionStatus;
 use App\Jobs\SubmitAgtDocument;
 use App\Models\AgtConnection;
@@ -86,6 +90,21 @@ function recordAuthoritativeAgtAcceptance(FiscalDocument $source, string $report
     }
     $submission->refresh()->update(['next_attempt_at' => null]);
     (new PollAgtSubmissionStatus($submission->id))->handle($gateway);
+}
+
+/** Keep both signing keys in memory and exercise the real electronic print proof. */
+function configureTestDocumentSigning(AgtConnection $connection): void
+{
+    $resolver = test()->mock(SigningKeyResolver::class);
+    foreach (['software', 'taxpayer'] as $role) {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        $public = openssl_pkey_get_details($key)['key'];
+        expect(openssl_pkey_export($key, $private))->toBeTrue();
+        $connection->{$role.'_key_fingerprint'} = hash('sha256', $public);
+        $resolver->shouldReceive('resolve')->with($connection->{$role.'_key_reference'})
+            ->andReturn(new ResolvedSigningKey($private, hash('sha256', $public), 2048, $public));
+    }
+    app()->instance(JwsSigner::class, app(OpenSslJwsSigner::class));
 }
 
 /** Configure an ephemeral SAF-T key; never use production key material in tests. */

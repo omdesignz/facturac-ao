@@ -42,6 +42,7 @@ use App\Http\Controllers\DeviceApprovalController;
 use App\Http\Controllers\DeviceCheckoutController;
 use App\Http\Controllers\DocumentPackController;
 use App\Http\Controllers\EstablishmentController;
+use App\Http\Controllers\EstablishmentRepresentativeController;
 use App\Http\Controllers\FiscalDocumentBulkDownloadController;
 use App\Http\Controllers\FiscalDocumentController;
 use App\Http\Controllers\FiscalDocumentDeliveryController;
@@ -108,6 +109,7 @@ use App\Http\Controllers\UserGuideController;
 use App\Http\Controllers\WiPayReconciliationController;
 use App\Http\Controllers\WiPaySettingController;
 use App\Http\Controllers\WorkSessionPreferenceController;
+use App\Http\Controllers\WorkspaceInvitationController;
 use App\Http\Controllers\WorkspaceSetupController;
 use App\Http\Middleware\KeepBillingCheckoutOpen;
 use App\Http\Middleware\ProtectCustomerPortal;
@@ -189,13 +191,33 @@ Route::delete('/impersonation', [ImpersonationController::class, 'destroy'])
     ->name('support.impersonation.destroy');
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
+    Route::middleware(['password.confirm:password.confirm,300', 'cache.headers:private;no_store', 'throttle:20,1,team-invitation'])
+        ->whereUlid('invitation')->group(function (): void {
+            Route::get('/convites/{invitation}', [WorkspaceInvitationController::class, 'show'])->name('team.invitation');
+            Route::post('/convites/{invitation}/aceitar', [WorkspaceInvitationController::class, 'accept'])->name('team.accept');
+        });
+
+    Route::middleware(['workspace', 'mfa', 'password.confirm:password.confirm,300', 'cache.headers:private;no_store', 'throttle:30,1,team-settings'])
+        ->group(function (): void {
+            Route::get('/estabelecimentos/representantes', [EstablishmentRepresentativeController::class, 'index'])
+                ->name('representatives.index');
+            Route::put('/estabelecimentos/{establishment}/representantes', [EstablishmentRepresentativeController::class, 'update'])
+                ->whereUlid('establishment')->name('representatives.update');
+            Route::post('/equipa/convites', [WorkspaceInvitationController::class, 'store'])
+                ->middleware('throttle:8,10,invite-administrator')->name('team.invite');
+            Route::delete('/equipa/convites/{invitation}', [WorkspaceInvitationController::class, 'destroy'])
+                ->whereUlid('invitation')->name('team.cancel');
+            Route::delete('/equipa/administradores/{member}', [WorkspaceInvitationController::class, 'revoke'])
+                ->where('member', '[a-f0-9]{64}')->name('team.revoke');
+        });
+
     Route::get('/company-setup/{workspace}', [CompanySetupHandoffController::class, 'show'])
         ->middleware('cache.headers:private;no_store')->name('company-setup.show');
     Route::put('/company-setup/{workspace}', [CompanySetupHandoffController::class, 'update'])
         ->name('company-setup.update');
 
     Route::get('/workspace/setup', [WorkspaceSetupController::class, 'create'])
-        ->name('workspace.setup');
+        ->middleware('cache.headers:private;no_store')->name('workspace.setup');
     Route::post('/workspace/setup', [WorkspaceSetupController::class, 'store'])
         ->name('workspace.store');
 
@@ -410,6 +432,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/settings/billing/documents', BillingCheckoutController::class)
             ->middleware(['mfa', KeepBillingCheckoutOpen::class, 'password.confirm', 'throttle:6,1'])
             ->name('billing.documents');
+        Route::post('/settings/billing/establishments', BillingCheckoutController::class)
+            ->middleware(['mfa', KeepBillingCheckoutOpen::class, 'password.confirm', 'throttle:6,1'])
+            ->name('billing.establishments');
         Route::post('/settings/billing/coupon', BillingCouponPreviewController::class)
             ->middleware('throttle:10,1')
             ->name('billing.coupon.preview');

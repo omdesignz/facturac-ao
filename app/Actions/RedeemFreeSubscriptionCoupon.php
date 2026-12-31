@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Billing\EstablishmentBilling;
 use App\Billing\SubscriptionCouponPricer;
 use App\Exceptions\BillingActionRefused;
 use App\Models\SubscriptionCharge;
@@ -40,6 +41,7 @@ final readonly class RedeemFreeSubscriptionCoupon
 
         return DB::transaction(function () use ($workspace, $plan, $actor, $couponCode): WorkspaceSubscription {
             Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            EstablishmentBilling::releaseExpired($workspace->id);
 
             $pendingCheckout = SubscriptionCharge::query()
                 ->where('workspace_id', $workspace->id)
@@ -50,6 +52,7 @@ final readonly class RedeemFreeSubscriptionCoupon
                 throw new DomainException('Conclua ou verifique o pagamento pendente antes de usar um código de desconto.');
             }
 
+            $plan = SubscriptionPlan::query()->whereKey($plan->id)->where('is_active', true)->sharedLock()->firstOrFail();
             $quote = $this->couponPricer->quote($workspace, $plan, $couponCode, lockForUpdate: true);
 
             if (! $quote->isFree()) {
@@ -80,6 +83,8 @@ final readonly class RedeemFreeSubscriptionCoupon
                 'checkout_token' => (string) Str::ulid(),
                 'active_checkout_key' => null,
                 'amount_minor' => 0,
+                'establishment_count' => 1,
+                'unit_amount_minor' => $plan->amount_minor,
                 'monthly_document_limit' => $plan->monthlyDocumentLimit(),
                 'currency_code' => $plan->currency_code,
                 'provider_fee_basis_points' => 0,

@@ -61,3 +61,6 @@ Store the hosted redirect UUID in provider_checkout_id. Bind provider_payment_id
 
 ## One purchase across manual review and delayed WiPay callbacks
 A processed é-Kwanza credit and a later signed WiPay callback represent one purchase. Reserve each order and transaction once on the immutable manual event, keeping provider_payment_id for signed evidence. Serialise both paths under the merchant lock and preserve the original credit time, pack month and fulfilment. Flag discrepancies for staff without granting or reversing access again.
+
+## Bill active establishments together and preserve existing terms
+Include one active location in trials and free-days grants. Freeze the active count, unit price and per-location allowance under the workspace lock at purchase. Preserve existing terms and pool one monthly allowance per paid place, adding document packs once. Charge only uncovered time through every prepaid period before activating another location. Use one fulfilment path for staff and signed confirmations. Keep activation revenue separate from new subscriptions and renewals.

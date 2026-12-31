@@ -13,6 +13,7 @@ import { redirect as googleRedirect } from '@/routes/social/google';
 
 defineProps<{
     googleEnabled: boolean;
+    invitation?: string | null;
 }>();
 
 const passwordInput = ref<HTMLInputElement | null>(null);
@@ -47,7 +48,11 @@ function checkConfirmation(report = false): void {
 <template>
     <AuthLayout
         title="Crie a sua conta"
-        description="O NIF e a morada podem ser preenchidos depois."
+        :description="
+            invitation
+                ? 'Use o email que recebeu o convite. Depois de confirmar o endereço, poderá entrar na equipa sem criar uma nova empresa.'
+                : 'O NIF e a morada podem ser preenchidos depois.'
+        "
     >
         <Head title="Criar conta" />
 
@@ -76,7 +81,14 @@ function checkConfirmation(report = false): void {
                     class="block form-input"
             /></FormField>
 
+            <input
+                v-if="invitation"
+                type="hidden"
+                name="invitation"
+                :value="invitation"
+            />
             <FormField
+                v-else
                 for="workspace-name"
                 label="Nome do negócio"
                 :error="errors.workspace_name"

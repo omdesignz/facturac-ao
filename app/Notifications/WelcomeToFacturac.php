@@ -2,6 +2,8 @@
 
 namespace App\Notifications;
 
+use App\Models\User;
+use App\Models\WorkspaceInvitation;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -24,9 +26,11 @@ class WelcomeToFacturac extends Notification implements ShouldQueue
         return ['mail'];
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public function toMail(User $notifiable): MailMessage
     {
         $firstName = Str::of((string) ($notifiable->name ?? ''))->trim()->before(' ')->toString();
+        $invitation = $notifiable->current_workspace_id === null && $notifiable->hasVerifiedEmail()
+            ? WorkspaceInvitation::query()->availableTo($notifiable)->latest('id')->first() : null;
 
         $guide = config()->string('user-guide.quick_start');
         $path = public_path(ltrim(Str::before($guide, '?'), '/'));
@@ -39,6 +43,15 @@ class WelcomeToFacturac extends Notification implements ShouldQueue
             ->action('Preparar a minha empresa', route('onboarding'))
             ->line(new HtmlString('Acompanhe a configuração no [guia ilustrado em PDF]('.url($guide).'). Se vir «Ver planos e códigos», consulte [como escolher e activar um plano]('.route('help.guide.index', ['chapter' => 'planos']).').'))
             ->line('Tem dúvidas? Responda a este email para falar com a nossa equipa.');
+
+        if ($invitation !== null) {
+            $message = (new MailMessage)
+                ->subject('Boas-vindas ao facturac.ao')
+                ->greeting('Email confirmado')
+                ->line('Active a autenticação em dois passos e reveja o convite de administração. O acesso à empresa só começa se aceitar.')
+                ->action('Rever convite', route('team.invitation', $invitation))
+                ->line(new HtmlString('Consulte o [guia ilustrado em PDF]('.url($guide).').'));
+        }
 
         if (is_file($path) && is_readable($path)) {
             $message->attach($path, ['as' => 'facturac-primeiros-passos.pdf', 'mime' => 'application/pdf']);

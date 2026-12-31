@@ -100,6 +100,9 @@ test('pricing shows the monthly allowance on every card and compares otherwise i
     assert.match(body, /Documentos fiscais ilimitados/);
     assert.match(body, /Documentos fiscais por mês/);
     assert.match(body, /Só contam os documentos fiscais emitidos em produção/);
+    assert.match(body, /Preço por estabelecimento/);
+    assert.match(body, /valor proporcional até à renovação conjunta/);
+    assert.match(body, /Os limites dos locais pagos somam-se/);
     assert.doesNotMatch(body, /Documentos sem limite/);
 });
 

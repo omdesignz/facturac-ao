@@ -23,6 +23,10 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
  * @property string $checkout_token
  * @property string|null $active_checkout_key
  * @property int $amount_minor
+ * @property int|null $establishment_count
+ * @property int|null $unit_amount_minor
+ * @property string|null $establishment_public_id
+ * @property array<string, mixed>|null $establishment_proration
  * @property int|null $monthly_document_limit
  * @property int|null $extra_documents
  * @property int|null $document_pack_id
@@ -46,6 +50,10 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
     'checkout_token',
     'active_checkout_key',
     'amount_minor',
+    'establishment_count',
+    'unit_amount_minor',
+    'establishment_public_id',
+    'establishment_proration',
     'monthly_document_limit',
     'extra_documents',
     'document_pack_id',
@@ -77,8 +85,29 @@ class SubscriptionCharge extends Model
         return 'public_id';
     }
 
+    public function displayStatus(): string
+    {
+        if ($this->failure_code === 'establishment_review') {
+            return 'Pago · activação em análise';
+        }
+        if ($this->establishment_public_id !== null && ! $this->period_ends_at->isFuture()
+            && in_array($this->status, [SubscriptionChargeStatus::Pending, SubscriptionChargeStatus::Creating, SubscriptionChargeStatus::Review], true)) {
+            return 'Período terminado · em análise';
+        }
+
+        return $this->status->label();
+    }
+
     public function description(): string
     {
+        if ($this->establishment_public_id !== null) {
+            return 'Activação de estabelecimento · '.($this->establishment_proration['code'] ?? '').' · '.$this->plan->name;
+        }
+
+        if ($this->unit_amount_minor !== null && $this->establishment_count > 1) {
+            return $this->plan->name." · {$this->establishment_count} estabelecimentos";
+        }
+
         return match ($this->extra_documents) {
             null => $this->plan->name,
             1 => '1 documento extra',
@@ -139,6 +168,9 @@ class SubscriptionCharge extends Model
     {
         return [
             'status' => SubscriptionChargeStatus::class,
+            'establishment_count' => 'integer',
+            'unit_amount_minor' => 'integer',
+            'establishment_proration' => 'array',
             'monthly_document_limit' => 'integer',
             'extra_documents' => 'integer',
             'documents_already_issued' => 'integer',

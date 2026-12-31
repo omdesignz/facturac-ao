@@ -63,6 +63,7 @@ final readonly class InvoiceApproval
             'document_type' => $document->document_type->value, 'document_label' => $document->document_type->label(),
             'office' => $binding['office'] ?? $series->agtConnection->establishment_number, 'office_name' => $document->establishment->name,
             'establishment' => $document->establishment->public_id, 'country' => $document->customer_country_code,
+            'representatives_version' => $document->establishment->representatives_version,
             'net' => $document->net_total_minor,
             'payment' => $document->document_type->isReceipt() ? ['method' => $document->payment_method->label(), 'date' => $document->payment_date->toDateString()] : null,
             'reference' => $document->references_document_no, 'reason' => $document->adjustment_reason,

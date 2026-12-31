@@ -16,6 +16,7 @@ use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__.'/../TaxpayerLookupFixtures.php';
+require_once __DIR__.'/../HostedBillingFixtures.php';
 
 /**
  * @return array{owner: User, legalEntity: LegalEntity, headOffice: Establishment}
@@ -24,6 +25,7 @@ function establishmentFixture(): array
 {
     $owner = User::factory()->withWorkspace('VAP Locais')->create();
     $workspace = $owner->currentWorkspace()->firstOrFail();
+    prepaidSites($workspace->id, 2);
 
     $legalEntity = LegalEntity::factory()->configured()->create([
         'workspace_id' => $workspace->id,

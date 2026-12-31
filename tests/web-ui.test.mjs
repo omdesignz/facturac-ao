@@ -22,6 +22,10 @@ const server = await createServer({
 after(() => server.close());
 
 const shared = {
+    siteBilling: { active: 1, covered: 1, can_activate: false, can_purchase: false, pending: false, ends_at: null },
+    siteActivation: null,
+    siteNotice: null,
+    canBill: false,
     errors: {},
     flash: {},
     auth: {
@@ -2434,7 +2438,8 @@ test('the revenue panel shows the combined trend, source shares and changes, and
         sales_change_percent: 100,
         revenue_change_percent: -59.162,
     };
-    const sources = { subscriptions, document_packs };
+    const sources = { subscriptions, document_packs, establishments: { sales_count: 0, revenue_minor: 0,
+        previous_sales_count: 0, previous_revenue_minor: 0, sales_change_percent: 0, revenue_change_percent: 0 } };
     const subscriptionBreakdown = {
         new: { sales_count: 0, revenue_minor: 0 },
         renewals: { sales_count: 1, revenue_minor: 367541 },
@@ -2527,7 +2532,7 @@ test('the revenue panel shows the combined trend, source shares and changes, and
         plans: [],
         subscriptionTrend: null,
         subscriptionBreakdown: { new: none, renewals: none, comparison: null },
-        sources: { subscriptions: none, document_packs: none },
+        sources: { subscriptions: none, document_packs: none, establishments: none },
         total: none,
         filters: { from: null, to: null },
         recentPeriod,
@@ -3655,6 +3660,7 @@ test('the redesigned payment choices keep the tender and ticket safeguards befor
                 { value: 'CD', label: 'Cartão de débito' },
             ],
             currencyCode: 'AOA',
+            invoiceReceiptAvailable: true,
             salesTicketSeriesAvailable: true,
             salesTicketBases: [{ value: 'service', label: 'Bilhete' }],
         },
@@ -4404,6 +4410,8 @@ test('purchases link to the right supplier and expose no import actions for a vi
     const suppliers = await render(
         'pages/Purchases/Suppliers',
         {
+            company: 'workspace_1',
+            canAdd: false,
             suppliers: {
                 ...register,
                 data: [
@@ -5409,8 +5417,9 @@ test('the till offers a safe FR draft path when only device approval is availabl
             currencyCode: 'AOA',
         });
     const blocked = await screen();
-    assert.match(blocked, /Sem série FR/);
-    assert.match(blocked, /assina no dispositivo/);
+    assert.match(blocked, /Sem série de venda/);
+    assert.match(blocked, /assinar no dispositivo/);
+    assert.match(blocked, /factura-recibo \(FR\) ou de talão de venda \(TV\)/);
     assert.match(blocked, /\/documents\/invoices\/create\?type=FR/);
     assert.doesNotMatch(
         blocked,
@@ -5428,7 +5437,7 @@ test('the till offers a safe FR draft path when only device approval is availabl
     const ready = await screen({ has_series: true });
     assert.match(ready, /Abrir caixa/);
     assert.match(ready, /pos-opening-float/);
-    assert.doesNotMatch(ready, /Sem série FR/);
+    assert.doesNotMatch(ready, /Sem série de venda/);
     assert.doesNotMatch(
         await screen({}, false),
         /Abrir caixa|pos-opening-float|Preparar factura-recibo/,
@@ -5847,6 +5856,9 @@ test('checkout keeps the company, plan period, quote and phone on password chall
     const plan = {
         name: 'Avançado',
         public_id: 'advanced-annual',
+        establishment_count: 2,
+        price_revision: 'reviewed-annual',
+        unit_amount_minor: 4500000,
         interval_label: 'Anual',
         amount_minor: 9000000,
         currency_code: 'AOA',
@@ -5910,6 +5922,8 @@ test('checkout keeps the company, plan period, quote and phone on password chall
     assert.deepEqual(submissions[2].data, {
         workspace_public_id: 'company-a',
         plan_public_id: 'advanced-annual',
+        price_revision: 'reviewed-annual',
+        reviewed_amount_minor: 8100000,
         customer_phone: '900000000',
         coupon_code: 'OFERTA',
     });
@@ -6715,7 +6729,8 @@ test('closing a register dialog protects its edits and a new record never reuses
     let editor;
     await render(
         'pages/Establishments/Index',
-        { establishments: [], provinces: [], canManage: true },
+        { establishments: [], provinces: [], canManage: true,
+            siteBilling: { ...shared.siteBilling, active: 0, can_activate: true } },
         '/estabelecimentos',
         1200,
         (state) => {
@@ -9200,4 +9215,174 @@ test('staff WiPay review separates manual credits, signed confirmations and conf
         assert.match(html, /Gestor de teste/);
         assert.doesNotMatch(html, /Rever pagamento|•••• 1204/);
     }
+});
+test('only an authorised manager sees the priced activation and new records default to inactive when full', async () => {
+    const siteBilling = { ...shared.siteBilling, can_purchase: true };
+    const props = {
+        siteBilling,
+        establishments: [{
+            public_id: 'site-2', code: 'SUL', name: 'Loja do Sul', municipality: 'Luanda', province_label: 'Luanda',
+            address_line: 'Rua 9', is_active: false, is_head_office: false, pending_series: false,
+            can_delete: true, document_count: 0, stock_count: 0, series_count: 0,
+        }],
+        provinces: [], canManage: true, canBill: true,
+    };
+    let form;
+    const owner = await render('pages/Establishments/Index', props, '/estabelecimentos', 390, (state) => { form = state; });
+    assert.match(owner, /href="\/settings\/billing\?estabelecimento=site-2"/);
+    assert.match(owner, /Ver preço e activar/);
+    form.openCreate();
+    assert.equal(form.form.is_active, false);
+    assert.equal(form.needsPlace.value, true);
+    for (const changes of [{ canBill: false }, { siteBilling: { ...siteBilling, pending: true } }]) {
+        const hidden = await render('pages/Establishments/Index', { ...props, ...changes }, '/estabelecimentos', 1280);
+        assert.doesNotMatch(hidden, /Ver preço e activar|estabelecimento=site-2/);
+    }
+    let prepaid;
+    const available = await render('pages/Establishments/Index', {
+        ...props, siteBilling: { ...siteBilling, covered: 2, can_activate: true, can_purchase: false },
+    }, '/estabelecimentos', 390, (state) => { prepaid = state; });
+    assert.match(available, /Activar sem custo adicional/);
+    assert.doesNotMatch(available, /Ver preço e activar/);
+    prepaid.openEdit(props.establishments[0], true);
+    assert.equal(prepaid.form.is_active, true);
+    assert.equal(prepaid.activating.value, true);
+    prepaid.form.is_active = false;
+    assert.equal(prepaid.activating.value, false);
+    assert.equal(prepaid.dialogOpen.value, true);
+});
+
+test('a site review distinguishes payment today from renewal and keeps the phone after password confirmation', async () => {
+    const offer = {
+        establishment_public_id: 'site-2', code: 'SUL', name: 'Loja do Sul', plan: 'Avançado', interval: 'Mensal',
+        establishment_count: 2, unit_amount_minor: 1750000, amount_minor: 875055, renewal_unit_amount_minor: 1750000,
+        renewal_amount_minor: 3500000, starts_at: '2027-04-16T00:00:00+01:00', ends_at: '2027-05-01T00:00:00+01:00',
+        expires_at: '2027-04-16T00:15:00+01:00', revision: 'site-review', breakdown: [], monthly_document_limit: null,
+    };
+    const identity = {
+        auth: { ...shared.auth, user: { ...shared.auth.user, two_factor_enabled: true } },
+        currentWorkspace: { ...shared.currentWorkspace, public_id: 'company-a' },
+    };
+    let control;
+    const html = await render('components/billing/EstablishmentCheckout', {
+        ...identity, offer, gatewayAvailable: true,
+    }, '/settings/billing?estabelecimento=site-2', 390, (state) => { control = state; });
+    assert.match(html, /Activar Loja do Sul/);
+    assert.match(html, /Valor a pagar agora.*?8\s750,55\sKz/s);
+    assert.match(html, /Próxima renovação.*?35\s000\sKz/s);
+    assert.match(html, /2 estabelecimentos × 17\s500\sKz/);
+    assert.match(html, /Documentos fiscais ilimitados/);
+    const limited = await render('components/billing/EstablishmentCheckout', {
+        ...identity, offer: { ...offer, monthly_document_limit: 200 }, gatewayAvailable: true,
+    });
+    assert.match(limited, /200 documentos fiscais por mês/);
+    const calls = [];
+    control.form.post = (url, options) => calls.push({url, options, payload: control.form.data()});
+    control.pay();
+    assert.equal(calls.length, 0);
+    control.form.customer_phone = '+244 900 000 000';
+    control.pay();
+    assert.equal(calls[0].url, '/settings/billing/establishments');
+    assert.equal(calls[0].options.onHttpException({status: 423, data: {code: 'confirm_password'}}), false);
+    control.pay();
+    control.finish(true);
+    assert.equal(calls.length, 1);
+    control.pay();
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1].payload, {
+        customer_phone: '900000000', workspace_public_id: 'company-a',
+        establishment_public_id: 'site-2', establishment_revision: 'site-review',
+    });
+    control.expired.value = true;
+    control.pay();
+    assert.equal(calls.length, 2);
+    const readOnly = await render('components/billing/EstablishmentCheckout', { offer, gatewayAvailable: true });
+    assert.match(readOnly, /Activar a verificação em dois passos/);
+    assert.doesNotMatch(readOnly, /Continuar para a WiPay/);
+    const page = await render('pages/Billing/Show', {
+        ...identity, siteActivation: offer, plans: [], packages: [], subscription: null,
+        activePayment: null, documentPacks: [], charges: [], canManage: true,
+        gateway: { available: true, environment: 'production' },
+    }, '/settings/billing?estabelecimento=site-2', 1280);
+    assert.match(page, /Continuar para a WiPay/);
+    assert.doesNotMatch(page, /Mudar ou renovar|Escolher plano|Comprar documentos extra/);
+});
+test('an owner can manage a site team but only eligible representatives can appear as approvers', async () => {
+    const props = {
+        workspace: { id: 'room', name: 'Empresa de teste' },
+        company: 'legal-1',
+        canInvite: true,
+        selectedSite: null,
+        sites: [
+            { id: 'head', name: 'Sede', code: 'SEDE', active: true, head: true, version: 0, restricted: false, members: [] },
+            { id: 'shop', name: 'Loja do Sul', code: 'SUL', active: true, head: false, version: 2, restricted: true, members: ['b', 'c'] },
+            { id: 'warehouse', name: 'Armazém', code: 'CENTRO', active: true, head: false, version: 4, restricted: true, members: ['c'] },
+        ],
+        members: [
+            { id: 'a', name: 'Ana Costa', email: 'ana@example.test', is_me: true, removable: false, eligible: true, role: 'Proprietário' },
+            { id: 'b', name: 'Rita Luz', email: 'rita@example.test', is_me: false, removable: true, eligible: true, role: 'Administrador' },
+            { id: 'c', name: 'Rui Dias', email: 'rui@example.test', is_me: false, removable: true, eligible: false, role: 'Administrador' },
+        ],
+        invitations: [{ id: 'new', email: 'novo@example.test', expires: '31/12/2026 12:00' }],
+    };
+    let team;
+    const owner = await render('pages/Establishments/Representatives', props, '/estabelecimentos/representantes', 390, (state) => { team = state; });
+    assert.match(owner, /Convidar administrador/);
+    assert.match(owner, /Cancelar convite de novo@example.test/);
+    assert.match(owner, /Sem representante disponível/);
+    assert.match(owner, /Revogar acesso de Rita Luz/);
+    assert.doesNotMatch(owner, /Revogar acesso de Ana Costa/);
+    assert.match(owner, /guias de transporte/);
+    team.edit(props.sites[1]);
+    assert.deepEqual([...team.selection.members], ['b']);
+    assert.equal(team.selection.version, 2);
+    assert.equal(team.excludesMe.value, true);
+    team.edit(props.sites[0]);
+    assert.equal(team.selection.mode, 'company');
+    assert.equal(team.selection.members.length, 0);
+    assert.equal(team.excludesMe.value, false);
+    const administrator = await render('pages/Establishments/Representatives', {
+        ...props, canInvite: false, invitations: [],
+        members: props.members.map((row) => ({ ...row, removable: false })),
+    }, '/estabelecimentos/representantes', 1280);
+    assert.match(administrator, /Gerir representantes de Loja do Sul/);
+    assert.doesNotMatch(administrator, /Convidar administrador|Cancelar convite|Revogar acesso/);
+});
+
+test('registration and interrupted onboarding offer invitation review without creating a duplicate workspace', async () => {
+    const id = '01KDYCDMVWAXDPNZ2P681QAX51';
+    const register = await render('pages/Auth/Register', { invitation: id, googleEnabled: false }, '/register', 390);
+    assert.match(register, /name="invitation"/);
+    assert.doesNotMatch(register, /name="workspace_name"/);
+    const resume = await render('pages/WorkspaceSetup', { invitations: [{ id, company: 'Oficina' }] }, '/workspace/setup', 390);
+    assert.match(resume, /Rever convite/);
+    assert.match(resume, new RegExp('/convites/' + id));
+    assert.doesNotMatch(resume, /name="workspace_name"/);
+    const generic = await render('pages/WorkspaceSetup', { invitations: [] }, '/workspace/setup', 390);
+    assert.match(generic, /name="workspace_name"/);
+    assert.doesNotMatch(generic, /Rever convite/);
+    const switchCompany = await render('pages/CompanySetupHandoff', {
+        company: { public_id: 'workspace_1', name: 'Oficina' },
+        section: 'representatives', establishment: 'office',
+    }, '/company-setup/workspace_1', 390);
+    assert.match(switchCompany, /name="section" value="representatives"/);
+    assert.match(switchCompany, /name="estabelecimento" value="office"/);
+});
+
+test('administrators only see an acceptance action after confirmation and never for an unavailable invitation', async () => {
+    const invitation = { id: '01KDYCDMVWAXDPNZ2P681QAX51', company: 'Oficina', expires: '15/01/2027 17:20' };
+    const screen = (enabled, confirmed, entry = invitation) =>
+        render('pages/Auth/Invitation', { invitation: entry, twoFactor: { enabled, confirmed } }, '/convites/' + invitation.id, 390);
+    const begin = await screen(false, false);
+    assert.match(begin, /Activar autenticação em dois passos/);
+    assert.doesNotMatch(begin, /Aceitar e entrar|name="code"/);
+    const confirm = await screen(true, false);
+    assert.match(confirm, /name="code"/);
+    assert.doesNotMatch(confirm, /Aceitar e entrar/);
+    const ready = await screen(true, true);
+    assert.match(ready, /Aceitar e entrar na empresa/);
+    assert.match(ready, new RegExp('/convites/' + invitation.id + '/aceitar'));
+    const expired = await screen(true, true, null);
+    assert.match(expired, /Convite indisponível/);
+    assert.doesNotMatch(expired, /Aceitar e entrar|Oficina|name="code"/);
 });

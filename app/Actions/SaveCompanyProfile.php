@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Billing\EstablishmentBilling;
 use App\CompanyNifStatus;
 use App\Fiscal\Agt\TaxpayerLookup;
 use App\LegalEntityStatus;
@@ -15,6 +16,8 @@ use LogicException;
 
 class SaveCompanyProfile
 {
+    public function __construct(private readonly EstablishmentBilling $billing) {}
+
     /**
      * @param  array{
      *     legal_name: string,
@@ -90,6 +93,9 @@ class SaveCompanyProfile
                 'is_active' => true,
             ]);
 
+            if (! $establishment->exists) {
+                $this->billing->guard($establishment);
+            }
             $establishment->fill([
                 'code' => Str::upper($data['establishment_code']),
                 'name' => trim($data['establishment_name']),

@@ -150,14 +150,17 @@ final class SubscriptionAccess
             ->where('period_starts_at', '<=', $now)
             ->where('period_ends_at', '>', $now)
             ->latest('id')
-            ->get(['subscription_plan_id', 'period_starts_at', 'monthly_document_limit', 'extra_documents', 'documents_already_issued']);
+            ->get(['subscription_plan_id', 'period_starts_at', 'period_ends_at', 'monthly_document_limit', 'extra_documents', 'documents_already_issued',
+                'establishment_public_id', 'establishment_count', 'unit_amount_minor']);
 
-        $period = $charges->first(fn (SubscriptionCharge $charge): bool => $charge->extra_documents === null
+        $purchases = $charges->filter(fn (SubscriptionCharge $charge): bool => $charge->extra_documents === null
             && $charge->subscription_plan_id === $subscription->subscription_plan_id
-            && $charge->period_starts_at >= $subscription->current_period_started_at);
+            && $charge->period_starts_at >= $subscription->current_period_started_at
+            && $charge->period_ends_at <= $subscription->current_period_ends_at);
+        $period = $purchases->firstWhere('establishment_public_id', null);
 
         // A paid period with a null limit is unlimited. Only direct grants have no plan charge.
-        $limit = $period === null ? $subscription->plan->monthlyDocumentLimit() : $period->monthly_document_limit;
+        $limit = EstablishmentBilling::allowance($period, $subscription, $purchases, $period->period_ends_at ?? $now);
         if ($limit === null && ! $includeUnlimited) {
             return null;
         }

@@ -7,6 +7,7 @@ use App\Billing\Exceptions\PaymentGatewayException;
 use App\Billing\WiPay\WiPayClient;
 use App\Billing\WiPay\WiPayConfiguration;
 use App\Models\Payment;
+use App\Models\SubscriptionCharge;
 use App\Models\Workspace;
 use App\PaymentEnvironment;
 use App\PaymentStatus;
@@ -22,6 +23,12 @@ class HostedPaymentResumeController extends Controller
         $workspace = $request->attributes->get('currentWorkspace');
         abort_unless($workspace instanceof Workspace && $payment->workspace_id === $workspace->id, 404);
         Gate::authorize('update', $workspace);
+        abort_if($request->session()->has((string) config('impersonation.session.impersonator')), 403);
+        $charge = $payment->payable;
+        if ($charge instanceof SubscriptionCharge && $charge->establishment_public_id !== null
+            && ($charge->active_checkout_key === null || ! $charge->period_ends_at->isFuture())) {
+            return back()->with('error', 'Este período de activação terminou. Se pagou, contacte o apoio antes de voltar a pagar.');
+        }
 
         if (! $configuration->isAvailable()
             || $payment->environment !== $configuration->environment

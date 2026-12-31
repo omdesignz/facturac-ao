@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api\Mobile;
 
 use App\Actions\MobileRequests;
+use App\Billing\EstablishmentBilling;
 use App\Http\Requests\DeleteMobileEstablishmentRequest;
 use App\Http\Requests\MobileListRequest;
 use App\Http\Requests\StoreMobileEstablishmentRequest;
 use App\Models\Customer;
 use App\Models\Establishment;
 use App\Models\LegalEntity;
+use App\Models\WorkspaceMembership;
 use App\Province;
 use App\Support\MobileRevision;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +27,7 @@ final readonly class MobileEstablishmentController
 
     private const array REFERENCES = ['fiscalDocuments', 'transportDocuments', 'fiscalSeries', 'quotes', 'recurringInvoices', 'stockLevels'];
 
-    public function __construct(private MobileRevision $revision, private MobileRequests $requests) {}
+    public function __construct(private MobileRevision $revision, private MobileRequests $requests, private EstablishmentBilling $billing) {}
 
     private function entity(Request $request, bool $lock = false): LegalEntity
     {
@@ -36,6 +38,8 @@ final readonly class MobileEstablishmentController
             return $entity;
         }
 
+        EstablishmentBilling::lock($entity->workspace_id);
+
         return LegalEntity::query()->lockForUpdate()->findOrFail($entity->id);
     }
 
@@ -45,8 +49,9 @@ final readonly class MobileEstablishmentController
     }
 
     /** @return array<string,mixed> */
-    private function present(Establishment $place, bool $manager): array
+    private function present(Establishment $place, bool $manager, Request $request): array
     {
+        $member = $request->attributes->get('currentWorkspaceMembership');
         $referenced = $place->getAttribute('fiscal_documents_exists') === null
             ? $place->isReferenced()
             : collect(self::REFERENCES)->contains(fn (string $relation): bool => (bool) $place->getAttribute(str($relation)->snake()->append('_exists')->toString()));
@@ -56,6 +61,9 @@ final readonly class MobileEstablishmentController
             'public_id' => $place->public_id,
             'province_label' => Province::tryFrom($place->province_code)?->label() ?? $place->province_code,
             'can_manage' => $manager,
+            'can_manage_representatives' => $member instanceof WorkspaceMembership && $member->workspace_id === $place->workspace_id
+                && $member->is_active && $member->role->canManageWorkspace(),
+            'representatives_restricted' => $place->representatives_restricted,
             'can_delete' => $manager && ! $place->is_head_office && ! $referenced,
             'has_references' => $referenced,
             'version' => $this->version($place),
@@ -64,7 +72,8 @@ final readonly class MobileEstablishmentController
 
     public function index(MobileListRequest $request): JsonResponse
     {
-        $query = $this->entity($request)->establishments()->withExists(self::REFERENCES);
+        $entity = $this->entity($request);
+        $query = $entity->establishments()->withExists(self::REFERENCES);
         if ($request->search() !== '') {
             $like = '%'.$request->search().'%';
             $query->where(function ($matching) use ($like): void {
@@ -76,14 +85,15 @@ final readonly class MobileEstablishmentController
         $manager = Gate::allows('create', Customer::class);
 
         return $request->pageOf($page, array_values($page->getCollection()
-            ->map(fn (Establishment $place): array => $this->present($place, $manager))->all()));
+            ->map(fn (Establishment $place): array => $this->present($place, $manager, $request))->all()),
+            ['site_billing' => $this->billing->overview($entity->workspace_id)]);
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
         $place = $this->entity($request)->establishments()->where('public_id', $id)->withExists(self::REFERENCES)->firstOrFail();
 
-        return response()->json(['data' => $this->present($place, Gate::allows('create', Customer::class))]);
+        return response()->json(['data' => $this->present($place, Gate::allows('create', Customer::class), $request)]);
     }
 
     public function recover(Request $request, string $key): JsonResponse
@@ -97,7 +107,7 @@ final readonly class MobileEstablishmentController
         $place = $entity->establishments()->where('public_id', $receipt->record_public_id)->first();
 
         return response()->json(['data' => $place === null ? ['state' => 'deleted'] : [
-            'state' => 'found', 'establishment' => $this->present($place, true),
+            'state' => 'found', 'establishment' => $this->present($place, true, $request),
         ]]);
     }
 
@@ -121,7 +131,7 @@ final readonly class MobileEstablishmentController
                 $this->write($entity, $place, $fields);
             }
 
-            return response()->json(['data' => $this->present($place, true)]);
+            return response()->json(['data' => $this->present($place, true, $request)]);
         });
     }
 
@@ -143,7 +153,9 @@ final readonly class MobileEstablishmentController
             'municipality' => $fields['municipality'] ?? null,
             'workspace_id' => $entity->workspace_id, 'legal_entity_id' => $entity->id,
             'timezone' => $place->timezone ?? 'Africa/Luanda', 'is_head_office' => $place->is_head_office ?? false,
-        ])->save();
+        ]);
+        $this->billing->guard($place);
+        $place->save();
         if ($promote) {
             $place->makeHeadOffice();
         }
@@ -161,10 +173,11 @@ final readonly class MobileEstablishmentController
             if ($place->is_head_office) {
                 throw ValidationException::withMessages(['is_head_office' => 'Designe outra sede antes de remover esta.']);
             }
+            $this->billing->guard($place, remove: true);
             if ($place->isReferenced()) {
                 $place->forceFill(['is_active' => false])->save();
 
-                return response()->json(['data' => ['state' => 'deactivated', 'establishment' => $this->present($place, true)]]);
+                return response()->json(['data' => ['state' => 'deactivated', 'establishment' => $this->present($place, true, $request)]]);
             }
             $place->delete();
 

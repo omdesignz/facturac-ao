@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateWorkspaceForUser;
 use App\Http\Requests\StoreWorkspaceRequest;
+use App\Models\WorkspaceInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -17,7 +18,19 @@ class WorkspaceSetupController extends Controller
             return redirect()->route('dashboard');
         }
 
-        return Inertia::render('WorkspaceSetup');
+        $invitations = [];
+        if ($request->user()->hasVerifiedEmail() && ! $request->session()->has((string) config('impersonation.session.impersonator'))) {
+            $invitations = WorkspaceInvitation::query()->availableTo($request->user())->with('workspace:id,name')
+                ->latest('id')->get()->map(fn (WorkspaceInvitation $invitation): array => [
+                    'id' => $invitation->public_id, 'company' => $invitation->workspace->name,
+                ])->all();
+        }
+
+        if ($invitations !== []) {
+            Inertia::encryptHistory();
+        }
+
+        return Inertia::render('WorkspaceSetup', ['invitations' => $invitations]);
     }
 
     public function store(

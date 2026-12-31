@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Fiscal\Agt\DeviceProducer;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\SeriesOffices;
 use App\Fiscal\Agt\Signing\DevicePasskey;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
@@ -21,7 +22,7 @@ class TaxpayerKeyController extends Controller
     {
         $company = $request->company();
         Inertia::encryptHistory();
-        $offices = SeriesOffices::options($company);
+        $offices = SeriesOffices::options($company, blocked: EstablishmentRepresentatives::blocked($request->user(), $company));
         $selected = $request->query('estabelecimento');
         abort_if($selected !== null && ! in_array($selected, array_column($offices, 'id'), true), 404);
 

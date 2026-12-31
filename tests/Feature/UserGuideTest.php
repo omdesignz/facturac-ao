@@ -34,9 +34,9 @@ test('the guide is available before workspace setup and contains complete linked
             ->component('Help/Guide')
             ->where('selectedChapter', null)
             ->where('progressKey', 'facturac.guide.2026.12.'.$user->id)
-            ->has('guide.chapters', 25)
-            ->where('guide.chapters.15.id', 'caixa-agt')
-            ->where('guide.chapters.6.id', 'iva')
+            ->has('guide.chapters', 27)
+            ->where('guide.chapters.17.id', 'caixa-agt')
+            ->where('guide.chapters.8.id', 'iva')
             ->where('guide.chapters.0.url', route('onboarding'))
         );
 
@@ -157,6 +157,33 @@ test('the plan guide distinguishes free activation from a confirmed payment in t
     }
 });
 
+test('site billing and representatives have searchable chapters with matching private manual instructions', function (): void {
+    $this->actingAs(User::factory()->create());
+    $guide = config('user-guide');
+    $chapters = collect($guide['chapters'])->keyBy('id');
+    $printed = view('help.guide-pdf', ['guide' => $guide, 'logo' => public_path('brand/facturac-ao.svg')])->render();
+    foreach (['estabelecimentos' => 'establishments.index', 'representantes' => 'representatives.index'] as $id => $route) {
+        $position = array_search($id, array_column($guide['chapters'], 'id'), true);
+        $this->get(route('help.guide.index', ['chapter' => $id]))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('selectedChapter', $id)
+            ->where("guide.chapters.{$position}.url", route($route))
+            ->has("guide.chapters.{$position}.screenshots", 5));
+        expect(array_column($guide['popular'], 'chapter'))->toContain($id)
+            ->and($chapters['empreendedor-agt']['related'])->toContain($id)
+            ->and($printed)->toContain('name="'.$id.'"', 'href="#'.$id.'"', route($route));
+        foreach ($chapters[$id]['screenshots'] as $shot) {
+            expect($printed)->toContain($shot['src'], e($shot['instruction']))
+                ->not->toContain($shot['mobile']['src']);
+        }
+    }
+    expect($printed)->toContain('Guardar sem activar', 'Ver preço e activar', '4 750 Kz', '19 000 Kz',
+        '1 000 documentos', 'Activar sem custo adicional', 'Não pague novamente', 'renovação conjunta',
+        'Escolher pessoas', '72 horas', 'autenticação em dois passos', 'Revogar acesso', 'O local continua restrito',
+        'FT, FR, TV, NC, ND, RG e GF', 'As guias de transporte mantêm as permissões habituais.');
+    expect($chapters['planos']['related'])->toContain('estabelecimentos')
+        ->and($chapters['seguranca']['related'])->toContain('representantes');
+});
+
 test('the public illustrated guide is available alongside the authenticated manual', function () {
     $url = config('user-guide.quick_start');
     $this->actingAs(User::factory()->create())->get(route('help.guide.index'))
@@ -164,14 +191,14 @@ test('the public illustrated guide is available alongside the authenticated manu
             ->has('guide.chapters.0.screenshots', 3)
             ->has('guide.chapters.1.screenshots', 2)
             ->has('guide.chapters.2.screenshots', 6)
-            ->has('guide.chapters.7.screenshots', 2)
-            ->has('guide.chapters.15.screenshots', 8)
-            ->where('guide.chapters.15.screenshots.1.src', '/brand/guide-inbox-expanded.png')
-            ->where('guide.chapters.15.screenshots.2.mobile.src', '/brand/guide-phone-inbox-qr.png')
-            ->where('guide.chapters.15.screenshots.3.src', '/brand/guide-inbox-detail.png')
-            ->where('guide.chapters.15.screenshots.4.mobile.src', '/brand/guide-phone-inbox-history.png')
-            ->where('guide.chapters.15.screenshots.6.title', 'Rever as facturas antes de importar')
-            ->where('guide.chapters.15.screenshots.7.title', 'Consultar as compras de um fornecedor'));
+            ->has('guide.chapters.9.screenshots', 2)
+            ->has('guide.chapters.17.screenshots', 8)
+            ->where('guide.chapters.17.screenshots.1.src', '/brand/guide-inbox-expanded.png')
+            ->where('guide.chapters.17.screenshots.2.mobile.src', '/brand/guide-phone-inbox-qr.png')
+            ->where('guide.chapters.17.screenshots.3.src', '/brand/guide-inbox-detail.png')
+            ->where('guide.chapters.17.screenshots.4.mobile.src', '/brand/guide-phone-inbox-history.png')
+            ->where('guide.chapters.17.screenshots.6.title', 'Rever as facturas antes de importar')
+            ->where('guide.chapters.17.screenshots.7.title', 'Consultar as compras de um fornecedor'));
 
     foreach (collect(config('user-guide.chapters'))->pluck('screenshots')->filter()->flatten(1) as $screenshot) {
         expect($screenshot['alt'])->not->toBeEmpty()
@@ -194,14 +221,16 @@ test('the public illustrated guide is available alongside the authenticated manu
             'Em Colunas e folhas', 'No telemóvel, use as setas ou escolha Tabela.', 'Descarregar Excel');
 });
 
-test('the 32-page quick start links to establishment setup, AGT enrolment and expense import', function (): void {
+test('the 36-page quick start links to billing, establishments, representatives, AGT enrolment and expense import', function (): void {
     $pdf = file_get_contents(public_path('guia-primeiros-passos.pdf'));
     preg_match_all('~/URI \((https://[^)]+)\)~', $pdf, $links);
 
-    expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(32)
+    expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(36)
         ->and(str_contains($pdf, 'Rota de Callback'))->toBeTrue()
         ->and($links[1])->toContain(
+            'https://facturac.ao/settings/billing',
             'https://facturac.ao/estabelecimentos',
+            'https://facturac.ao/estabelecimentos/representantes',
             'https://portaldocontribuinte.minfin.gov.ao/',
             'https://facturac.ao/agt/taxpayer-keys',
             'https://facturac.ao/agt/connection',
@@ -218,7 +247,7 @@ test('every illustration in the onboarding PDF has a browser-compatible zoom lin
     // Chromium ignores same-page FitR links. XYZ destinations set an explicit zoom.
     preg_match_all('~/Contents \(Ampliar imagem [^)]*\)\s*/Dest \[\s*\d+ 0 R /XYZ [\d.]+ [\d.]+ ([\d.]+)\s*\]~', $pdf, $links);
 
-    expect($illustrations)->toBeGreaterThan(0)
+    expect($illustrations)->toBeGreaterThanOrEqual(53)
         ->and($links[1])->toHaveCount($illustrations);
 
     foreach ($links[1] as $zoom) {

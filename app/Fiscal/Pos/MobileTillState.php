@@ -3,7 +3,7 @@
 namespace App\Fiscal\Pos;
 
 use App\Billing\SubscriptionAccess;
-use App\Fiscal\Agt\ProductionSeries;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\IssuingVerification;
 use App\Models\LegalEntity;
 use App\Models\PosRegister;
@@ -47,7 +47,7 @@ final readonly class MobileTillState
             ->first();
 
         $available = $this->series->available($legalEntity);
-        $approvals = ProductionSeries::canApprove($user, $legalEntity) ? $available : [];
+        $approvals = EstablishmentRepresentatives::forTill($user, $legalEntity, $available);
         $reason = match (true) {
             ! Gate::allows('create', PosSession::class) => 'A sua função nesta empresa não permite vender.',
             ! $this->subscription->allows($legalEntity->workspace_id, SubscriptionFeature::Pos) => 'O plano actual não inclui o ponto de venda. Veja a assinatura em facturac.ao.',
@@ -84,7 +84,7 @@ final readonly class MobileTillState
     public function session(LegalEntity $legalEntity, PosSession $session, ?array $approvals = null): array
     {
         $actor = request()->user();
-        $approvals ??= $actor instanceof User && ProductionSeries::canApprove($actor, $legalEntity) ? $this->series->available($legalEntity) : [];
+        $approvals ??= $actor instanceof User ? EstablishmentRepresentatives::forTill($actor, $legalEntity, $this->series->available($legalEntity)) : [];
 
         return [
             'public_id' => $session->public_id,

@@ -129,7 +129,9 @@ export function chapterForScreen(component: string): string | undefined {
     const chapters: Record<string, string> = {
         Onboarding: 'empresa',
         'Billing/Show': 'planos',
-        'Establishments/Index': 'empresa',
+        'Establishments/Index': 'estabelecimentos',
+        'Establishments/Representatives': 'representantes',
+        'Auth/Invitation': 'representantes',
         'Agt/Connection/Show': 'agt',
         'Agt/TaxpayerKeys': 'empreendedor-agt',
         'Agt/Submissions/Index': 'agt',

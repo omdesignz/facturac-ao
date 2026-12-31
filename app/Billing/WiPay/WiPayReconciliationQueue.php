@@ -30,6 +30,7 @@ final class WiPayReconciliationQueue
             ->whereDoesntHave('reconciliation')
             ->whereHasMorph('payable', [SubscriptionCharge::class], fn (Builder $charge) => $charge
                 ->whereNotNull('active_checkout_key')->whereNull('paid_at')->whereNull('failed_at')
+                ->where(fn (Builder $query): Builder => $query->whereNull('establishment_public_id')->orWhere('period_ends_at', '>', now()))
                 ->whereIn('status', [SubscriptionChargeStatus::Pending, SubscriptionChargeStatus::Review])
                 ->whereColumn('subscription_charges.workspace_id', 'payments.workspace_id')
                 ->whereColumn('subscription_charges.amount_minor', 'payments.amount_minor')
@@ -41,7 +42,13 @@ final class WiPayReconciliationQueue
     {
         $pending = $this->pending($merchant);
         $history = $this->payments()->whereHas('reconciliation');
-        $conflicts = (clone $history)->where('failure_code', 'callback_conflict');
+        $conflicts = $this->payments()->where(function (Builder $query): void {
+            $query->where(fn (Builder $manual): Builder => $manual->whereHas('reconciliation')->where('failure_code', 'callback_conflict'))
+                ->orWhere('failure_code', 'establishment_review')
+                ->orWhere(fn (Builder $expired): Builder => $expired->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Review])
+                    ->whereHasMorph('payable', [SubscriptionCharge::class], fn (Builder $charge): Builder => $charge
+                        ->whereNotNull('establishment_public_id')->where('period_ends_at', '<=', now())));
+        });
         $counts = ['pending' => $pending->count(), 'history' => $history->count(), 'conflicts' => $conflicts->count()];
         $query = match ($view) {
             'history' => $history,
@@ -84,7 +91,7 @@ final class WiPayReconciliationQueue
         $charge = $payment->payable;
         $event = $payment->reconciliation;
         $description = $charge instanceof SubscriptionCharge ? $charge->description() : 'Cobrança indisponível';
-        if ($charge instanceof SubscriptionCharge && $charge->extra_documents === null) {
+        if ($charge instanceof SubscriptionCharge && $charge->extra_documents === null && $charge->establishment_public_id === null) {
             foreach (SubscriptionInterval::ordered() as $interval) {
                 if ($interval->advance($charge->period_starts_at)->equalTo($charge->period_ends_at)) {
                     $description .= ' · '.$interval->label();
@@ -98,6 +105,8 @@ final class WiPayReconciliationQueue
             'company' => $payment->workspace->name,
             'description' => $description,
             'isPack' => $charge instanceof SubscriptionCharge && $charge->extra_documents !== null,
+            'isEstablishment' => $charge instanceof SubscriptionCharge && $charge->establishment_public_id !== null,
+            'needsReview' => $payment->failure_code === 'establishment_review',
             'amountMinor' => $payment->amount_minor,
             'requestedAt' => $payment->request_started_at?->setTimezone('Africa/Luanda')->toIso8601String(),
             'phoneEnding' => $event === null ? substr($payment->customer_identifier, -4) : null,

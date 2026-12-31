@@ -31,12 +31,14 @@ class MobileListRequest extends FormRequest
     /**
      * @param  LengthAwarePaginator<int, mixed>  $page
      * @param  list<array<string, mixed>>  $rows
+     * @param  array<string,mixed>  $metadata
      */
-    public function pageOf(LengthAwarePaginator $page, array $rows): JsonResponse
+    public function pageOf(LengthAwarePaginator $page, array $rows, array $metadata = []): JsonResponse
     {
         return response()->json([
             'data' => $rows,
             'meta' => [
+                ...$metadata,
                 'page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
                 'total' => $page->total(),

@@ -9,6 +9,7 @@ use App\Billing\SubscriptionAccess;
 use App\Exceptions\FiscalFinalizationBlocked;
 use App\Exceptions\ReceiptEvidenceUnavailable;
 use App\Fiscal\Agt\Contracts\JwsSigner;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\Signing\InvoiceApproval;
 use App\Fiscal\Agt\Support\CanonicalJson;
 use App\Fiscal\Agt\Support\CanonicalNumber;
@@ -146,8 +147,10 @@ final readonly class IssueFiscalDocument
         $this->creditNoteAllowance->lockSource($document);
 
         $series = $sample ?? $this->lockedSeries($document, $seriesPublicId);
-        if ($sample === null && $series->agtConnection->device_signing !== null) {
-            $series->setRelation('agtConnection', $series->agtConnection()->lockForUpdate()->firstOrFail());
+        if ($sample === null && ($series->agtConnection->device_signing !== null || $series->environment === 'production')) {
+            if ($series->agtConnection->device_signing !== null) {
+                $series->setRelation('agtConnection', $series->agtConnection()->lockForUpdate()->firstOrFail());
+            }
             $office = $document->establishment()->where('workspace_id', $document->workspace_id)
                 ->where('legal_entity_id', $document->legal_entity_id)->where('is_active', true)
                 ->sharedLock()->first();
@@ -155,6 +158,12 @@ final readonly class IssueFiscalDocument
                 throw FiscalFinalizationBlocked::because('O estabelecimento do documento deixou de estar disponível para emissão.');
             }
             $document->setRelation('establishment', $office);
+            if ($office->representatives_restricted && (! $device || $issuer === null)) {
+                throw FiscalFinalizationBlocked::because('O representante deste estabelecimento deve aprovar no dispositivo.');
+            }
+            if ($issuer !== null) {
+                EstablishmentRepresentatives::authorize($issuer, $document->legalEntity, $office);
+            }
         }
         $connection = $series->agtConnection;
         if ($series->environment !== $connection->environment->value
@@ -236,6 +245,10 @@ final readonly class IssueFiscalDocument
             $seriesPublicId,
             $expectedRevision, $deviceApproval,
         ): array {
+            if ($deviceApproval !== null) {
+                // Team changes exclusively lock this row. Hold the same scope through final approval.
+                $draft->workspace()->sharedLock()->firstOrFail(['id']);
+            }
             $document = $this->lockedDraft($draft);
             [$series, $limitAlert] = $this->prepare($document, $issuer, $seriesPublicId, $expectedRevision, $deviceApproval !== null);
             $connection = $series->agtConnection;

@@ -13,6 +13,7 @@ use Laravel\Fortify\Fortify;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function (): void {
+    config(['inertia.ssr.enabled' => false]);
     Http::preventStrayRequests();
     $this->owner = User::factory()->withWorkspace()->create([
         'two_factor_secret' => Fortify::currentEncrypter()->encrypt('synthetic'),

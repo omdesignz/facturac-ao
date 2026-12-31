@@ -1,11 +1,47 @@
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
+export interface SiteBilling {
+    active: number;
+    covered: number;
+    can_activate: boolean;
+    can_purchase: boolean;
+    pending: boolean;
+    ends_at: string | null;
+}
+
+export interface SiteActivation {
+    establishment_public_id: string;
+    code: string;
+    name: string;
+    plan: string;
+    interval: string;
+    establishment_count: number;
+    monthly_document_limit: number | null;
+    amount_minor: number;
+    unit_amount_minor: number;
+    renewal_amount_minor: number;
+    renewal_unit_amount_minor: number;
+    starts_at: string;
+    ends_at: string;
+    expires_at: string;
+    revision: string;
+    breakdown: {
+        starts_at: string;
+        ends_at: string;
+        amount_minor: number;
+        unit_amount_minor: number;
+    }[];
+}
+
 export interface SubscriptionPlan {
     public_id: string;
     code: string;
     name: string;
     summary: string | null;
     amount_minor: number;
+    unit_amount_minor: number;
+    establishment_count: number;
+    price_revision: string;
     currency_code: string;
     interval: string;
     interval_label: string;
@@ -60,6 +96,9 @@ export interface Subscription {
 
 export interface SubscriptionCharge {
     public_id: string;
+    is_establishment: boolean;
+    establishment_count: number | null;
+    unit_amount_minor: number | null;
     amount_minor: number;
     currency_code: string;
     status: string;
@@ -79,6 +118,7 @@ export interface SubscriptionCharge {
 
 export interface HostedPayment {
     public_id: string;
+    establishment_name: string | null;
     extra_documents: number | null;
     provider_id: string | null;
     amount_minor: number;

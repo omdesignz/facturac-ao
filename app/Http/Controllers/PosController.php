@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ResolveCustomerPrices;
-use App\Fiscal\Agt\ProductionSeries;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Pos\FinalConsumer;
 use App\Fiscal\Pos\PosCatalogue;
 use App\Fiscal\Pos\PosPaymentMethods;
@@ -72,7 +72,7 @@ class PosController extends Controller
             ? $legalEntity->customers()->where('is_active', true)->orderBy('name')->limit(250)->get()
             : collect();
         $available = $this->series->available($legalEntity);
-        $approvals = ProductionSeries::canApprove($viewer, $legalEntity) ? $available : [];
+        $approvals = EstablishmentRepresentatives::forTill($viewer, $legalEntity, $available);
 
         return Inertia::render('Pos/Index', [
             'company' => [

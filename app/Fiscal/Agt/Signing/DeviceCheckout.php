@@ -6,6 +6,7 @@ use App\Actions\CompletePosSale;
 use App\Actions\CreateMobileInvoice;
 use App\Billing\SubscriptionAccess;
 use App\Exceptions\FiscalFinalizationBlocked;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Agt\TaxpayerLookup;
 use App\Fiscal\Pos\PosSaleResult;
@@ -53,6 +54,7 @@ final readonly class DeviceCheckout
         $id = (string) Str::ulid();
         $ticket = [
             'id' => $id, 'actor' => $actor->id, 'workspace' => $company->workspace_id, 'company' => $company->id,
+            'authority' => EstablishmentRepresentatives::authority($actor, $company), 'site_version' => $site->representatives_version,
             'series' => $series->public_id, 'site' => $site->public_id, 'type' => $type->value, 'session' => $session?->id,
             'browser' => $mobile ? null : hash('sha256', session()->getId()),
             'date' => now('Africa/Luanda')->toDateString(), 'expires' => now()->getTimestamp() + self::LIFETIME, 'order' => $order,
@@ -181,6 +183,10 @@ final readonly class DeviceCheckout
             $ticket['order']['tv_basis'] = isset($ticket['order']['tv_basis']) ? PosSalesTicketBasis::from($ticket['order']['tv_basis']) : null;
         }
         $series = $this->resolve($company, $actor, $site, FiscalDocumentType::from($ticket['type']), $ticket['series'], $session, $ticket['order']);
+        if (($ticket['site_version'] ?? null) !== $site->representatives_version
+            || ($ticket['authority'] ?? null) !== EstablishmentRepresentatives::authority($actor, $company)) {
+            throw ValidationException::withMessages(['approval' => 'As permissões foram alteradas. Feche este pedido e prepare uma nova aprovação.']);
+        }
 
         return [$ticket, $series, $session];
     }
@@ -189,6 +195,7 @@ final readonly class DeviceCheckout
     private function resolve(LegalEntity $company, User $actor, Establishment $site, FiscalDocumentType $type, string $seriesId, ?PosSession $session, array $order): FiscalSeries
     {
         DeviceChallenge::authorizeAccount($actor, $company);
+        EstablishmentRepresentatives::authorize($actor, $company, $site);
         abort_unless($actor->can('create', FiscalDocument::class) && ProductionSeries::canApprove($actor, $company), 403);
         $this->access->require($company->workspace_id, SubscriptionFeature::Invoicing);
         if ($session) {

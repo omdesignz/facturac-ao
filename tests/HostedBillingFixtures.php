@@ -2,12 +2,34 @@
 
 use App\Actions\StartWiPaySubscriptionCheckout;
 use App\Models\Payment;
+use App\Models\SubscriptionCharge;
+use App\Models\SubscriptionPlan;
+use App\Models\WorkspaceSubscription;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
+
+function prepaidSites(int $workspaceId, int $count, ?SubscriptionPlan $plan = null): WorkspaceSubscription
+{
+    $plan ??= SubscriptionPlan::factory()->create();
+    $start = now('Africa/Luanda')->startOfDay()->toImmutable();
+    $subscription = WorkspaceSubscription::factory()->create([
+        'workspace_id' => $workspaceId, 'subscription_plan_id' => $plan->id,
+        'current_period_started_at' => $start, 'current_period_ends_at' => $plan->interval->advance($start),
+    ]);
+    SubscriptionCharge::factory()->paid()->create([
+        'workspace_id' => $workspaceId, 'workspace_subscription_id' => $subscription->id,
+        'subscription_plan_id' => $plan->id, 'monthly_document_limit' => $plan->monthlyDocumentLimit(),
+        'amount_minor' => $plan->amount_minor * $count, 'unit_amount_minor' => $plan->amount_minor,
+        'establishment_count' => $count, 'paid_at' => $start,
+        'period_starts_at' => $start, 'period_ends_at' => $subscription->current_period_ends_at,
+    ]);
+
+    return $subscription;
+}
 
 function configureHostedBilling(): void
 {

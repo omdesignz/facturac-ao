@@ -23,6 +23,7 @@ use Spatie\Activitylog\Models\Activity;
 /** @return array{user: User, entity: LegalEntity, establishment: Establishment, profile: array<string, string>} */
 function soloSetupFixture(): array
 {
+    config(['inertia.ssr.enabled' => false]);
     Http::preventStrayRequests();
     Http::fake();
     $user = User::factory()->supportStaff()->withWorkspace()->create([

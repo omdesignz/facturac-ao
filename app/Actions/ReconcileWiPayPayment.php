@@ -107,6 +107,9 @@ final readonly class ReconcileWiPayPayment
 
             try {
                 $this->fulfill->execute($locked);
+                if ($charge->establishment_public_id !== null && $locked->refresh()->fulfilled_at === null) {
+                    throw ValidationException::withMessages(['payment' => 'A activação já não corresponde ao período ou ao estabelecimento. A reconciliação não foi guardada.']);
+                }
             } catch (DomainException) {
                 throw ValidationException::withMessages(['payment' => 'Não foi possível aplicar esta cobrança. A reconciliação não foi guardada.']);
             }

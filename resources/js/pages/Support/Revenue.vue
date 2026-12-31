@@ -27,6 +27,7 @@ import { exportExcel, index } from '@/routes/support/revenue';
 const labels = {
     subscriptions: 'Subscrições',
     document_packs: 'Documentos extra',
+    establishments: 'Activação de locais',
 };
 type Sources<T> = Record<keyof typeof labels, T>;
 
@@ -61,39 +62,32 @@ function share(amount: number): string {
 type Source = keyof typeof labels;
 
 const hover = ref<Source | null>(null);
+const colors = {
+    subscriptions: 'var(--revenue-plan)',
+    document_packs: 'var(--revenue-extra)',
+    establishments: 'var(--color-amber-500)',
+};
+const keys = Object.keys(labels) as Source[];
 const focusSource = computed(
     () =>
         hover.value ??
-        (props.sources.subscriptions.revenue_minor >=
-        props.sources.document_packs.revenue_minor
-            ? 'subscriptions'
-            : 'document_packs'),
+        keys.reduce((best, key) =>
+            props.sources[key].revenue_minor > props.sources[best].revenue_minor
+                ? key
+                : best,
+        ),
 );
 const portions = computed(() => {
-    const subscriptionShare = fraction(
-        props.sources.subscriptions.revenue_minor,
-    );
-    const gap = Math.min(
-        0.55,
-        subscriptionShare * 20,
-        (1 - subscriptionShare) * 20,
-    );
-    const offset = -subscriptionShare * 100;
+    let offset = 0;
 
-    return [
-        {
-            key: 'subscriptions',
-            color: 'var(--revenue-plan)',
-            length: subscriptionShare * 100 - gap,
-            offset: 0,
-        },
-        {
-            key: 'document_packs',
-            color: 'var(--revenue-extra)',
-            length: (1 - subscriptionShare) * 100 - gap,
-            offset,
-        },
-    ] as const;
+    return keys.map((key) => {
+        const size = fraction(props.sources[key].revenue_minor) * 100;
+        const gap = size === 100 ? 0 : Math.min(0.55, size / 5);
+        const portion = { key, color: colors[key], length: size - gap, offset };
+        offset -= size;
+
+        return portion;
+    });
 });
 </script>
 
@@ -193,16 +187,27 @@ const portions = computed(() => {
                                 >
                                     <component
                                         :is="
-                                            source.key === 'subscriptions'
-                                                ? 'a'
-                                                : Link
+                                            source.key === 'establishments'
+                                                ? 'div'
+                                                : source.key === 'subscriptions'
+                                                  ? 'a'
+                                                  : Link
                                         "
                                         :href="
-                                            source.key === 'subscriptions'
-                                                ? '#subscricoes'
-                                                : packs.url({ query: filters })
+                                            source.key === 'establishments'
+                                                ? undefined
+                                                : source.key === 'subscriptions'
+                                                  ? '#subscricoes'
+                                                  : packs.url({
+                                                        query: filters,
+                                                    })
                                         "
                                         class="group -mx-2 block rounded-lg px-2 py-3 focus-ring hover:bg-[var(--ui-wash)]"
+                                        :tabindex="
+                                            source.key === 'establishments'
+                                                ? 0
+                                                : undefined
+                                        "
                                         @pointerenter="hover = source.key"
                                         @pointerleave="hover = null"
                                         @focus="hover = source.key"
@@ -223,6 +228,10 @@ const portions = computed(() => {
                                                     aria-hidden="true"
                                                 />{{ labels[source.key] }}
                                                 <ArrowUpRight
+                                                    v-if="
+                                                        source.key !==
+                                                        'establishments'
+                                                    "
                                                     class="size-3.5 text-[var(--ui-ink-3)] transition-colors group-hover:text-[var(--ui-ink)]"
                                                     aria-hidden="true"
                                                 />

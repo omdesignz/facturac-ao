@@ -201,6 +201,21 @@ test('a consultation-only member can read guides without seeing write actions', 
     $this->get(route('transport-documents.create'))->assertForbidden();
 });
 
+test('a site restriction on AGT approvals leaves existing transport guide access unchanged', function (WorkspaceRole $role): void {
+    $fixture = transportModuleFixture();
+    $fixture['establishment']->forceFill(['representatives_restricted' => true])->save();
+    $fixture['owner']->workspaceMemberships()->update(['role' => $role]);
+    $this->actingAs($fixture['owner'])->post(route('transport-documents.store'), transportModulePayload($fixture))
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $guide = TransportDocument::query()->sole();
+    $this->withSession(['auth.password_confirmed_at' => time()])
+        ->post(route('transport-documents.issue', $guide), ['expected_revision' => 1])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($guide->refresh()->status)->toBe(TransportDocumentStatus::Issued)
+        ->and($fixture['establishment']->fresh()->representatives_restricted)->toBeTrue()
+        ->and($fixture['legalEntity']->fiscalDocuments()->count())->toBe(0);
+})->with([WorkspaceRole::Billing, WorkspaceRole::Accountant]);
+
 test('issued transport documents use a sequential annual series and freeze their lines', function () {
     $fixture = transportModuleFixture();
 

@@ -6,6 +6,7 @@ use App\Actions\PrepareCreditNoteCorrection;
 use App\Actions\PrepareRepeatInvoice;
 use App\Actions\ResolveCustomerPrices;
 use App\Actions\SaveFiscalDocumentDraft;
+use App\Fiscal\Agt\EstablishmentRepresentatives;
 use App\Fiscal\Agt\ProductionSeries;
 use App\Fiscal\Agt\Support\CanonicalNumber;
 use App\Fiscal\Documents\CurrentAgtState;
@@ -293,6 +294,7 @@ class FiscalDocumentController extends Controller
             ->get();
         $user = request()->user();
         $deviceReady = $user instanceof User && ProductionSeries::canApprove($user, $legalEntity);
+        $blocked = $user instanceof User ? EstablishmentRepresentatives::blocked($user, $legalEntity) : [];
         $today = now('Africa/Luanda');
         $staff = request()->user()?->isSupportStaff() && config('impersonation.enabled')
             && ! session()->has((string) config('impersonation.session.impersonator'));
@@ -321,7 +323,8 @@ class FiscalDocumentController extends Controller
 
         return [
             'recoveryScope' => $legalEntity->public_id,
-            'representativeSeries' => $deviceReady ? [] : ProductionSeries::available($legalEntity, $today)
+            'representativeSeries' => $deviceReady && $blocked === [] ? [] : ProductionSeries::available($legalEntity, $today)
+                ->filter(fn (FiscalSeries $row): bool => ! $deviceReady || isset($blocked[$row->establishment->public_id]))
                 ->map(fn (FiscalSeries $series): array => ProductionSeries::summary($series, $today))->values()->all(),
             'creditGuide' => null,
             'transportLines' => TransportDocumentLine::query()
@@ -398,6 +401,7 @@ class FiscalDocumentController extends Controller
                 ])->all(),
             'taxTreatments' => SupportedTaxTreatment::options($legalEntity),
             'eligibleSeries' => $series
+                ->reject(fn (FiscalSeries $row): bool => $row->environment === 'production' && isset($blocked[$row->establishment->public_id]))
                 ->filter(fn (FiscalSeries $row): bool => $row->agtConnection->device_signing === null
                     || ProductionSeries::status($row, $today) === 'available')
                 ->map(fn (FiscalSeries $fiscalSeries): array => [

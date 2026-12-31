@@ -68,6 +68,15 @@ final readonly class AcceptWiPayCallback
             }
 
             $nextStatus = $data->status === 'accepted' ? PaymentStatus::Paid : PaymentStatus::Rejected;
+            if ($locked->failure_code === 'establishment_review' && $locked->paid_at !== null) {
+                $locked->events()->create([
+                    'event_key' => $data->eventKey(), 'event_type' => $nextStatus === PaymentStatus::Paid ? 'callback-accepted' : 'callback-conflict',
+                    'payload_sha256' => $data->payloadSha256, 'occurred_at' => $occurredAt,
+                    'safe_context' => ['status' => $data->status, 'reason' => $data->reason, 'processor' => $data->processor],
+                ]);
+
+                return [$locked, false];
+            }
             $conflict = in_array($locked->status, [PaymentStatus::Paid, PaymentStatus::Rejected], true)
                 && $locked->status !== $nextStatus;
             if ($conflict) {
