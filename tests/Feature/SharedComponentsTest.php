@@ -387,7 +387,10 @@ test('plan and billing speaks plainly and shows a payment card only while one is
         ->not->toContain('Nenhum pagamento pendente')
         ->not->toContain('Escolha o ritmo da sua empresa')
         ->not->toContain('Planos configuráveis')
-        ->toContain('Clicar duas vezes ou repetir o pedido não cria')
+        ->toContain('Aguarde a conclusão do pagamento em curso antes de fazer outro pedido.')
+        ->toContain('v-if="activePayment"')
+        ->toContain('props.canManage && mfaEnabled.value && props.activePayment === null')
+        ->toContain('v-if="selectedPlan && canStartCheckout"')
         // A trial is offered only to a company that has no plan yet.
         ->toMatch('/card\.offer\.trial_days > 0 &&\s+subscription === null/');
 });

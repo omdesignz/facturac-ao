@@ -3,7 +3,7 @@
 use Illuminate\Support\Facades\File;
 
 /** The tones StatusBadge accepts; anything else would render unstyled. */
-const STATUS_BADGE_TONES = ['success', 'warning', 'danger', 'info', 'neutral', 'draft', 'contingency'];
+const STATUS_BADGE_TONES = ['success', 'active', 'warning', 'danger', 'info', 'neutral', 'draft', 'contingency'];
 
 test('the status chip is one shape and every tone has a colour', function () {
     $badge = (string) file_get_contents(resource_path('js/components/StatusBadge.vue'));
@@ -13,7 +13,9 @@ test('the status chip is one shape and every tone has a colour', function () {
         ->toContain('rounded-[5px]')
         // The colour arrives with a word and a mark, never alone.
         ->toContain('{{ label }}</span>')
-        ->toContain('const marks:');
+        ->toContain('const marks:')
+        ->toContain("tone === 'active'")
+        ->toContain('bg-[var(--ui-positive)]');
 
     foreach (STATUS_BADGE_TONES as $tone) {
         expect($badge)->toMatch("/\\b{$tone}:\\s*\\n?\\s*'[^']+'/");

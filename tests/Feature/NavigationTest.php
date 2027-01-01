@@ -51,5 +51,7 @@ test('the desktop sidebar and the mobile menu read the same navigation', functio
 test('the support console is only listed for platform staff', function () {
     $navigation = (string) file_get_contents(resource_path('js/lib/navigation.ts'));
 
-    expect($navigation)->toContain('is_support_staff === true');
+    expect($navigation)
+        ->toMatch('/if \(!page\.props\.auth\.user\?\.is_support_staff\)\s*\{\s*return allowed;\s*\}/')
+        ->toContain('!page.props.auth.user.can_manage_wipay');
 });

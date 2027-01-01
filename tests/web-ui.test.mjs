@@ -1560,6 +1560,26 @@ test('a viewer cannot see an invoice creation shortcut', async () => {
     assert.doesNotMatch(html, /href="\/documents\/invoices\/create"/);
 });
 
+test('company navigation has no staff destinations even with a stray WiPay grant', async () => {
+    for (const name of ['AppSidebar', 'MobileTabBar', 'SidebarNavigation']) {
+        const html = await render(
+            'components/' + name,
+            {
+                auth: {
+                    ...shared.auth,
+                    user: {
+                        ...shared.auth.user,
+                        is_support_staff: false,
+                        can_manage_wipay: true,
+                    },
+                },
+            },
+            '/dashboard',
+        );
+        assert.doesNotMatch(html, /href="\/support(?:\/|")|Equipa Facturac/);
+    }
+});
+
 test('staff menus keep the active support tool clear on desktop, mobile and in the drawer', async () => {
     const props = {
         auth: {
@@ -5774,6 +5794,14 @@ test('billing only reads payment status and only announces a matching settled ch
             state = controls;
         },
     );
+    assert.equal(state.canStartCheckout.value, false);
+    assert.match(state.checkoutBlockedReason.value, /pagamento em curso/);
+    state.openCheckout(
+        { public_id: 'another-plan', amount_minor: 1750000 },
+        1,
+        { currentTarget: null },
+    );
+    assert.equal(state.selectedPlan.value, null);
     const resumes = [];
     state.resumeForm.post = (...args) => resumes.push(args);
     state.checkPayment();
