@@ -21,7 +21,7 @@ class NotificationFeed
     /**
      * @return Builder<DatabaseNotification>
      */
-    public function forUser(User $user, ?int $workspaceId): Builder
+    public function forUser(User $user, ?int $workspaceId, ?NotificationTopic $topic = null): Builder
     {
         return DatabaseNotification::query()
             ->where('notifiable_type', $user->getMorphClass())
@@ -38,6 +38,21 @@ class NotificationFeed
                         ->orWhere('data->workspace_id', $workspaceId);
                 }),
             )
+            ->when($topic, function (Builder $query, NotificationTopic $topic): void {
+                $query->where(function (Builder $filter) use ($topic): void {
+                    $postgres = DB::getDriverName() === 'pgsql';
+                    $storedTopic = $postgres ? DB::raw("CAST(data AS jsonb)->>'topic'") : 'data->topic';
+                    $storedType = $postgres ? DB::raw("CAST(data AS jsonb)->>'type'") : 'data->type';
+                    $filter->where($storedTopic, $topic->value);
+                    foreach (NotificationContent::EVENTS as $event => [$class, $legacyTopic]) {
+                        if ($topic === $legacyTopic) {
+                            $filter->orWhere(fn (Builder $legacy) => $legacy
+                                ->whereNull($storedTopic)
+                                ->where(fn (Builder $row) => $row->where('type', $class)->orWhere($storedType, $event)));
+                        }
+                    }
+                });
+            })
             ->latest('created_at')
             ->latest('id');
     }
@@ -67,9 +82,9 @@ class NotificationFeed
     public function present(DatabaseNotification $row): array
     {
         /** @var array<string, mixed> $data */
-        $data = $row->data;
+        $data = NotificationContent::complete($row->type, $row->data);
 
-        $topic = NotificationTopic::tryFrom((string) ($data['topic'] ?? ''));
+        $topic = is_string($data['topic'] ?? null) ? NotificationTopic::tryFrom($data['topic']) : null;
 
         return [
             'id' => (string) $row->id,
@@ -78,8 +93,9 @@ class NotificationFeed
             // The words come from the row rather than being rebuilt here: a
             // notification about a document deleted since must still read the
             // way it did when it was sent.
-            'title' => (string) ($data['title'] ?? 'Notificação'),
-            'body' => (string) ($data['body'] ?? ''),
+            'title' => NotificationContent::title($data) ?? $topic?->label()
+                ?? (isset($data['workspace_id']) ? 'Actualização da empresa' : 'Actualização da conta'),
+            'body' => is_string($data['body'] ?? null) ? $data['body'] : '',
             'url' => $data['url'] ?? null,
             'tone' => (string) ($data['tone'] ?? 'neutral'),
             'read' => $row->read_at !== null,

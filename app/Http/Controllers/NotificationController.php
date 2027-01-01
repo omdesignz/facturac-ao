@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DataImport;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Models\WorkspaceSubscription;
+use App\Notifications\AccountAccessedBySupport;
+use App\Notifications\DataImportCompleted;
 use App\Notifications\NotificationFeed;
+use App\Notifications\SubscriptionActivated;
 use App\NotificationTopic;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -29,23 +34,26 @@ class NotificationController extends Controller
         $topic = NotificationTopic::tryFrom($request->string('tema')->toString());
 
         $rows = $this->feed
-            ->forUser($user, $workspaceId)
+            ->forUser($user, $workspaceId, $topic)
             ->when(
                 $filter === 'nao-lidas',
                 fn (Builder $query) => $query->whereNull('read_at'),
             )
-            ->when(
-                $topic instanceof NotificationTopic,
-                fn (Builder $query) => $query->where('data->topic', $topic?->value),
-            )
             ->paginate(25)
             ->withQueryString();
 
+        $entries = array_values($rows->getCollection()
+            ->map(fn (DatabaseNotification $row): array => $this->feed->present($row))
+            ->all());
+        $unread = $this->feed->unreadCount($user, $workspaceId);
+
         return Inertia::render('Notifications/Index', [
             'notifications' => [
-                'data' => array_values($rows->getCollection()
-                    ->map(fn (DatabaseNotification $row): array => $this->feed->present($row))
-                    ->all()),
+                'data' => $entries,
+                'unread' => $unread,
+                'recent' => $rows->onFirstPage() && $topic === null && $filter !== 'nao-lidas'
+                    ? array_slice($entries, 0, 8)
+                    : $this->feed->recent($user, $workspaceId),
                 'links' => $rows->linkCollection()->all(),
                 'total' => $rows->total(),
                 'from' => $rows->firstItem(),
@@ -62,7 +70,7 @@ class NotificationController extends Controller
                 ],
                 NotificationTopic::cases(),
             ),
-            'unread' => $this->feed->unreadCount($user, $workspaceId),
+            'unread' => $unread,
         ]);
     }
 
@@ -70,9 +78,10 @@ class NotificationController extends Controller
     public function read(Request $request, string $notification): RedirectResponse
     {
         $user = $this->user($request);
+        $workspaceId = $this->workspaceId($request);
 
         $row = $this->feed
-            ->forUser($user, $this->workspaceId($request))
+            ->forUser($user, $workspaceId)
             ->whereKey($notification)
             ->firstOrFail();
 
@@ -80,11 +89,36 @@ class NotificationController extends Controller
 
         /** @var array<string, mixed> $data */
         $data = $row->data;
-        $url = $data['url'] ?? null;
+        $url = $data['url'] ?? $this->legacyDestination($row, $workspaceId);
 
         return is_string($url) && $url !== ''
             ? redirect()->to($url)
             : back();
+    }
+
+    /** Resolve old, unscoped references only on an explicit click. */
+    private function legacyDestination(DatabaseNotification $row, ?int $workspaceId): ?string
+    {
+        if ($row->type === AccountAccessedBySupport::class) {
+            return route('settings.security');
+        }
+        if ($workspaceId === null) {
+            return null;
+        }
+
+        $subscriptionId = $row->data['subscription_public_id'] ?? null;
+        if ($row->type === SubscriptionActivated::class && is_string($subscriptionId)
+            && WorkspaceSubscription::query()->where('workspace_id', $workspaceId)->where('public_id', $subscriptionId)->exists()) {
+            return route('billing.show');
+        }
+
+        $importId = $row->data['import_public_id'] ?? null;
+        if ($row->type === DataImportCompleted::class && is_string($importId)
+            && DataImport::query()->where('workspace_id', $workspaceId)->where('public_id', $importId)->exists()) {
+            return route('imports.index', ['import' => $importId]);
+        }
+
+        return null;
     }
 
     public function readAll(Request $request): RedirectResponse

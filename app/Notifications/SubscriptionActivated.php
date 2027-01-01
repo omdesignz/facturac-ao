@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -17,6 +18,7 @@ class SubscriptionActivated extends Notification implements ShouldQueue
         public readonly string $periodEndsAt,
         public readonly string $paymentReferencePublicId,
         public readonly string $paymentMethod = 'WiPay',
+        public readonly ?int $workspaceId = null,
     ) {
         $this->afterCommit();
     }
@@ -56,12 +58,21 @@ class SubscriptionActivated extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
-        return [
+        $data = [
             'type' => 'subscription_activated',
             'subscription_public_id' => $this->subscriptionPublicId,
             'plan_name' => $this->planName,
             'period_ends_at' => $this->periodEndsAt,
             'payment_reference_public_id' => $this->paymentReferencePublicId,
         ];
+
+        if (isset($this->workspaceId)) {
+            $data['workspace_id'] = $this->workspaceId;
+            $end = CarbonImmutable::parse($this->periodEndsAt)->setTimezone('Africa/Luanda')->format('d/m/Y');
+            $data['body'] = "Plano {$this->planName} · Acesso até {$end}.";
+            $data['url'] = route('billing.show');
+        }
+
+        return NotificationContent::complete(self::class, $data);
     }
 }

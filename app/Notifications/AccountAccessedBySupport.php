@@ -67,12 +67,13 @@ class AccountAccessedBySupport extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
-        return [
+        return NotificationContent::complete(self::class, [
             'type' => 'account_accessed_by_support',
+            'url' => route('settings.security'),
             'impersonation_session' => $this->sessionPublicId,
             'support_name' => $this->supportName,
             'reason' => $this->reason,
             'started_at' => $this->startedAt,
-        ];
+        ]);
     }
 }

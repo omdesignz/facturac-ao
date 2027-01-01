@@ -18,6 +18,7 @@ class DataImportCompleted extends Notification implements ShouldQueue
         public readonly int $importedRows,
         public readonly int $createdRows,
         public readonly int $updatedRows,
+        public readonly ?int $workspaceId = null,
     ) {
         $this->afterCommit();
     }
@@ -30,6 +31,7 @@ class DataImportCompleted extends Notification implements ShouldQueue
             importedRows: $dataImport->imported_rows,
             createdRows: $dataImport->created_rows,
             updatedRows: $dataImport->updated_rows,
+            workspaceId: $dataImport->workspace_id,
         );
     }
 
@@ -64,7 +66,7 @@ class DataImportCompleted extends Notification implements ShouldQueue
      */
     public function toArray(object $notifiable): array
     {
-        return [
+        $data = [
             'type' => 'data_import_completed',
             'import_public_id' => $this->importPublicId,
             'type_label' => $this->typeLabel,
@@ -72,5 +74,14 @@ class DataImportCompleted extends Notification implements ShouldQueue
             'created_rows' => $this->createdRows,
             'updated_rows' => $this->updatedRows,
         ];
+
+        if (isset($this->workspaceId)) {
+            $data['workspace_id'] = $this->workspaceId;
+            $count = $this->importedRows === 1 ? '1 registo processado' : "{$this->importedRows} registos processados";
+            $data['body'] = "{$this->typeLabel} · {$count}.";
+            $data['url'] = route('imports.index', ['import' => $this->importPublicId]);
+        }
+
+        return NotificationContent::complete(self::class, $data);
     }
 }

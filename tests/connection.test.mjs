@@ -66,3 +66,26 @@ test('notifications read and cleared without touching the rest of the list', () 
     );
     assert.equal(withoutReadNotifications(list).total, 2);
 });
+
+test('the notification bell and filtered list keep their own titles and pagination when updated', () => {
+    const list = {
+        unread: 1,
+        recent: [
+            { id: 2, read: false, title: 'Pagamento confirmado' },
+            { id: 1, read: true, title: 'Importação concluída' },
+        ],
+        data: [{ id: 2, read: false, title: 'Pagamento confirmado' }],
+        links: [{ url: '/notificacoes?tema=billing_activity' }],
+    };
+
+    const allRead = withEveryNotificationRead(list);
+    assert.equal(allRead.unread, 0);
+    assert.ok([...allRead.recent, ...allRead.data].every((item) => item.read));
+    assert.equal(allRead.recent[0].title, list.data[0].title);
+    assert.deepEqual(allRead.links, list.links);
+    assert.deepEqual(withoutReadNotifications(list).recent, list.data);
+    assert.equal(list.recent[0].read, false);
+
+    const bell = withEveryNotificationRead({ unread: 1, recent: list.recent });
+    assert.deepEqual(bell, { unread: 0, recent: allRead.recent });
+});

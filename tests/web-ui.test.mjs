@@ -109,6 +109,48 @@ async function render(
     return response.body;
 }
 
+test('notification history presents an event title, supporting detail and topic with a separate bell count', async () => {
+    const entry = {
+        id: 'notice-1',
+        title: 'Pagamento confirmado',
+        body: 'Plano Avançado · Acesso até 28/04/2027.',
+        topic: 'billing_activity',
+        topic_label: 'Plano e pagamentos',
+        url: '/settings/billing',
+        created_at: '2027-01-01T10:00:00+01:00',
+        tone: 'success',
+        read: false,
+    };
+    const html = await render(
+        'pages/Notifications/Index',
+        {
+            currentWorkspace: {
+                ...shared.currentWorkspace,
+                legal_entity: { status: 'configured' },
+            },
+            notifications: {
+                recent: [entry],
+                unread: 1,
+                data: [entry],
+                links: [],
+                from: 1,
+                to: 1,
+                total: 1,
+            },
+            unread: 1,
+            topics: [{ label: entry.topic_label, value: entry.topic }],
+            filters: { estado: 'todas', tema: '' },
+        },
+        '/notificacoes',
+        390,
+    );
+
+    assert.match(html, /Ver notificações \(1 por ver\)/);
+    assert.match(html, /Pagamento confirmado<\/span>/);
+    assert.match(html, /Plano Avançado · Acesso até 28\/04\/2027\./);
+    assert.match(html, /Plano e pagamentos/);
+});
+
 test('A4 and till printouts distinguish the electronic reference, full hash and AGT software notice', async () => {
     const reference = 'FE-1234-5678-90AB-CDEF';
     const digest = '0123456789abcdef'.repeat(4);

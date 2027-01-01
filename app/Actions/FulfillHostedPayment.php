@@ -114,7 +114,8 @@ final class FulfillHostedPayment
                 ->where('is_active', true)->whereIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Administrator->value])
                 ->get()->pluck('user')->filter();
             Notification::send($managers, new SubscriptionActivated($subscription->public_id, $charge->plan->name,
-                $endsAt->toIso8601String(), $locked->public_id, $locked->reconciliation ? 'é-Kwanza' : 'WiPay'));
+                $endsAt->toIso8601String(), $locked->public_id, $locked->reconciliation ? 'é-Kwanza' : 'WiPay',
+                workspaceId: $locked->workspace_id));
         }, 5);
     }
 

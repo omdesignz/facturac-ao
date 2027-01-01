@@ -12,6 +12,7 @@ import {
 import { computed } from 'vue';
 import type { Component } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
+import { withEveryNotificationRead } from '@/lib/optimistic';
 import { relativeTime } from '@/lib/relative-time';
 import { onboarding } from '@/routes';
 import {
@@ -107,13 +108,12 @@ function markEverythingRead(): void {
         .optimistic<{ notifications: NotificationState | null }>((props) =>
             props.notifications?.recent
                 ? {
-                      notifications: {
+                      notifications: withEveryNotificationRead(
+                          props.notifications,
+                      ),
+                      ...(page.component === 'Notifications/Index' && {
                           unread: 0,
-                          recent: props.notifications.recent.map((entry) => ({
-                              ...entry,
-                              read: true,
-                          })),
-                      },
+                      }),
                   }
                 : {},
         )
@@ -159,8 +159,10 @@ function markEverythingRead(): void {
                 v-slot="{ close }"
                 class="absolute z-20 flex max-h-[min(34rem,calc(100dvh-6rem))] origin-top flex-col overflow-clip menu-panel max-sm:inset-x-4 max-sm:inset-bs-[calc(100%+0.5rem)] sm:inset-e-0 sm:inset-bs-full sm:mbs-2.5 sm:w-96 sm:origin-top-right"
             >
-                <div class="flex shrink-0 items-baseline gap-3 px-5 pt-4 pb-3">
-                    <p class="flex-1 text-[0.9375rem] font-semibold">
+                <div
+                    class="flex shrink-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 px-4 pt-4 pb-3 min-[24rem]:px-5"
+                >
+                    <p class="text-[0.9375rem] font-semibold whitespace-nowrap">
                         Notificações
                         <span
                             v-if="(notifications?.unread ?? 0) > 0"
@@ -174,7 +176,9 @@ function markEverythingRead(): void {
                         class="tap-target rounded-full text-xs font-medium text-zinc-500 underline-offset-4 focus-ring hover:text-zinc-900 hover:underline dark:text-zinc-400 dark:hover:text-white"
                         @click="markEverythingRead"
                     >
-                        Marcar todas como lidas
+                        Marcar
+                        <span class="max-[24rem]:sr-only">todas </span>como
+                        lidas
                     </button>
                 </div>
 
@@ -245,27 +249,30 @@ function markEverythingRead(): void {
                                 aria-hidden="true"
                             />
                         </span>
-                        <span class="min-w-0 flex-1">
-                            <span class="flex items-baseline gap-2">
-                                <span
-                                    class="min-w-0 flex-1 truncate text-sm"
-                                    :class="
-                                        entry.read
-                                            ? 'font-medium text-zinc-700 dark:text-zinc-300'
-                                            : 'font-semibold'
-                                    "
-                                    ><span v-if="!entry.read" class="sr-only"
-                                        >Por ler. </span
-                                    >{{ entry.title }}</span
-                                >
-                                <span
-                                    class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
-                                    >{{ relativeTime(entry.created_at) }}</span
-                                >
-                            </span>
+                        <span
+                            class="grid min-w-0 flex-1 grid-cols-1 items-baseline gap-x-2 gap-y-0.5 min-[24rem]:grid-cols-[minmax(0,1fr)_auto]"
+                        >
                             <span
-                                class="mt-0.5 line-clamp-2 block text-xs/5 text-zinc-500 dark:text-zinc-400"
+                                class="line-clamp-2 min-w-0 text-sm/5 wrap-anywhere"
+                                :class="
+                                    entry.read
+                                        ? 'font-medium text-zinc-700 dark:text-zinc-300'
+                                        : 'font-semibold'
+                                "
+                                ><span v-if="!entry.read" class="sr-only"
+                                    >Por ler. </span
+                                >{{ entry.title }}</span
+                            >
+                            <span
+                                v-if="entry.body"
+                                class="col-span-full line-clamp-2 text-xs/5 wrap-anywhere text-zinc-600 dark:text-zinc-400"
                                 >{{ entry.body }}</span
+                            >
+                            <time
+                                v-if="entry.created_at"
+                                :datetime="entry.created_at"
+                                class="text-xs text-zinc-500 min-[24rem]:col-start-2 min-[24rem]:row-start-1 dark:text-zinc-400"
+                                >{{ relativeTime(entry.created_at) }}</time
                             >
                         </span>
                         <span

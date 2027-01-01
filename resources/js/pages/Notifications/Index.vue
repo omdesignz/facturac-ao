@@ -305,7 +305,7 @@ function decodeEntities(label: string): string {
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-baseline gap-2">
                                     <span
-                                        class="min-w-0 flex-1 text-sm font-semibold text-zinc-950 dark:text-white"
+                                        class="min-w-0 flex-1 text-sm font-semibold wrap-anywhere text-zinc-950 dark:text-white"
                                         >{{ entry.title }}</span
                                     >
                                     <span
@@ -315,7 +315,8 @@ function decodeEntities(label: string): string {
                                     />
                                 </span>
                                 <span
-                                    class="mt-1 block text-sm/6 text-zinc-600 dark:text-zinc-400"
+                                    v-if="entry.body"
+                                    class="mt-1 block text-sm/6 wrap-anywhere text-zinc-600 dark:text-zinc-400"
                                     >{{ entry.body }}</span
                                 >
                                 <span

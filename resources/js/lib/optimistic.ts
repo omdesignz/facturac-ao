@@ -23,21 +23,35 @@ export function withRecordInactive<
     };
 }
 
-/** Every listed notification shown as read. */
-export function withEveryNotificationRead<
-    T extends { read: boolean },
-    L extends Listed<T>,
->(list: L): L {
+interface NotificationLists {
+    unread?: number;
+    recent?: { read: boolean }[];
+    data?: { read: boolean }[];
+}
+
+/** The bell and the centre can show different slices of the same feed. */
+export function withEveryNotificationRead<L extends NotificationLists>(
+    list: L,
+): L {
+    const read = (item: { read: boolean }) => ({ ...item, read: true });
+
     return {
         ...list,
-        data: list.data.map((entry) => ({ ...entry, read: true })),
+        ...('unread' in list && { unread: 0 }),
+        ...(list.recent && { recent: list.recent.map(read) }),
+        ...(list.data && { data: list.data.map(read) }),
     };
 }
 
 /** The read notifications taken off the list. */
-export function withoutReadNotifications<
-    T extends { read: boolean },
-    L extends Listed<T>,
->(list: L): L {
-    return { ...list, data: list.data.filter((entry) => !entry.read) };
+export function withoutReadNotifications<L extends NotificationLists>(
+    list: L,
+): L {
+    const unread = (item: { read: boolean }) => !item.read;
+
+    return {
+        ...list,
+        ...(list.recent && { recent: list.recent.filter(unread) }),
+        ...(list.data && { data: list.data.filter(unread) }),
+    };
 }
