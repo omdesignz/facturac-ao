@@ -81,7 +81,7 @@ final readonly class FiscalDocumentSample
             'discount_total_minor' => 0,
             'notes' => null,
             'tax_summary' => [['type' => 'IVA', 'rate' => $rate, 'exemption_code' => $treatment?->exemptionCode(), 'base_minor' => $net, 'tax_minor' => $tax]],
-            'totals' => ['net_minor' => $net, 'tax_minor' => $tax, 'gross_minor' => $gross, 'settled_minor' => 0],
+            'totals' => ['net_minor' => $net, 'tax_minor' => $tax, 'gross_minor' => $gross, 'settled_minor' => $type->isPaidOnIssue() ? $gross : 0],
             'support_email' => null,
             'footer_text' => 'Sem valor fiscal · Sem assinatura ou comunicação à AGT · facturac.ao',
         ];

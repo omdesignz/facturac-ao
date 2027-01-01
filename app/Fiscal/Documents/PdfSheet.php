@@ -76,7 +76,7 @@ class PdfSheet
 
         $mpdf->WriteHTML($html);
 
-        if (str($view)->startsWith(['documents.pdf.v4.', 'documents.pdf.v5.', 'documents.pdf.v6.', 'documents.pdf.v7.', 'documents.pdf.v8.', 'documents.pdf.v9.', 'documents.pdf.v10.'])) {
+        if (str($view)->startsWith(['documents.pdf.v4.', 'documents.pdf.v5.', 'documents.pdf.v6.', 'documents.pdf.v7.', 'documents.pdf.v8.', 'documents.pdf.v9.', 'documents.pdf.v10.', 'documents.pdf.v11.'])) {
             $document = $data['document'];
             $amounts = $document['document_type'] === 'RG'
                 ? array_column($data['settlements'], 'total_minor')

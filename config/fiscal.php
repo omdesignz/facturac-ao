@@ -72,7 +72,7 @@ return [
          */
         // Historical documents which predate print records keep their original backfill.
         'layout' => 'v7',
-        'issue_layout' => 'v10',
+        'issue_layout' => 'v11',
         'layouts' => [
             'v1' => ['margin_top' => 34, 'font' => 'dejavusans'],
             // Lighter type, hairline rules and one clear total, in the
@@ -134,6 +134,14 @@ return [
                 'substitutions' => true,
             ],
             'v10' => [
+                'margin_top' => 42,
+                'margin_bottom' => 35,
+                'margin_header' => 10,
+                'margin_footer' => 9,
+                'font' => 'hankengrotesk',
+                'substitutions' => true,
+            ],
+            'v11' => [
                 'margin_top' => 42,
                 'margin_bottom' => 35,
                 'margin_header' => 10,

@@ -70,7 +70,7 @@ test('all seven private PDFs use the current profile and only simulated verifica
     $workspace = $this->manager->currentWorkspace;
     $this->get(route('onboarding'))->assertInertia(fn (Assert $page) => $page->where('documentSamples', FiscalDocumentType::seriesOptions()));
     $rendered = [];
-    View::composer(['documents.pdf.v10.invoice', 'documents.pdf.v10.receipt'], function (Illuminate\View\View $view) use (&$rendered): void {
+    View::composer(['documents.pdf.v11.invoice', 'documents.pdf.v11.receipt'], function (Illuminate\View\View $view) use (&$rendered): void {
         $rendered = $view->getData();
     });
     $references = [];
@@ -89,6 +89,7 @@ test('all seven private PDFs use the current profile and only simulated verifica
             ->and($document['company']['legal_name'])->toBe($this->entity->legal_name)
             ->and($document['company'])->not->toHaveKey('bank_iban')
             ->and($document['issued_at'])->toBeNull()
+            ->and($document['totals']['settled_minor'])->toBe(in_array($type, ['FR', 'TV'], true) ? $document['totals']['gross_minor'] : 0)
             ->and($document['totals']['tax_minor'] > 0)->toBe($regime === TaxRegime::General)
             ->and($proof)->not->toHaveKey('verification_url')
             ->and($proof['signature_reference'])->toStartWith('FE-DEMO-')

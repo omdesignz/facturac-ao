@@ -65,10 +65,10 @@ class FiscalDocumentPrints
             $path = $style['logo_path'];
         }
         $issuer = $this->issuer($document);
-        if (in_array($layout, ['v7', 'v8', 'v9', 'v10'], true) && $document->legalEntity->tax_regime !== null) {
+        if (in_array($layout, ['v7', 'v8', 'v9', 'v10', 'v11'], true) && $document->legalEntity->tax_regime !== null) {
             $issuer['vat_notice'] = SupportedTaxTreatment::forCompany($document->legalEntity)->reason();
         }
-        if ($layout === 'v10') {
+        if (in_array($layout, ['v10', 'v11'], true)) {
             $issuer += $this->qr->forIssue((string) $issuer['tax_identification_number'], $document->document_no);
             if ($document->environment === AgtEnvironment::Production->value) {
                 if (! $atIssue || $connection === null) {

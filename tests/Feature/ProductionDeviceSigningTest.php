@@ -1224,7 +1224,7 @@ test('all seven saved drafts rehearse without side effects then sign, submit and
         $url = 'https://quiosqueagt.minfin.gov.ao/facturacao-eletronica/consultar-fe?emissor=5000000001&document='.rawurlencode($wire['documentNo']);
         $presenter = app(FiscalDocumentPresenter::class);
         $page = $presenter->forPrint($document, $print);
-        expect($print->layout_version)->toBe('v10')
+        expect($print->layout_version)->toBe('v11')
             ->and($issuer['signature_reference'])->toBe($reference)
             ->and($issuer['qr_version'])->toBe('8')
             ->and($page['authenticity'])->toMatchArray([

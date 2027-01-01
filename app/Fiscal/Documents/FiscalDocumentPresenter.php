@@ -55,7 +55,7 @@ class FiscalDocumentPresenter
 
         $reference = null;
         $version = null;
-        if ($print?->layout_version === 'v10') {
+        if ($print !== null && in_array($print->layout_version, ['v10', 'v11'], true)) {
             $issuer = $print->issuer;
             $reference = $issuer['signature_reference'] ?? null;
             if ($print->fiscal_document_id !== $document->id
@@ -152,7 +152,7 @@ class FiscalDocumentPresenter
                     'operation_type' => $line->operation_type->value,
                 ])->all()),
 
-            'tax_summary' => $this->taxSummary($document, in_array($print?->layout_version, ['v9', 'v10'], true)),
+            'tax_summary' => $this->taxSummary($document, in_array($print?->layout_version, ['v9', 'v10', 'v11'], true)),
             'taxes_by_type' => $this->documentTaxesByType($document),
             /*
              * Withholding retained at source by the buyer. The AGT sheet keeps
@@ -167,7 +167,7 @@ class FiscalDocumentPresenter
                 'net_minor' => $document->net_total_minor,
                 'tax_minor' => $document->tax_payable_minor,
                 'gross_minor' => $document->gross_total_minor,
-                'settled_minor' => $document->settlement_total_minor,
+                'settled_minor' => $this->paidAtIssue($document, $print),
                 // The same total in kwanzas, for the currency block. Equal to
                 // the gross on the documents that never left the kwanza.
                 'gross_base_minor' => $this->calculator->convertedAmount(
@@ -410,6 +410,16 @@ class FiscalDocumentPresenter
     private function discountTotal(FiscalDocument $document): int
     {
         return (int) $document->lines->sum('settlement_amount_minor');
+    }
+
+    /** Layouts v1–v10 froze the fiscal discount in the payment field. */
+    private function paidAtIssue(FiscalDocument $document, ?FiscalDocumentPrint $print): int
+    {
+        if ($print !== null && in_array($print->layout_version, ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10'], true)) {
+            return $document->settlement_total_minor;
+        }
+
+        return $document->document_type->isPaidOnIssue() ? $document->gross_total_minor : 0;
     }
 
     /** Scaled integers back to the decimal string a person reads. */

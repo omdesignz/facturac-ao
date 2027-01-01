@@ -36,6 +36,7 @@ const FROZEN_LAYOUTS = [
     'v8' => '19c4f07327d07ea78640a843a84d6f2425e55d7f68f8c03dc77508c583b55f0f',
     'v9' => 'd13a037278ba9d0d05fb782a4f1e795646bcb7cd6008a017d095e6418f69690f',
     'v10' => '3f60c58ceb5573cf8a892408f9616d55c55231b89cd9c605d072831b6e0f97de',
+    'v11' => 'ac08adf5cff3db50fd5d2532409de8f921a1b5ec45efad98549a30fe6f55736e',
     'v3' => '9bbc27d2710db39bf2fce4bff2f0ea6ebfadcbbdba4e37bcd3d311ca36f014f4',
 ];
 
@@ -835,6 +836,7 @@ test('a previous v9 print retains its original layout and has no invented electr
 });
 
 test('a v10 reprint verifies the frozen link even when there is a cached PDF', function (): void {
+    config(['fiscal.print.issue_layout' => 'v10']);
     $document = documentWithLines(pdfFixture(), 1);
     $prints = app(FiscalDocumentPrints::class);
     $record = $prints->record($document, atIssue: true);
@@ -850,12 +852,55 @@ test('a v10 reprint verifies the frozen link even when there is a cached PDF', f
     expect(fn () => $prints->pdf($document->fresh()))->toThrow(PrintRecordMismatch::class);
 });
 
+test('on new invoices discounts never become a payment', function (FiscalDocumentType $type) {
+    $document = documentWithLines(pdfFixture(), 1, $type);
+    $document->forceFill(['settlement_total_minor' => 1018])->saveQuietly();
+    $document->lines()->update(['settlement_amount_minor' => 1018]);
+    $document = $document->fresh();
+    $record = app(FiscalDocumentPrints::class)->record($document, atIssue: true);
+    $data = app(FiscalDocumentPresenter::class)->forPrint($document, $record);
+    $paid = in_array($type, [FiscalDocumentType::InvoiceReceipt, FiscalDocumentType::SalesTicket], true);
+
+    expect($data['discount_total_minor'])->toBe(1018)
+        ->and($data['totals']['settled_minor'])->toBe($paid ? $document->gross_total_minor : 0);
+
+    $format = app(PrintFormat::class);
+    $html = view("documents.pdf.{$record->layout_version}.invoice", [
+        'document' => $data, 'settlements' => [], 'logo' => null,
+        'money' => $format->money(...), 'number' => $format->decimal(...), 'percent' => $format->percent(...),
+    ])->render();
+    expect($html)->toContain('Valor de descontos', '10,18')
+        ->and(str_contains($html, '>Pago<'))->toBe($paid)
+        ->and(str_contains($html, '>Em dívida<'))->toBe($paid);
+})->with([
+    FiscalDocumentType::Invoice, FiscalDocumentType::InvoiceReceipt, FiscalDocumentType::SalesTicket,
+    FiscalDocumentType::GenericInvoice, FiscalDocumentType::CreditNote, FiscalDocumentType::DebitNote,
+]);
+
+test('a previously frozen layout keeps its original payment display and fingerprint', function (string $layout): void {
+    $currentLayout = config('fiscal.print.issue_layout');
+    config(['fiscal.print.issue_layout' => $layout, 'fiscal.print.cache_seconds' => 0]);
+    $document = documentWithLines(pdfFixture(), 1, $layout === 'v8' ? FiscalDocumentType::Receipt : FiscalDocumentType::Invoice);
+    $document->forceFill(['settlement_total_minor' => 1018])->saveQuietly();
+    $prints = app(FiscalDocumentPrints::class);
+    $original = $prints->record($document, atIssue: true);
+    $presenter = app(FiscalDocumentPresenter::class);
+    $before = $presenter->forPrint($document, $original);
+    config(['fiscal.print.issue_layout' => $currentLayout]);
+    $existing = $prints->verified($document->fresh());
+    expect($existing->layout_version)->toBe($layout)
+        ->and($existing->source_sha256)->toBe($original->source_sha256)
+        ->and($before['totals']['settled_minor'])->toBe(1018)
+        ->and($presenter->forPrint($document, $existing))->toBe($before)
+        ->and($prints->pdf($document))->toStartWith('%PDF-');
+})->with(['v7', 'v8', 'v9', 'v10']);
+
 test('all seven current print forms preserve the AGT verification image and print the amount in words', function (FiscalDocumentType $type) {
     $fixture = pdfFixture();
     $document = documentWithLines($fixture, 3, $type);
     $prints = app(FiscalDocumentPrints::class);
     $record = $prints->record($document, atIssue: true);
-    expect($record->layout_version)->toBe('v10');
+    expect($record->layout_version)->toBe('v11');
     $pdf = $prints->pdf($document);
     $drawn = drawnImageSizes($pdf);
     expect(pageCount($pdf))->toBe(1)
@@ -866,7 +911,7 @@ test('all seven current print forms preserve the AGT verification image and prin
 
     $format = app(PrintFormat::class);
     $presenter = app(FiscalDocumentPresenter::class);
-    $html = view('documents.pdf.v10.'.($type === FiscalDocumentType::Receipt ? 'receipt' : 'invoice'), [
+    $html = view('documents.pdf.v11.'.($type === FiscalDocumentType::Receipt ? 'receipt' : 'invoice'), [
         'document' => $presenter->forPrint($document, $record), 'settlements' => $presenter->settlements($document), 'logo' => null,
         'money' => $format->money(...), 'number' => $format->decimal(...), 'percent' => $format->percent(...),
     ])->render();
