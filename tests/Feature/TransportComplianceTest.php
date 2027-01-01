@@ -3,6 +3,7 @@
 use App\Actions\CancelTransportDocument;
 use App\Actions\IssueTransportDocument;
 use App\Actions\SaveFiscalDocumentDraft;
+use App\AgtEnvironment;
 use App\Exceptions\BillingActionRefused;
 use App\Fiscal\Documents\PrintFormat;
 use App\Fiscal\Documents\TransportDocumentOrigins;
@@ -135,7 +136,14 @@ test('partial invoicing retains source references and marks the guide F only whe
     $invoice = app(SaveFiscalDocumentDraft::class)->execute($fixture['entity'], $fixture['owner'], transportComplianceInvoiceProfile($fixture, $guide));
     expect($invoice->lines->first()->order_references[0]['document_no'])->toBe($guide->document_no)
         ->and($guide->fresh()->latestInvoice())->toBeNull();
-    $invoice->forceFill(['status' => FiscalDocumentStatus::Issued, 'document_no' => 'FT TESTE/1', 'issued_at' => now(), 'system_entry_at' => now(), 'issued_by_user_id' => $fixture['owner']->id])->save();
+    $invoice->forceFill([
+        'environment' => AgtEnvironment::Production->value,
+        'status' => FiscalDocumentStatus::Issued,
+        'document_no' => 'FT TESTE/1',
+        'issued_at' => now(),
+        'system_entry_at' => now(),
+        'issued_by_user_id' => $fixture['owner']->id,
+    ])->save();
     $root = transportComplianceXml($fixture);
     expect($root->xpath('//s:MovementOfGoods'))->toHaveCount(0)
         ->and($guide->fresh()->latestInvoice()?->id)->toBe($invoice->id)

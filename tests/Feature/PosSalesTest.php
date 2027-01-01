@@ -2,6 +2,7 @@
 
 use App\Actions\CompletePosSale;
 use App\Actions\RecordStockMovement;
+use App\AgtEnvironment;
 use App\Analytics\ReceivablesQuery;
 use App\Fiscal\Documents\V2_0\FiscalDocumentPayloadBuilder;
 use App\Fiscal\Saft\SaftExporter;
@@ -130,10 +131,18 @@ test('a POS document exports its selected type in schema valid SAF-T and is bill
         ->assertCreated();
 
     $document = FiscalDocument::query()->sole();
+    $from = CarbonImmutable::now('Africa/Luanda')->startOfYear();
+    $to = CarbonImmutable::now('Africa/Luanda')->endOfYear();
+    $production = app(SaftExporter::class)->export($company['legalEntity'], $from, $to);
+    app(SaftValidator::class)->assertValid($production);
+    expect($document->environment)->toBe(AgtEnvironment::Homologation->value)
+        ->and($production)->not->toContain($document->document_no);
+
     $xml = app(SaftExporter::class)->export(
         $company['legalEntity'],
-        CarbonImmutable::now('Africa/Luanda')->startOfYear(),
-        CarbonImmutable::now('Africa/Luanda')->endOfYear(),
+        $from,
+        $to,
+        environment: AgtEnvironment::Homologation,
     );
     app(SaftValidator::class)->assertValid($xml);
     $root = new SimpleXMLElement($xml);

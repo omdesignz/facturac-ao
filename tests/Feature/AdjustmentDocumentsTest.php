@@ -442,13 +442,30 @@ test('a credit note credits a line in the unit and at the price, discount and ta
     'an exemption' => ['tax', ['tax' => ['code' => 'ISE', 'percentage' => '0', 'exemption_code' => 'M13']], 'O imposto tem de ser o do documento original: IVA 14%.'],
 ]);
 
-test('a credit note keeps the currency of the document it corrects', function () {
+test('a foreign credit note is blocked by the kwanza-only issuance policy', function () {
     $company = adjustmentCompany();
 
     $this->actingAs($company['user'])->post(route('invoices.store'), adjustmentPayload($company, [
         'currency_code' => 'USD',
         'exchange_rate' => '900',
-    ]))->assertSessionHasErrors(['currency_code' => 'A nota de crédito tem de usar a moeda do documento original (AOA).']);
+    ]))->assertSessionHasErrors(['currency_code' => 'Só é possível emitir documentos em AOA (Kz).']);
+
+    expect(FiscalDocument::query()->count())->toBe(1);
+});
+
+test('a kwanza credit note cannot change the currency of a historical foreign invoice', function () {
+    $company = adjustmentCompany();
+    $invoice = $company['invoice'];
+    FiscalDocument::withoutEvents(fn () => $invoice->forceFill([
+        'currency_code' => 'USD',
+        'exchange_rate_micro' => 900_000_000,
+    ])->save());
+
+    $this->actingAs($company['user'])->post(route('invoices.store'), adjustmentPayload($company))
+        ->assertSessionHasErrors(['currency_code' => 'A nota de crédito tem de usar a moeda do documento original (USD).']);
+
+    expect(FiscalDocument::query()->count())->toBe(1)
+        ->and($invoice->refresh()->currency_code)->toBe('USD');
 });
 
 test('a debit note may charge more, and at another price, than the original line', function () {
