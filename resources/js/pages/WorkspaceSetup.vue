@@ -4,13 +4,17 @@ import { ArrowRight, Building2, LoaderCircle } from '@lucide/vue';
 import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
+import ProfileReminderOptIn from '@/components/ProfileReminderOptIn.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { logout } from '@/routes';
 import { invitation as review } from '@/routes/team';
 import { store as workspaceStore } from '@/routes/workspace';
 
 const page = usePage();
-const props = defineProps<{ invitations: { id: string; company: string }[] }>();
+const props = defineProps<{
+    invitations: { id: string; company: string }[];
+    canRequestReminder?: boolean;
+}>();
 const creating = ref(!props.invitations?.length);
 </script>
 
@@ -91,6 +95,9 @@ const creating = ref(!props.invitations?.length);
                     placeholder="Ex.: Kwanza Mercantil"
             /></FormField>
 
+            <ProfileReminderOptIn
+                v-if="canRequestReminder && !invitations?.length"
+            />
             <AppButton
                 variant="gold"
                 type="submit"

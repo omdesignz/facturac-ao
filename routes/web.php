@@ -412,6 +412,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('/agt/consultar-nif', TaxpayerLookupController::class)
             ->middleware(['throttle:10,1,agt-nif-minute', 'throttle:120,1440,agt-nif-day'])->name('agt.nif');
         Route::get('/onboarding', [OnboardingController::class, 'show'])->name('onboarding');
+        Route::delete('/onboarding/lembrete', [OnboardingController::class, 'cancelReminder'])
+            ->middleware('throttle:10,1,profile-reminder')->name('onboarding.reminder.destroy');
         Route::put('/onboarding', [OnboardingController::class, 'update'])->middleware('throttle:10,1,company-profile')->name('onboarding.update');
         Route::put('/onboarding/contacto', [OnboardingController::class, 'updateContact'])
             ->middleware('throttle:10,1,company-contact')->name('onboarding.contact');

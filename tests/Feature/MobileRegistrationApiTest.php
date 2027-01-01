@@ -53,6 +53,24 @@ function verifiedRegistrationTicket(): string
         ->assertOk()->json('data.ticket');
 }
 
+test('mobile signup schedules a company profile reminder only on an explicit request', function (bool $optIn): void {
+    config(['notifications.profile_reminder' => true]);
+    $this->freezeSecond();
+    $data = ['ticket' => verifiedRegistrationTicket(), ...registrationFields()];
+    if ($optIn) {
+        $data['profile_reminder'] = true;
+    }
+
+    $this->postJson(route('mobile.v1.registrations.store'), $data)->assertCreated();
+    $member = User::query()->sole();
+    $this->assertDatabaseCount('company_profile_reminders', $optIn ? 1 : 0);
+    if ($optIn) {
+        $this->assertDatabaseHas('company_profile_reminders', [
+            'user_id' => $member->id, 'workspace_id' => $member->current_workspace_id, 'due_at' => now()->addHours(48),
+        ]);
+    }
+})->with([true, false]);
+
 test('a verified mobile registration creates one workspace and uses the ordinary password sign in', function () {
     $request = startDeviceRegistration(' Bela@EXAMPLE.test ');
     $notification = Notification::sent(new AnonymousNotifiable, MobileRegistrationCode::class)->sole();

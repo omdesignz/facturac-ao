@@ -11,9 +11,9 @@ use Illuminate\Support\Str;
 
 class CreateWorkspaceForUser
 {
-    public function execute(User $user, string $workspaceName): Workspace
+    public function execute(User $user, string $workspaceName, bool $profileReminder = false): Workspace
     {
-        return DB::transaction(function () use ($user, $workspaceName): Workspace {
+        return DB::transaction(function () use ($user, $workspaceName, $profileReminder): Workspace {
             $workspace = Workspace::query()->create([
                 'name' => trim($workspaceName),
                 'slug' => $this->uniqueSlug($workspaceName),
@@ -30,6 +30,10 @@ class CreateWorkspaceForUser
 
             $user->forceFill(['current_workspace_id' => $workspace->id])->save();
             $user->setRelation('currentWorkspace', $workspace);
+
+            if ($profileReminder) {
+                CompanyProfileReminders::request($user, $workspace);
+            }
 
             return $workspace;
         });

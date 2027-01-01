@@ -59,13 +59,16 @@ test('owner invitations are single use, email bound, opt in and require confirme
     Auth::logout();
     $this->get($url)->assertRedirect(route('login'));
     $this->get(route('login'))->assertInertia(fn (Assert $p) => $p->where('invitation', $invitation->public_id));
-    $this->get(route('register'))->assertInertia(fn (Assert $p) => $p->where('invitation', $invitation->public_id)->where('googleEnabled', false));
+    config(['notifications.profile_reminder' => true]);
+    $this->get(route('register'))->assertInertia(fn (Assert $p) => $p->where('invitation', $invitation->public_id)->where('googleEnabled', false)->where('canRequestReminder', false));
     $registration = [
         'name' => 'Ana Exemplo', 'email' => $this->invite['email'], 'invitation' => $invitation->public_id,
         'password' => 'TestExample!2026', 'password_confirmation' => 'TestExample!2026',
     ];
     $this->post(route('register.store'), [...$registration, 'email' => 'wrong@example.org'])->assertSessionHasErrors('email');
+    $this->post(route('register.store'), [...$registration, 'profile_reminder' => true])->assertSessionHasErrors('profile_reminder');
     $this->post(route('register.store'), $registration)->assertSessionHasNoErrors()->assertRedirect($url);
+    $this->assertDatabaseCount('company_profile_reminders', 0);
     $actor = User::query()->where('email', $invitation->email)->sole();
     expect(Workspace::query()->count())->toBe(1)->and($actor->workspaceMemberships()->exists())->toBeFalse();
     $this->get($url)->assertRedirect(route('verification.notice'));

@@ -310,6 +310,24 @@ test('registration keeps the password hint and the login actions remain associat
     assert.match(login, /Abrir conta/);
 });
 
+test('only eligible registrations offer an unchecked company profile reminder', async () => {
+    for (const [component, path, props] of [
+        ['pages/Auth/Register', '/register', { googleEnabled: false }],
+        ['pages/WorkspaceSetup', '/workspace/setup', { invitations: [] }],
+    ]) {
+        const html = await render(component, { ...props, canRequestReminder: true }, path, 390);
+        const field = html.match(/<input[^>]*name="profile_reminder"[^>]*>/)?.[0];
+        assert.ok(field);
+        assert.match(field, /type="checkbox"/);
+        assert.doesNotMatch(field, /\b(?:checked|required)\b/);
+        assert.match(html, /48 horas/);
+        assert.doesNotMatch(await render(component, { ...props, canRequestReminder: false }, path, 390), /name="profile_reminder"/);
+    }
+
+    const invited = await render('pages/Auth/Register', { googleEnabled: false, invitation: 'a', canRequestReminder: true }, '/register', 390);
+    assert.doesNotMatch(invited, /name="profile_reminder"/);
+});
+
 test('the terms reminder uses the same clear choice for new and returning customers', async () => {
     const current = await render('components/TermsReacceptanceNotice', {
         legal: { ...shared.legal, terms_reacceptance_required: true },
@@ -4763,6 +4781,7 @@ test('changing the VAT regime preserves the local company form until a successfu
         {
             company,
             companyContact: { company: null, phone: '' },
+            profileReminderPending: true,
             invalidCompanyNif: false,
             nifLookupStatus: 'pending',
             taxpayerKeyState: null,
@@ -4792,6 +4811,8 @@ test('changing the VAT regime preserves the local company form until a successfu
     );
     const html = rendered.split('</script>').pop();
     assert.match(html, /<form[^>]+id="company-profile"[^>]+novalidate/);
+    assert.match(html, /onboarding\/lembrete/);
+    assert.match(html, /Cancelar lembrete/);
     assert.match(html, /<input[^>]+id="tax-id"[^>]+aria-invalid="false"/);
     assert.match(html, /NIF ou BI/);
     assert.match(html, /NIF por confirmar na AGT/);

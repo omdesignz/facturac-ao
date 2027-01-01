@@ -35,6 +35,7 @@ import { dashboard } from '@/routes';
 import { update as updateBankDetails } from '@/routes/company/bank-details';
 import { index as userGuideIndex } from '@/routes/help/guide';
 import { contact, update as onboardingUpdate } from '@/routes/onboarding';
+import { destroy as cancelReminder } from '@/routes/onboarding/reminder';
 import { exportMethod as saftExport } from '@/routes/saft';
 
 interface CompanyProfile {
@@ -67,6 +68,7 @@ interface AgtConnectionSummary {
 }
 
 const props = defineProps<{
+    profileReminderPending?: boolean;
     taxpayerKeyState: KeyState | null;
     setupProgress: SetupProgress;
     company: CompanyProfile;
@@ -329,6 +331,27 @@ const taxRegimeOptions = computed(() =>
                     <Check class="size-5 shrink-0" aria-hidden="true" />
                     {{ flashSuccess }}
                 </div>
+
+                <Form
+                    v-if="profileReminderPending"
+                    v-bind="cancelReminder.form()"
+                    :options="{ preserveScroll: true, preserveState: true }"
+                    @before="markOwnVisit"
+                    class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[0.8125rem]/5 text-[var(--ui-ink-2)]"
+                    #default="{ processing }"
+                >
+                    <span
+                        >O seu lembrete por email será cancelado quando concluir
+                        o perfil.</span
+                    >
+                    <button
+                        type="submit"
+                        :disabled="processing"
+                        class="inline-flex min-h-11 items-center rounded font-semibold text-[var(--ui-ink)] underline-offset-4 focus-ring hover:underline disabled:opacity-60"
+                    >
+                        {{ processing ? 'A cancelar…' : 'Cancelar lembrete' }}
+                    </button>
+                </Form>
 
                 <div
                     class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]"

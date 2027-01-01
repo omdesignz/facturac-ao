@@ -2,6 +2,8 @@
 
 return [
 
+    'profile_reminder' => (bool) env('PROFILE_REMINDER_ENABLED', false),
+
     /*
     |--------------------------------------------------------------------------
     | Cooling off
