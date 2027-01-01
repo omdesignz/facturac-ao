@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CompanyProfileReminders;
 use App\Actions\SaveCompanyProfile;
 use App\Fiscal\Agt\ProductionSetup;
 use App\Fiscal\Agt\TaxpayerKeyVerification;
@@ -91,6 +92,9 @@ class OnboardingController extends Controller
             : Gate::allows('update', $workspace) && ! $request->session()->has((string) config('impersonation.session.impersonator'));
 
         return Inertia::render('Onboarding', [
+            'profileReminderPending' => ! $request->session()->has((string) config('impersonation.session.impersonator'))
+                && $legalEntity?->onboarding_completed_at === null
+                && CompanyProfileReminders::canCancel($user, $workspace),
             'taxpayerKeyState' => TaxpayerKeyVerification::onboardingState($legalEntity, $user),
             'setupProgress' => $progress->evaluate($legalEntity, $establishment, $user, $agtConnection),
             'company' => $company,
@@ -126,6 +130,17 @@ class OnboardingController extends Controller
                 'status_label' => $agtConnection?->status->label() ?? 'Não configurada',
             ],
         ]);
+    }
+
+    public function cancelReminder(Request $request): RedirectResponse
+    {
+        /** @var Workspace $workspace */
+        $workspace = $request->attributes->get('currentWorkspace');
+        Gate::authorize('view', $workspace);
+        abort_if($request->session()->has((string) config('impersonation.session.impersonator')), 403);
+        CompanyProfileReminders::cancel($request->user(), $workspace);
+
+        return redirect()->route('onboarding')->with('success', 'Lembrete cancelado.');
     }
 
     public function updateContact(UpdateCompanyContactRequest $request): RedirectResponse

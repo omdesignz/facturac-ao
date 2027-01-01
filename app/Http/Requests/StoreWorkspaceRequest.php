@@ -24,6 +24,7 @@ class StoreWorkspaceRequest extends FormRequest
     {
         return [
             'workspace_name' => ['required', 'string', 'min:2', 'max:120'],
+            'profile_reminder' => ['sometimes', 'boolean'],
         ];
     }
 }

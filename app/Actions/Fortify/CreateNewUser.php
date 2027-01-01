@@ -35,6 +35,7 @@ class CreateNewUser implements CreatesNewUsers
             'name' => ['required', 'string', 'max:255'],
             'workspace_name' => $invited ? ['missing'] : ['required', 'string', 'min:2', 'max:120'],
             'invitation' => ['sometimes', 'required', 'string', 'ulid'],
+            'profile_reminder' => $invited ? ['missing'] : ['sometimes', 'boolean'],
             'email' => [
                 'required',
                 'string',
@@ -60,7 +61,9 @@ class CreateNewUser implements CreatesNewUsers
             if ($invited) {
                 return $user->refresh();
             }
-            $this->createWorkspaceForUser->execute($user, $input['workspace_name']);
+            $this->createWorkspaceForUser->execute(
+                $user, $input['workspace_name'], profileReminder: (bool) ($input['profile_reminder'] ?? false),
+            );
 
             return $user;
         });

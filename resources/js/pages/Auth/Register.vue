@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
 import GoogleMark from '@/components/GoogleMark.vue';
+import ProfileReminderOptIn from '@/components/ProfileReminderOptIn.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { login } from '@/routes';
@@ -14,6 +15,7 @@ import { redirect as googleRedirect } from '@/routes/social/google';
 defineProps<{
     googleEnabled: boolean;
     invitation?: string | null;
+    canRequestReminder?: boolean;
 }>();
 
 const passwordInput = ref<HTMLInputElement | null>(null);
@@ -212,6 +214,8 @@ function checkConfirmation(report = false): void {
                         @invalid="checkConfirmation(true)"
                 /></FormField>
             </div>
+
+            <ProfileReminderOptIn v-if="canRequestReminder && !invitation" />
 
             <div>
                 <AppButton

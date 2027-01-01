@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Actions\CompanyProfileReminders;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\GenerateWebPasskeyOptions;
 use App\Actions\Fortify\ResetUserPassword;
@@ -67,6 +68,7 @@ class FortifyServiceProvider extends ServiceProvider
 
         Event::listen(Verified::class, function (Verified $event): void {
             if ($event->user instanceof User) {
+                CompanyProfileReminders::verified($event->user);
                 $event->user->notify(new WelcomeToFacturac);
             }
         });
@@ -83,6 +85,7 @@ class FortifyServiceProvider extends ServiceProvider
             'googleEnabled' => WorkspaceInvitation::intended() === null && $this->googleIsConfigured(),
         ]));
         Fortify::registerView(fn () => Inertia::render('Auth/Register', [
+            'canRequestReminder' => WorkspaceInvitation::intended() === null && config()->boolean('notifications.profile_reminder'),
             'invitation' => WorkspaceInvitation::intended(),
             'googleEnabled' => WorkspaceInvitation::intended() === null && $this->googleIsConfigured(),
         ]));

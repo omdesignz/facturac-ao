@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CompanyProfileReminders;
 use App\Actions\CreateWorkspaceForUser;
 use App\Http\Requests\StoreWorkspaceRequest;
 use App\Models\WorkspaceInvitation;
@@ -30,7 +31,10 @@ class WorkspaceSetupController extends Controller
             Inertia::encryptHistory();
         }
 
-        return Inertia::render('WorkspaceSetup', ['invitations' => $invitations]);
+        return Inertia::render('WorkspaceSetup', [
+            'invitations' => $invitations,
+            'canRequestReminder' => $invitations === [] && $this->canRequestReminder($request),
+        ]);
     }
 
     public function store(
@@ -43,10 +47,22 @@ class WorkspaceSetupController extends Controller
             return redirect()->route('dashboard');
         }
 
-        $createWorkspaceForUser->execute($user, $request->validated('workspace_name'));
+        $createWorkspaceForUser->execute(
+            $user, $request->validated('workspace_name'),
+            profileReminder: $request->boolean('profile_reminder') && $this->canRequestReminder($request)
+                && ! WorkspaceInvitation::query()->availableTo($user)->exists(),
+        );
+        $request->session()->forget(CompanyProfileReminders::GOOGLE_REGISTRATION);
 
         return redirect()
             ->route('onboarding')
             ->with('success', 'Espaço de trabalho criado. Agora configure a empresa.');
+    }
+
+    private function canRequestReminder(Request $request): bool
+    {
+        return config()->boolean('notifications.profile_reminder')
+            && ! $request->session()->has((string) config('impersonation.session.impersonator'))
+            && $request->session()->get(CompanyProfileReminders::GOOGLE_REGISTRATION) === $request->user()->id;
     }
 }

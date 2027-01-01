@@ -44,6 +44,11 @@ Schedule::command('notifications:scan')
     ->timezone('Africa/Luanda')
     ->withoutOverlapping();
 
+Schedule::command('onboarding:remind')
+    ->everyFiveMinutes()
+    ->when(fn (): bool => config()->boolean('notifications.profile_reminder'))
+    ->withoutOverlapping(10);
+
 // Hourly, because each company closes on its own clock; the command only
 // speaks for those whose closing hour it is, once a day.
 Schedule::command('notifications:daily-close')

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CompanyProfileReminders;
 use App\Exceptions\SocialIdentityConflictException;
 use App\Models\SocialIdentity;
 use App\Models\User;
@@ -114,6 +115,10 @@ class SocialAuthenticationController extends Controller
 
         Auth::login($user, remember: true);
         $request->session()->regenerate();
+
+        if ($wasCreated && config()->boolean('notifications.profile_reminder')) {
+            $request->session()->put(CompanyProfileReminders::GOOGLE_REGISTRATION, $user->id);
+        }
 
         activity('authentication')
             ->event('social-login')
