@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Analytics\FinanceLedger;
 use App\Models\CatalogueItem;
 use App\Models\Customer;
 use App\Models\Establishment;
@@ -30,6 +31,8 @@ class ExportWorkspaceData
 {
     /** Where finished archives live, relative to the private disk. */
     public const DIRECTORY = 'exports';
+
+    public function __construct(private readonly FinanceLedger $ledger) {}
 
     /**
      * Writes the archive and returns its path on the private disk.
@@ -161,12 +164,13 @@ class ExportWorkspaceData
                     'liquido' => $this->money($row->net_total_minor),
                     'imposto' => $this->money($row->tax_payable_minor),
                     'total' => $this->money($row->gross_total_minor),
-                    'pago' => $this->money($row->settlement_total_minor),
+                    'pago' => $this->money($row->isMutable() || $row->document_no === null ? 0 : $this->ledger->payment($row)),
                     // Kept back by the buyer, so it never arrives as a payment
                     // and would otherwise look like a document left unpaid.
                     'retido_na_fonte' => $this->money((int) $row->withholdings->sum('amount_minor')),
                     'estado_agt' => $row->agt_document_status,
                     'assinatura_sha256' => $row->document_payload_sha256,
+                    'desconto' => $this->money($row->settlement_total_minor),
                 ],
             ),
 
@@ -319,6 +323,10 @@ class ExportWorkspaceData
         documentos.csv inclui a assinatura SHA-256 de cada documento emitido.
         É com ela que se confirma que um documento exportado é o mesmo que foi
         comunicado à AGT.
+
+        A coluna «pago» indica o pagamento registado no próprio documento.
+        Pagamentos posteriores constam do respectivo recibo. A coluna
+        «desconto» apresenta a redução de preço em separado.
         TXT;
     }
 }

@@ -248,6 +248,46 @@ test('the export carries the records and none of the secrets', function () {
         ->and($documents)->not->toContain('taxpayer_key');
 });
 
+test('the exported payment is the amount recorded on that document, never its discount', function (
+    FiscalDocumentType $type, ?int $payment, string $expected, bool $draft = false,
+) {
+    Storage::fake('local');
+    $fixture = accountFixture();
+    $document = FiscalDocument::factory()->create([
+        'workspace_id' => $fixture['workspace']->id,
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'establishment_id' => $fixture['establishment']->id,
+        'document_type' => $type,
+        'document_no' => $draft ? null : $type->value.' 2026/1',
+        'status' => $draft ? FiscalDocumentStatus::Draft : FiscalDocumentStatus::Valid,
+        'gross_total_minor' => 28_500,
+        'payment_amount_minor' => $payment,
+        'settlement_total_minor' => $type->requiresLines() ? 1018 : 0,
+    ]);
+
+    $path = app(ExportWorkspaceData::class)->execute($fixture['workspace'], $fixture['owner']);
+    $archive = new ZipArchive;
+    $archive->open(Storage::disk('local')->path($path));
+    $csv = (string) $archive->getFromName('documentos.csv');
+    $archive->close();
+    [$header, $values] = explode("\n", trim($csv));
+    $row = array_combine(str_getcsv($header, escape: ''), str_getcsv($values, escape: ''));
+
+    expect($row['pago'])->toBe($expected)
+        ->and($row['desconto'])->toBe($type->requiresLines() ? '10.18' : '0.00')
+        ->and($row['total'])->toBe('285.00')
+        ->and($document->refresh()->settlement_total_minor)->toBe($type->requiresLines() ? 1018 : 0);
+})->with([
+    [FiscalDocumentType::Invoice, null, '0.00'],
+    [FiscalDocumentType::GenericInvoice, null, '0.00'],
+    [FiscalDocumentType::CreditNote, null, '0.00'],
+    [FiscalDocumentType::DebitNote, null, '0.00'],
+    [FiscalDocumentType::InvoiceReceipt, null, '285.00'],
+    [FiscalDocumentType::SalesTicket, null, '285.00'],
+    [FiscalDocumentType::Receipt, 28_500, '285.00'],
+    [FiscalDocumentType::InvoiceReceipt, null, '0.00', true],
+]);
+
 test('the export downloads as an archive', function () {
     Storage::fake('local');
     $fixture = accountFixture();
