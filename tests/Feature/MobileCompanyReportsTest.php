@@ -80,18 +80,33 @@ test('only charges of the pinned company are paginated and payment credentials s
 test('the mobile SAF-T summary and XML use exactly the same requested period and site', function () {
     configureTestSaftSigning();
     config(['agt.software.company_tax_id' => '5412345678', 'agt.software.product_name' => 'facturac.ao', 'agt.software.company_name' => 'VAP SOLUÇÕES, LDA']);
+    $test = FiscalDocument::factory()->issued()->create([
+        'workspace_id' => $this->workspace->id, 'legal_entity_id' => $this->entity->id,
+        'establishment_id' => $this->office->id, 'document_date' => '2026-12-31',
+        'document_no' => 'FT TESTE26/1', 'environment' => 'homologation',
+    ]);
     $scope = $this->period + ['establishment' => $this->office->public_id];
     $this->getJson(route('mobile.v1.company.saft', $scope))->assertOk()
         ->assertJsonPath('data.summary.period.from', $scope['from'])->assertJsonPath('data.summary.period.to', $scope['to'])
         ->assertJsonPath('data.summary.period.establishment', $this->office->public_id)
-        ->assertJsonPath('data.summary.counts.sales_invoices', 0)->assertJsonPath('data.summary.exportable', true);
+        ->assertJsonPath('data.summary.counts.sales_invoices', 0)->assertJsonPath('data.summary.exportable', true)
+        ->assertJsonPath('data.summary.period.environment', 'production');
     $file = $this->getJson(route('mobile.v1.company.saft.file', $scope))->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
     expect($file->getContent())->toStartWith('<?xml')->toContain('5000000001')->toContain('2026-01-01')->toContain('2026-12-31');
+    expect($file->getContent())->not->toContain($test->document_no);
+    $this->getJson(route('mobile.v1.company.saft', $scope + ['environment' => 'homologation']))->assertOk()
+        ->assertJsonPath('data.summary.period.environment', 'homologation')
+        ->assertJsonPath('data.summary.counts.sales_invoices', 1)->assertJsonPath('data.summary.exportable', false);
+    $this->getJson(route('mobile.v1.company.saft.file', $scope + ['environment' => 'homologation']))
+        ->assertConflict()->assertJsonPath('error.code', 'SAFT_VALIDATION');
+    $testFile = $this->getJson(route('mobile.v1.company.saft.file', ['environment' => 'homologation', 'to' => '2026-12-30'] + $scope))->assertOk();
+    expect($testFile->headers->get('Content-Disposition'))->toContain('TESTE_SAFT_AO_');
 });
 
 test('the mobile SAF-T refuses mixed exercises and foreign establishments', function () {
     $other = Establishment::factory()->create();
     foreach (['company.saft', 'company.saft.file'] as $name) {
+        $this->getJson(route('mobile.v1.'.$name, ['environment' => 'all'] + $this->period))->assertJsonValidationErrors('environment');
         $this->getJson(route('mobile.v1.'.$name, ['to' => '2027-01-01'] + $this->period))->assertJsonValidationErrors('to');
         $this->getJson(route('mobile.v1.'.$name, ['establishment' => $other->public_id] + $this->period))->assertJsonValidationErrors('establishment');
     }

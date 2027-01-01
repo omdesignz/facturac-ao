@@ -34,7 +34,7 @@ final class MobileSaftController
     public function show(ExportSaftRequest $request, SaftExportSummary $summary): JsonResponse
     {
         [$entity,$from,$to,$place] = $this->scope($request);
-        $data = $summary->for($entity, $from, $to, $place);
+        $data = $summary->for($entity, $from, $to, $place, $request->fiscalEnvironment());
         $data['readiness'] = array_map(function (array $check): array {
             if (! $check['ready'] && $check['key'] === 'producer') {
                 $check['detail'] = 'O apoio Facturac precisa de confirmar o NIF do produtor do software.';
@@ -57,7 +57,7 @@ final class MobileSaftController
     {
         [$entity,$from,$to,$place] = $this->scope($request);
         try {
-            $xml = $exporter->export($entity, $from, $to, $place);
+            $xml = $exporter->export($entity, $from, $to, $place, $request->fiscalEnvironment());
             if (strlen($xml) > 20 * 1024 * 1024) {
                 return response()->json(['error' => ['code' => 'EXPORT_TOO_LARGE', 'message' => 'Reduza o período ou escolha um estabelecimento para descarregar o ficheiro.']], 413);
             }
@@ -70,12 +70,12 @@ final class MobileSaftController
             return response()->json(['error' => ['code' => 'SAFT_VALIDATION', 'message' => 'O ficheiro não passou na validação. Reveja as verificações do período.']], 409);
         }
         activity('fiscal')->causedBy($request->user())->performedOn($entity)
-            ->withProperties(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'establishment_public_id' => $place?->public_id, 'sha256' => hash('sha256', $xml)])
+            ->withProperties(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'environment' => $request->fiscalEnvironment()->value, 'establishment_public_id' => $place?->public_id, 'sha256' => hash('sha256', $xml)])
             ->log('saft exported');
 
         return response($xml, 200, [
             'Content-Type' => 'application/xml; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="'.$exporter->filename($entity, $from, $to, $place).'"',
+            'Content-Disposition' => 'attachment; filename="'.$exporter->filename($entity, $from, $to, $place, $request->fiscalEnvironment()).'"',
         ]);
     }
 }

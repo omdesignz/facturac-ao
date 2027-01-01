@@ -6111,8 +6111,10 @@ test('count controls expose range, labels and preserve malformed pastes for corr
 test('SAF-T only offers the file reviewed and keeps a blocked file unavailable', async () => {
     const props = {
         today: '2027-01-03',
+        hasTestDocuments: false,
         summary: {
             period: {
+                environment: 'production',
                 from: '2026-12-01',
                 to: '2026-12-30',
                 establishment: null,
@@ -6151,7 +6153,13 @@ test('SAF-T only offers the file reviewed and keeps a blocked file unavailable',
         1024,
         (state) => (controls = state),
     );
-    assert.match(html, /Descarregar para testes/);
+    assert.match(html, /Descarregar para conferência/);
+    assert.doesNotMatch(html, /saft-environment/);
+    assert.match(controls.downloadUrl.value, /environment=production/);
+    controls.environment.value = 'homologation';
+    assert.equal(controls.downloadUrl.value, null);
+    controls.resetFilters();
+    assert.equal(controls.environment.value, 'production');
     assert.match(html, /Pedir apoio/);
     assert.match(controls.downloadUrl.value, /from=2026-12-01&to=2026-12-30/);
     controls.setPeriod('2026-12-31', '2027-01-01');
@@ -6171,7 +6179,29 @@ test('SAF-T only offers the file reviewed and keeps a blocked file unavailable',
         '/saft',
     );
     assert.match(blocked, /Exportação bloqueada/);
-    assert.doesNotMatch(blocked, /Descarregar para testes|href="\/saft\//);
+    assert.doesNotMatch(blocked, /Descarregar para conferência|href="\/saft\//);
+    const preview = await render(
+        'pages/Saft/Index',
+        {
+            ...props,
+            hasTestDocuments: true,
+            summary: {
+                ...props.summary,
+                ready: true,
+                period: { ...props.summary.period, environment: 'homologation', establishment: 'exemplo' },
+            },
+        },
+        '/saft',
+        390,
+        (state) => (controls = state),
+    );
+    assert.match(preview, /saft-environment/);
+    assert.match(preview, /Não utilize este ficheiro para entrega oficial/);
+    assert.match(preview, /Descarregar ficheiro de testes/);
+    assert.match(controls.downloadUrl.value, /environment=homologation/);
+    assert.match(controls.downloadUrl.value, /establishment=exemplo/);
+    controls.environment.value = 'production';
+    assert.equal(controls.downloadUrl.value, null);
 });
 
 test('quick periods stay within the fiscal year and calculate February in a leap year', async () => {

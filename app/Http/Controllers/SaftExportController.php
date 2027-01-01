@@ -35,7 +35,7 @@ class SaftExportController extends Controller
         abort_if(isset($validated['establishment']) && ! $establishment instanceof Establishment, 404);
 
         try {
-            $xml = $this->exporter->export($legalEntity, $from, $to, $establishment);
+            $xml = $this->exporter->export($legalEntity, $from, $to, $establishment, $request->fiscalEnvironment());
             $this->validator->assertValid($xml);
         } catch (BillingActionRefused $exception) {
             return back()->with('error', $exception->getMessage());
@@ -46,6 +46,7 @@ class SaftExportController extends Controller
                 ->route('saft.index', array_filter([
                     'from' => $from->toDateString(),
                     'to' => $to->toDateString(),
+                    'environment' => $validated['environment'] ?? null,
                     'establishment' => $establishment?->public_id,
                 ]))
                 ->with('error', 'O SAF-T não foi descarregado porque há documentos incompatíveis com o esquema. Reveja as verificações do período.');
@@ -57,6 +58,7 @@ class SaftExportController extends Controller
             ->withProperties([
                 'from' => $from->toDateString(),
                 'to' => $to->toDateString(),
+                'environment' => $request->fiscalEnvironment()->value,
                 'establishment_public_id' => $establishment?->public_id,
                 'sha256' => hash('sha256', $xml),
             ])
@@ -65,7 +67,7 @@ class SaftExportController extends Controller
         return response($xml, 200, [
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'
-                .$this->exporter->filename($legalEntity, $from, $to, $establishment).'"',
+                .$this->exporter->filename($legalEntity, $from, $to, $establishment, $request->fiscalEnvironment()).'"',
         ]);
     }
 }

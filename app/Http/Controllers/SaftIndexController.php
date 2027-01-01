@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\AgtEnvironment;
 use App\Fiscal\Saft\SaftExportSummary;
+use App\FiscalDocumentStatus;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
@@ -32,6 +34,7 @@ class SaftIndexController extends Controller
         }
 
         $validated = $request->validate([
+            'environment' => ['sometimes', Rule::enum(AgtEnvironment::class)],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => [
                 'nullable',
@@ -74,7 +77,13 @@ class SaftIndexController extends Controller
 
         return Inertia::render('Saft/Index', [
             'today' => now()->toDateString(),
-            'summary' => $summary->for($legalEntity, $from, $to, $establishment),
+            'hasTestDocuments' => $legalEntity->fiscalDocuments()
+                ->where('workspace_id', $legalEntity->workspace_id)
+                ->where('environment', AgtEnvironment::Homologation)
+                ->where('status', '!=', FiscalDocumentStatus::Draft)
+                ->whereNotNull('document_no')->exists(),
+            'summary' => $summary->for($legalEntity, $from, $to, $establishment,
+                AgtEnvironment::from($validated['environment'] ?? AgtEnvironment::Production->value)),
             'establishments' => [
                 ['value' => '', 'label' => 'Todos os estabelecimentos'],
                 ...array_values($legalEntity->establishments()

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\AgtEnvironment;
 use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
 use App\Models\Workspace;
@@ -22,6 +23,7 @@ class ExportSaftRequest extends FormRequest
         $legalEntity = $this->currentLegalEntity();
 
         return [
+            'environment' => ['sometimes', Rule::enum(AgtEnvironment::class)],
             'from' => ['required', 'date_format:Y-m-d'],
             'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
             'establishment' => [
@@ -63,6 +65,11 @@ class ExportSaftRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    public function fiscalEnvironment(): AgtEnvironment
+    {
+        return AgtEnvironment::from($this->validated('environment', AgtEnvironment::Production->value));
     }
 
     public function currentLegalEntity(): ?LegalEntity

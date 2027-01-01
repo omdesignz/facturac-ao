@@ -3,11 +3,13 @@
 use App\Actions\IssueTransportDocument;
 use App\Actions\SaveQuote;
 use App\Actions\SaveTransportDocumentDraft;
+use App\AgtEnvironment;
 use App\Exceptions\BillingActionRefused;
 use App\Fiscal\Saft\SaftExporter;
 use App\Fiscal\Saft\SaftValidator;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
+use App\Models\AgtConnection;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentSettlement;
@@ -55,8 +57,10 @@ function saftModuleInvoice(
     array $fixture,
     FiscalDocumentType $documentType = FiscalDocumentType::Invoice,
     ?string $operationDate = null,
+    AgtEnvironment $environment = AgtEnvironment::Production,
 ): FiscalDocument {
     $invoice = FiscalDocument::factory()->create([
+        'environment' => $environment->value,
         'workspace_id' => $fixture['legalEntity']->workspace_id,
         'legal_entity_id' => $fixture['legalEntity']->id,
         'establishment_id' => $fixture['establishment']->id,
@@ -103,7 +107,7 @@ function saftModuleInvoice(
     $invoice->forceFill([
         'status' => FiscalDocumentStatus::Valid,
         'agt_document_status' => 'V',
-        'document_no' => $documentType->value.' SAFT26/1',
+        'document_no' => $documentType->value.($environment === AgtEnvironment::Production ? ' SAFT26/1' : ' TEST26/1'),
         'document_payload_sha256' => hash('sha256', 'invoice-saft-1'),
         'system_entry_at' => CarbonImmutable::parse('2026-06-10 10:00:00'),
         'frozen_at' => CarbonImmutable::parse('2026-06-10 10:00:00'),
@@ -120,6 +124,7 @@ function saftModuleInvoice(
 function saftModuleReceipt(array $fixture, FiscalDocument $invoice): FiscalDocument
 {
     $receipt = FiscalDocument::factory()->create([
+        'environment' => $invoice->environment,
         'workspace_id' => $fixture['legalEntity']->workspace_id,
         'legal_entity_id' => $fixture['legalEntity']->id,
         'establishment_id' => $fixture['establishment']->id,
@@ -296,6 +301,110 @@ test('the control centre previews every billing ledger in the selected period', 
         );
 });
 
+test('the billing preview and XML isolate each environment and its validation profile', function () {
+    $fixture = saftModuleFixture();
+    $live = saftModuleInvoice($fixture);
+    $test = saftModuleInvoice($fixture, environment: AgtEnvironment::Homologation);
+    $receipt = saftModuleReceipt($fixture, $live);
+    $quote = saftModuleQuote($fixture);
+    $productionXml = app(SaftExporter::class)->export(
+        $fixture['legalEntity'],
+        CarbonImmutable::parse('2026-06-01'),
+        CarbonImmutable::parse('2026-06-30'),
+    );
+    expect(str_contains($productionXml, $test->document_no))->toBeFalse();
+    foreach (['production' => '111/AGT/2026', 'homologation' => '222/AGT/2026'] as $scope => $number) {
+        AgtConnection::factory()->create([
+            'legal_entity_id' => $fixture['legalEntity']->id,
+            'environment' => $scope,
+            'software_validation_number' => $number,
+        ]);
+    }
+
+    $this->actingAs($fixture['owner']);
+    foreach ([[[], $live, $test, '111/AGT/2026'], [['environment' => 'homologation'], $test, $live, '222/AGT/2026']] as [$scope, $included, $excluded, $number]) {
+        $query = $scope + ['from' => '2026-06-01', 'to' => '2026-06-30'];
+        $this->get(route('saft.index', $query))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('hasTestDocuments', true)
+            ->where('summary.period.environment', $scope['environment'] ?? 'production')
+            ->where('summary.counts.sales_invoices', 1)
+            ->where('summary.counts.payments', $scope ? 0 : 1)
+            ->where('summary.counts.working_documents', $scope ? 0 : 1)
+            ->where('summary.readiness', fn ($checks) => collect($checks)->firstWhere('key', 'validation')['detail'] === "Validação {$number}."));
+        $file = $this->get(route('saft.export', $query))->assertOk()->assertDownload();
+        expect($file->getContent())->toContain($included->document_no, "<SoftwareValidationNumber>{$number}</SoftwareValidationNumber>")
+            ->not->toContain($excluded->document_no);
+        expect($file->headers->get('Content-Disposition'))->toContain($scope ? 'TESTE_SAFT_AO_' : 'SAFT_AO_');
+        if ($scope) {
+            expect($file->getContent())->not->toContain($receipt->document_no, $quote->reference);
+        } else {
+            expect($file->getContent())->toContain($receipt->document_no, $quote->reference);
+        }
+    }
+});
+
+test('only the selected environment can block the export or supply the validation number', function () {
+    $fixture = saftModuleFixture();
+    $document = saftModuleInvoice($fixture);
+    $document->forceFill(['software_validation_number' => '090/AGT/2026'])->saveQuietly();
+    AgtConnection::factory()->create([
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'environment' => 'production',
+        'software_validation_number' => '091/AGT/2026',
+    ]);
+    $scope = ['from' => '2026-06-10', 'to' => '2026-06-10'];
+    $this->actingAs($fixture['owner']);
+    $this->get(route('saft.index', $scope))->assertInertia(fn (Assert $page) => $page->where('hasTestDocuments', false));
+    foreach (['production', 'homologation'] as $environment) {
+        FiscalDocument::factory()->create([
+            'workspace_id' => $document->workspace_id,
+            'legal_entity_id' => $document->legal_entity_id,
+            'establishment_id' => $document->establishment_id,
+            'document_date' => '2026-06-10',
+            'document_no' => $environment === 'production' ? 'FT DRAFT/1' : 'FT INCOMPLETE/1',
+            'status' => $environment === 'production' ? FiscalDocumentStatus::Draft : FiscalDocumentStatus::Issued,
+            'environment' => $environment,
+        ]);
+    }
+
+    $this->get(route('saft.index', $scope))->assertInertia(fn (Assert $page) => $page
+        ->where('summary.counts.sales_invoices', 1)
+        ->where('summary.exportable', true)
+        ->where('summary.readiness.3.detail', 'Validação 090/AGT/2026.'));
+    $this->get(route('saft.index', $scope + ['environment' => 'homologation']))->assertInertia(fn (Assert $page) => $page
+        ->where('summary.exportable', false)
+        ->where('summary.readiness.3.ready', false));
+    $xml = $this->get(route('saft.export', $scope))->assertOk()->getContent();
+    expect($xml)->toContain($document->document_no, '<SoftwareValidationNumber>090/AGT/2026</SoftwareValidationNumber>')
+        ->not->toContain('091/AGT/2026', 'FT INCOMPLETE/1', 'FT DRAFT/1');
+    foreach (['saft.index', 'saft.export'] as $route) {
+        $this->getJson(route($route, $scope + ['environment' => 'both']))->assertJsonValidationErrors('environment');
+    }
+});
+
+test('a year-end export includes the last day for the reviewed site and stops before January', function () {
+    $fixture = saftModuleFixture();
+    $document = saftModuleInvoice($fixture);
+    $document->forceFill(['document_date' => '2026-12-31'])->saveQuietly();
+    $next = saftModuleInvoice($fixture, FiscalDocumentType::GenericInvoice, '2027-01-01');
+    $next->forceFill(['document_date' => '2027-01-01'])->saveQuietly();
+    $other = Establishment::factory()->create([
+        'workspace_id' => $document->workspace_id,
+        'legal_entity_id' => $document->legal_entity_id,
+    ]);
+    $otherInvoice = saftModuleInvoice(['establishment' => $other] + $fixture, FiscalDocumentType::InvoiceReceipt);
+    $otherInvoice->forceFill(['document_date' => '2026-12-31'])->saveQuietly();
+    $query = ['from' => '2026-12-31', 'to' => '2026-12-31', 'establishment' => $fixture['establishment']->public_id];
+    $this->actingAs($fixture['owner'])->get(route('saft.index', $query))->assertInertia(fn (Assert $page) => $page
+        ->where('summary.counts.sales_invoices', 1)
+        ->where('summary.period.environment', 'production'));
+    $file = $this->get(route('saft.export', $query))->assertDownload();
+    expect($file->getContent())->toContain($document->document_no)
+        ->not->toContain($next->document_no, $otherInvoice->document_no);
+    $this->get(route('saft.index', ['from' => '2027-01-01', 'to' => '2027-01-01']))
+        ->assertInertia(fn (Assert $page) => $page->where('summary.counts.sales_invoices', 1));
+});
+
 test('the control centre blocks incomplete numbered records and the download fails safely', function () {
     $fixture = saftModuleFixture();
     FiscalDocument::factory()->create([
@@ -306,6 +415,7 @@ test('the control centre blocks incomplete numbered records and the download fai
         'updated_by_user_id' => $fixture['owner']->id,
         'document_type' => FiscalDocumentType::Invoice,
         'status' => FiscalDocumentStatus::Valid,
+        'environment' => 'production',
         'document_no' => 'FT LEGACY26/1',
         'document_date' => '2026-06-10',
         'system_entry_at' => '2026-06-10 10:00:00',

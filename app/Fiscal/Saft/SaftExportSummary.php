@@ -2,11 +2,10 @@
 
 namespace App\Fiscal\Saft;
 
+use App\AgtEnvironment;
 use App\Models\Establishment;
-use App\Models\FiscalDocument;
 use App\Models\FiscalDocumentLine;
 use App\Models\LegalEntity;
-use App\Models\Quote;
 use App\Models\QuoteLine;
 use Carbon\CarbonImmutable;
 
@@ -18,23 +17,11 @@ final class SaftExportSummary
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?Establishment $establishment = null,
+        AgtEnvironment $environment = AgtEnvironment::Production,
     ): array {
-        $fiscal = FiscalDocument::query()
-            ->where('legal_entity_id', $legalEntity->id)
-            ->when(
-                $establishment instanceof Establishment,
-                fn ($query) => $query->where('establishment_id', $establishment->id),
-            )
-            ->whereNotNull('document_no')
-            ->whereBetween('document_date', [$from->toDateString(), $to->toDateString()]);
-        $quotes = Quote::query()
-            ->where('legal_entity_id', $legalEntity->id)
-            ->when(
-                $establishment instanceof Establishment,
-                fn ($query) => $query->where('establishment_id', $establishment->id),
-            )
-            ->whereNotNull('sent_at')
-            ->whereBetween('issue_date', [$from->toDateString(), $to->toDateString()]);
+        $scope = new SaftExportScope($legalEntity, $from, $to, $establishment, $environment);
+        $fiscal = $scope->documents();
+        $quotes = $scope->quotes();
 
         $paymentTypes = ['RC', 'RG', 'AR'];
         $payments = (clone $fiscal)->whereIn('document_type', $paymentTypes)->count();
@@ -53,7 +40,7 @@ final class SaftExportSummary
         $incompleteDocumentCount = $incompleteDocuments->count();
         $incompleteDocumentSample = $incompleteDocuments->take(5)->implode(', ')
             .($incompleteDocumentCount > 5 ? ' e mais' : '');
-        $customerCount = collect($legalEntity->customers()->pluck('public_id'))
+        $customerCount = collect($scope->customers()->pluck('public_id'))
             ->merge((clone $fiscal)->whereNull('customer_id')->pluck('public_id')->map(
                 fn (string $publicId): string => "F{$publicId}",
             ))
@@ -62,7 +49,7 @@ final class SaftExportSummary
             ))
             ->unique()
             ->count();
-        $productCodes = collect($legalEntity->catalogueItems()->pluck('code'))
+        $productCodes = collect($scope->products()->pluck('code'))
             ->merge(FiscalDocumentLine::query()
                 ->whereIn(
                     'fiscal_document_id',
@@ -77,13 +64,11 @@ final class SaftExportSummary
                     : "Q{$line->quote_id}-{$line->line_number}"))
             ->unique()
             ->count();
-        $connection = $legalEntity->agtConnections()->latest('id')->first();
+        $frozen = (clone $fiscal)->whereRaw("TRIM(software_validation_number) <> ''")
+            ->orderBy('document_date')->orderBy('id')->value('software_validation_number');
         $producerTaxId = trim((string) config('agt.software.company_tax_id'));
-        $validationNumber = trim((string) $connection?->software_validation_number);
-        $hasValidValidationNumber = preg_match(
-            '/^\\d+\/AGT\/\\d{4}$/',
-            $validationNumber,
-        ) === 1;
+        $validationNumber = $scope->validationNumber($frozen);
+        $hasValidValidationNumber = $validationNumber !== '0';
         $readiness = [
             [
                 'key' => 'records',
@@ -133,6 +118,7 @@ final class SaftExportSummary
 
         return [
             'period' => [
+                'environment' => $environment->value,
                 'from' => $from->toDateString(),
                 'to' => $to->toDateString(),
                 'establishment' => $establishment?->public_id,

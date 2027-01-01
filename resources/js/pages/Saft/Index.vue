@@ -38,8 +38,10 @@ interface ReadinessCheck {
 
 const props = defineProps<{
     today: string;
+    hasTestDocuments: boolean;
     summary: {
         period: {
+            environment: 'production' | 'homologation';
             from: string;
             to: string;
             establishment: string | null;
@@ -63,6 +65,13 @@ const props = defineProps<{
 const from = ref<string | null>(props.summary.period.from);
 const to = ref<string | null>(props.summary.period.to);
 const establishment = ref(props.summary.period.establishment ?? '');
+const environment = ref(props.summary.period.environment);
+const reviewingTests = computed(
+    () => props.summary.period.environment === 'homologation',
+);
+const showEnvironment = computed(
+    () => props.hasTestDocuments || reviewingTests.value,
+);
 
 const countCards = computed(() => [
     {
@@ -96,6 +105,7 @@ const inspecting = ref(false);
 const error = ref('');
 const changed = computed(
     () =>
+        props.summary.period.environment !== environment.value ||
         props.summary.period.from !== from.value ||
         props.summary.period.to !== to.value ||
         (props.summary.period.establishment ?? '') !== establishment.value,
@@ -125,9 +135,9 @@ function setPeriod(start: string, end: string) {
 function resetFilters() {
     setPeriod(props.summary.period.from, props.summary.period.to);
     establishment.value = props.summary.period.establishment ?? '';
+    environment.value = props.summary.period.environment;
 }
 
-// The file always corresponds to the period and establishment reviewed on this page.
 const downloadUrl = computed(() => {
     if (
         !props.summary.exportable ||
@@ -138,10 +148,15 @@ const downloadUrl = computed(() => {
         return null;
     }
 
-    const { from, to, establishment } = props.summary.period;
+    const { from, to, establishment, environment } = props.summary.period;
 
     return exportSaft.url({
-        query: { from, to, ...(establishment ? { establishment } : {}) },
+        query: {
+            from,
+            to,
+            environment,
+            ...(establishment ? { establishment } : {}),
+        },
     });
 });
 const softwareIssue = computed(() =>
@@ -163,6 +178,7 @@ function inspectPeriod(): void {
         {
             from: from.value,
             to: to.value,
+            environment: environment.value,
             establishment: establishment.value || undefined,
         },
         {
@@ -217,7 +233,12 @@ function inspectPeriod(): void {
                     class="rounded-2xl surface p-4 sm:p-5"
                 >
                     <div
-                        class="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.4fr_auto]"
+                        class="grid grid-cols-1 items-end gap-4 sm:grid-cols-2"
+                        :class="
+                            showEnvironment
+                                ? '2xl:grid-cols-[1fr_1fr_1fr_1.3fr_auto]'
+                                : 'xl:grid-cols-[1fr_1fr_1.4fr_auto]'
+                        "
                     >
                         <FormField for="saft-from" label="Data inicial">
                             <DateInput
@@ -240,6 +261,20 @@ function inspectPeriod(): void {
                                 id="saft-scope"
                                 v-model="establishment"
                                 :options="establishments"
+                            />
+                        </FormField>
+                        <FormField
+                            v-if="showEnvironment"
+                            for="saft-environment"
+                            label="Documentos"
+                        >
+                            <SelectInput
+                                id="saft-environment"
+                                v-model="environment"
+                                :options="[
+                                    { value: 'production', label: 'Produção' },
+                                    { value: 'homologation', label: 'Testes' },
+                                ]"
                             />
                         </FormField>
                         <AppButton
@@ -268,7 +303,7 @@ function inspectPeriod(): void {
                         {{
                             problem ||
                             error ||
-                            'Os dados abaixo ainda correspondem ao período anterior. Reveja o período para actualizar.'
+                            'Os dados abaixo correspondem à última verificação. Reveja o período para actualizar.'
                         }}
                         <button
                             type="button"
@@ -297,7 +332,10 @@ function inspectPeriod(): void {
                                 <p
                                     class="mt-1 text-[0.8125rem] [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
                                 >
-                                    {{ summary.period.scope_label }} ·
+                                    {{
+                                        reviewingTests ? 'Testes' : 'Produção'
+                                    }}
+                                    · {{ summary.period.scope_label }} ·
                                     {{ displayDate(summary.period.from) }} –
                                     {{ displayDate(summary.period.to) }}
                                 </p>
@@ -393,11 +431,25 @@ function inspectPeriod(): void {
                             <FileCode2 class="size-6" aria-hidden="true" />
                         </span>
                         <h2 class="font-semibold text-[var(--ui-ink)]">
-                            Ficheiro de facturação
+                            {{
+                                reviewingTests
+                                    ? 'Ficheiro de testes'
+                                    : 'Ficheiro de facturação'
+                            }}
                         </h2>
-                        <p class="mt-1.5 text-sm/5 text-[var(--ui-ink-2)]">
-                            Inclui os documentos emitidos no período, mesmo os
-                            anulados. Os rascunhos ficam de fora.
+                        <p
+                            v-if="reviewingTests"
+                            class="mt-1.5 text-sm/5 text-[var(--ui-ink-2)]"
+                        >
+                            Apenas documentos de homologação. Não utilize este
+                            ficheiro para entrega oficial.
+                        </p>
+                        <p
+                            v-else
+                            class="mt-1.5 text-sm/5 text-[var(--ui-ink-2)]"
+                        >
+                            Inclui os documentos de produção do período, mesmo
+                            os anulados. Exclui rascunhos e testes.
                         </p>
                         <AppButton
                             v-if="downloadUrl"
@@ -407,9 +459,11 @@ function inspectPeriod(): void {
                             class="mt-5 w-full"
                         >
                             <Download class="size-4" aria-hidden="true" />{{
-                                summary.ready
-                                    ? 'Descarregar SAF-T (AO)'
-                                    : 'Descarregar para testes'
+                                reviewingTests
+                                    ? 'Descarregar ficheiro de testes'
+                                    : summary.ready
+                                      ? 'Descarregar SAF-T (AO)'
+                                      : 'Descarregar para conferência'
                             }}
                         </AppButton>
                         <AppButton v-else disabled class="mt-5 w-full">
@@ -427,7 +481,7 @@ function inspectPeriod(): void {
                             rever os registos indicados.
                         </p>
                         <p
-                            v-else-if="!summary.ready"
+                            v-else-if="!summary.ready && !reviewingTests"
                             class="mt-3 text-xs/5 text-amber-800 dark:text-amber-300"
                         >
                             Resolva os avisos antes de utilizar o ficheiro para
@@ -491,12 +545,11 @@ function inspectPeriod(): void {
                         />
                     </summary>
                     <p class="mt-1">
-                        Este ficheiro SAF-T de facturação (tipo F) inclui
-                        facturas e notas, recibos e orçamentos enviados. As
-                        guias de transporte e de remessa não integram esta
-                        exportação. Continuam disponíveis no módulo de
-                        transportes. Este ficheiro não substitui o SAF-T de
-                        contabilidade.
+                        O ficheiro SAF-T de produção (tipo F) inclui facturas e
+                        notas, recibos e orçamentos enviados. As guias de
+                        transporte e de remessa não integram esta exportação.
+                        Continuam disponíveis no módulo de transportes. Este
+                        ficheiro não substitui o SAF-T de contabilidade.
                     </p>
                     <p class="[margin-block-start:0.5rem]">
                         Segundo o comunicado da AGT de 20 de Março de 2026, os

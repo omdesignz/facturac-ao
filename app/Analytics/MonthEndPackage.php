@@ -2,6 +2,7 @@
 
 namespace App\Analytics;
 
+use App\AgtEnvironment;
 use App\Fiscal\Saft\SaftExporter;
 use App\Fiscal\Saft\SaftValidator;
 use App\Models\ExpenseAttachment;
@@ -91,7 +92,7 @@ final readonly class MonthEndPackage
         if ($saft) {
             Gate::authorize('viewAny', FiscalDocument::class);
             try {
-                $xml = $this->saft->export($company, CarbonImmutable::parse($summary['from'])->startOfDay(), CarbonImmutable::parse($summary['to'])->endOfDay(), productionOnly: true);
+                $xml = $this->saft->export($company, CarbonImmutable::parse($summary['from'])->startOfDay(), CarbonImmutable::parse($summary['to'])->endOfDay(), environment: AgtEnvironment::Production);
                 $this->validator->assertValid($xml);
             } catch (RuntimeException) {
                 throw ValidationException::withMessages(['saft' => 'O SAF-T não passou a validação. Reveja o período em SAF-T ou prepare o ZIP sem XML.']);

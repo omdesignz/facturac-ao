@@ -7,7 +7,6 @@ use App\Fiscal\Calculation\FiscalCalculator;
 use App\Fiscal\SupportedTaxTreatment;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
-use App\Models\AgtConnection;
 use App\Models\Customer;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
@@ -55,8 +54,6 @@ final class SaftExporter
 
     private XMLWriter $writer;
 
-    private bool $productionOnly = false;
-
     public function __construct(private FiscalCalculator $calculator) {}
 
     public function export(
@@ -64,9 +61,9 @@ final class SaftExporter
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?Establishment $establishment = null,
-        bool $productionOnly = false,
+        AgtEnvironment $environment = AgtEnvironment::Production,
     ): string {
-        $this->productionOnly = $productionOnly;
+        $scope = new SaftExportScope($legalEntity, $from, $to, $establishment, $environment);
         $this->writer = new XMLWriter;
         $this->writer->openMemory();
         $this->writer->startDocument('1.0', 'UTF-8');
@@ -76,23 +73,30 @@ final class SaftExporter
         $this->writer->writeAttribute('xmlns', (string) config('fiscal.saft.namespace'));
         $this->writer->writeAttribute('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance');
 
-        $fiscalDocuments = $this->fiscalDocuments($legalEntity, $from, $to, $establishment, $productionOnly);
+        $fiscalDocuments = $scope->documents()
+            ->with(['lines.taxes', 'customer', 'establishment', 'withholdings', 'settlements.settledDocument'])
+            ->orderBy('document_date')->orderBy('id')->get();
         $salesInvoices = $fiscalDocuments
             ->reject(fn (FiscalDocument $document): bool => $document->document_type->settlesOtherDocuments())
             ->values();
         $payments = $fiscalDocuments
             ->filter(fn (FiscalDocument $document): bool => $document->document_type->settlesOtherDocuments())
             ->values();
-        $workingDocuments = $this->quotes($legalEntity, $from, $to, $establishment);
+        $workingDocuments = $scope->quotes()
+            ->with(['lines', 'customer', 'establishment'])
+            ->orderBy('issue_date')->orderBy('id')->get();
+        $validationNumber = $scope->validationNumber(
+            $fiscalDocuments->first(fn (FiscalDocument $document): bool => filled($document->software_validation_number))?->software_validation_number,
+        );
 
-        $this->header($legalEntity, $from, $to, $establishment, $fiscalDocuments);
+        $this->header($legalEntity, $from, $to, $establishment, $validationNumber);
         $this->masterFiles(
-            $legalEntity,
+            $scope,
             $salesInvoices,
             $payments,
             $workingDocuments,
         );
-        $this->sourceDocuments($salesInvoices, $workingDocuments, $payments);
+        $this->sourceDocuments($salesInvoices, $workingDocuments, $payments, $validationNumber !== '0');
 
         $this->writer->endElement();
         $this->writer->endDocument();
@@ -105,13 +109,14 @@ final class SaftExporter
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?Establishment $establishment = null,
+        AgtEnvironment $environment = AgtEnvironment::Production,
     ): string {
         $scope = $establishment instanceof Establishment
             ? '_'.Str::upper($establishment->code)
             : '';
 
         return sprintf(
-            'SAFT_AO_%s%s_%s_%s.xml',
+            $environment === AgtEnvironment::Homologation ? 'TESTE_SAFT_AO_%s%s_%s_%s.xml' : 'SAFT_AO_%s%s_%s_%s.xml',
             $legalEntity->tax_identification_number,
             $scope,
             $from->format('Ymd'),
@@ -119,73 +124,16 @@ final class SaftExporter
         );
     }
 
-    /** @return Collection<int, FiscalDocument> */
-    private function fiscalDocuments(
-        LegalEntity $legalEntity,
-        CarbonImmutable $from,
-        CarbonImmutable $to,
-        ?Establishment $establishment,
-        bool $productionOnly,
-    ): Collection {
-        return FiscalDocument::query()
-            ->where('workspace_id', $legalEntity->workspace_id)
-            ->when($productionOnly, fn ($query) => $query->where('environment', AgtEnvironment::Production)
-                ->where('status', '!=', FiscalDocumentStatus::Draft))
-            ->where('legal_entity_id', $legalEntity->id)
-            ->when(
-                $establishment instanceof Establishment,
-                fn ($query) => $query->where('establishment_id', $establishment->id),
-            )
-            ->whereNotNull('document_no')
-            ->when($productionOnly, fn ($query) => $query->where('document_date', '>=', $from->toDateString())->where('document_date', '<', $to->addDay()->toDateString()),
-                fn ($query) => $query->whereBetween('document_date', [$from->toDateString(), $to->toDateString()]))
-            ->with([
-                'lines.taxes',
-                'customer',
-                'establishment',
-                'withholdings',
-                'settlements.settledDocument',
-            ])
-            ->orderBy('document_date')
-            ->orderBy('id')
-            ->get();
-    }
-
-    /** @return Collection<int, Quote> */
-    private function quotes(
-        LegalEntity $legalEntity,
-        CarbonImmutable $from,
-        CarbonImmutable $to,
-        ?Establishment $establishment,
-    ): Collection {
-        return Quote::query()
-            ->where('legal_entity_id', $legalEntity->id)
-            ->when(
-                $establishment instanceof Establishment,
-                fn ($query) => $query->where('establishment_id', $establishment->id),
-            )
-            ->whereNotNull('sent_at')
-            ->whereBetween('issue_date', [$from->toDateString(), $to->toDateString()])
-            ->with(['lines', 'customer', 'establishment'])
-            ->orderBy('issue_date')
-            ->orderBy('id')
-            ->get();
-    }
-
-    /**
-     * @param  Collection<int, FiscalDocument>  $fiscalDocuments
-     */
     private function header(
         LegalEntity $legalEntity,
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?Establishment $establishment,
-        Collection $fiscalDocuments,
+        string $validationNumber,
     ): void {
         $address = $establishment
             ?? $legalEntity->establishments()->where('is_head_office', true)->first()
             ?? $legalEntity->establishments()->first();
-        $validationNumber = $this->softwareValidationNumber($legalEntity, $fiscalDocuments);
 
         $this->writer->startElement('Header');
         $this->write('AuditFileVersion', (string) config('fiscal.saft.version'));
@@ -226,7 +174,7 @@ final class SaftExporter
      * @param  Collection<int, Quote>  $workingDocuments
      */
     private function masterFiles(
-        LegalEntity $legalEntity,
+        SaftExportScope $scope,
         Collection $salesInvoices,
         Collection $payments,
         Collection $workingDocuments,
@@ -234,7 +182,7 @@ final class SaftExporter
         $this->writer->startElement('MasterFiles');
 
         foreach ($this->customers(
-            $legalEntity,
+            $scope,
             $salesInvoices,
             $payments,
             $workingDocuments,
@@ -243,7 +191,7 @@ final class SaftExporter
         }
 
         foreach ($this->products(
-            $legalEntity,
+            $scope,
             $salesInvoices,
             $workingDocuments,
         ) as $product) {
@@ -261,14 +209,14 @@ final class SaftExporter
      * @return array<string, array{id: string, tax_id: string, name: string, address: string, city: string, country: string}>
      */
     private function customers(
-        LegalEntity $legalEntity,
+        SaftExportScope $scope,
         Collection $salesInvoices,
         Collection $payments,
         Collection $workingDocuments,
     ): array {
         $customers = [];
 
-        foreach ($legalEntity->customers()->orderBy('id')->get() as $customer) {
+        foreach ($scope->customers()->orderBy('id')->get() as $customer) {
             $customers[$customer->public_id] = $this->customerFromModel($customer);
         }
 
@@ -343,13 +291,13 @@ final class SaftExporter
      * @return array<string, array{type: string, code: string, description: string}>
      */
     private function products(
-        LegalEntity $legalEntity,
+        SaftExportScope $scope,
         Collection $salesInvoices,
         Collection $workingDocuments,
     ): array {
         $products = [];
 
-        foreach ($legalEntity->catalogueItems()->orderBy('id')->get() as $item) {
+        foreach ($scope->products()->orderBy('id')->get() as $item) {
             $products[$item->code] = [
                 'type' => $item->tracks_stock ? 'P' : 'S',
                 'code' => $item->code,
@@ -454,10 +402,11 @@ final class SaftExporter
         Collection $salesInvoices,
         Collection $workingDocuments,
         Collection $payments,
+        bool $hasValidation,
     ): void {
         $this->writer->startElement('SourceDocuments');
         $this->salesInvoices($salesInvoices);
-        $this->workingDocuments($workingDocuments);
+        $this->workingDocuments($workingDocuments, $hasValidation);
         $this->payments($payments);
         $this->writer->endElement();
     }
@@ -491,9 +440,7 @@ final class SaftExporter
         $this->write('SourceBilling', 'P');
         $this->writer->endElement();
         $this->write('Hash', $document->document_payload_sha256 ?: '0');
-        $this->write('HashControl', $this->validSoftwareValidationNumber(
-            $document->software_validation_number,
-        ) ? '1' : '0');
+        $this->write('HashControl', SaftExportScope::validValidationNumber($document->software_validation_number) ? '1' : '0');
         $this->write('Period', (string) $document->document_date->month);
         $this->write('InvoiceDate', $document->document_date->toDateString());
         $this->write('InvoiceType', $document->document_type->value);
@@ -604,7 +551,7 @@ final class SaftExporter
     }
 
     /** @param Collection<int, Quote> $quotes */
-    private function workingDocuments(Collection $quotes): void
+    private function workingDocuments(Collection $quotes, bool $hasValidation): void
     {
         $this->writer->startElement('WorkingDocuments');
         $this->write('NumberOfEntries', (string) $quotes->count());
@@ -618,12 +565,12 @@ final class SaftExporter
         $this->write('TotalDebit', $this->decimal($debit, 2));
         $this->write('TotalCredit', '0.00');
         foreach ($quotes as $quote) {
-            $this->workDocument($quote);
+            $this->workDocument($quote, $hasValidation);
         }
         $this->writer->endElement();
     }
 
-    private function workDocument(Quote $quote): void
+    private function workDocument(Quote $quote, bool $hasValidation): void
     {
         $this->writer->startElement('WorkDocument');
         $this->write('DocumentNumber', $quote->reference);
@@ -641,7 +588,7 @@ final class SaftExporter
         $this->write('SourceBilling', 'P');
         $this->writer->endElement();
         $this->write('Hash', $this->quoteHash($quote));
-        $this->write('HashControl', $this->legalEntityHasValidation($quote->legal_entity_id) ? '1' : '0');
+        $this->write('HashControl', $hasValidation ? '1' : '0');
         $this->write('Period', (string) $quote->issue_date->month);
         $this->write('WorkDate', $quote->issue_date->toDateString());
         $this->write('WorkType', 'OR');
@@ -809,34 +756,6 @@ final class SaftExporter
         );
     }
 
-    /**
-     * @param  Collection<int, FiscalDocument>  $fiscalDocuments
-     */
-    private function softwareValidationNumber(
-        LegalEntity $legalEntity,
-        Collection $fiscalDocuments,
-    ): string {
-        $number = $fiscalDocuments->first(
-            fn (FiscalDocument $document): bool => filled($document->software_validation_number),
-        )->software_validation_number
-            ?? $legalEntity->agtConnections()
-                ->when($this->productionOnly, fn ($query) => $query->where('environment', AgtEnvironment::Production))
-                ->whereNotNull('software_validation_number')
-                ->latest('id')
-                ->value('software_validation_number');
-
-        return $this->normalisedSoftwareValidationNumber($number);
-    }
-
-    private function legalEntityHasValidation(int $legalEntityId): bool
-    {
-        return $this->validSoftwareValidationNumber(AgtConnection::query()
-            ->when($this->productionOnly, fn ($query) => $query->where('environment', AgtEnvironment::Production))
-            ->where('legal_entity_id', $legalEntityId)
-            ->whereNotNull('software_validation_number')
-            ->value('software_validation_number'));
-    }
-
     private function productId(): string
     {
         $product = $this->required(config('agt.software.product_name'), (string) config('app.name'));
@@ -912,18 +831,6 @@ final class SaftExporter
             QuoteStatus::Rejected, QuoteStatus::Expired => 'A',
             default => 'N',
         };
-    }
-
-    private function normalisedSoftwareValidationNumber(mixed $number): string
-    {
-        $value = trim((string) ($number ?? ''));
-
-        return $this->validSoftwareValidationNumber($value) ? $value : '0';
-    }
-
-    private function validSoftwareValidationNumber(mixed $number): bool
-    {
-        return preg_match('/^\\d+\/AGT\/\\d{4}$/', trim((string) ($number ?? ''))) === 1;
     }
 
     private function saftTaxType(string $type): string

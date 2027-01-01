@@ -1,5 +1,6 @@
 <?php
 
+use App\AgtEnvironment;
 use App\Fiscal\Saft\SaftExporter;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
@@ -13,12 +14,13 @@ use Carbon\CarbonImmutable;
  *
  * @return array{root: SimpleXMLElement, xml: string}
  */
-function saftFor(array $fixture, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array
+function saftFor(array $fixture, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null, AgtEnvironment $environment = AgtEnvironment::Homologation): array
 {
     $xml = app(SaftExporter::class)->export(
         $fixture['legalEntity'],
         $from ?? CarbonImmutable::parse('2026-01-01'),
         $to ?? CarbonImmutable::parse('2026-12-31'),
+        environment: $environment,
     );
 
     $root = new SimpleXMLElement($xml);
@@ -145,7 +147,9 @@ test('customers and products are listed in the master files', function () {
         'name' => 'Padaria Cazenga',
     ]);
 
-    ['root' => $root] = saftFor($fixture);
+    ['root' => $root] = saftFor($fixture, environment: AgtEnvironment::Production);
+    ['root' => $test] = saftFor($fixture);
+    expect($test->xpath('//s:MasterFiles/s:Customer'))->toHaveCount(0);
 
     $customers = $root->xpath('//s:MasterFiles/s:Customer');
 
@@ -159,7 +163,7 @@ test('the export downloads as XML with a named file', function () {
     documentWithLines($fixture);
 
     $this->actingAs($fixture['owner'])
-        ->get(route('saft.export', ['from' => '2026-01-01', 'to' => '2026-12-31']))
+        ->get(route('saft.export', ['from' => '2026-01-01', 'to' => '2026-12-31', 'environment' => 'homologation']))
         ->assertOk()
         ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
         ->assertDownload();
