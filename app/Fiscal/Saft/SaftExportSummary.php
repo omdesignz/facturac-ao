@@ -64,11 +64,11 @@ final class SaftExportSummary
                     : "Q{$line->quote_id}-{$line->line_number}"))
             ->unique()
             ->count();
-        $frozen = (clone $fiscal)->whereRaw("TRIM(software_validation_number) <> ''")
-            ->orderBy('document_date')->orderBy('id')->value('software_validation_number');
-        $producerTaxId = trim((string) config('agt.software.company_tax_id'));
-        $validationNumber = $scope->validationNumber($frozen);
-        $hasValidValidationNumber = $validationNumber !== '0';
+        $profiles = (clone $fiscal)->whereRaw("TRIM(software_validation_number) <> ''")
+            ->distinct()->limit(2)
+            ->get(['software_validation_number', 'software_product_id', 'software_product_version']);
+        $mixedProfiles = $profiles->count() > 1;
+        $software = $scope->software($profiles->first());
         $readiness = [
             [
                 'key' => 'records',
@@ -86,25 +86,30 @@ final class SaftExportSummary
                 'blocking' => false,
                 'detail' => filled($legalEntity->tax_identification_number)
                     ? 'NIF e razão social disponíveis no cabeçalho.'
-                    : 'Conclua a identidade fiscal antes de entregar o ficheiro.',
+                    : 'Complete os dados fiscais da empresa antes de descarregar o ficheiro.',
             ],
             [
                 'key' => 'producer',
                 'label' => 'NIF do produtor do software',
-                'ready' => $producerTaxId !== '',
+                'ready' => $software->producerNif !== null,
                 'blocking' => false,
-                'detail' => $producerTaxId !== ''
-                    ? 'Produtor do software identificado.'
-                    : 'O NIF do produtor está por confirmar. Contacte o apoio Facturac antes da entrega.',
+                'detail' => $software->producerNif !== null
+                    ? "{$software->producer} · NIF {$software->producerNif}"
+                    : 'O apoio Facturac precisa de confirmar o NIF do produtor do software.',
             ],
             [
                 'key' => 'validation',
-                'label' => 'Número de validação do software',
-                'ready' => $hasValidValidationNumber,
+                'label' => ! $mixedProfiles && $software->electronicCertificate !== null
+                    ? 'Certificação de facturação electrónica'
+                    : 'Número de validação do software',
+                'ready' => ! $mixedProfiles && ($software->legacyNumber !== null || $software->electronicCertificate !== null),
                 'blocking' => false,
-                'detail' => $hasValidValidationNumber
-                    ? "Validação {$validationNumber}."
-                    : 'Falta a confirmação do número de validação. O apoio Facturac pode verificar a ligação.',
+                'detail' => match (true) {
+                    $mixedProfiles => 'Há documentos com identificações de software diferentes. Reveja um período mais curto ou um estabelecimento de cada vez.',
+                    $software->electronicCertificate !== null => "Certificado {$software->electronicCertificate}. A validação SAF-T anterior não se aplica. O campo 1.15 do XML contém 0.",
+                    $software->legacyNumber !== null => "Validação {$software->legacyNumber}.",
+                    default => 'Não foi possível confirmar a identificação do software. Peça ao apoio Facturac que reveja a configuração.',
+                },
             ],
             [
                 'key' => 'addresses',

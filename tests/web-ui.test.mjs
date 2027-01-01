@@ -6325,6 +6325,52 @@ test('SAF-T only offers the file reviewed and keeps a blocked file unavailable',
     controls.resetFilters();
     assert.equal(controls.environment.value, 'production');
     assert.match(html, /Pedir apoio/);
+    const certified = await render(
+        'pages/Saft/Index',
+        {
+            ...props,
+            summary: {
+                ...props.summary,
+                ready: true,
+                readiness: [
+                    {
+                        key: 'producer',
+                        label: 'Produtor',
+                        detail: 'VAP SOLUÇÕES, LDA · NIF 5001050788',
+                        ready: true,
+                        blocking: false,
+                    },
+                    {
+                        key: 'validation',
+                        label: 'Certificação de facturação electrónica',
+                        detail: 'Certificado FE/419/AGT/2026. O campo 1.15 do XML contém 0.',
+                        ready: true,
+                        blocking: false,
+                    },
+                ],
+            },
+        },
+        '/saft',
+        390,
+    );
+    assert.match(certified, /Pronto para descarregar/);
+    assert.match(certified, /NIF 5001050788/);
+    assert.match(certified, /FE\/419\/AGT\/2026/);
+    assert.match(certified, /campo 1\.15/);
+    assert.match(certified, /Descarregar SAF-T \(AO\)/);
+    assert.match(certified, /não envia (?:o ficheiro|dados) à AGT/i);
+    assert.match(certified, /Tenho de entregar este ficheiro à AGT\?/);
+    assert.match(certified, /já emite facturas electrónicas/);
+    assert.match(certified, /Regime Geral ou Simplificado do IVA/);
+    assert.match(certified, /dispensa a entrega do SAF-T de facturação/);
+    assert.match(certified, /não substitui a comunicação electrónica/i);
+    assert.match(certified, /href="\/agt\/submissions"/);
+    assert.match(certified, /períodos anteriores à adesão/);
+    assert.match(certified, /contabilidade e inventário/);
+    assert.doesNotMatch(
+        certified,
+        /Pedir apoio|Com avisos|para entrega oficial|Pronto para submissão|testes de homologação|obrigação de submissão/,
+    );
     assert.match(controls.downloadUrl.value, /from=2026-12-01&to=2026-12-30/);
     controls.setPeriod('2026-12-31', '2027-01-01');
     assert.match(controls.problem.value, /mesmo ano/);
@@ -6362,6 +6408,8 @@ test('SAF-T only offers the file reviewed and keeps a blocked file unavailable',
     assert.match(preview, /saft-environment/);
     assert.match(preview, /Não utilize este ficheiro para entrega oficial/);
     assert.match(preview, /Descarregar ficheiro de testes/);
+    assert.match(preview, /Nunca entregue o ficheiro de testes à AGT/);
+    assert.doesNotMatch(preview, /dispensa a entrega|Regime Geral ou Simplificado/);
     assert.match(controls.downloadUrl.value, /environment=homologation/);
     assert.match(controls.downloadUrl.value, /establishment=exemplo/);
     controls.environment.value = 'production';

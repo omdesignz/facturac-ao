@@ -35,13 +35,6 @@ final class MobileSaftController
     {
         [$entity,$from,$to,$place] = $this->scope($request);
         $data = $summary->for($entity, $from, $to, $place, $request->fiscalEnvironment());
-        $data['readiness'] = array_map(function (array $check): array {
-            if (! $check['ready'] && $check['key'] === 'producer') {
-                $check['detail'] = 'O apoio Facturac precisa de confirmar o NIF do produtor do software.';
-            }
-
-            return $check;
-        }, $data['readiness']);
 
         return response()->json(['data' => [
             'workspace_public_id' => $entity->workspace->public_id,

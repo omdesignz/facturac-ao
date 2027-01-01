@@ -21,6 +21,7 @@ use App\PaymentMethod;
 use App\QuoteStatus;
 use App\TransportDocumentType;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /**
@@ -28,6 +29,7 @@ use Inertia\Testing\AssertableInertia as Assert;
  */
 function saftModuleFixture(): array
 {
+    config(['inertia.ssr.enabled' => false]);
     configureTestSaftSigning();
     config()->set('agt.software.company_tax_id', '5412345678');
     config()->set('agt.software.product_name', 'facturac.ao');
@@ -300,6 +302,158 @@ test('the control centre previews every billing ledger in the selected period', 
             ->where('schema.version', '1.01_01')
         );
 });
+
+test('a certified electronic billing profile has a producer and no applicable legacy number even in an empty month', function (?string $configuredNif): void {
+    Http::fake();
+    $fixture = saftModuleFixture();
+    config(['agt.software.company_tax_id' => $configuredNif]);
+    $connection = AgtConnection::factory()->create([
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'environment' => AgtEnvironment::Production,
+        'product_id' => 'facturac.ao',
+        'product_version' => '1.1.0',
+        'software_validation_number' => 'FE/419/AGT/2026',
+    ]);
+    $period = ['from' => '2027-01-01', 'to' => '2027-01-01'];
+
+    $this->actingAs($fixture['owner'])->get(route('saft.index', $period))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('summary.ready', true)
+        ->where('summary.counts.sales_invoices', 0)
+        ->where('summary.readiness.2.ready', true)
+        ->where('summary.readiness.2.detail', fn (string $detail): bool => str_contains($detail, '5001050788'))
+        ->where('summary.readiness.3.ready', true)
+        ->where('summary.readiness.3.detail', fn (string $detail): bool => str_contains($detail, 'FE/419/AGT/2026')
+            && str_contains($detail, 'campo 1.15 do XML contém 0')));
+    $xml = $this->get(route('saft.export', $period))->assertOk()->assertDownload()->getContent();
+    app(SaftValidator::class)->assertValid($xml);
+    $header = (new SimpleXMLElement($xml))->Header;
+    expect((string) $header->CompanyID)->toBe('5000000001')
+        ->and((string) $header->TaxRegistrationNumber)->toBe('5000000001')
+        ->and((string) $header->ProductCompanyTaxID)->toBe('5001050788')
+        ->and((string) $header->SoftwareValidationNumber)->toBe('0')
+        ->and((string) $header->ProductID)->toBe('facturac.ao/VAP SOLUÇÕES, LDA')
+        ->and((string) $header->ProductVersion)->toBe('1.1.0')
+        ->and($xml)->not->toContain('419/AGT/2026', '4192/AGT/2026')
+        ->and($connection->fresh()->software_validation_number)->toBe('FE/419/AGT/2026')
+        ->and($fixture['legalEntity']->fiscalDocuments()->count())->toBe(0);
+    Http::assertNothingSent();
+})->with([null, '   ', '5001050788']);
+
+test('an electronic reference frozen on a document survives a later profile change without enabling legacy hash control', function (): void {
+    Http::fake();
+    $fixture = saftModuleFixture();
+    config(['agt.software.company_tax_id' => null]);
+    $document = saftModuleInvoice($fixture);
+    $document->forceFill([
+        'document_date' => '2026-12-10',
+        'system_entry_at' => '2026-12-10 10:00:00',
+        'frozen_at' => '2026-12-10 10:00:00',
+        'issued_at' => '2026-12-10 10:00:00',
+        'software_product_id' => 'facturac.ao',
+        'software_product_version' => '1.1.0',
+        'software_validation_number' => 'FE/419/AGT/2026',
+    ])->saveQuietly();
+    $before = $document->fresh()->getAttributes();
+    AgtConnection::factory()->create([
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'environment' => 'production',
+        'software_validation_number' => '009/AGT/2024',
+    ]);
+    $period = ['from' => '2026-12-01', 'to' => '2026-12-31'];
+    $this->actingAs($fixture['owner'])->get(route('saft.index', $period))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.readiness.3.ready', true)
+            ->where('summary.readiness.3.detail', fn (string $s): bool => str_contains($s, 'FE/419/AGT/2026')));
+    $xml = $this->get(route('saft.export', $period))->assertOk()->getContent();
+    app(SaftValidator::class)->assertValid($xml);
+    expect($xml)->toContain('<SoftwareValidationNumber>0</SoftwareValidationNumber>', '<HashControl>0</HashControl>')
+        ->not->toContain('009/AGT/2024', '419/AGT/2026')
+        ->and($document->fresh()->getAttributes())->toBe($before);
+    Http::assertNothingSent();
+});
+
+test('one known number cannot mark a period with different frozen software identities as ready', function (): void {
+    Http::fake();
+    $fixture = saftModuleFixture();
+    config(['agt.software.company_tax_id' => null]);
+    $invoice = saftModuleInvoice($fixture);
+    $receipt = saftModuleReceipt($fixture, $invoice);
+    $invoice->forceFill(['software_validation_number' => '090/AGT/2026'])->saveQuietly();
+    $receipt->forceFill(['software_validation_number' => 'FE/UNKNOWN'])->saveQuietly();
+
+    $this->actingAs($fixture['owner'])->get(route('saft.index', ['from' => '2026-06-01', 'to' => '2026-06-30']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.ready', false)
+            ->where('summary.exportable', true)
+            ->where('summary.readiness.3.ready', false)
+            ->where('summary.readiness.3.detail', fn (string $detail): bool => str_contains($detail, 'identificações de software diferentes')
+                && ! str_contains($detail, 'FE/UNKNOWN')));
+    $this->get(route('saft.index', ['from' => '2026-06-01', 'to' => '2026-06-10']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.ready', true)
+            ->where('summary.readiness.3.detail', 'Validação 090/AGT/2026.'));
+    Http::assertNothingSent();
+});
+
+test('a configured producer NIF is preserved for a legacy export and cannot validate the electronic certificate of another producer', function (): void {
+    $fixture = saftModuleFixture();
+    $connection = AgtConnection::factory()->create([
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'environment' => 'production',
+        'product_id' => 'facturac.ao',
+        'product_version' => '1.1.0',
+        'software_validation_number' => '090/AGT/2026',
+    ]);
+    $period = ['from' => '2026-06-01', 'to' => '2026-06-30'];
+    $xml = $this->actingAs($fixture['owner'])->get(route('saft.export', $period))->assertOk()->getContent();
+    expect($xml)->toContain('<ProductCompanyTaxID>5412345678</ProductCompanyTaxID>', '<SoftwareValidationNumber>090/AGT/2026</SoftwareValidationNumber>');
+    $connection->forceFill(['software_validation_number' => 'FE/419/AGT/2026'])->saveQuietly();
+    $this->get(route('saft.index', $period))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.ready', false)
+            ->where('summary.readiness.3.ready', false));
+});
+
+test('only the registered electronic product can explain a non-applicable SAF-T validation number', function (?string $number, string $product, string $version, string $environment): void {
+    $fixture = saftModuleFixture();
+    config(['agt.software.company_tax_id' => '5001050788']);
+    AgtConnection::factory()->create([
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'environment' => $environment,
+        'product_id' => $product,
+        'product_version' => $version,
+        'software_validation_number' => $number,
+    ]);
+    $this->actingAs($fixture['owner'])->get(route('saft.index', ['environment' => $environment]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('summary.ready', false)
+        ->where('summary.readiness.3.ready', false)
+        ->where('summary.readiness.3.detail', fn (string $s): bool => ! str_contains($s, 'FE/')));
+})->with([
+    'missing number' => [null, 'facturac.ao', '1.1.0', 'production'],
+    'unexplained zero' => ['0', 'facturac.ao', '1.1.0', 'production'],
+    'unknown certificate' => ['FE/999/AGT/2026', 'facturac.ao', '1.1.0', 'production'],
+    'different software' => ['FE/419/AGT/2026', 'outro', '1.1.0', 'production'],
+    'different version' => ['FE/419/AGT/2026', 'facturac.ao', '1.0.0', 'production'],
+    'test profile' => ['FE/419/AGT/2026', 'facturac.ao', '1.1.0', 'homologation'],
+]);
+
+test('a different software producer cannot inherit the Facturac NIF or certificate', function (?string $nif): void {
+    $fixture = saftModuleFixture();
+    config(['agt.software.company_tax_id' => $nif, 'agt.software.company_name' => 'Outra empresa']);
+    AgtConnection::factory()->create([
+        'legal_entity_id' => $fixture['legalEntity']->id,
+        'environment' => 'production',
+        'product_id' => 'facturac.ao',
+        'product_version' => '1.1.0',
+        'software_validation_number' => 'FE/419/AGT/2026',
+    ]);
+    $this->actingAs($fixture['owner'])->get(route('saft.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.readiness.2.ready', false)
+            ->where('summary.readiness.3.ready', false));
+})->with([null, '999999999', '0000000000', 'not-a-nif']);
 
 test('the billing preview and XML isolate each environment and its validation profile', function () {
     $fixture = saftModuleFixture();

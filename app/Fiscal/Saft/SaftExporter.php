@@ -85,18 +85,18 @@ final class SaftExporter
         $workingDocuments = $scope->quotes()
             ->with(['lines', 'customer', 'establishment'])
             ->orderBy('issue_date')->orderBy('id')->get();
-        $validationNumber = $scope->validationNumber(
-            $fiscalDocuments->first(fn (FiscalDocument $document): bool => filled($document->software_validation_number))?->software_validation_number,
+        $software = $scope->software(
+            $fiscalDocuments->first(fn (FiscalDocument $document): bool => filled($document->software_validation_number)),
         );
 
-        $this->header($legalEntity, $from, $to, $establishment, $validationNumber);
+        $this->header($legalEntity, $from, $to, $establishment, $software);
         $this->masterFiles(
             $scope,
             $salesInvoices,
             $payments,
             $workingDocuments,
         );
-        $this->sourceDocuments($salesInvoices, $workingDocuments, $payments, $validationNumber !== '0');
+        $this->sourceDocuments($salesInvoices, $workingDocuments, $payments, $software->legacyNumber !== null);
 
         $this->writer->endElement();
         $this->writer->endDocument();
@@ -129,7 +129,7 @@ final class SaftExporter
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?Establishment $establishment,
-        string $validationNumber,
+        SaftSoftware $software,
     ): void {
         $address = $establishment
             ?? $legalEntity->establishments()->where('is_head_office', true)->first()
@@ -158,13 +158,10 @@ final class SaftExporter
         $this->write('CurrencyCode', (string) config('fiscal.saft.currency_code'));
         $this->write('DateCreated', now('Africa/Luanda')->toDateString());
         $this->write('TaxEntity', $establishment->code ?? 'Global');
-        $this->write(
-            'ProductCompanyTaxID',
-            $this->required(config('agt.software.company_tax_id'), '0'),
-        );
-        $this->write('SoftwareValidationNumber', $validationNumber);
-        $this->write('ProductID', $this->productId());
-        $this->write('ProductVersion', (string) config('app.version', '1.0'));
+        $this->write('ProductCompanyTaxID', $software->producerNif ?? '0');
+        $this->write('SoftwareValidationNumber', $software->legacyNumber ?? '0');
+        $this->write('ProductID', "{$software->product}/{$software->producer}");
+        $this->write('ProductVersion', $software->version);
         $this->writer->endElement();
     }
 
@@ -440,7 +437,7 @@ final class SaftExporter
         $this->write('SourceBilling', 'P');
         $this->writer->endElement();
         $this->write('Hash', $document->document_payload_sha256 ?: '0');
-        $this->write('HashControl', SaftExportScope::validValidationNumber($document->software_validation_number) ? '1' : '0');
+        $this->write('HashControl', SaftSoftware::isLegacyNumber($document->software_validation_number) ? '1' : '0');
         $this->write('Period', (string) $document->document_date->month);
         $this->write('InvoiceDate', $document->document_date->toDateString());
         $this->write('InvoiceType', $document->document_type->value);
@@ -754,14 +751,6 @@ final class SaftExporter
             $this->calculator->convertedAmount($minor, $document->exchange_rate_micro),
             2,
         );
-    }
-
-    private function productId(): string
-    {
-        $product = $this->required(config('agt.software.product_name'), (string) config('app.name'));
-        $company = $this->required(config('agt.software.company_name'), 'VAP SOLUÇÕES, LDA');
-
-        return "{$product}/{$company}";
     }
 
     private function fiscalCustomerId(FiscalDocument $document): string

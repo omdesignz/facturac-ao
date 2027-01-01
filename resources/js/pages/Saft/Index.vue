@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     Check,
@@ -24,6 +24,7 @@ import SelectInput from '@/components/SelectInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { displayDate } from '@/lib/dates';
+import { index as monitor } from '@/routes/agt/submissions';
 import { index as help } from '@/routes/help';
 import { exportMethod as exportSaft, index as saftIndex } from '@/routes/saft';
 import type { SelectOption } from '@/types/select';
@@ -216,8 +217,8 @@ function inspectPeriod(): void {
                             SAF-T (AO)
                         </h1>
                         <p class="mt-1 text-sm text-[var(--ui-ink-3)]">
-                            Reveja os dados de facturação antes de descarregar o
-                            ficheiro XML.
+                            Consulte a facturação do período e guarde uma cópia
+                            em XML para arquivo e conferência.
                         </p>
                     </div>
                     <PeriodShortcuts
@@ -348,7 +349,7 @@ function inspectPeriod(): void {
                                 "
                                 :label="
                                     summary.ready
-                                        ? 'Pronto'
+                                        ? 'Pronto para descarregar'
                                         : summary.exportable
                                           ? 'Com avisos'
                                           : 'Exportação bloqueada'
@@ -482,12 +483,11 @@ function inspectPeriod(): void {
                             v-else-if="!summary.ready && !reviewingTests"
                             class="mt-3 text-xs/5 text-amber-800 dark:text-amber-300"
                         >
-                            Resolva os avisos antes de utilizar o ficheiro para
-                            entrega oficial.
+                            Reveja os avisos antes de utilizar o ficheiro.
                         </p>
                         <p v-else class="mt-3 text-xs/5 text-[var(--ui-ink-3)]">
-                            O ficheiro é conferido com o modelo da AGT antes da
-                            transferência.
+                            A Facturac verifica a estrutura do XML antes da
+                            transferência. Descarregar não envia dados à AGT.
                         </p>
                         <AppButton
                             v-if="softwareIssue || !summary.exportable"
@@ -536,28 +536,49 @@ function inspectPeriod(): void {
                     <summary
                         class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3.5 font-semibold text-[var(--ui-ink)] focus-ring [&::-webkit-details-marker]:hidden"
                     >
-                        Âmbito e obrigação de submissão
+                        Tenho de entregar este ficheiro à AGT?
                         <ChevronDown
                             class="size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
                             aria-hidden="true"
                         />
                     </summary>
-                    <p class="mt-1">
-                        O ficheiro SAF-T de produção (tipo F) inclui facturas e
-                        notas, recibos e orçamentos enviados. As guias de
-                        transporte e de remessa não integram esta exportação.
-                        Continuam disponíveis no módulo de transportes. Este
-                        ficheiro não substitui o SAF-T de contabilidade.
+                    <p v-if="reviewingTests" class="mt-1">
+                        Não. Nunca entregue o ficheiro de testes à AGT. Use-o
+                        apenas para conferir os documentos de homologação.
                     </p>
-                    <p class="[margin-block-start:0.5rem]">
-                        Segundo o comunicado da AGT de 20 de Março de 2026, os
-                        contribuintes dos Regimes Geral e Simplificado do IVA
-                        que emitem facturas electronicamente estão dispensados
-                        de submeter o SAF-T de facturação. A aprovação de testes
-                        de homologação, por si só, não determina essa dispensa.
-                        Pode continuar a descarregar o ficheiro para arquivo e
-                        conferência.
-                    </p>
+                    <div v-else class="mt-1 max-w-prose space-y-3">
+                        <p>
+                            Se a sua empresa já emite facturas electrónicas e
+                            está no Regime Geral ou Simplificado do IVA, a AGT
+                            dispensa a entrega do SAF-T de facturação para essas
+                            operações.
+                        </p>
+                        <p>
+                            Este XML não substitui a comunicação electrónica dos
+                            documentos à AGT. Consulte o estado de cada envio no
+                            <Link
+                                :href="monitor.url()"
+                                class="rounded font-semibold text-[var(--ui-ink)] underline underline-offset-2 focus-ring"
+                                >Monitor AGT</Link
+                            >.
+                        </p>
+                        <p>
+                            Para períodos anteriores à adesão ou outros regimes,
+                            confirme com o seu contabilista o que deve entregar.
+                            As obrigações de contabilidade e inventário são
+                            independentes.
+                        </p>
+                        <p>
+                            O SAF-T de facturação (tipo F) inclui facturas,
+                            notas, recibos e orçamentos enviados. As guias de
+                            transporte e de remessa ficam no módulo de
+                            transportes.
+                        </p>
+                        <p class="text-xs text-[var(--ui-ink-3)]">
+                            Comunicado da AGT de 20 de Março de 2026 sobre o
+                            SAF-T de facturação.
+                        </p>
+                    </div>
                 </details>
             </div>
         </div>

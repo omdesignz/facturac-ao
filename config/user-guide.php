@@ -1484,7 +1484,7 @@ return [
             'id' => 'saft',
             'category' => 'Controlo e gestão',
             'title' => 'Exportar SAF-T de facturação',
-            'summary' => 'Reveja o período e o conteúdo antes de descarregar o ficheiro XML.',
+            'summary' => 'Guarde o XML para arquivo e conferência. Acompanhe a comunicação electrónica dos documentos no Monitor AGT.',
             'route' => 'saft.index',
             'minutes' => 3,
             'steps' => [
@@ -1494,19 +1494,19 @@ return [
                 ],
                 [
                     'title' => 'Leia as verificações',
-                    'body' => 'Escolha Rever período e confirme se o resumo indica Produção ou Testes. A produção inclui facturas, notas, recibos e orçamentos enviados. Os rascunhos, as guias e os documentos de teste ficam de fora. Reveja os avisos antes de descarregar.',
+                    'body' => 'Escolha Rever período e confirme Produção ou Testes. O NIF do produtor identifica quem criou o software. Na Facturac, o certificado electrónico aparece no resumo. O campo 1.15 do XML contém 0 quando a validação SAF-T anterior não se aplica.',
                 ],
                 [
                     'title' => 'Descarregue para o fim correcto',
-                    'body' => 'Guarde o XML de produção com o período correspondente. Para ensaios, use Descarregar ficheiro de testes. O nome começa por TESTE_SAFT_AO_. Nunca entregue esse ficheiro à AGT. O SAF-T de facturação (tipo F) não substitui os ficheiros de contabilidade ou de inventário.',
+                    'body' => 'O XML de produção inclui facturas, notas, recibos e orçamentos enviados. Exclui rascunhos, guias e testes. Guarde-o para conferência. Descarregar ficheiro de testes gera um ficheiro TESTE_SAFT_AO_ que nunca deve entregar à AGT.',
                 ],
             ],
             'checklist' => [
                 'Escolhi um período do mesmo exercício.',
                 'Confirmei Produção ou Testes e o estabelecimento.',
-                'Distingo exportação, submissão e aceitação.',
+                'Sei que descarregar o XML não envia dados à AGT.',
             ],
-            'tip' => 'O comunicado AGT de 20 de Março de 2026 dispensa a submissão do SAF-T de facturação para contribuintes dos Regimes Geral e Simplificado do IVA que emitem facturas electronicamente. A aprovação de testes de homologação, por si só, não determina essa dispensa.',
+            'tip' => 'Se já emite facturas electrónicas e está no Regime Geral ou Simplificado do IVA, a AGT dispensa a entrega do SAF-T de facturação para essas operações (20 de Março de 2026). As obrigações de contabilidade e inventário são independentes.',
             'question' => 'O descarregamento está bloqueado.',
             'answer' => 'Reveja as verificações do período. Registe os documentos indicados e solicite uma reparação controlada ao apoio. Não apague documentos emitidos para tentar obter um ficheiro válido.',
             'related' => [

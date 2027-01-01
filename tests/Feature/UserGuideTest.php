@@ -35,7 +35,11 @@ test('the guide and printable manual explain the optional reminder and the fisca
     foreach ([
         'comecar' => ['opcional', '48 horas', 'Cancelar lembrete', 'Continuar com Google', 'Google Workspace'],
         'documentos' => ['AOA (Kz)', 'Novo rascunho em AOA', 'desconto', 'documentos já emitidos'],
-        'saft' => ['Produção', 'Testes', 'Rever período', 'Descarregar ficheiro de testes', 'TESTE_SAFT_AO_', 'inventário'],
+        'saft' => [
+            'Produção', 'Testes', 'Rever período', 'Descarregar ficheiro de testes', 'TESTE_SAFT_AO_',
+            'NIF do produtor', 'campo 1.15', 'certificado electrónico', 'Monitor AGT',
+            'já emite facturas electrónicas', 'Regime Geral ou Simplificado do IVA', 'contabilidade e inventário',
+        ],
         'fecho' => ['apenas de produção'],
         'seguranca' => ['documentos.csv', '«pago»', '«desconto»', 'segundo factor', 'Esqueceu-se?'],
     ] as $id => $messages) {

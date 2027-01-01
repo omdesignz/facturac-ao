@@ -135,7 +135,8 @@ test('accountant archive reopens with validated production SAF-T and only the se
         try {
             expect($zip->open($path))->toBeTrue()->and($zip->numFiles)->toBe($include ? 4 : 2);
             if ($include) {
-                expect($zip->getFromName('SAF-T-2026-09.xml'))->toContain('FT SERIE/1')->not->toContain('FICTICIA');
+                expect($zip->getFromName('SAF-T-2026-09.xml'))->toContain('FT SERIE/1',
+                    '<ProductCompanyTaxID>5412345678</ProductCompanyTaxID>')->not->toContain('FICTICIA', '5001050788');
                 expect($zip->getFromName('Comprovativos/'.$purchase->attachments()->sole()->public_id.'.pdf'))->toBe($pdf);
             }
             file_put_contents($tmp, $include ? $zip->getFromName('Fecho-2026-09.xlsx') : $plain->getContent());
@@ -151,6 +152,32 @@ test('accountant archive reopens with validated production SAF-T and only the se
             unlink($tmp);
             unlink($path);
         }
+    }
+    Http::assertNothingSent();
+});
+
+test('the accountant archive uses the same electronic certification rules as the reviewed SAF-T', function (): void {
+    config(['agt.software.company_tax_id' => '']);
+    ($this->doc)('FT EXEMPLO/1', [
+        'document_date' => '2026-12-04',
+        'software_product_id' => 'facturac.ao', 'software_product_version' => '1.1.0',
+        'software_validation_number' => 'FE/419/AGT/2026',
+    ]);
+    $this->travelTo(CarbonImmutable::parse('2027-01-03 10:00', 'Africa/Luanda'));
+    $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+    $query = ['format' => 'zip', 'month' => '2026-12', 'saft' => 1, 'proofs' => 0] + $this->month;
+    $result = $this->get(route('month-end.download', $query))->assertOk()->assertDownload();
+    $path = $result->baseResponse->getFile()->getPathname();
+    $archive = new ZipArchive;
+    try {
+        expect($archive->open($path))->toBeTrue();
+        $xml = $archive->getFromName('SAF-T-2026-12.xml');
+        expect($xml)->toContain('<ProductCompanyTaxID>5001050788</ProductCompanyTaxID>',
+            '<SoftwareValidationNumber>0</SoftwareValidationNumber>', 'FT EXEMPLO/1')
+            ->not->toContain('419/AGT/2026');
+    } finally {
+        $archive->close();
+        unlink($path);
     }
     Http::assertNothingSent();
 });

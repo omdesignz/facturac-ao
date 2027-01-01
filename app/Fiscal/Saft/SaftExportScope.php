@@ -73,19 +73,20 @@ final readonly class SaftExportScope
                     ->select('product_code')));
     }
 
-    public function validationNumber(?string $frozen): string
+    public function software(?FiscalDocument $frozen): SaftSoftware
     {
-        $number = trim((string) ($frozen ?? $this->company->agtConnections()
+        if ($frozen !== null) {
+            return SaftSoftware::resolve($this->environment, $frozen->software_validation_number,
+                $frozen->software_product_id, $frozen->software_product_version);
+        }
+
+        $connection = $this->company->agtConnections()
             ->where('workspace_id', $this->company->workspace_id)
             ->where('environment', $this->environment)
             ->whereNotNull('software_validation_number')
-            ->latest('id')->value('software_validation_number')));
+            ->latest('id')->first(['software_validation_number', 'product_id', 'product_version']);
 
-        return self::validValidationNumber($number) ? $number : '0';
-    }
-
-    public static function validValidationNumber(?string $number): bool
-    {
-        return preg_match('/^\d+\/AGT\/\d{4}$/D', trim((string) $number)) === 1;
+        return SaftSoftware::resolve($this->environment, $connection?->software_validation_number,
+            $connection?->product_id, $connection?->product_version);
     }
 }

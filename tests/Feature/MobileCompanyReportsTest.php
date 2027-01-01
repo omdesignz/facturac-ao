@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\SignInMobileDevice;
+use App\Models\AgtConnection;
 use App\Models\Establishment;
 use App\Models\FiscalDocument;
 use App\Models\LegalEntity;
@@ -101,6 +102,30 @@ test('the mobile SAF-T summary and XML use exactly the same requested period and
         ->assertConflict()->assertJsonPath('error.code', 'SAFT_VALIDATION');
     $testFile = $this->getJson(route('mobile.v1.company.saft.file', ['environment' => 'homologation', 'to' => '2026-12-30'] + $scope))->assertOk();
     expect($testFile->headers->get('Content-Disposition'))->toContain('TESTE_SAFT_AO_');
+});
+
+test('mobile distinguishes the certified producer from the customer in an empty billing SAF-T', function (): void {
+    config(['agt.software.company_tax_id' => null]);
+    AgtConnection::factory()->create([
+        'legal_entity_id' => $this->entity->id,
+        'environment' => 'production',
+        'product_id' => 'facturac.ao',
+        'product_version' => '1.1.0',
+        'software_validation_number' => 'FE/419/AGT/2026',
+    ]);
+
+    $summary = $this->getJson(route('mobile.v1.company.saft', $this->period))->assertOk()
+        ->assertJsonPath('data.summary.readiness.2.ready', true)
+        ->assertJsonPath('data.summary.readiness.3.ready', true)
+        ->assertJsonPath('data.summary.counts.sales_invoices', 0);
+    expect($summary->json('data.summary.readiness.2.detail'))->toContain('5001050788')
+        ->and($summary->json('data.summary.readiness.3.detail'))->toContain('FE/419/AGT/2026', '1.15');
+    $xml = $this->getJson(route('mobile.v1.company.saft.file', $this->period))->assertOk()->getContent();
+    expect($xml)->toContain('<ProductCompanyTaxID>5001050788</ProductCompanyTaxID>',
+        '<TaxRegistrationNumber>5000000001</TaxRegistrationNumber>',
+        '<SoftwareValidationNumber>0</SoftwareValidationNumber>')
+        ->not->toContain('419/AGT/2026');
+    Http::assertNothingSent();
 });
 
 test('the mobile SAF-T refuses mixed exercises and foreign establishments', function () {
