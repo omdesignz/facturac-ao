@@ -16,6 +16,7 @@ Before planning or editing, check every row for a glob matching the file's path 
 | app/Actions/Fortify/GoogleSignIn.php | .ai/rules/fortify.md |
 | app/Jobs/GenerateTransactionExport.php | .ai/rules/jobs.md |
 | resources/js/app.ts | .ai/rules/js.md |
+| database/migrations/** | .ai/rules/migrations.md |
 | app/Http/Controllers/Api/Mobile/MobileInvoiceController.php, app/Http/Controllers/Api/Mobile/** | .ai/rules/mobile.md |
 | app/Fiscal/Saft/** | .ai/rules/saft.md |
 | app/Support/CompanyDirectory*.php | .ai/rules/support.md |

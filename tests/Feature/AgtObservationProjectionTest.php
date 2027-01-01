@@ -232,6 +232,8 @@ test('cross-submission projection references and unknown enum data are rejected 
 });
 
 test('populated additive migration preserves bytes and refuses destructive rollback', function () {
+    // Recreate the pre-projection schema before dropping the column used by the later register index.
+    DB::statement('DROP INDEX agt_submissions_returned_document_idx');
     $schema = require database_path('migrations/2026_10_07_160233_add_agt_observation_projection.php');
     $schema->down();
     $submission = legacyEvidenceSubmission();
