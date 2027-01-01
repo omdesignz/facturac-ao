@@ -140,6 +140,12 @@ final readonly class IssueFiscalDocument
             );
         }
 
+        if (! $document->hasIssuableCurrency()) {
+            throw FiscalFinalizationBlocked::because(
+                'Pode emitir apenas em AOA (Kz), com câmbio de 1 para 1. Crie um novo rascunho e reveja os valores.',
+            );
+        }
+
         $this->transportOrigins->assertIssuable($document);
 
         // Before the series, so every path takes the original first and two

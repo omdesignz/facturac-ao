@@ -890,6 +890,32 @@ test('a production approval rechecks the allowance without using a number, while
     Queue::assertNothingPushed();
 });
 
+test('a foreign draft cannot obtain an invoice or rehearsal signing input on a production device', function (): void {
+    Queue::fake();
+    Http::fake([$this->endpoint => Http::response($this->listing)]);
+    $series = enableTestFt();
+    $draft = deviceDraft();
+    $draft->update(['currency_code' => 'USD', 'exchange_rate_micro' => 912_500_000]);
+    $before = $draft->refresh()->getAttributes();
+    $this->travelTo(Carbon::parse('2027-01-01 09:00:00', 'Africa/Luanda'));
+    $this->flushSession();
+    $this->actingAs($this->manager)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->withCookie(config('session.cookie'), session()->getId());
+    $context = ['company' => $this->company->public_id, 'series' => $series->public_id,
+        'draft' => $draft->public_id, 'revision' => $draft->revision];
+
+    foreach (['issue', 'simulation'] as $intent) {
+        $this->postJson(route('agt.device.challenge', $intent), $context)
+            ->assertUnprocessable()->assertSee('apenas em AOA')->assertDontSee('signing_input');
+    }
+
+    expect($draft->fresh()->getAttributes())->toBe($before)
+        ->and($series->fresh()->next_number)->toBe(1)
+        ->and(AgtSubmission::count())->toBe(0);
+    Http::assertSentCount(1);
+    Queue::assertNothingPushed();
+});
+
 test('a saved draft with incompatible VAT cannot reach device signing or advance the series', function (): void {
     Queue::fake();
     Http::fake([$this->endpoint => Http::response($this->listing)]);

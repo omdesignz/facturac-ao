@@ -458,7 +458,7 @@ class FiscalDocumentController extends Controller
                 ),
             ])->values()->all(),
             'paymentMethods' => PaymentMethod::options(),
-            'currencies' => (array) config('fiscal.currencies', ['AOA']),
+            'currencies' => [FiscalDocument::ISSUANCE_CURRENCY],
             'withholdingTypes' => WithholdingType::options(),
             'permissions' => [
                 // A new document can be issued by whoever may prepare one: the
@@ -499,7 +499,7 @@ class FiscalDocumentController extends Controller
                 'due_date' => now('Africa/Luanda')->addDays(30)->toDateString(),
                 'goods_available_at' => '',
                 'goods_available_location' => '',
-                'currency_code' => 'AOA',
+                'currency_code' => FiscalDocument::ISSUANCE_CURRENCY,
                 'exchange_rate' => '1',
                 'withholdings' => [],
                 'withholding_total' => '0',

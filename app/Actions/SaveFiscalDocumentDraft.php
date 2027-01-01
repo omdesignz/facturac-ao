@@ -94,6 +94,12 @@ final readonly class SaveFiscalDocumentDraft
                 ]);
             }
 
+            if ($document !== null && ! $document->hasIssuableCurrency()) {
+                throw ValidationException::withMessages([
+                    'currency_code' => 'Este rascunho está disponível apenas para consulta. Crie um novo rascunho em AOA (Kz) e reveja os valores.',
+                ]);
+            }
+
             $isNew = $document === null;
             $document ??= new FiscalDocument([
                 'workspace_id' => $legalEntity->workspace_id,

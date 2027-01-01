@@ -61,7 +61,7 @@ import { useUnsavedChanges } from '@/lib/use-unsaved-changes';
 import { selectedVat } from '@/lib/vat';
 import type { VatTreatment } from '@/lib/vat';
 import { show as agtConnection } from '@/routes/agt/connection';
-import { issue, store, update } from '@/routes/invoices';
+import { create, issue, store, update } from '@/routes/invoices';
 import { security } from '@/routes/settings';
 import type { SelectOption as ListboxOption } from '@/types/select';
 
@@ -944,11 +944,18 @@ const DOCUMENT_DETAIL_FIELDS = [
     'goods_available_location',
 ] as const;
 
+const hasIssuableCurrency = computed(
+    () =>
+        form.currency_code === 'AOA' &&
+        parseScaled(form.exchange_rate, 6) === 1_000_000n &&
+        props.document.currency_code === 'AOA' &&
+        parseScaled(props.document.exchange_rate, 6) === 1_000_000n,
+);
 const documentDetailsRequired = computed(
     () =>
         isAdjustment.value ||
         isReceipt.value ||
-        isForeignCurrency.value ||
+        !hasIssuableCurrency.value ||
         DOCUMENT_DETAIL_FIELDS.some((field) => Boolean(form.errors[field])),
 );
 
@@ -1117,6 +1124,7 @@ const productionLimitReached = computed(
 );
 const canReviewSavedDraft = computed(
     () =>
+        hasIssuableCurrency.value &&
         props.document.public_id !== null &&
         props.permissions.issue &&
         props.guardrails.issuing_verified &&
@@ -1134,6 +1142,7 @@ const canOpenIssue = computed(
  */
 const canStartIssue = computed(
     () =>
+        hasIssuableCurrency.value &&
         !productionLimitReached.value &&
         props.permissions.issue &&
         props.guardrails.issuing_verified &&
@@ -1144,6 +1153,10 @@ const canStartIssue = computed(
         !issueForm.processing,
 );
 const issueBlockReason = computed(() => {
+    if (!hasIssuableCurrency.value) {
+        return 'A emissão requer AOA (Kz) com câmbio de 1 para 1.';
+    }
+
     if (!props.permissions.issue) {
         return 'O seu papel não permite emitir este documento.';
     }
@@ -1316,9 +1329,6 @@ const totals = computed(() => {
     );
 });
 
-const currencyOptions = computed<ListboxOption[]>(() =>
-    props.currencies.map((code) => ({ value: code, label: code })),
-);
 const withholdingTypeOptions = computed<ListboxOption[]>(() =>
     props.withholdingTypes.map((option) => ({
         value: option.value,
@@ -1886,7 +1896,7 @@ const markOwnVisit = useUnsavedChanges(
 );
 
 function submit(): void {
-    if (recovery.pending.value !== null) {
+    if (!hasIssuableCurrency.value || recovery.pending.value !== null) {
         return;
     }
 
@@ -2012,6 +2022,7 @@ function closeIssueDialog(): void {
 
 function confirmIssue(): void {
     if (
+        !hasIssuableCurrency.value ||
         props.document.public_id === null ||
         selectedFiscalSeries.value?.device ||
         productionLimitReached.value
@@ -2122,6 +2133,7 @@ function confirmIssue(): void {
                         type="submit"
                         :aria-busy="form.processing"
                         :disabled="
+                            !hasIssuableCurrency ||
                             form.processing ||
                             issueForm.processing ||
                             establishments.length === 0
@@ -2139,9 +2151,26 @@ function confirmIssue(): void {
                 </div>
             </header>
             <div
+                v-if="!hasIssuableCurrency"
+                role="status"
+                class="mb-5 rounded-xl bg-[var(--ui-gold-wash)] px-4 py-3 text-sm/5 text-[var(--ui-gold-ink)]"
+            >
+                <p class="font-semibold">Rascunho apenas para consulta</p>
+                <p class="mt-1">
+                    A emissão requer AOA (Kz) com câmbio de 1 para 1. Mantivemos
+                    a moeda e os valores originais. Reveja os preços num novo
+                    rascunho.
+                </p>
+                <Link
+                    :href="create.url({ query: { type: form.document_type } })"
+                    class="mt-2 inline-flex items-center rounded font-semibold underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+                    >Novo rascunho em AOA</Link
+                >
+            </div>
+            <div
                 class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_21rem]"
             >
-                <div class="min-w-0">
+                <fieldset class="min-w-0" :disabled="!hasIssuableCurrency">
                     <div class="flex min-w-0 flex-col gap-5">
                         <div
                             v-if="flashSuccess"
@@ -2434,40 +2463,31 @@ function confirmIssue(): void {
                                         label="Moeda"
                                         :error="form.errors.currency_code"
                                         :error-id="errorId('currency_code')"
-                                        ><SelectInput
+                                        ><output
                                             id="currency"
-                                            :invalid="invalid('currency_code')"
-                                            :describedby="
-                                                describedBy('', 'currency_code')
-                                            "
-                                            v-model="form.currency_code"
-                                            :options="currencyOptions"
-                                            :disabled="isGuidedCreditNote"
-                                    /></FormField>
+                                            class="block form-input"
+                                            >{{
+                                                isForeignCurrency
+                                                    ? form.currency_code
+                                                    : 'AOA (Kz)'
+                                            }}</output
+                                        >
+                                    </FormField>
 
                                     <FormField
-                                        v-if="isForeignCurrency"
+                                        v-if="!hasIssuableCurrency"
                                         class="sm:col-span-3"
                                         for="exchange-rate"
                                         label="Câmbio"
                                         :error="form.errors.exchange_rate"
                                         :error-id="errorId('exchange_rate')"
-                                        ><input
+                                        ><output
                                             id="exchange-rate"
-                                            :aria-invalid="
-                                                invalid('exchange_rate')
-                                            "
-                                            :aria-describedby="
-                                                describedBy('', 'exchange_rate')
-                                            "
-                                            v-model="form.exchange_rate"
-                                            inputmode="decimal"
                                             class="block form-input numeric"
-                                        />
+                                            >{{ form.exchange_rate }}</output
+                                        >
                                         <p class="field-hint">
-                                            Kwanzas por 1
-                                            {{ form.currency_code }}. É este o
-                                            valor que a AGT recebe convertido.
+                                            Câmbio guardado no rascunho.
                                         </p></FormField
                                     >
 
@@ -4618,7 +4638,7 @@ function confirmIssue(): void {
                             </div>
                         </details>
                     </div>
-                </div>
+                </fieldset>
 
                 <aside
                     class="min-w-0 xl:sticky xl:inset-bs-[10.125rem] xl:-m-1 xl:max-h-[calc(100dvh-11.5rem)] xl:overflow-y-auto xl:p-1"

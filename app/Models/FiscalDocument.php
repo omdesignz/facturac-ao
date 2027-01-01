@@ -134,6 +134,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Hidden(['document_jws'])]
 class FiscalDocument extends Model
 {
+    public const string ISSUANCE_CURRENCY = 'AOA';
+
     /** @use HasFactory<FiscalDocumentFactory> */
     use HasFactory, HasUlids;
 
@@ -321,6 +323,11 @@ class FiscalDocument extends Model
             'last_opened_by_customer_at' => 'immutable_datetime',
             'exchange_rate_micro' => 'integer',
         ];
+    }
+
+    public function hasIssuableCurrency(): bool
+    {
+        return $this->currency_code === self::ISSUANCE_CURRENCY && $this->exchange_rate_micro === 1_000_000;
     }
 
     /**

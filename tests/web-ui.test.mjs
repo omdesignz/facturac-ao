@@ -1107,10 +1107,55 @@ test('a saved production draft exposes rehearsal separately from issuance for ea
 
     assert.doesNotMatch(base.html, /Simular assinatura/);
 });
+test('a saved draft outside the AOA policy keeps its amounts visible without save, signing or rehearsal', async () => {
+    const base = await invoiceEditor();
+    for (const [currency, rate] of [
+        ['USD', '1.000000'],
+        ['AOA', '1.000001'],
+    ]) {
+        const editor = await invoiceEditor({
+            document: {
+                ...base.props.document,
+                public_id: 'saved',
+                revision: 3,
+                currency_code: currency,
+                exchange_rate: rate,
+            },
+            permissions: { issue: true },
+            guardrails: { issuing_verified: true },
+            eligibleSeries: [
+                {
+                    public_id: 'series',
+                    device: true,
+                    environment: 'production',
+                    series_code: 'FT26',
+                    series_year: 2026,
+                    document_type: 'FT',
+                    establishment_public_id: 'head-office',
+                    next_number: 1,
+                    remaining_numbers: 100,
+                },
+            ],
+        });
+
+        assert.match(editor.html, /Rascunho apenas para consulta/);
+        assert.match(editor.html, /Novo rascunho em AOA/);
+        assert.doesNotMatch(editor.html, /Simular assinatura/);
+        assert.match(editor.html, /<button[^>]*disabled[^>]*aria-keyshortcuts/);
+        assert.equal(editor.form.currency_code, currency);
+        assert.equal(editor.form.exchange_rate, rate);
+        assert.equal(editor.canStartIssue.value, false);
+        assert.equal(editor.canReviewSavedDraft.value, false);
+    }
+
+    assert.doesNotMatch(base.html, /Rascunho apenas para consulta/);
+    assert.match(base.html, /AOA \(Kz\)/);
+});
+
 test('the composer distinguishes pre-discount value, discount, tax and converted amount in the correct currencies', async () => {
     const { props } = await invoiceEditor();
     const editor = await invoiceEditor({
-        currencies: ['AOA', 'USD'],
+        currencies: ['AOA'],
         document: {
             ...props.document,
             currency_code: 'USD',

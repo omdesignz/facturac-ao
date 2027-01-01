@@ -28,7 +28,7 @@ final readonly class InvoiceApproval
             || $series->agt_connection_id !== $connection->id || $series->establishment_id !== $document->establishment_id
             || ! $document->establishment->is_active || $document->establishment->id !== $document->establishment_id
             || $series->series_code !== $binding['series'] || (string) $series->series_year !== $binding['year']
-            || $document->currency_code !== 'AOA' || $document->exchange_rate_micro !== 1000000
+            || ! $document->hasIssuableCurrency()
             || (! $simulation && (! DeviceProducer::enabled() || $today->year !== $series->series_year
                 || $document->document_date->toDateString() > $today->toDateString()))) {
             throw FiscalFinalizationBlocked::because('Confirme a empresa, o ano da série e a autorização de produção antes de emitir.');
