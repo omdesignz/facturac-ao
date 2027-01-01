@@ -9,9 +9,11 @@ import {
     Info,
     TriangleAlert,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Component } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
+import NotificationToast from '@/components/NotificationToast.vue';
+import { useLiveNotifications } from '@/lib/live-notifications';
 import { withEveryNotificationRead } from '@/lib/optimistic';
 import { relativeTime } from '@/lib/relative-time';
 import { onboarding } from '@/routes';
@@ -27,7 +29,37 @@ const page = usePage();
 
 const currentUser = computed(() => page.props.auth.user);
 const currentWorkspace = computed(() => page.props.currentWorkspace);
-const notifications = computed(() => page.props.notifications);
+const { notifications, pending, dismiss } = useLiveNotifications(
+    () => {
+        const user = currentUser.value;
+        const workspace = currentWorkspace.value;
+
+        return user &&
+            workspace &&
+            !page.props.impersonation &&
+            !page.component.startsWith('Support/')
+            ? `${user.id}:${workspace.public_id}`
+            : null;
+    },
+    () => page.props.notifications,
+    () => {
+        if (page.component === 'Notifications/Index') {
+            router.reload({
+                only: ['notifications', 'unread'],
+                preserveErrors: true,
+            });
+        }
+    },
+);
+const toast = computed(() => pending.value[0]);
+const menuHeading = ref<HTMLElement | null>(null);
+
+// An open bell already shows these messages. Closing it must not replay them.
+watch([menuHeading, pending], () => {
+    if (menuHeading.value && pending.value.length) {
+        pending.value = [];
+    }
+});
 
 /**
  * Standing state that needs a decision — not events.
@@ -100,6 +132,10 @@ const itemClass =
     'flex w-full gap-3 menu-item text-left hover:bg-zinc-900/[0.04] focus-visible:bg-zinc-900/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 dark:hover:bg-white/[0.06] dark:focus-visible:bg-white/[0.06] dark:focus-visible:outline-brand-300';
 
 function openNotification(id: string): void {
+    if (toast.value?.id === id) {
+        dismiss();
+    }
+
     router.post(markNotificationRead.url({ notification: id }));
 }
 
@@ -131,7 +167,7 @@ function markEverythingRead(): void {
         A popover rather than a menu: it holds headings, copy and a button as
         well as links, and every control in it should be an ordinary tab stop.
     -->
-    <Popover class="relative max-sm:static">
+    <Popover v-slot="{ open }" class="relative max-sm:static">
         <PopoverButton
             class="relative icon-button rounded-full text-zinc-500 focus-ring transition hover:bg-zinc-900/[0.05] hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
         >
@@ -147,6 +183,33 @@ function markEverythingRead(): void {
                 aria-hidden="true"
             />
         </PopoverButton>
+        <div aria-live="polite" aria-atomic="true">
+            <Transition
+                enter-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
+                enter-from-class="motion-safe:-translate-y-1 motion-safe:opacity-0"
+                leave-active-class="pointer-events-none motion-safe:transition-opacity motion-safe:duration-150"
+                leave-to-class="motion-safe:opacity-0"
+            >
+                <NotificationToast
+                    v-if="toast && !open"
+                    :key="toast.id"
+                    :entry="toast"
+                    @dismiss="dismiss"
+                    @open="openNotification(toast.id)"
+                >
+                    <span
+                        class="grid size-8 shrink-0 place-items-center rounded-full"
+                        :class="toneChip[toast.tone] ?? toneChip.neutral"
+                    >
+                        <component
+                            :is="toneIcon[toast.tone] ?? Info"
+                            aria-hidden="true"
+                            class="size-4"
+                        />
+                    </span>
+                </NotificationToast>
+            </Transition>
+        </div>
         <transition
             enter-active-class="transition ease-out duration-100"
             enter-from-class="scale-95 opacity-0"
@@ -162,7 +225,10 @@ function markEverythingRead(): void {
                 <div
                     class="flex shrink-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 px-4 pt-4 pb-3 min-[24rem]:px-5"
                 >
-                    <p class="text-[0.9375rem] font-semibold whitespace-nowrap">
+                    <p
+                        ref="menuHeading"
+                        class="text-[0.9375rem] font-semibold whitespace-nowrap"
+                    >
                         Notificações
                         <span
                             v-if="(notifications?.unread ?? 0) > 0"

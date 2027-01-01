@@ -25,6 +25,9 @@ class EnsureCurrentWorkspace
 
         $membership = $this->currentMembership($user->id, $user->current_workspace_id);
 
+        // A background check must never select a different company for the user.
+        abort_if($membership === null && $request->routeIs('notifications.recent'), 409);
+
         if ($membership === null) {
             $membership = WorkspaceMembership::query()
                 ->with('workspace')

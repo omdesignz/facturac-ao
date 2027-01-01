@@ -3,6 +3,7 @@
 use App\Models\DataImport;
 use App\Models\LegalEntity;
 use App\Models\User;
+use App\Models\WorkspaceMembership;
 use App\Models\WorkspaceSubscription;
 use App\Notifications\AccountAccessedBySupport;
 use App\Notifications\DataImportCompleted;
@@ -22,6 +23,64 @@ function storedNotice(User $user, string $type, array $data): DatabaseNotificati
         'data' => $data,
     ]);
 }
+
+test('a visible tab can fetch new messages without opening them or disclosing another company', function () {
+    $owner = User::factory()->withWorkspace()->create();
+    $other = User::factory()->withWorkspace()->create();
+    $context = ['X-Facturac-Context' => $owner->id.':'.$owner->currentWorkspace->public_id];
+    $path = route('notifications.recent');
+    $this->getJson($path, $context)->assertUnauthorized();
+    $this->actingAs($owner)->getJson($path)->assertConflict();
+    $this->getJson($path, ['X-Facturac-Context' => $other->id.':'.$owner->currentWorkspace->public_id])->assertConflict();
+    $this->getJson($path, ['X-Facturac-Context' => $owner->id.':'.$other->currentWorkspace->public_id])->assertConflict();
+
+    $empty = $this->getJson($path, $context)->assertOk()->assertExactJson(['unread' => 0, 'recent' => []]);
+    $unchanged = $context + ['If-None-Match' => $empty->headers->get('ETag')];
+    $this->getJson($path, $unchanged)->assertStatus(304);
+
+    storedNotice($other, SubscriptionActivated::class, ['title' => 'private account']);
+    storedNotice($owner, SubscriptionActivated::class, [
+        'workspace_id' => $other->current_workspace_id, 'title' => 'private workspace',
+    ]);
+    $event = storedNotice($owner, DataImportCompleted::class, [
+        'workspace_id' => $owner->current_workspace_id, 'type' => 'data_import_completed',
+        'body' => 'Clientes · 12 registos processados.', 'import_public_id' => 'private import id',
+    ]);
+    $response = $this->getJson($path, $unchanged)->assertOk()->assertJsonCount(1, 'recent')
+        ->assertJsonPath('recent.0.id', $event->id)
+        ->assertJsonPath('recent.0.title', 'Importação concluída')
+        ->assertJsonPath('recent.0.body', 'Clientes · 12 registos processados.')
+        ->assertJsonPath('recent.0.read', false)->assertJsonPath('unread', 1)
+        ->assertDontSee('private');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store')
+        ->and($event->refresh()->read_at)->toBeNull();
+    $event->markAsRead();
+    $this->getJson($path, $context + ['If-None-Match' => $response->headers->get('ETag')])
+        ->assertOk()->assertJsonPath('recent.0.read', true)->assertJsonPath('unread', 0);
+});
+
+test('a background notification check does not extend an authenticated work session', function () {
+    config(['work_session.enabled' => true]);
+    $owner = User::factory()->withWorkspace()->create(['work_session_minutes' => 25]);
+    $headers = ['X-Facturac-Context' => $owner->id.':'.$owner->currentWorkspace->public_id];
+    $path = route('notifications.recent');
+    $this->actingAs($owner)->getJson($path, $headers)->assertOk();
+    $this->travel(24)->minutes();
+    $this->getJson($path, $headers)->assertOk();
+    $this->travel(1)->minute();
+    $this->getJson($path, $headers)->assertUnauthorized()->assertJsonMissingPath('recent');
+});
+
+test('a notification refresh never switches companies when a membership ends', function () {
+    $owner = User::factory()->withWorkspace()->create();
+    $other = User::factory()->withWorkspace()->create();
+    $owner->workspaceMemberships()->update(['is_active' => false]);
+    WorkspaceMembership::factory()->for($owner)->create(['workspace_id' => $other->current_workspace_id]);
+    $this->actingAs($owner)->getJson(route('notifications.recent'), [
+        'X-Facturac-Context' => $owner->id.':'.$owner->currentWorkspace->public_id,
+    ])->assertConflict();
+    expect($owner->fresh()->current_workspace_id)->toBe($owner->current_workspace_id);
+});
 
 test('older events have the same meaningful title in Hoje, the bell and the filtered centre without rewriting them', function (string $class, string $type, NotificationTopic $topic, string $title) {
     $owner = User::factory()->withWorkspace()->create();

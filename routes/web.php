@@ -471,6 +471,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::get('/notificacoes', [NotificationController::class, 'index'])
             ->name('notifications.index');
+        Route::get('/notificacoes/recentes', [NotificationController::class, 'recent'])
+            ->middleware(['cache.headers:private;no_store', 'throttle:20,1,notification-feed'])
+            ->name('notifications.recent');
         Route::post('/notificacoes/lidas', [NotificationController::class, 'readAll'])
             ->name('notifications.read-all');
         Route::delete('/notificacoes/lidas', [NotificationController::class, 'destroyRead'])

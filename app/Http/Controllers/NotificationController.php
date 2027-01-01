@@ -12,6 +12,7 @@ use App\Notifications\NotificationFeed;
 use App\Notifications\SubscriptionActivated;
 use App\NotificationTopic;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -24,6 +25,25 @@ use Inertia\Response;
 class NotificationController extends Controller
 {
     public function __construct(private NotificationFeed $feed) {}
+
+    /** A visible tab may have outlived the company or account that opened it. */
+    public function recent(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $workspace = $request->attributes->get('currentWorkspace');
+        abort_if($request->session()->has((string) config('impersonation.session.impersonator')), 403);
+        abort_unless($workspace instanceof Workspace
+            && $request->header('X-Facturac-Context') === $user->id.':'.$workspace->public_id, 409);
+
+        $response = response()->json([
+            'unread' => $this->feed->unreadCount($user, $workspace->id),
+            'recent' => $this->feed->recent($user, $workspace->id),
+        ]);
+        $response->setEtag(hash('sha256', (string) $response->getContent()));
+        $response->isNotModified($request);
+
+        return $response;
+    }
 
     public function index(Request $request): Response
     {
