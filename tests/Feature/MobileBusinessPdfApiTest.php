@@ -1,14 +1,19 @@
 <?php
 
 use App\Actions\SignInMobileDevice;
+use App\AgtSubmissionStatus;
+use App\Fiscal\Documents\FiscalDocumentPrints;
 use App\Fiscal\Documents\PdfSheet;
 use App\Fiscal\Documents\PrintFormat;
 use App\FiscalDocumentStatus;
 use App\FiscalDocumentType;
+use App\Models\AgtSubmission;
 use App\Models\Customer;
 use App\Models\FiscalDocument;
 use App\Models\Quote;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 require_once __DIR__.'/../PosFixtures.php';
@@ -78,6 +83,89 @@ function statementInvoice(array $company, Customer $customer, string $number, in
         ...$overrides,
     ]);
 }
+
+it('serves the verified company PDF without opening a customer link', function (FiscalDocumentType $type): void {
+    Http::fake();
+    Notification::fake();
+    $company = posCompany();
+    $document = statementInvoice($company, statementCustomer($company), $type->value.' LOJA/7', 10000, 1, [
+        'document_type' => $type,
+        'frozen_at' => now(),
+    ]);
+    $prints = app(FiscalDocumentPrints::class);
+    $record = $prints->record($document);
+    $before = $document->refresh()->getAttributes();
+    $url = route('mobile.v1.documents.pdf', $document->public_id);
+    $token = businessPdfToken($company['owner']);
+
+    $response = $this->withToken($token)->getJson($url)
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('Content-Disposition', 'inline; filename="'.$type->value.'-LOJA-7.pdf"');
+
+    expect($response->getContent())->toStartWith('%PDF-')
+        ->and($response->getContent())->toBe($prints->pdf($document->fresh()))
+        ->and($document->refresh()->getAttributes())->toBe($before)
+        ->and($document->first_opened_by_customer_at)->toBeNull()
+        ->and($document->printRecord()->sole()->id)->toBe($record->id)
+        ->and($document->submissions()->exists())->toBeFalse();
+    Notification::assertNothingSent();
+    Http::assertNothingSent();
+})->with(FiscalDocumentType::issuable());
+
+it('keeps PDF reprints behind mobile authentication and the selected company', function (): void {
+    $company = posCompany();
+    $other = posCompany();
+    $document = statementInvoice($company, statementCustomer($company), 'FT LOCAL/1', 10000, 1);
+    app(FiscalDocumentPrints::class)->record($document);
+    $url = route('mobile.v1.documents.pdf', $document->public_id);
+
+    $this->getJson($url)->assertUnauthorized();
+    app('auth')->forgetGuards();
+    $wrongAbility = $company['owner']->createToken('other', ['not-mobile'])->plainTextToken;
+    $this->withToken($wrongAbility)->getJson($url)->assertForbidden();
+    app('auth')->forgetGuards();
+    $this->withToken(businessPdfToken($other['owner']))->getJson($url)->assertNotFound();
+    app('auth')->forgetGuards();
+    $this->withToken(businessPdfToken($company['owner']))->getJson($url, ['X-Company' => 'different'])->assertConflict();
+});
+
+it('does not reprint an unsuccessful submission even if its projection is unavailable', function (AgtSubmissionStatus $status): void {
+    $company = posCompany();
+    $document = statementInvoice($company, statementCustomer($company), 'FT LOCAL/3', 5000, 1);
+    app(FiscalDocumentPrints::class)->record($document);
+    AgtSubmission::factory()->create([
+        'fiscal_document_id' => $document->id,
+        'agt_connection_id' => $company['connection']->id,
+        'status' => $status,
+    ]);
+
+    $this->withToken(businessPdfToken($company['owner']))
+        ->getJson(route('mobile.v1.documents.pdf', $document->public_id))
+        ->assertNotFound();
+})->with([AgtSubmissionStatus::Rejected, AgtSubmissionStatus::Invalid, AgtSubmissionStatus::Cancelled]);
+
+it('refuses drafts, unavailable originals and altered print data', function (): void {
+    $company = posCompany();
+    $customer = statementCustomer($company);
+    $prints = app(FiscalDocumentPrints::class);
+    $token = businessPdfToken($company['owner']);
+    $draft = statementInvoice($company, $customer, 'FT LOCAL/1', 5000, 1, [
+        'status' => FiscalDocumentStatus::Draft, 'document_no' => null, 'issued_at' => null,
+    ]);
+    $missing = statementInvoice($company, $customer, 'FT LOCAL/2', 5000, 1);
+    $invalid = statementInvoice($company, $customer, 'FT LOCAL/4', 5000, 1, ['status' => FiscalDocumentStatus::Invalid]);
+    $prints->record($invalid);
+    foreach ([$draft, $missing, $invalid] as $unavailable) {
+        $this->withToken($token)->getJson(route('mobile.v1.documents.pdf', $unavailable->public_id))->assertNotFound();
+    }
+    expect($missing->printRecord()->exists())->toBeFalse();
+    $prints->record($missing);
+    FiscalDocument::query()->whereKey($missing->id)->update(['gross_total_minor' => 9999]);
+    $this->withToken($token)->getJson(route('mobile.v1.documents.pdf', $missing->public_id))->assertConflict();
+});
 
 it('renders a customer statement as a PDF on demand, never cached', function (): void {
     $company = posCompany();

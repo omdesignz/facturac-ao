@@ -10,6 +10,7 @@ Before planning or editing, check every row for a glob matching the file's path 
 | app/Fiscal/Agents/** | .ai/rules/agents.md |
 | app/Fiscal/Agt/** | .ai/rules/agt.md |
 | app/Analytics/Transaction* | .ai/rules/analytics.md |
+| app/Http/Controllers/Api/Mobile/** | .ai/rules/api-mobile.md |
 | app/Billing/** | .ai/rules/billing.md |
 | resources/js/components/** | .ai/rules/components.md |
 | app/Fiscal/Documents/** | .ai/rules/documents.md |

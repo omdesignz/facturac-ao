@@ -173,6 +173,10 @@ Route::name('mobile.v1.')->group(function (): void {
             Route::get('documents', [MobileDocumentController::class, 'index'])->name('documents.index');
             Route::get('documents/{documentPublicId}', [MobileDocumentController::class, 'show'])->name('documents.show');
             Route::get('documents/{documentPublicId}/receipt', MobileReceiptController::class)->name('documents.receipt');
+            Route::get('documents/{documentPublicId}/pdf', [MobileBusinessPdfController::class, 'document'])
+                ->whereUlid('documentPublicId')
+                ->middleware('throttle:20,1,mobile-pdf')
+                ->name('documents.pdf');
             Route::put('documents/{documentPublicId}/live-activity', [MobileLiveActivityController::class, 'update'])
                 ->middleware('throttle:30,1,mobile-live-activity')
                 ->name('documents.live-activity');
