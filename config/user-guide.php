@@ -1,13 +1,14 @@
 <?php
 
 // Refresh the cached PDF and illustrations without resetting readers’ progress.
-$assetRevision = '20261231-2';
+$assetRevision = '20270101-1';
 
 return [
     'asset_revision' => $assetRevision,
-    'edition' => '2026.12',
+    'edition' => '2027.01',
+    'progress_version' => '2026.12',
     'quick_start' => '/guia-primeiros-passos.pdf?v='.$assetRevision,
-    'updated_at' => '31 de Dezembro de 2026',
+    'updated_at' => '1 de Janeiro de 2027',
     'title' => 'Guia de utilização',
     'subtitle' => 'Do primeiro acesso à gestão do dia a dia.',
     /*
@@ -48,7 +49,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Crie a conta e confirme o email',
-                    'body' => 'Em facturac.ao, escolha Comece grátis. Indique o seu nome, o negócio e o email. Defina uma palavra-passe e escolha Criar conta. Na mensagem da Facturac, escolha Confirmar o meu email. Se não chegar, veja o correio não solicitado ou use Reenviar email.',
+                    'body' => 'Em facturac.ao, escolha Comece grátis. Indique o nome, o negócio, o email e a palavra-passe. O lembrete é opcional. Se o pedir e o perfil ficar por concluir, enviamos um único email 48 horas após a confirmação do endereço. Escolha Criar conta e, na mensagem da Facturac, Confirmar o meu email.',
                 ],
                 [
                     'title' => 'Registe a empresa e active dois factores',
@@ -71,11 +72,11 @@ return [
                 [
                     'src' => '/brand/guide-register.png',
                     'width' => 1110,
-                    'height' => 1840,
+                    'height' => 1735,
                     'title' => 'Criar a conta',
-                    'alt' => 'Formulário Criar conta com nome, negócio, email e os dois campos da palavra-passe.',
-                    'caption' => 'Em facturac.ao, escolha Comece grátis. Use um email que possa abrir agora.',
-                    'instruction' => 'Preencha os campos e clique em Criar conta. Abra a mensagem da Facturac e escolha Confirmar o meu email. Se optar por Continuar com Google, siga as indicações no ecrã.',
+                    'alt' => 'Formulário de registo com os dados do negócio e a opção de lembrete por email por seleccionar.',
+                    'caption' => 'Use um email a que tenha acesso. Assinale a opção de lembrete apenas se quiser receber o aviso.',
+                    'instruction' => 'Se a mensagem de confirmação demorar, verifique o correio não solicitado ou use Reenviar email. Se pediu o aviso, pode escolher Cancelar lembrete durante a configuração. Ao guardar o perfil, o aviso deixa de ser enviado.',
                 ],
                 [
                     'src' => '/brand/guide-dashboard.png',
@@ -712,11 +713,11 @@ return [
             'steps' => [
                 [
                     'title' => 'Escolha e prepare',
-                    'body' => 'Abra Documentos fiscais e crie o documento adequado à operação. A factura regista a venda; a factura-recibo combina venda e recebimento. Se já existe uma factura, registe o recebimento pelo processo de liquidação, evitando facturar a mesma venda outra vez.',
+                    'body' => 'Abra Documentos fiscais e escolha o tipo de documento. As novas emissões são em AOA (Kz). Se abrir um rascunho antigo noutra moeda, escolha Novo rascunho em AOA e reveja os preços. Não há conversão automática. Os documentos já emitidos mantêm a moeda original.',
                 ],
                 [
                     'title' => 'Reveja o rascunho',
-                    'body' => 'Em FT, FR, TV, GF, RG, NC e ND, seleccione a série do mesmo tipo e ano. Confira cliente, linhas e IVA. Reveja o pagamento em FR e TV, as datas das operações em GF, as liquidações em RG e o original e motivo em NC e ND.',
+                    'body' => 'Em FT, FR, TV, GF, RG, NC e ND, seleccione a série do mesmo tipo, ano e estabelecimento. Confira cliente, linhas e IVA. Um desconto reduz o preço. O pagamento consta da FR ou TV no acto da venda. Se a FT já existe, registe o recebimento com um RG. Confira as datas em GF e o original e o motivo em NC e ND.',
                 ],
                 [
                     'title' => 'Emita e acompanhe',
@@ -740,7 +741,7 @@ return [
                     'title' => 'Começar uma factura',
                     'alt' => 'Editor Nova factura com indicação Rascunho, dados do documento, cliente e opção Guardar rascunho.',
                     'caption' => 'Confirme o tipo de documento, o estabelecimento, a data e o cliente.',
-                    'instruction' => 'Use um cliente guardado ou preencha os dados do comprador. Reveja o total e escolha Guardar rascunho para continuar depois. Guardar não atribui número nem envia a factura à AGT.',
+                    'instruction' => 'Seleccione o comprador e confira os preços em kwanzas. Guardar rascunho não atribui número nem envia a factura à AGT. Nos novos PDF, o desconto e o valor pago aparecem em separado. Os PDF já emitidos mantêm a apresentação original.',
                 ],
                 [
                     'src' => '/brand/guide-lines.png',
@@ -1424,7 +1425,7 @@ return [
             'steps' => [
                 ['title' => 'Escolha o mês', 'body' => 'Em Fecho mensal, escolha o período. Confira vendas, despesas, recebimentos, pagamentos e saldos por moeda. Reveja as despesas por conferir antes de usar o total a pagar.'],
                 ['title' => 'Complete a revisão', 'body' => 'Abra cada etapa para verificar os registos. Resolva erros e despesas por classificar na origem. Confira as facturas, séries, compras e movimentos bancários. Reveja os impostos com o contabilista. Use Guardar progresso para continuar mais tarde.'],
-                ['title' => 'Prepare a entrega', 'body' => 'Escolha Excel para obter o relatório. Em Para o contabilista, seleccione apenas os comprovativos e o SAF-T de facturação de que precisa e descarregue o ZIP. Quando terminar os oito passos, escolha Concluir revisão.'],
+                ['title' => 'Prepare a entrega', 'body' => 'Escolha Excel para obter o relatório. Em Para o contabilista, seleccione os comprovativos e, se necessário, o SAF-T de facturação. O XML do ZIP contém dados apenas de produção. Quando terminar os oito passos, escolha Concluir revisão.'],
             ],
             'checklist' => ['Verifiquei a empresa, o mês e as moedas.', 'Conferi as pendências e os impostos.', 'Escolhi os anexos que posso partilhar.'],
             'tip' => 'O ficheiro pode conter dados privados. Confirme o destinatário e use um canal seguro. O download não envia ficheiros ao contabilista nem à AGT.',
@@ -1488,21 +1489,21 @@ return [
             'minutes' => 3,
             'steps' => [
                 [
-                    'title' => 'Escolha o âmbito',
-                    'body' => 'Abra SAF-T (AO), escolha datas dentro do mesmo exercício e, se necessário, limite ao estabelecimento. Use Rever período para actualizar o resumo.',
+                    'title' => 'Escolha as datas e o estabelecimento',
+                    'body' => 'Abra SAF-T (AO) e escolha datas do mesmo exercício. O período inclui o último dia. Pode limitar a consulta a um estabelecimento. A opção inicial é Produção. Se houver documentos de teste numerados, o campo Documentos permite escolher Testes.',
                 ],
                 [
                     'title' => 'Leia as verificações',
-                    'body' => 'O ficheiro tipo F reúne facturas e notas, recibos e orçamentos enviados. As guias ficam fora deste exportador. Registos fiscais incompletos podem bloquear a exportação e exigem análise, não omissão.',
+                    'body' => 'Escolha Rever período e confirme se o resumo indica Produção ou Testes. A produção inclui facturas, notas, recibos e orçamentos enviados. Os rascunhos, as guias e os documentos de teste ficam de fora. Reveja os avisos antes de descarregar.',
                 ],
                 [
                     'title' => 'Descarregue para o fim correcto',
-                    'body' => 'Descarregue o XML e guarde-o com o período correspondente. A aplicação valida a estrutura localmente; isso não substitui uma aceitação da AGT nem transforma o ficheiro num SAF-T contabilístico.',
+                    'body' => 'Guarde o XML de produção com o período correspondente. Para ensaios, use Descarregar ficheiro de testes. O nome começa por TESTE_SAFT_AO_. Nunca entregue esse ficheiro à AGT. O SAF-T de facturação (tipo F) não substitui os ficheiros de contabilidade ou de inventário.',
                 ],
             ],
             'checklist' => [
                 'Escolhi um período do mesmo exercício.',
-                'Revi as verificações e o estabelecimento.',
+                'Confirmei Produção ou Testes e o estabelecimento.',
                 'Distingo exportação, submissão e aceitação.',
             ],
             'tip' => 'O comunicado AGT de 20 de Março de 2026 dispensa a submissão do SAF-T de facturação para contribuintes dos Regimes Geral e Simplificado do IVA que emitem facturas electronicamente. A aprovação de testes de homologação, por si só, não determina essa dispensa.',
@@ -1528,7 +1529,7 @@ return [
                 ],
                 [
                     'title' => 'Confirme o contexto',
-                    'body' => 'Antes de trabalhar, confirme o espaço de trabalho e a empresa. Em computadores partilhados, termine a sessão quando acabar. O progresso deste guia é guardado neste navegador, por utilizador, e pode não acompanhar outro dispositivo.',
+                    'body' => 'Confirme a empresa antes de usar Exportar os dados em A sua conta. Em documentos.csv, «pago» indica o valor recebido nesse documento e «desconto» a redução de preço. Um pagamento posterior aparece no recibo. Guarde o ficheiro num local seguro e termine a sessão em computadores partilhados.',
                 ],
                 [
                     'title' => 'Peça ajuda',

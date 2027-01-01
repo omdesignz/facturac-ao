@@ -21,6 +21,29 @@ test('the guide explains AGT lookup, missing data, status checks and client nami
         ->and($chapters['caixa-agt']['answer'])->toContain('reutiliza o fornecedor pelo NIF', 'não duplica a factura', 'despesas do mês', 'totais por moeda');
 });
 
+test('the guide and printable manual explain the optional reminder and the fiscal safeguards', function (): void {
+    $this->actingAs(User::factory()->create())
+        ->get(route('help.guide.index', ['chapter' => 'saft']))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('guide.edition', '2027.01')
+        ->where('selectedChapter', 'saft')
+        ->where('progressKey', 'facturac.guide.2026.12.'.auth()->id()));
+
+    $guide = config('user-guide');
+    $chapters = collect($guide['chapters'])->keyBy('id');
+    $html = view('help.guide-pdf', ['guide' => $guide, 'logo' => public_path('brand/facturac-ao.svg')])->render();
+    foreach ([
+        'comecar' => ['opcional', '48 horas', 'Cancelar lembrete'],
+        'documentos' => ['AOA (Kz)', 'Novo rascunho em AOA', 'desconto', 'documentos já emitidos'],
+        'saft' => ['Produção', 'Testes', 'Rever período', 'Descarregar ficheiro de testes', 'TESTE_SAFT_AO_', 'inventário'],
+        'fecho' => ['apenas de produção'],
+        'seguranca' => ['documentos.csv', '«pago»', '«desconto»'],
+    ] as $id => $messages) {
+        expect(json_encode($chapters[$id], JSON_UNESCAPED_UNICODE))->toContain(...$messages);
+        expect($html)->toContain(...$messages);
+    }
+});
+
 test('the guide and PDF require an authenticated account', function () {
     $this->get(route('help.guide.index'))->assertRedirect(route('login'));
     $this->get(route('help.guide.pdf'))->assertRedirect(route('login'));
@@ -227,6 +250,7 @@ test('the 36-page quick start links to billing, establishments, representatives,
 
     expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(36)
         ->and(str_contains($pdf, 'Rota de Callback'))->toBeTrue()
+        ->and($pdf)->toContain('/Subject (Registo', '48 horas')
         ->and($links[1])->toContain(
             'https://facturac.ao/settings/billing',
             'https://facturac.ao/estabelecimentos',

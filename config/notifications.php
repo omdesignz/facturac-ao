@@ -2,7 +2,7 @@
 
 return [
 
-    'profile_reminder' => (bool) env('PROFILE_REMINDER_ENABLED', false),
+    'profile_reminder' => (bool) env('PROFILE_REMINDER_ENABLED', env('APP_ENV') === 'production'),
 
     /*
     |--------------------------------------------------------------------------

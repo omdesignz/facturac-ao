@@ -25,7 +25,7 @@ class UserGuideController extends Controller
                 ], $guide['chapters']),
             ],
             'selectedChapter' => $chapter,
-            'progressKey' => 'facturac.guide.'.$guide['edition'].'.'.$request->user()->getAuthIdentifier(),
+            'progressKey' => 'facturac.guide.'.$guide['progress_version'].'.'.$request->user()->getAuthIdentifier(),
         ]);
     }
 

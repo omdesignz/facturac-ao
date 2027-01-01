@@ -40,6 +40,24 @@ function reminderOwner(bool $verify = true, bool $request = true): User
     return $owner;
 }
 
+test('ordinary registration offers the reminder independently of Google sign in', function (): void {
+    config(['services.google.client_id' => null, 'services.google.client_secret' => null, 'services.google.redirect' => null]);
+    $path = getenv('GUIDE_REGISTER_PREVIEW');
+    if ($path) {
+        $this->withVite();
+    }
+
+    $response = $this->get(route('register'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('Auth/Register')
+            ->where('googleEnabled', false)
+            ->where('canRequestReminder', true)
+            ->where('invitation', null));
+
+    if ($path) {
+        file_put_contents($path, $response->getContent());
+    }
+});
+
 test('an optional registration reminder waits 48 hours from verification and is sent only once', function (): void {
     Notification::fake();
     $this->get(route('register'))->assertInertia(fn (Assert $page) => $page->where('canRequestReminder', true));
