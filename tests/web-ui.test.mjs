@@ -1107,8 +1107,10 @@ test('a saved production draft exposes rehearsal separately from issuance for ea
 
     assert.doesNotMatch(base.html, /Simular assinatura/);
 });
+
 test('a saved draft outside the AOA policy keeps its amounts visible without save, signing or rehearsal', async () => {
     const base = await invoiceEditor();
+
     for (const [currency, rate] of [
         ['USD', '1.000000'],
         ['AOA', '1.000001'],

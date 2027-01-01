@@ -332,9 +332,7 @@ function inspectPeriod(): void {
                                 <p
                                     class="mt-1 text-[0.8125rem] [overflow-wrap:anywhere] text-[var(--ui-ink-3)]"
                                 >
-                                    {{
-                                        reviewingTests ? 'Testes' : 'Produção'
-                                    }}
+                                    {{ reviewingTests ? 'Testes' : 'Produção' }}
                                     · {{ summary.period.scope_label }} ·
                                     {{ displayDate(summary.period.from) }} –
                                     {{ displayDate(summary.period.to) }}
