@@ -104,11 +104,20 @@ test('Google welcomes newly verified users but not returning verified users', fu
         'services.google.client_secret' => 'test-client-secret',
         'services.google.redirect' => 'https://vap.test/auth/google/callback',
     ]);
-    $user = User::factory()->create(['email_verified_at' => $alreadyVerified ? now() : null]);
+    $email = 'welcome@example.com';
+    if ($alreadyVerified) {
+        User::factory()->create(['email' => $email]);
+    }
     Socialite::fake('google', SocialiteUser::fake([
-        'id' => 'google-welcome', 'email' => $user->email, 'email_verified' => true,
+        'id' => 'google-welcome', 'email' => $email, 'email_verified' => true, 'hd' => 'example.com',
     ]));
+    $this->get(route('social.google.redirect'))->assertRedirect();
     $this->get(route('social.google.callback'))->assertRedirect();
+    $user = User::where('email', $email)->sole();
+    $this->assertAuthenticatedAs($user);
+    $this->post(route('logout'));
+    $this->get(route('social.google.redirect'))->assertRedirect();
     $this->get(route('social.google.callback'))->assertRedirect();
+    $this->assertAuthenticatedAs($user);
     Notification::assertSentToTimes($user, WelcomeToFacturac::class, $alreadyVerified ? 0 : 1);
 })->with([true, false]);

@@ -50,7 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['cookie_consent']);
         $middleware->trimStrings(except: [
             fn (Request $request): bool => $request->is('api/mobile/v1/account/password')
-                || $request->is('support/wipay', 'support/wipay/verify')
+                || $request->is('support/wipay', 'support/wipay/verify', 'support/google')
                 || ReadOperationAudit::isMasterPath($request) || ExternalCommandBoundary::matches($request),
         ]);
         $middleware->prepend(ReadApiResponse::class);
@@ -84,6 +84,12 @@ return Application::configure(basePath: dirname(__DIR__))
             return null;
         });
         $exceptions->report(function (Throwable $exception): ?bool {
+            if (request()->is('support/google', 'auth/google/*')) {
+                Log::error('Google sign-in request failed', ['request_id' => Context::get('request_id')]);
+
+                return false;
+            }
+
             if (request()->is('support/wipay', 'support/wipay/verify')) {
                 Log::error('WiPay settings request failed', ['request_id' => Context::get('request_id')]);
 
@@ -108,7 +114,7 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*', 'webhooks/*', 'oauth/token', 'oauth/register', 'mcp') || $request->expectsJson(),
         );
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
-            if ($request->routeIs('support.wipay.verify')) {
+            if ($request->routeIs('support.wipay.verify', 'support.google.*', 'social.google.*')) {
                 $response->headers->set('Cache-Control', 'private, no-store');
             }
 

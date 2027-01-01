@@ -6,7 +6,7 @@ import { ArrowRight, KeyRound, LoaderCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
-import GoogleMark from '@/components/GoogleMark.vue';
+import GoogleSignInOption from '@/components/GoogleSignInOption.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
@@ -14,7 +14,6 @@ import { passkeyMessage } from '@/lib/passkey-message';
 import { dashboard, register } from '@/routes';
 import { store as loginStore } from '@/routes/login';
 import { request as passwordRequest } from '@/routes/password';
-import { redirect as googleRedirect } from '@/routes/social/google';
 import { invitation as reviewInvitation } from '@/routes/team';
 
 const props = defineProps<{
@@ -129,6 +128,8 @@ const flash = computed(
             {{ flash.success ?? flash.status }}
         </div>
 
+        <GoogleSignInOption v-if="googleEnabled && !invitation" />
+
         <Form
             v-bind="loginStore.form()"
             :reset-on-success="['password']"
@@ -217,8 +218,9 @@ const flash = computed(
             </AppButton>
         </Form>
 
-        <div v-if="passkeySupported || googleEnabled" class="mt-5 grid gap-3">
+        <div v-if="passkeySupported" class="mt-5 grid gap-3">
             <div
+                v-if="!googleEnabled"
                 class="mb-1 flex items-center gap-4 text-[0.8125rem] text-[var(--ui-ink-3)]"
                 aria-hidden="true"
             >
@@ -226,53 +228,39 @@ const flash = computed(
                     class="h-px flex-1 bg-[var(--ui-line)]"
                 />
             </div>
-            <template v-if="passkeySupported"
-                ><AppButton
-                    variant="outline"
-                    size="lg"
-                    :disabled="passkeyPending"
-                    :aria-busy="passkeyPending"
-                    aria-describedby="passkey-notice"
-                    class="access-provider w-full"
-                    @click="signInWithPasskey"
-                >
-                    <LoaderCircle
-                        v-if="passkeyPending"
-                        class="size-4 animate-spin"
-                        aria-hidden="true"
-                    />
-                    <KeyRound
-                        v-else
-                        class="size-4"
-                        :stroke-width="1.8"
-                        aria-hidden="true"
-                    />
-                    {{
-                        passkeyPending
-                            ? 'A confirmar…'
-                            : 'Continuar com chave de acesso'
-                    }}
-                </AppButton>
-                <p
-                    id="passkey-notice"
-                    role="status"
-                    class="text-center text-[0.8125rem]/5 text-[var(--ui-ink-2)] empty:hidden"
-                >
-                    {{ passkeyNotice }}
-                </p>
-            </template>
-            <template v-if="googleEnabled"
-                ><AppButton
-                    variant="outline"
-                    size="lg"
-                    external
-                    :href="googleRedirect.url()"
-                    class="access-provider w-full"
-                >
-                    <GoogleMark />
-                    Continuar com Google
-                </AppButton>
-            </template>
+            <AppButton
+                variant="outline"
+                size="lg"
+                :disabled="passkeyPending"
+                :aria-busy="passkeyPending"
+                aria-describedby="passkey-notice"
+                class="access-provider w-full"
+                @click="signInWithPasskey"
+            >
+                <LoaderCircle
+                    v-if="passkeyPending"
+                    class="size-4 animate-spin"
+                    aria-hidden="true"
+                />
+                <KeyRound
+                    v-else
+                    class="size-4"
+                    :stroke-width="1.8"
+                    aria-hidden="true"
+                />
+                {{
+                    passkeyPending
+                        ? 'A confirmar…'
+                        : 'Continuar com chave de acesso'
+                }}
+            </AppButton>
+            <p
+                id="passkey-notice"
+                role="status"
+                class="text-center text-[0.8125rem]/5 text-[var(--ui-ink-2)] empty:hidden"
+            >
+                {{ passkeyNotice }}
+            </p>
         </div>
         <template #footer>
             Ainda não tem conta?

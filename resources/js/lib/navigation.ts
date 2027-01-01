@@ -17,6 +17,7 @@ import {
     FileSpreadsheet,
     HandCoins,
     Inbox,
+    KeyRound,
     Landmark,
     Layers,
     LayoutDashboard,
@@ -69,6 +70,7 @@ import { index as supportCompanies } from '@/routes/support/companies';
 import { index as supportComplaints } from '@/routes/support/complaints';
 import { index as supportCoupons } from '@/routes/support/coupons';
 import { index as supportDocumentPacks } from '@/routes/support/document-packs';
+import { edit as googleSettings } from '@/routes/support/google';
 import { index as supportPackages } from '@/routes/support/packages';
 import { index as supportRevenue } from '@/routes/support/revenue';
 import { edit as supportSettings } from '@/routes/support/settings';
@@ -578,8 +580,21 @@ export function useNavigation(): {
             return allowed;
         }
 
+        const staffItems = [...internalGroup.items];
+
+        if (page.props.auth.user.can_manage_google_sign_in) {
+            staffItems.push({
+                name: 'Entrar com Google',
+                href: googleSettings.url(),
+                staffSection: 'Plataforma',
+                prefetch: false,
+                match: '/support/google',
+                icon: KeyRound,
+            });
+        }
+
         if (!page.props.auth.user.can_manage_wipay) {
-            return [...allowed, internalGroup];
+            return [...allowed, { ...internalGroup, items: staffItems }];
         }
 
         const payments: NavigationItem = {
@@ -593,7 +608,7 @@ export function useNavigation(): {
 
         return [
             ...allowed,
-            { ...internalGroup, items: [...internalGroup.items, payments] },
+            { ...internalGroup, items: [...staffItems, payments] },
         ];
     });
 

@@ -13,6 +13,7 @@ Before planning or editing, check every row for a glob matching the file's path 
 | app/Billing/** | .ai/rules/billing.md |
 | resources/js/components/** | .ai/rules/components.md |
 | app/Fiscal/Documents/** | .ai/rules/documents.md |
+| app/Actions/Fortify/GoogleSignIn.php | .ai/rules/fortify.md |
 | app/Jobs/GenerateTransactionExport.php | .ai/rules/jobs.md |
 | resources/js/app.ts | .ai/rules/js.md |
 | app/Http/Controllers/Api/Mobile/MobileInvoiceController.php, app/Http/Controllers/Api/Mobile/** | .ai/rules/mobile.md |

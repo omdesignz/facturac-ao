@@ -6,6 +6,7 @@ export type User = {
     two_factor_enabled: boolean;
     is_support_staff: boolean;
     can_manage_wipay?: boolean;
+    can_manage_google_sign_in?: boolean;
 };
 
 export type WorkspaceNavigation = {

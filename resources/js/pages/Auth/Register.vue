@@ -4,13 +4,12 @@ import { Eye, EyeOff, LoaderCircle } from '@lucide/vue';
 import { ref } from 'vue';
 import AppButton from '@/components/AppButton.vue';
 import FormField from '@/components/FormField.vue';
-import GoogleMark from '@/components/GoogleMark.vue';
+import GoogleSignInOption from '@/components/GoogleSignInOption.vue';
 import ProfileReminderOptIn from '@/components/ProfileReminderOptIn.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { login } from '@/routes';
 import { store as registerStore } from '@/routes/register';
-import { redirect as googleRedirect } from '@/routes/social/google';
 
 defineProps<{
     googleEnabled: boolean;
@@ -57,6 +56,8 @@ function checkConfirmation(report = false): void {
         "
     >
         <Head title="Criar conta" />
+
+        <GoogleSignInOption v-if="googleEnabled && !invitation" />
 
         <Form
             v-bind="registerStore.form()"
@@ -234,26 +235,6 @@ function checkConfirmation(report = false): void {
                 </AppButton>
             </div>
         </Form>
-
-        <template v-if="googleEnabled">
-            <div
-                class="my-5 flex items-center gap-4 text-[0.8125rem] text-[var(--ui-ink-3)]"
-            >
-                <span class="h-px flex-1 bg-[var(--ui-line)]" />ou<span
-                    class="h-px flex-1 bg-[var(--ui-line)]"
-                />
-            </div>
-            <AppButton
-                variant="outline"
-                size="lg"
-                external
-                :href="googleRedirect.url()"
-                class="access-provider w-full"
-            >
-                <GoogleMark />
-                Continuar com Google
-            </AppButton>
-        </template>
 
         <template #footer>
             <p class="text-center">

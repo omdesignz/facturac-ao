@@ -33,11 +33,11 @@ test('the guide and printable manual explain the optional reminder and the fisca
     $chapters = collect($guide['chapters'])->keyBy('id');
     $html = view('help.guide-pdf', ['guide' => $guide, 'logo' => public_path('brand/facturac-ao.svg')])->render();
     foreach ([
-        'comecar' => ['opcional', '48 horas', 'Cancelar lembrete'],
+        'comecar' => ['opcional', '48 horas', 'Cancelar lembrete', 'Continuar com Google', 'Google Workspace'],
         'documentos' => ['AOA (Kz)', 'Novo rascunho em AOA', 'desconto', 'documentos já emitidos'],
         'saft' => ['Produção', 'Testes', 'Rever período', 'Descarregar ficheiro de testes', 'TESTE_SAFT_AO_', 'inventário'],
         'fecho' => ['apenas de produção'],
-        'seguranca' => ['documentos.csv', '«pago»', '«desconto»'],
+        'seguranca' => ['documentos.csv', '«pago»', '«desconto»', 'segundo factor', 'Esqueceu-se?'],
     ] as $id => $messages) {
         expect(json_encode($chapters[$id], JSON_UNESCAPED_UNICODE))->toContain(...$messages);
         expect($html)->toContain(...$messages);

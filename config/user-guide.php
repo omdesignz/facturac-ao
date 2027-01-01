@@ -49,7 +49,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Crie a conta e confirme o email',
-                    'body' => 'Em facturac.ao, escolha Comece grátis. Indique o nome, o negócio, o email e a palavra-passe. O lembrete é opcional. Se o pedir e o perfil ficar por concluir, enviamos um único email 48 horas após a confirmação do endereço. Escolha Criar conta e, na mensagem da Facturac, Confirmar o meu email.',
+                    'body' => 'Em Comece grátis, preencha o formulário, escolha Criar conta e siga Confirmar o meu email. Se aparecer Continuar com Google, pode usar o Gmail ou Google Workspace e indicar o negócio a seguir. O lembrete é opcional. Se o pedir e o perfil ficar por concluir, enviamos um único email 48 horas após confirmar o endereço.',
                 ],
                 [
                     'title' => 'Registe a empresa e active dois factores',
@@ -1525,7 +1525,7 @@ return [
             'steps' => [
                 [
                     'title' => 'Proteja o acesso',
-                    'body' => 'Em Conta e segurança, reveja a palavra-passe, a autenticação de dois factores e as sessões. Guarde os códigos de recuperação num local seguro e termine sessões que já não reconhece.',
+                    'body' => 'A entrada com Google mantém o segundo factor. Se ainda não definiu uma palavra-passe na Facturac, termine a sessão e use Esqueceu-se? no ecrã de entrada. Em Conta e segurança, reveja as sessões e guarde os códigos de recuperação num local seguro.',
                 ],
                 [
                     'title' => 'Confirme o contexto',

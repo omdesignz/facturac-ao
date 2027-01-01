@@ -201,8 +201,9 @@ test('only a new verified Google registrant can opt in at workspace creation', f
     Notification::fake();
     config(['services.google.client_id' => 'test', 'services.google.client_secret' => 'test', 'services.google.redirect' => route('social.google.callback')]);
     Socialite::fake('google', SocialiteUser::fake([
-        'id' => 'google-new', 'email' => 'google-new@example.org', 'email_verified' => true,
+        'id' => 'google-new', 'email' => 'google-new@example.org', 'email_verified' => true, 'hd' => 'example.org',
     ]));
+    $this->get(route('social.google.redirect'))->assertRedirect();
     $this->get(route('social.google.callback'))->assertRedirect(route('workspace.setup'));
     $this->actingAs(User::query()->where('email', 'google-new@example.org')->sole());
     $this->get(route('workspace.setup'))->assertInertia(fn (Assert $page) => $page->where('canRequestReminder', true));

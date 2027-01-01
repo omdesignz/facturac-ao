@@ -310,6 +310,27 @@ test('registration keeps the password hint and the login actions remain associat
     assert.match(login, /Abrir conta/);
 });
 
+test('Google is an optional full-page sign-in before the forms and never replaces an invitation', async () => {
+    for (const [component, path] of [
+        ['pages/Auth/Login', '/login'],
+        ['pages/Auth/Register', '/register'],
+    ]) {
+        const props = { googleEnabled: true, canResetPassword: true, canRequestReminder: true };
+        const html = await render(component, props, path, 390);
+        assert.match(html, /href="\/auth\/google\/redirect"/);
+        assert.equal((html.match(/Continuar com Google/g) ?? []).length, 1);
+        assert.ok(html.indexOf('Continuar com Google') < html.indexOf('<form'));
+        assert.match(html, /name="password"/);
+        if (path === '/register') {
+            assert.match(html, /name="profile_reminder"/);
+        }
+        for (const blocked of [{ googleEnabled: false }, { invitation: 'a' }]) {
+            const hidden = await render(component, { ...props, ...blocked }, path, 390);
+            assert.doesNotMatch(hidden, /Continuar com Google|auth\/google\/redirect/);
+        }
+    }
+});
+
 test('only eligible registrations offer an unchecked company profile reminder', async () => {
     for (const [component, path, props] of [
         ['pages/Auth/Register', '/register', { googleEnabled: false }],
@@ -1646,6 +1667,53 @@ test('staff menus keep the active support tool clear on desktop, mobile and in t
     assert.match(standard, /Nova factura/);
     assert.match(standard, /Mais opções/);
     assert.match(standard, /href="\/support"/);
+});
+
+test('only authorised staff see Google, and saving and activating require different controls', async () => {
+    const auth = {
+        ...shared.auth,
+        user: { ...shared.auth.user, is_support_staff: true, can_manage_google_sign_in: true },
+    };
+    const menu = await render('components/AppSidebar', { auth }, '/support/google');
+    assert.match(menu, /href="\/support\/google"/);
+    assert.doesNotMatch(menu, /href="\/support\/wipay"/);
+    assert.equal((menu.match(/aria-current="page"/g) ?? []).length, 1);
+    for (const change of [
+        { is_support_staff: false },
+        { can_manage_wipay: true, can_manage_google_sign_in: false },
+    ]) {
+        const hidden = await render(
+            'components/AppSidebar',
+            { auth: { ...auth, user: { ...auth.user, ...change } } },
+            '/support',
+        );
+        assert.doesNotMatch(hidden, /href="\/support\/google"/);
+    }
+
+    const callbackUrl = 'https://facturac.ao/auth/google/callback';
+    const view = (canChange, fields = {}) =>
+        render(
+            'pages/Support/GoogleSignIn',
+            { auth, canChange, callbackUrl, settings: { revision: 1, ...fields } },
+            '/support/google',
+            390,
+        );
+    const readOnly = await view(false);
+    assert.doesNotMatch(readOnly, /Client Secret|Guardar sem activar/);
+    const form = await view(true);
+    assert.match(form, /https:\/\/facturac.ao\/auth\/google\/callback/);
+    assert.match(form, /Guardar sem activar/);
+    assert.equal((form.match(/type="password"/g) ?? []).length, 2);
+    assert.doesNotMatch(form, /Activar entrada|name="client_secret"|name="client_id"/);
+    const pending = await view(true, { pendingId: '••••123456' });
+    assert.match(pending, /Activar entrada/);
+    assert.doesNotMatch(pending, /Client Secret|Guardar sem activar/);
+    assert.match(await view(true, { enabled: true, activeId: '••••123456' }), /Pausar entrada/);
+    assert.match(await view(true, { paused: true, activeId: '••••123456' }), /Retomar entrada/);
+    assert.match(
+        await render('pages/Auth/ConfirmPassword', { googleLinked: true }, '/user/confirm-password'),
+        /palavra-passe da Facturac/,
+    );
 });
 
 test('only designated staff see WiPay, with separate read-only, verification and activation states', async () => {

@@ -32,11 +32,15 @@ test('registration and Google creation or linking generate or retain attribution
     $registered = app(CreateNewUser::class)->create(['name' => 'Identity', 'email' => 'identity@example.com', 'workspace_name' => 'Identity Company', 'password' => 'password-password', 'password_confirmation' => 'password-password']);
     $identity = $registered->attribution_id;
     config(['services.google.client_id' => 'test', 'services.google.client_secret' => 'test', 'services.google.redirect' => 'https://localhost/auth/google/callback']);
-    Socialite::fake('google', Laravel\Socialite\Two\User::fake(['id' => 'identity-link', 'email' => $registered->email, 'email_verified' => true]));
+    $registered->markEmailAsVerified();
+    Socialite::fake('google', Laravel\Socialite\Two\User::fake(['id' => 'identity-link', 'email' => $registered->email, 'email_verified' => true, 'hd' => 'example.com']));
+    $this->get(route('social.google.redirect'))->assertRedirect();
     $this->get(route('social.google.callback'))->assertRedirect();
+    $this->assertAuthenticatedAs($registered);
     expect($registered->fresh()->attribution_id)->toBe($identity);
     $this->post(route('logout'));
-    Socialite::fake('google', Laravel\Socialite\Two\User::fake(['id' => 'identity-new', 'email' => 'new-identity@example.com', 'email_verified' => true]));
+    Socialite::fake('google', Laravel\Socialite\Two\User::fake(['id' => 'identity-new', 'email' => 'new-identity@example.com', 'email_verified' => true, 'hd' => 'example.com']));
+    $this->get(route('social.google.redirect'))->assertRedirect();
     $this->get(route('social.google.callback'))->assertRedirect();
     expect(User::where('email', 'new-identity@example.com')->firstOrFail()->attribution_id)->not->toBe($identity)->toMatch('/^[a-f0-9-]{36}$/');
 });

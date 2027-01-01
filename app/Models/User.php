@@ -36,6 +36,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property array<string, array{database?: bool, mail?: bool, push?: bool}>|null $notification_preferences
  * @property bool $is_support_staff
  * @property bool $can_manage_wipay
+ * @property bool $can_manage_google_sign_in
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -45,6 +46,7 @@ use Laravel\Sanctum\HasApiTokens;
     'password',
     'attribution_id',
     'can_manage_wipay',
+    'can_manage_google_sign_in',
     'remember_token',
     'two_factor_secret',
     'two_factor_recovery_codes',
@@ -77,6 +79,10 @@ class User extends Authenticatable implements MustVerifyEmailContract, PasskeyUs
         static::updating(function (User $user): void {
             if ($user->can_manage_wipay && ($user->isDirty('email') || ! $user->isSupportStaff() || ! $user->hasVerifiedEmail())) {
                 $user->can_manage_wipay = false;
+            }
+
+            if ($user->can_manage_google_sign_in && ($user->isDirty('email') || ! $user->isSupportStaff() || ! $user->hasVerifiedEmail())) {
+                $user->can_manage_google_sign_in = false;
             }
 
             if ($user->isDirty('attribution_id')) {
@@ -177,12 +183,17 @@ class User extends Authenticatable implements MustVerifyEmailContract, PasskeyUs
 
     public function isSupportStaff(): bool
     {
-        return $this->is_support_staff;
+        return (bool) $this->is_support_staff;
     }
 
     public function canManageWiPay(): bool
     {
         return $this->isSupportStaff() && $this->can_manage_wipay && $this->hasVerifiedEmail();
+    }
+
+    public function canManageGoogleSignIn(): bool
+    {
+        return $this->isSupportStaff() && $this->can_manage_google_sign_in && $this->hasVerifiedEmail();
     }
 
     /**
@@ -197,6 +208,7 @@ class User extends Authenticatable implements MustVerifyEmailContract, PasskeyUs
             'password' => 'hashed',
             'is_support_staff' => 'boolean',
             'can_manage_wipay' => 'boolean',
+            'can_manage_google_sign_in' => 'boolean',
             'two_factor_confirmed_at' => 'immutable_datetime',
             'notification_preferences' => 'array',
         ];

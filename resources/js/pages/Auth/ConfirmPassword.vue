@@ -8,6 +8,8 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import { focusFirstInvalid } from '@/lib/focus';
 import { dashboard } from '@/routes';
 import { store as passwordConfirmStore } from '@/routes/password/confirm';
+
+defineProps<{ googleLinked?: boolean }>();
 </script>
 
 <template>
@@ -16,6 +18,15 @@ import { store as passwordConfirmStore } from '@/routes/password/confirm';
         description="Por segurança, confirme a sua identidade antes de continuar."
     >
         <Head title="Confirmar palavra-passe" />
+
+        <p
+            v-if="googleLinked"
+            class="mb-5 text-[0.84375rem]/5 text-[var(--ui-ink-2)]"
+        >
+            Use a palavra-passe da Facturac. Se criou a conta com Google e ainda
+            não definiu uma, termine a sessão e escolha «Esqueceu-se?» no ecrã
+            de entrada.
+        </p>
 
         <Form
             v-bind="passwordConfirmStore.form()"

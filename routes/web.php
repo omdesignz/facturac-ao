@@ -50,6 +50,7 @@ use App\Http\Controllers\FiscalDocumentIndexController;
 use App\Http\Controllers\FiscalDocumentIssueController;
 use App\Http\Controllers\FiscalDocumentPrintController;
 use App\Http\Controllers\GlobalSearchController;
+use App\Http\Controllers\GoogleSignInSettingController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\HostedPaymentResumeController;
 use App\Http\Controllers\ImpersonationController;
@@ -261,6 +262,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->name('support.settings.footer');
         Route::get('/definicoes/rodape/{image}', [PublicFooterController::class, 'preview'])
             ->whereUuid('image')->name('support.settings.preview');
+
+        Route::middleware(['can:manage-google-sign-in', 'mfa', 'password.confirm:password.confirm,300', 'cache.headers:private;no_store'])->group(function (): void {
+            Route::get('/google', [GoogleSignInSettingController::class, 'edit'])->name('support.google.edit');
+            Route::put('/google', [GoogleSignInSettingController::class, 'update'])
+                ->middleware('throttle:10,1,google-settings')->name('support.google.update');
+        });
 
         Route::middleware(['can:manage-wipay', 'mfa', 'password.confirm:password.confirm,300', 'cache.headers:private;no_store'])->group(function (): void {
             Route::get('/wipay', [WiPaySettingController::class, 'edit'])->name('support.wipay.edit');

@@ -53,5 +53,7 @@ test('the support console is only listed for platform staff', function () {
 
     expect($navigation)
         ->toMatch('/if \(!page\.props\.auth\.user\?\.is_support_staff\)\s*\{\s*return allowed;\s*\}/')
-        ->toContain('!page.props.auth.user.can_manage_wipay');
+        ->toContain('!page.props.auth.user.can_manage_wipay')
+        ->toContain('if (page.props.auth.user.can_manage_google_sign_in)', 'href: googleSettings.url()')
+        ->toMatch("/href: googleSettings\.url\(\),\s*staffSection: 'Plataforma',\s*prefetch: false/");
 });
