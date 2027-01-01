@@ -55,6 +55,8 @@ function apiDocumentCompany(array $scopes = ['documents:issue']): array
         'taxpayer_key_fingerprint' => hash('sha256', 'taxpayer/pos'),
         'verified_at' => now(),
     ]);
+    configureTestDocumentSigning($production);
+    $production->save();
     $series = [];
     foreach ([FiscalDocumentType::Invoice, FiscalDocumentType::InvoiceReceipt, FiscalDocumentType::CreditNote] as $type) {
         $series[$type->value] = posSeries($entity, $company['establishment'], $production, [
@@ -141,6 +143,7 @@ test('an integration issues an invoice numbered from its production series', fun
         ->and($document->payment_method)->toBeNull()
         ->and($document->payment_date)->toBeNull()
         ->and($document->environment)->toBe('production')
+        ->and($document->hasIssuableCurrency())->toBeTrue()
         ->and($document->fiscal_series_id)->toBe($company['productionSeries']['FT']->id)
         ->and($document->gross_total_minor)->toBe((int) API_INVOICE_GROSS)
         ->and($document->customer_name)->toBe('Mavinga & Filhos')
@@ -265,6 +268,31 @@ test('a total that differs from the expected one issues nothing and names the fi
         ->and($company['productionSeries']['FT']->fresh()->next_number)->toBe(1);
 });
 
+test('an integration cannot consume a number for an old company configured in another currency', function () {
+    $company = apiDocumentCompany();
+    $company['legalEntity']->forceFill(['currency_code' => 'USD'])->save();
+
+    $payload = apiInvoicePayload($company, [
+        'lines' => [[
+            'description' => 'Montagem',
+            'unit_price_minor' => '10000',
+            'tax_treatment' => 'IVA_NOR_14',
+            'service' => true,
+            'quantity' => '2',
+        ]],
+    ]);
+
+    $this->postJson($company['url'], $payload, apiHeaders($company))
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'DOCUMENT_BLOCKED')
+        ->assertJsonPath('error.message', fn (string $message): bool => str_contains($message, 'AOA'));
+
+    expect(FiscalDocument::query()->count())->toBe(0)
+        ->and(DB::table('external_command_operations')->count())->toBe(0)
+        ->and($company['productionSeries']['FT']->fresh()->next_number)->toBe(1);
+    Queue::assertNotPushed(SubmitAgtDocument::class);
+});
+
 test('without a production series nothing is issued, and the same key works once one exists', function () {
     $company = apiDocumentCompany();
     $series = $company['productionSeries']['FT'];
@@ -318,6 +346,8 @@ test('the request is refused field by field before anything is written', functio
     expect(FiscalDocument::query()->count())->toBe(0);
 })->with([
     'unsupported type' => [['document_type' => 'RG'], 'document_type'],
+    'currency override' => [['currency_code' => 'USD'], 'currency_code'],
+    'exchange rate override' => [['exchange_rate' => '912.5'], 'exchange_rate'],
     'a price on a catalogue line' => [['lines' => [['catalogue_item_public_id' => '01jx0000000000000000000000', 'quantity' => '1', 'unit_price_minor' => '1']]], 'lines.0.unit_price_minor'],
     'a number for a quantity' => [['lines' => [['catalogue_item_public_id' => '01jx0000000000000000000000', 'quantity' => 2]]], 'lines.0.quantity'],
     'a payment on an invoice' => [['payment_method' => 'NU'], 'payment_method'],
